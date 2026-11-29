@@ -118,6 +118,38 @@ export function toLineSegments(points) {
   return segments
 }
 
+/** 축 눈금 간격을 1·2·5·10 × 10^n 으로 맞춘다. */
+export function niceStep(raw) {
+  const pow = 10 ** Math.floor(Math.log10(raw || 1))
+  const n = raw / pow
+  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * pow
+}
+
+/**
+ * 차트 y축 범위. 값이 모두 같으면(0 포함) 위아래로 여유를 둬 max > min 을 보장한다.
+ * 값이 모두 0 이상이면 축을 0 아래로 내리지 않는다. 값이 없으면 null.
+ * @param {number[]} values 유효한 가격만
+ * @returns {{ min: number, max: number, step: number } | null}
+ */
+export function priceAxisDomain(values) {
+  const valid = values.filter(isPriceValue)
+  if (!valid.length) return null
+  let min = Math.min(...valid)
+  let max = Math.max(...valid)
+  if (min === max) {
+    const pad = Math.abs(min) * 0.1 || 1
+    max += pad
+    min = min >= 0 ? Math.max(0, min - pad) : min - pad
+  }
+  const step = niceStep((max - min) / 3)
+  return { min: Math.floor(min / step) * step, max: Math.ceil(max / step) * step, step }
+}
+
+/** domain 안의 값을 SVG y 좌표로 바꾼다 (위가 큰 값). */
+export function scalePriceY(domain, value, top, height) {
+  return top + height - ((value - domain.min) / (domain.max - domain.min)) * height
+}
+
 /** 상태별 개수와 최저·최고·최근 값 요약 (차트 대체 텍스트용) */
 export function summarizePoints(points) {
   const valued = points.filter((p) => isPriceValue(p.price))

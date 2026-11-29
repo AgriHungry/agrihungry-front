@@ -6,6 +6,8 @@ import {
   formatPrice,
   formatShortDate,
   isPriceValue,
+  priceAxisDomain,
+  scalePriceY,
   statusLabel,
   summarizePoints,
   toLineSegments,
@@ -58,27 +60,12 @@ const innerW = computed(() => width.value - PAD.left - PAD.right)
 const innerH = HEIGHT - PAD.top - PAD.bottom
 const dayW = computed(() => innerW.value / spanDays.value)
 
-const domain = computed(() => {
-  const values = [...props.points.filter((p) => isPriceValue(p.price)).map((p) => p.price), ...predictionPoints.value.map((p) => p.price)]
-  if (!values.length) return null
-  let min = Math.min(...values)
-  let max = Math.max(...values)
-  if (min === max) {
-    min *= 0.9
-    max *= 1.1
-  }
-  const step = niceStep((max - min) / 3)
-  return { min: Math.floor(min / step) * step, max: Math.ceil(max / step) * step, step }
-})
-
-function niceStep(raw) {
-  const pow = 10 ** Math.floor(Math.log10(raw || 1))
-  const n = raw / pow
-  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * pow
-}
+const domain = computed(() =>
+  priceAxisDomain([...props.points.map((p) => p.price), ...predictionPoints.value.map((p) => p.price)]),
+)
 
 const xFor = (date) => PAD.left + daysBetween(startDate.value, date) * dayW.value
-const yFor = (v) => PAD.top + innerH - ((v - domain.value.min) / (domain.value.max - domain.value.min)) * innerH
+const yFor = (v) => scalePriceY(domain.value, v, PAD.top, innerH)
 
 const yTicks = computed(() => {
   if (!domain.value) return []
