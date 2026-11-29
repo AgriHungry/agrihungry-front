@@ -9,23 +9,37 @@ import { isAbortError, isApiError } from '../api/ApiError.js'
  * - 같은 origin의 여러 탭: Web Locks(LOCK_NAME)로 재발급과 명시적 로그아웃을 직렬화한다.
  *   잠금을 기다린 뒤에는 세션 세대(generation)와 토큰을 다시 확인하고, 필요한 경우에만 요청한다.
  * - 세션 종료는 BroadcastChannel로 다른 탭에 알린다. 메시지에는 종류와 사유만 담고 토큰은 담지 않는다.
- * - Web Locks가 없으면 자동 재발급을 하지 않고 재로그인을 안내한다 (명세의 초기안).
+ * - Web Locks가 없거나 잠금 요청이 거부되면(SecurityError 등) 자동 재발급을 하지 않고 재로그인을 안내한다 (명세의 초기안).
+ * - 회전 여부 불명확 차단(refresh barrier): 같은 origin의 localStorage에 비밀이 아닌 표식(REFRESH_BARRIER_KEY,
+ *   값은 {"v":1,"at":<ms>}뿐)을 둔다. 표식은 재발급 잠금 안에서 쓰고, 재발급은 잠금을 얻은 뒤 표식을 다시 읽는다.
+ *   → 이미 잠금을 기다리던 다른 탭, 새로 연 탭, 새로고침한 탭도 소비됐을 수 있는 쿠키로 다시 요청하지 않는다.
+ *   표식은 잠금 안에서 성공한 명시적 로그인만 지운다. 읽을 수 없거나 알 수 없는 값이면 차단으로 본다(fail closed).
+ *   저장소를 쓸 수 없는 환경은 탭 사이 차단을 보장할 수 없으므로 Web Locks 미지원과 같이 자동 재발급을 하지 않는다.
  *
  * 재발급 결과 분류 (RefreshResult.outcome):
  *   ok           새 access token 저장
  *   terminated   401 (AUTH_UNAUTHORIZED·AUTH_REFRESH_REUSED 등) → 세션 종료, 다른 탭에 알림
- *   unavailable  503 problem+json AUTH_STATE_UNAVAILABLE → 세션 유지, 일시 장애 안내, 나중에 재시도 가능
+ *   unavailable  503 problem+json AUTH_STATE_UNAVAILABLE → 세션 유지, 일시 장애 안내, 나중에 재시도 가능. 표식을 남기지 않는다.
  *                (팀 확인: 명세는 "회전을 시작하지 않았음을 보장하는 503"만 재시도 가능하다고 한다.
- *                 A-5가 원자적이라는 계약에 따라 서버가 직접 만든 AUTH_STATE_UNAVAILABLE 응답을 그 보장으로 본다.)
+ *                 A-5가 원자적이라는 계약에 따라 서버가 직접 만든 AUTH_STATE_UNAVAILABLE 응답을 그 보장으로 본다. 가정이며 백엔드 확인 전)
  *   uncertain    타임아웃·연결 끊김·코드 없는 503(프록시 등)·기타 응답 → 회전 여부를 알 수 없음.
- *                같은 쿠키로 자동 재시도하지 않고(재로그인 전까지 차단) 재로그인을 안내한다.
- *   locks-unavailable / blocked / superseded  요청하지 않음 (아래 참고)
+ *                origin 전체 표식을 남기고, 같은 쿠키로 자동 재시도하지 않으며(재로그인 전까지 차단) 재로그인을 안내한다.
+ *   blocked      표식(또는 이 탭의 차단) 때문에 요청하지 않음
+ *   locks-unavailable / storage-unavailable / superseded  요청하지 않음 (아래 참고)
  */
 
 export const LOCK_NAME = 'agrihungry-auth-session'
 export const CHANNEL_NAME = 'agrihungry-auth'
 export const REFRESH_SAFE_503_CODE = 'AUTH_STATE_UNAVAILABLE'
+/** 회전 여부 불명확 표식의 localStorage 키. 값에 토큰·쿠키·계정·세션 식별자를 넣지 않는다. */
+export const REFRESH_BARRIER_KEY = 'agrihungry-auth-refresh-barrier'
+/**
+ * 잠금 안의 로그인 순번(정수, 비밀 아님). session-started 알림에 함께 보내, 그 로그인 뒤의 쿠키로 이미 세션을 얻은 탭이
+ * 늦게 도착한 알림 때문에 새 세션을 끝내지 않게 한다.
+ */
+export const LOGIN_SEQ_KEY = 'agrihungry-auth-login-seq'
 const TERMINATING_CODES = new Set(['AUTH_UNAUTHORIZED', 'AUTH_REFRESH_REUSED'])
+const LOCK_DENIED = Symbol('lock-denied')
 
 /** 토큰 응답 { accessToken, tokenType, expiresIn } 검증. 잘못된 형태면 null */
 export function parseTokenResponse(body) {
@@ -61,11 +75,91 @@ function defaultChannel() {
   return typeof BroadcastChannel === 'function' ? new BroadcastChannel(CHANNEL_NAME) : null
 }
 
+function defaultStorage() {
+  try {
+    // 접근 자체가 SecurityError를 던질 수 있다 (사이트 데이터 차단 등).
+    return typeof window !== 'undefined' && window.localStorage ? window.localStorage : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * origin 전체의 재발급 차단 표식.
+ * read(): 'clear' | 'set' | 'unknown'(읽기 실패 → 호출자가 차단으로 처리).
+ * 값의 형태와 관계없이 키가 있으면 차단이다 (다른 버전·손상·교체된 값도 fail closed).
+ * 시간으로 만료시키지 않는다: 남은 표식의 비용은 다시 로그인 한 번이고, 만료시키면 소비됐을 수 있는 쿠키를 다시 쓸 수 있다.
+ */
+export function createRefreshBarrier(storage) {
+  let usable = false
+  if (storage) {
+    try {
+      storage.getItem(REFRESH_BARRIER_KEY)
+      usable = true
+    } catch {
+      usable = false
+    }
+  }
+  return {
+    usable,
+    read() {
+      if (!usable) return 'unknown'
+      try {
+        return storage.getItem(REFRESH_BARRIER_KEY) === null ? 'clear' : 'set'
+      } catch {
+        return 'unknown'
+      }
+    },
+    set(at) {
+      if (!usable) return false
+      try {
+        storage.setItem(REFRESH_BARRIER_KEY, JSON.stringify({ v: 1, at }))
+        return true
+      } catch {
+        return false
+      }
+    },
+    clear() {
+      if (!usable) return false
+      try {
+        storage.removeItem(REFRESH_BARRIER_KEY)
+        return true
+      } catch {
+        return false
+      }
+    },
+    /** 잠금 안에서 성공한 로그인 횟수(비밀 아님). 읽을 수 없거나 형태가 다르면 null */
+    readLoginSeq() {
+      if (!usable) return null
+      try {
+        const raw = storage.getItem(LOGIN_SEQ_KEY)
+        if (raw === null) return 0
+        const value = Number(raw)
+        return Number.isSafeInteger(value) && value >= 0 ? value : null
+      } catch {
+        return null
+      }
+    },
+    /** 잠금 안에서만 호출. 새 값, 실패하면 null */
+    bumpLoginSeq() {
+      const current = this.readLoginSeq()
+      if (current === null) return null
+      try {
+        storage.setItem(LOGIN_SEQ_KEY, String(current + 1))
+        return current + 1
+      } catch {
+        return null
+      }
+    },
+  }
+}
+
 /**
  * @param {{
  *   authClient: ReturnType<typeof import('../api/httpClient.js').createHttpClient>,
  *   locks?: { request: Function } | null,
  *   channel?: { postMessage: Function, addEventListener: Function, removeEventListener?: Function, close?: Function } | null,
+ *   storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null,
  *   refreshTimeoutMs?: number,
  *   logoutTimeoutMs?: number,
  *   now?: () => number,
@@ -76,6 +170,7 @@ export function createAuthSession(options) {
     authClient,
     locks = defaultLocks(),
     channel = defaultChannel(),
+    storage = defaultStorage(),
     refreshTimeoutMs = 8000,
     logoutTimeoutMs = 8000,
     now = () => Date.now(),
@@ -84,8 +179,13 @@ export function createAuthSession(options) {
   let accessToken = null
   /** 로그인·세션 종료마다 증가. 이전 세대에서 시작한 재발급 결과는 버린다. */
   let generation = 0
-  /** 회전 여부가 불명확한 실패 뒤에는 재로그인 전까지 자동 재발급을 막는다. */
+  /** 회전 여부가 불명확한 실패 뒤에는 재로그인 전까지 자동 재발급을 막는다 (이 탭). 탭 사이는 barrier가 담당 */
   let refreshBlocked = false
+  const barrier = createRefreshBarrier(storage)
+  /** 잠금 요청이 거부된 적이 있으면(SecurityError 등) 이 탭은 더 이상 잠금·자동 재발급을 시도하지 않는다. */
+  let lockDenied = false
+  /** 현재 access token이 어느 로그인 순번(또는 그 뒤)의 쿠키에서 왔는지. 모르면 null */
+  let sessionSeq = null
   let refreshInflight = null
   let logoutInflight = null
   let loginInflight = null
@@ -117,6 +217,7 @@ export function createAuthSession(options) {
   /** 로컬 세션을 끝낸다. 재발급 대기 중인 작업은 세대 변경으로 무효화된다. */
   function endSession({ notice = null, broadcast = false, reason = 'ended' } = {}) {
     accessToken = null
+    sessionSeq = null
     generation += 1
     setState({ status: 'anonymous', notice, expiresAt: null })
     if (broadcast) postMessage({ type: 'session-ended', reason })
@@ -132,6 +233,13 @@ export function createAuthSession(options) {
     }
   }
 
+  /** 자동 재발급을 할 수 없는 이유. 가능하면 null */
+  function coordinationUnavailable() {
+    if (!locks || lockDenied) return 'locks-unavailable'
+    if (!barrier.usable) return 'storage-unavailable'
+    return null
+  }
+
   function onChannelMessage(event) {
     const message = event?.data
     if (!message) return
@@ -140,12 +248,21 @@ export function createAuthSession(options) {
       endSession({
         notice: hadSession ? { kind: 'ended-elsewhere', cause: String(message.reason ?? 'ended') } : state.notice,
       })
+    } else if (message.type === 'refresh-uncertain') {
+      // 다른 탭의 재발급 결과가 불명확했다. 이 알림은 늦게 올 수 있으므로 표식을 다시 읽어,
+      // 그 뒤의 새 로그인이 표식을 지웠다면 무시한다(새 세션을 끝내지 않음). 실제 차단은 잠금 안의 확인이 담당한다.
+      if (barrier.read() === 'clear') return
+      if (hadSession) endSession({ notice: { kind: 'reauth-required', cause: 'uncertain-elsewhere' } })
     } else if (message.type === 'session-started') {
       // 다른 탭의 새 로그인으로 쿠키가 바뀌었다. 이전 세션 토큰·화면 상태를 이어 쓰지 않는다.
+      // 단, 이 탭의 세션이 이미 그 로그인(또는 그 뒤)의 쿠키로 얻은 것이면 늦게 온 알림이므로 무시한다.
+      const seq = Number.isSafeInteger(message.seq) ? message.seq : null
+      if (hadSession && seq !== null && sessionSeq !== null && sessionSeq >= seq) return
       if (hadSession) {
         endSession({ notice: { kind: 'replaced-elsewhere' } })
-      } else if (locks && state.status !== 'initializing') {
-        // 비로그인 탭은 새 쿠키로 세션을 가져온다 (잠금으로 직렬화). 차단 상태도 새 로그인으로 풀린다.
+      } else if (!coordinationUnavailable() && state.status !== 'initializing') {
+        // 비로그인 탭은 새 쿠키로 세션을 가져온다 (잠금으로 직렬화). 이 탭의 차단도 새 로그인으로 풀린다.
+        // 늦게 온 알림이어도 잠금 안에서 표식을 다시 확인하므로, 그 뒤의 불명확 결과를 무시하지 않는다.
         refreshBlocked = false
         if (state.notice?.kind === 'startup-unknown' || state.notice?.kind === 'reauth-required') {
           setState({ notice: null })
@@ -156,8 +273,11 @@ export function createAuthSession(options) {
   }
   channel?.addEventListener?.('message', onChannelMessage)
 
-  /** 잠금 안에서 실행. 잠금 자체를 얻지 못하면(SecurityError 등) fallback을 돌려준다 (거부하지 않음). */
-  function withLock(task, fallback) {
+  /**
+   * 잠금 안에서 실행. 잠금 자체를 얻지 못하면(SecurityError 등) LOCK_DENIED를 돌려주고 이 탭의 잠금 사용을 멈춘다.
+   * task가 시작된 뒤의 오류는 그대로 던진다.
+   */
+  function withLock(task) {
     let started = false
     let request
     try {
@@ -168,12 +288,20 @@ export function createAuthSession(options) {
         }),
       )
     } catch {
-      return Promise.resolve(fallback)
+      lockDenied = true
+      return Promise.resolve(LOCK_DENIED)
     }
     return request.catch((error) => {
       if (started) throw error
-      return fallback
+      lockDenied = true
+      return LOCK_DENIED
     })
+  }
+
+  /** 잠금을 쓸 수 있으면 잠금 안에서 locked를, 없거나 거부되면 direct를 실행한다. */
+  function withLockOrDirect(locked, direct) {
+    if (!locks || lockDenied) return direct()
+    return withLock(locked).then((result) => (result === LOCK_DENIED ? direct() : result))
   }
 
   /**
@@ -209,17 +337,30 @@ export function createAuthSession(options) {
     const stale = staleResult(staleToken)
     if (stale) return stale
     if (refreshBlocked) return { ok: false, outcome: 'blocked' }
+    // 잠금 안에서 origin 전체의 표식을 확인한다. 잠금을 기다리는 동안 다른 탭이 불명확 결과를 남겼을 수 있다
+    // (그 탭의 BroadcastChannel 알림보다 이 확인이 먼저일 수 있으므로 알림에 의존하지 않는다).
+    const barrierState = barrier.read()
+    if (barrierState !== 'clear') return applyBarrier(barrierState === 'set' ? 'uncertain-elsewhere' : 'barrier-unreadable')
+    // 잠금 안이므로 지금 쿠키 저장소의 쿠키는 이 순번의 로그인(또는 그 회전) 것이다.
+    const seqAtSend = barrier.readLoginSeq()
 
     const result = await callWithTimeout(refreshTimeoutMs, (signal) =>
       authClient.post('/auth/refresh', {}, { credentials: 'include', signal }),
     )
     // 응답을 기다리는 사이 세션이 끝났거나 새로 로그인했다면 늦은 결과로 상태를 되살리지 않는다.
-    if (gen !== generation) return { ok: false, outcome: 'superseded' }
+    // (요청은 이미 보냈으므로 결과가 불명확이면 세대와 관계없이 표식은 남긴다)
+    if (gen !== generation) {
+      if (!result.ok && classifyRefreshFailure(result.error, { timedOut: result.timedOut }).outcome === 'uncertain') {
+        markUncertain()
+      }
+      return { ok: false, outcome: 'superseded' }
+    }
 
     if (result.ok) {
       const token = parseTokenResponse(result.value)
       if (token) {
         storeToken(token)
+        sessionSeq = seqAtSend
         if (state.notice?.kind === 'refresh-unavailable') setState({ notice: null })
         return { ok: true, outcome: 'ok' }
       }
@@ -227,6 +368,30 @@ export function createAuthSession(options) {
       return applyFailure({ outcome: 'uncertain', cause: 'invalid-response' })
     }
     return applyFailure({ ...classifyRefreshFailure(result.error, { timedOut: result.timedOut }), error: result.error })
+  }
+
+  /** 표식 때문에 요청하지 않은 경우. 세션이 있던 탭은 재로그인 안내, 첫 로딩은 확인 실패 안내 */
+  function applyBarrier(cause) {
+    if (state.status === 'initializing') {
+      endSession({ notice: { kind: 'startup-unknown', cause } })
+    } else if (accessToken !== null || state.status === 'authenticated') {
+      endSession({ notice: { kind: 'reauth-required', cause } })
+    } else if (!state.notice) {
+      // 비로그인 탭(다른 탭 로그인 알림으로 시도한 경우 등): 새 세션을 가져올 수 없으니 재로그인을 안내한다.
+      setState({ notice: { kind: 'reauth-required', cause } })
+    }
+    return { ok: false, outcome: 'blocked', cause }
+  }
+
+  /**
+   * 회전 여부 불명확: 잠금을 놓기 전에(재발급 잠금 안에서 호출) 표식을 남긴다 → 다음에 잠금을 얻는 탭
+   * (이미 대기 중이던 탭·새 탭·새로고침)이 반드시 본다. 다른 탭 알림은 이미 열린 탭의 화면을 맞추기 위한 보조 수단이다.
+   * 쓰기에 실패하면 이 탭만 차단되고 다른 탭은 보호되지 않는다 (README 알려진 한계).
+   */
+  function markUncertain() {
+    refreshBlocked = true
+    barrier.set(now())
+    postMessage({ type: 'refresh-uncertain' })
   }
 
   function applyFailure(failure) {
@@ -246,10 +411,10 @@ export function createAuthSession(options) {
         notice: { kind: 'refresh-unavailable', cause, retry: 'refresh' },
       })
     } else {
-      refreshBlocked = true
       // 첫 로딩에서는 로그인한 적 없는 방문자일 수도 있으므로 "다시 로그인" 대신 확인 실패만 알린다.
       const startup = state.status === 'initializing'
       endSession({ notice: { kind: startup ? 'startup-unknown' : 'reauth-required', cause } })
+      markUncertain()
     }
     return { ok: false, ...failure }
   }
@@ -263,30 +428,40 @@ export function createAuthSession(options) {
     const stale = staleResult(staleToken)
     if (stale) return Promise.resolve(stale)
     if (refreshInflight) return refreshInflight
-    if (!locks) {
-      // 탭 사이 직렬화를 보장할 수 없으므로 자동 재발급을 하지 않는다.
-      endSession({ notice: { kind: 'reauth-required', cause: 'locks-unavailable' } })
-      return Promise.resolve({ ok: false, outcome: 'locks-unavailable' })
+    const unavailable = coordinationUnavailable()
+    if (unavailable) {
+      // 탭 사이 직렬화·차단을 보장할 수 없으므로 자동 재발급을 하지 않는다.
+      endSession({ notice: { kind: 'reauth-required', cause: unavailable } })
+      return Promise.resolve({ ok: false, outcome: unavailable })
     }
     const gen = generation
-    refreshInflight = withLock(() => performRefresh(gen, staleToken), {
-      ok: false,
-      outcome: 'locks-unavailable',
-    }).finally(() => {
-      refreshInflight = null
-      updateBusy()
-    })
+    refreshInflight = withLock(() => performRefresh(gen, staleToken))
+      .then((result) => (result === LOCK_DENIED ? applyLockDenied(gen) : result))
+      .finally(() => {
+        refreshInflight = null
+        updateBusy()
+      })
     updateBusy()
     return refreshInflight
+  }
+
+  /** 재발급 잠금이 거부됨: 요청하지 않았다. 잠금 없는 환경과 같이 처리하고 이후에는 잠금을 다시 시도하지 않는다. */
+  function applyLockDenied(gen) {
+    const result = { ok: false, outcome: 'locks-unavailable' }
+    if (gen !== generation) return result // 그 사이 로그인·종료가 있었다면 그 상태를 덮지 않는다
+    if (state.status === 'initializing') setState({ status: 'anonymous' }) // 첫 로딩은 잠금 없는 환경처럼 안내 없이
+    else endSession({ notice: { kind: 'reauth-required', cause: 'locks-unavailable' } })
+    return result
   }
 
   /** 첫 로딩: 쿠키가 있으면 공통 재발급으로 세션을 복원한다. 쿠키가 없을 때의 401은 조용히 비로그인 처리 */
   async function initialize() {
     if (state.status !== 'initializing') return { ok: state.status === 'authenticated', outcome: 'skipped' }
-    if (!locks) {
+    const unavailable = coordinationUnavailable()
+    if (unavailable) {
       // 자동 재발급을 하지 않는 환경: 안내 없이 비로그인으로 시작한다 (로그인은 가능).
       setState({ status: 'anonymous' })
-      return { ok: false, outcome: 'locks-unavailable' }
+      return { ok: false, outcome: unavailable }
     }
     const result = await refresh()
     if (state.status === 'initializing') setState({ status: 'anonymous' })
@@ -299,20 +474,31 @@ export function createAuthSession(options) {
    */
   function login({ email, password }) {
     if (loginInflight) return loginInflight
-    const performLogin = async () => {
+    const performLogin = async (serialized) => {
       const body = await authClient.post('/auth/login', { email, password }, { credentials: 'include' })
       const token = parseTokenResponse(body)
       if (!token) throw new TypeError('Invalid token response')
       generation += 1 // 이전 세대의 재발급 결과가 새 로그인을 덮어쓰지 않게 한다
       refreshBlocked = false
+      // 새 쿠키를 받았으므로 불명확 표식을 지운다. 잠금 안(다른 탭의 재발급과 직렬화)에서만 지운다.
+      // 잠금 없이 로그인했다면 표식을 남긴다: 이 탭은 어차피 자동 재발급을 하지 않고, 다른 탭은 fail closed.
+      // 지우기에 실패하면 표식이 남아 자동 재발급이 막힌다 (fail closed, 다시 로그인 필요).
+      if (serialized) barrier.clear()
+      // 순번은 잠금 안에서만 올린다. 잠금 없는 로그인·쓰기 실패면 순번 없이 알린다 → 받은 탭은 이전 세션을 끝낸다(fail closed).
+      const seq = serialized ? barrier.bumpLoginSeq() : null
       storeToken(token)
+      sessionSeq = seq
       setState({ notice: null })
       // 다른 탭: 이전 세션의 토큰을 버리고 새 쿠키로 다시 확인하게 한다 (토큰은 보내지 않음).
-      postMessage({ type: 'session-started' })
+      postMessage(seq === null ? { type: 'session-started' } : { type: 'session-started', seq })
       return { ok: true }
     }
     // 잠금 안에서 로그인해 다른 탭의 재발급(이전 쿠키)과 쿠키 갱신이 엇갈리지 않게 한다.
-    loginInflight = (locks ? withLock(performLogin, undefined).then((r) => r ?? performLogin()) : performLogin()).finally(() => {
+    // 잠금이 없거나 거부되면 잠금 없이 로그인한다 (로그인은 막지 않음). 그 탭은 자동 재발급을 하지 않는다.
+    loginInflight = withLockOrDirect(
+      () => performLogin(true),
+      () => performLogin(false),
+    ).finally(() => {
       loginInflight = null
       updateBusy()
     })
@@ -357,8 +543,9 @@ export function createAuthSession(options) {
   /** A-6 명시적 로그아웃. Web Locks로 재발급과 직렬화한다. */
   function logout() {
     if (logoutInflight) return logoutInflight
-    // 잠금을 얻지 못하는 환경에서는 잠금 없이 로그아웃한다 (자동 재발급도 하지 않으므로 겹칠 재발급이 없다).
-    logoutInflight = (locks ? withLock(performLogout, null).then((r) => r ?? performLogout()) : performLogout()).finally(() => {
+    // 잠금이 없거나 거부되면 잠금 없이 로그아웃한다. 그 탭은 자동 재발급을 하지 않으므로 탭 안에서 겹칠 재발급이 없다.
+    // 로그아웃은 쿠키를 회전시키지 않으므로 표식을 바꾸지 않는다.
+    logoutInflight = withLockOrDirect(performLogout, performLogout).finally(() => {
       logoutInflight = null
       updateBusy()
     })
@@ -387,7 +574,10 @@ export function createAuthSession(options) {
       return () => listeners.delete(listener)
     },
     getAccessToken: () => accessToken,
-    supportsLocks: Boolean(locks),
+    /** 자동 재발급 가능 여부 (Web Locks 사용 가능·거부되지 않음, 차단 표식 저장소 사용 가능) */
+    get supportsLocks() {
+      return coordinationUnavailable() === null
+    },
     initialize,
     login,
     refresh,

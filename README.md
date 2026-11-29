@@ -188,6 +188,9 @@ const { status, data, error, retry } = useAsyncData(() => fetchSomething())
   메모리 보관·HttpOnly 쿠키, A-5/A-6 credentials·JSON `{}`, 한 탭 Promise 공유, 동시 만료 1회 재발급·1회 재전송, 재전송 최대 1회,
   FormData 재전송·스트림 미재전송, 대기 중 취소, 두 탭 동시 만료(잠금 있음/없음 대조), 갱신 중 로그아웃, 종료 뒤 늦은 응답, REUSED 전파,
   Web Locks 미지원, 503 유지·재시도, 코드 없는 503·타임아웃 차단, 첫 로딩, 로그아웃 503·연결 실패
+- `authRefreshBarrier` — 같은 구성으로 회전 여부 불명확 뒤 origin 전체 차단: 잠금을 기다리던 탭(타임아웃·코드 없는 503, BroadcastChannel 유무),
+  이후 새 탭 첫 로딩 무요청, 안전한 503은 차단하지 않음, 로그인 성공으로만 해제, 늦은 `refresh-uncertain`·`session-started` 알림,
+  표식 읽기·쓰기 실패와 저장소 없음(fail closed), 표식에 비밀 없음, 기본 `window.localStorage` 사용, Web Locks 요청 거부(SecurityError)
 - `signup` — 입력 검증, A-1/A-2 중복·늦은 응답 무시·입력 변경 무효화·429, A-3 중복·약관·검증 오류 분류
 - `authMockIsolation` — `vite.config.js`가 개발 서버 + mock on에서만 인증 mock을 연결하는지, 실제 Vite 개발 서버 mock on/off 응답
 
@@ -198,17 +201,24 @@ API 명세 v2 §1(A-1~A-6)과 "FE 재발급 기준안"을 **개발용 mock으로
 - `src/auth/session.js` — 세션 상태. access token은 모듈 클로저(메모리)에만 두고 상태·URL·브라우저 저장소·로그에 남기지 않습니다.
   refresh는 HttpOnly 쿠키로만 오가며 JS가 읽지 않습니다(`credentials: 'include'`). A-5/A-6은 `Content-Type: application/json` + `{}`.
 - 첫 로딩에 공통 재발급(A-5) 1회. 쿠키가 없을 때의 401은 안내 없이 비로그인. 첫 로딩의 회전 여부 불명확은 "확인하지 못했습니다" 안내만(재로그인 강요 없음).
-- 로그인(A-4)도 잠금 안에서 실행해 다른 탭의 재발급과 쿠키 갱신이 엇갈리지 않게 하고, `session-started`(토큰 없음)를 알립니다.
+- 로그인(A-4)도 잠금 안에서 실행해 다른 탭의 재발급과 쿠키 갱신이 엇갈리지 않게 하고, `session-started`(토큰 없음, 로그인 순번만)를 알립니다.
   비로그인 탭은 새 쿠키로 세션을 가져오고, 이전 세션 토큰을 가진 탭은 그 로그인을 끝냅니다(다른 계정 상태를 이어 쓰지 않음).
+  그 로그인 뒤의 쿠키로 이미 세션을 얻은 탭은 늦게 도착한 알림을 무시합니다(localStorage `agrihungry-auth-login-seq`, 잠금 안에서만 증가하는 정수).
 - 만료 응답을 받은 요청의 토큰이 이미 지워졌다면(로그아웃·다른 탭 종료·이 탭 정보 지우기) 재발급하지 않습니다(세션 부활 방지).
 - `src/auth/authFetch.js` — `apiClient`의 fetch 래퍼. 401 `AUTH_TOKEN_EXPIRED`에서만 재발급 후 원 요청을 **한 번만** 다시 보냅니다.
   401 `AUTH_UNAUTHORIZED`는 세션 종료. 로그인·재발급·로그아웃은 래퍼 없는 별도 클라이언트(`authClient`)라 재귀하지 않습니다.
 - 한 탭: 진행 중 재발급 Promise 공유. 여러 탭: Web Locks(`agrihungry-auth-session`)로 재발급·명시적 로그아웃 직렬화.
   잠금을 얻은 뒤 세션 세대·토큰을 다시 확인하고, 세션이 끝난 뒤 도착한 응답은 버립니다(로그아웃을 되살리지 않음).
 - 세션 종료(로그아웃 성공, A-5의 `AUTH_UNAUTHORIZED`·`AUTH_REFRESH_REUSED`)는 `BroadcastChannel`(`agrihungry-auth`)로 다른 탭에 알립니다. 메시지에는 종류·사유만 있습니다.
-- Web Locks 미지원(예: `http://<LAN IP>`처럼 보안 컨텍스트가 아닌 주소) → 첫 로딩은 안내 없이 비로그인, 로그인은 가능, 만료 시 자동 재발급 없이 재로그인 안내.
-- 재발급 503: problem+json `AUTH_STATE_UNAVAILABLE`이면 세션 유지 + 일시 장애 안내 + `다시 시도`.
-  코드 없는 503(프록시)·타임아웃(8초)·연결 끊김·기타 응답은 회전 여부 불명확 → 같은 쿠키로 자동 재시도하지 않고 재로그인 안내(재로그인 전까지 이 탭의 자동 재발급 차단).
+- Web Locks 미지원(예: `http://<LAN IP>`처럼 보안 컨텍스트가 아닌 주소)·잠금 요청 거부(SecurityError)·localStorage 접근 불가
+  → 첫 로딩은 안내 없이 비로그인, 로그인·로그아웃은 잠금 없이 가능, 만료 시 자동 재발급 없이 재로그인 안내. 거부된 탭은 잠금을 다시 요청하지 않습니다.
+- 재발급 503: problem+json `AUTH_STATE_UNAVAILABLE`이면 세션 유지 + 일시 장애 안내 + `다시 시도`. 이 응답은 회전을 시작하지 않았다는 **가정**(아래 팀 확인 대상)이며 차단 표식을 남기지 않습니다.
+  코드 없는 503(프록시)·타임아웃(8초)·연결 끊김·기타 응답은 회전 여부 불명확 → 같은 쿠키로 자동 재시도하지 않고 재로그인 안내.
+- 불명확 차단은 origin 전체에 적용됩니다. 재발급 잠금 안에서 localStorage `agrihungry-auth-refresh-barrier`(값 `{"v":1,"at":<ms>}`, 토큰·쿠키·계정·세션 식별자 없음)를
+  쓴 뒤 잠금을 놓고, 모든 재발급은 잠금을 얻은 뒤 이 표식을 다시 읽습니다. 그래서 이미 잠금을 기다리던 탭, 새로 연 탭, 새로고침한 탭도
+  소비됐을 수 있는 쿠키를 보내지 않습니다(BroadcastChannel `refresh-uncertain` 알림은 열린 탭의 화면을 맞추는 보조 수단일 뿐).
+  표식은 잠금 안에서 성공한 명시적 로그인(A-4)만 지웁니다. 실패한 로그인·로그아웃·시간 경과로는 지우지 않고, 읽을 수 없거나 형태가 다른 값도 차단으로 봅니다(fail closed).
+  늦게 도착한 `refresh-uncertain`은 표식이 이미 지워졌으면 무시합니다(그 뒤의 새 로그인을 끝내지 않음).
 - 로그아웃은 만료된 것으로 아는 access를 보내지 않고, `AUTH_TOKEN_EXPIRED`를 받으면 재발급(쿠키 회전) 없이 refresh 쿠키만으로 한 번 더 보냅니다
   (mock은 만료 access를 거절하는 엄격한 변형으로 구현).
 - 로그아웃 503·연결 실패: 서버 폐기를 주장하지 않고 로그인 상태 유지 + `로그아웃 다시 시도`(A-6은 이미 끝난 세션에도 204) 또는 `이 탭에서만 로그인 정보 지우기`.
@@ -249,12 +259,18 @@ refresh는 `HttpOnly; SameSite=Lax; Path=/api/v1/auth` mock 쿠키입니다. 이
 - A-6이 만료된 access + 유효 refresh 쿠키에서 204를 주는지(가안). FE는 `AUTH_TOKEN_EXPIRED`면 쿠키만으로 1회 재시도, 401 `AUTH_UNAUTHORIZED`/`AUTH_REFRESH_REUSED`는 종료, 그 외 401은 실패로 표시
 - 같은 브라우저에서 다른 탭이 새로 로그인했을 때 기존 탭 처리(현재: 이전 로그인 종료 안내)
 - 운영 도메인·쿠키 속성(Secure, Path), 허용 Origin
-- Web Locks 미지원 환경의 재로그인 안내(명세 초기안)
+- Web Locks 미지원·잠금 거부·localStorage 접근 불가 환경의 재로그인 안내(명세 초기안의 확장)
+- 회전 여부 불명확 표식을 localStorage에 두는 방식(비밀 아닌 값, 시간 만료 없음, 명시적 로그인으로만 해제)
 
 ### 알려진 한계
 
 - 다른 탭의 로그아웃 알림보다 먼저 잠금을 얻은 탭은 삭제된 쿠키로 A-5를 보내 401을 받고 스스로 종료합니다(세션을 되살리지는 않음).
-- 회전 여부 불명확 후 새로고침하면 첫 로딩 재발급이 같은 쿠키를 한 번 더 쓰므로 서버가 REUSED로 세션을 폐기할 수 있습니다(재로그인 필요라는 결과는 같음).
+- 불명확 표식은 FE origin 단위입니다. refresh 쿠키를 공유하는 다른 FE origin, 이 수정 전 빌드를 연 탭, 이 앱의 `login()`을 거치지 않고 쿠키를 바꾸는 흐름
+  (W14 소셜 로그인 `SUCCESS` 콜백 등)은 표식을 모릅니다. 소셜 콜백을 연결할 때 표식 해제 여부를 함께 정해야 합니다(그전까지는 표식이 남아 재로그인 필요 = fail closed).
+- 표식 쓰기가 실패하면(용량 초과 등, 읽기는 가능) 그 탭만 차단되고 다른 탭·새 탭은 같은 쿠키로 한 번 더 요청할 수 있습니다(서버는 REUSED로 세션을 폐기 → 재로그인).
+  표식 지우기가 실패하면 표식이 남아 자동 재발급이 막힙니다(재로그인 필요).
+- Web Locks가 거부된 탭의 잠금 없는 로그인·로그아웃은 잠금을 쓰는 다른 탭의 재발급과 직렬화되지 않습니다. 잠금 없는 로그인은 표식을 지우지 않고
+  순번 없이 `session-started`를 보내므로 다른 탭은 이전 세션을 끝냅니다(fail closed).
 - access 만료 전 선제 재발급은 하지 않습니다(명세: `AUTH_TOKEN_EXPIRED`에서만 진입).
 - 실제 백엔드·브라우저 쿠키 정책(SameSite, Secure, CORS credentials)은 W07/W08 연동 시 확인해야 합니다.
 

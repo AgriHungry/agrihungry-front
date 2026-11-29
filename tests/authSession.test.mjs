@@ -3,9 +3,9 @@ import { after, before, beforeEach, describe, it } from 'node:test'
 import { ApiError, isAbortError } from '../src/api/ApiError.js'
 import { createHttpClient } from '../src/api/httpClient.js'
 import { createAuthFetch } from '../src/auth/authFetch.js'
-import { createAuthSession } from '../src/auth/session.js'
+import { createAuthSession, LOGIN_SEQ_KEY, REFRESH_BARRIER_KEY } from '../src/auth/session.js'
 import { MOCK_ACCOUNT, REFRESH_COOKIE } from '../mock-server/authMock.js'
-import { createBrowser, createChannelHub, createLockManager, createTab, delay, startMockServer } from './helpers/authHarness.mjs'
+import { createBrowser, createChannelHub, createLockManager, createMemoryStorage, createTab, delay, startMockServer } from './helpers/authHarness.mjs'
 
 /**
  * SCRUM-23 인증 세션 회귀 테스트.
@@ -116,7 +116,7 @@ describe('AUTH_TOKEN_EXPIRED 재발급과 원 요청 재전송', () => {
         headers: { 'Content-Type': 'application/problem+json' },
       })
     }
-    const session = createAuthSession({ authClient: createHttpClient({ fetch: stub }), locks: createLockManager(), channel: null })
+    const session = createAuthSession({ authClient: createHttpClient({ fetch: stub }), locks: createLockManager(), channel: null, storage: createMemoryStorage() })
     await session.login({ email: 'a@b.c', password: 'x' })
     const api = createHttpClient({ fetch: createAuthFetch({ session, fetch: stub }) })
     await assert.rejects(api.get('/members/me'), (e) => e.status === 401 && e.code === 'AUTH_TOKEN_EXPIRED')
@@ -140,7 +140,7 @@ describe('AUTH_TOKEN_EXPIRED 재발급과 원 요청 재전송', () => {
       }
       return Response.json({ ok: true })
     }
-    const session = createAuthSession({ authClient: createHttpClient({ fetch: stub }), locks: createLockManager(), channel: null })
+    const session = createAuthSession({ authClient: createHttpClient({ fetch: stub }), locks: createLockManager(), channel: null, storage: createMemoryStorage() })
     await session.login({ email: 'a@b.c', password: 'x' })
     const api = createHttpClient({ fetch: createAuthFetch({ session, fetch: stub }) })
     const form = new FormData()
@@ -266,7 +266,7 @@ describe('여러 탭: Web Locks 직렬화와 BroadcastChannel 종료 알림', ()
       if (path.endsWith('/auth/refresh')) await new Promise((r) => (release = r))
       return Response.json({ accessToken: `late-${path}`, tokenType: 'Bearer', expiresIn: 1800 })
     }
-    const session = createAuthSession({ authClient: createHttpClient({ fetch: stub }), locks: createLockManager(), channel: hub.create() })
+    const session = createAuthSession({ authClient: createHttpClient({ fetch: stub }), locks: createLockManager(), channel: hub.create(), storage: createMemoryStorage() })
     await session.login({ email: 'a@b.c', password: 'x' })
     const other = hub.create()
     const pending = session.refresh()
@@ -337,7 +337,7 @@ describe('503과 회전 여부 불명확', () => {
     assert.equal((await a.session.refresh()).ok, true, '다시 로그인하면 재발급할 수 있다')
   })
 
-  it('타임아웃(응답 유실): 재시도하지 않고 재로그인 안내. 같은 쿠키를 다시 쓰면 서버는 재사용으로 본다', async () => {
+  it('타임아웃(응답 유실): 재시도하지 않고 재로그인 안내. 새로 연 탭·새로고침도 소비됐을 수 있는 쿠키를 보내지 않는다', async () => {
     const { browser, tabs } = await loggedInBrowser({ refreshTimeoutMs: 100 })
     const [a] = tabs
     server.control('refresh-timeout')
@@ -348,11 +348,22 @@ describe('503과 회전 여부 불명확', () => {
     assert.equal(server.counters().refresh - before, 1)
     assert.equal(a.session.getState().status, 'anonymous')
     assert.equal((await a.session.refresh()).outcome, 'blocked')
-    // 같은 브라우저에서 새로 연 탭이 소비된 쿠키로 재발급하면 세션이 폐기된다 → 자동 재시도를 하지 않는 이유
-    await delay(400)
-    const fresh = createTab(browser)
-    const startup = await fresh.session.initialize()
-    assert.equal(startup.cause, 'reused')
+    await delay(400) // 서버는 회전을 끝내고 늦은 응답을 보냈다 (탭은 이미 취소)
+    // 같은 브라우저(같은 localStorage)에서 새로 연 탭·새로고침한 탭: 기본 구성 그대로 첫 로딩
+    for (const fresh of [createTab(browser), createTab(browser)]) {
+      const startup = await fresh.session.initialize()
+      assert.equal(startup.outcome, 'blocked')
+      assert.equal(fresh.session.getState().status, 'anonymous')
+      assert.equal(fresh.session.getState().notice.kind, 'startup-unknown')
+    }
+    assert.equal(server.counters().refresh - before, 1, '불명확 뒤 추가 재발급 요청 없음')
+    const [session] = server.mock.snapshot().sessions
+    assert.equal(session.active, true, '재사용 검출로 서버 세션이 폐기되지 않는다')
+    // 저장소의 표식에는 토큰·쿠키 값이 없다
+    const stored = JSON.stringify([...browser.storage.data])
+    assert.deepEqual([...browser.storage.data.keys()].sort(), [LOGIN_SEQ_KEY, REFRESH_BARRIER_KEY].sort())
+    assert.deepEqual(Object.keys(JSON.parse(browser.storage.data.get(REFRESH_BARRIER_KEY))), ['v', 'at'])
+    for (const cookie of browser.cookies.values()) assert.ok(!stored.includes(cookie.value))
   })
 
   it('첫 로딩: 쿠키가 없으면 안내 없이 비로그인, 쿠키가 있으면 세션 복원', async () => {
@@ -394,7 +405,7 @@ describe('503과 회전 여부 불명확', () => {
     }
     const hub = createChannelHub()
     const locks = createLockManager()
-    const session = createAuthSession({ authClient: createHttpClient({ fetch: stub }), locks, channel: hub.create() })
+    const session = createAuthSession({ authClient: createHttpClient({ fetch: stub }), locks, channel: hub.create(), storage: createMemoryStorage() })
     await session.login({ email: 'a@b.c', password: 'x' })
     let unlock
     const holder = locks.request('agrihungry-auth-session', () => new Promise((r) => (unlock = r))) // 다른 탭이 로그아웃 중
@@ -430,7 +441,7 @@ describe('A-6 로그아웃 실패', () => {
       if (String(url).endsWith('/auth/logout')) throw new TypeError('Failed to fetch')
       return Response.json({ accessToken: 'tok', tokenType: 'Bearer', expiresIn: 1800 })
     }
-    const session = createAuthSession({ authClient: createHttpClient({ fetch: stub }), locks: createLockManager(), channel: null })
+    const session = createAuthSession({ authClient: createHttpClient({ fetch: stub }), locks: createLockManager(), channel: null, storage: createMemoryStorage() })
     await session.login({ email: 'a@b.c', password: 'x' })
     assert.deepEqual(await session.logout(), { ok: false, cause: 'uncertain' })
     assert.equal(session.getState().status, 'authenticated')
@@ -462,7 +473,7 @@ describe('코드 리뷰 후속 회귀', () => {
     for (const end of ['local-clear', 'broadcast']) {
       gated = false
       const hub = createChannelHub()
-      const session = createAuthSession({ authClient: createHttpClient({ fetch: stub }), locks: createLockManager(), channel: hub.create() })
+      const session = createAuthSession({ authClient: createHttpClient({ fetch: stub }), locks: createLockManager(), channel: hub.create(), storage: createMemoryStorage() })
       await session.login({ email: 'a@b.c', password: 'x' })
       const api = createHttpClient({ fetch: createAuthFetch({ session, fetch: stub }) })
       const pending = api.get('/members/me')
@@ -506,7 +517,7 @@ describe('코드 리뷰 후속 회귀', () => {
     assert.equal(b.session.getState().status, 'anonymous', '이전 세션 토큰을 이어 쓰지 않는다')
     assert.equal(b.session.getState().notice.kind, 'replaced-elsewhere')
     assert.ok(!JSON.stringify(hub.sent).includes(oldToken))
-    assert.ok(hub.sent.every((m) => Object.keys(m).every((k) => k === 'type' || k === 'reason')))
+    assert.ok(hub.sent.every((m) => Object.keys(m).every((k) => ['type', 'reason', 'seq'].includes(k))))
   })
 
   it('Web Locks가 없으면 첫 로딩은 요청 없이 안내 없는 비로그인이다', async () => {

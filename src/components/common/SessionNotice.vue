@@ -10,6 +10,8 @@ const REAUTH_TEXT = {
   reused: '보안을 위해 로그인이 종료되었습니다. 다시 로그인해 주세요.',
   unauthorized: '로그인이 종료되었습니다. 다시 로그인해 주세요.',
   'locks-unavailable': '이 브라우저에서는 로그인 유지를 지원하지 않습니다. 다시 로그인해 주세요.',
+  'storage-unavailable': '이 브라우저 설정에서는 로그인 유지를 지원하지 않습니다. 다시 로그인해 주세요.',
+  'uncertain-elsewhere': '로그인 상태를 확인하지 못해 보안을 위해 로그인 유지를 멈췄습니다. 다시 로그인해 주세요.',
 }
 
 const view = computed(() => {

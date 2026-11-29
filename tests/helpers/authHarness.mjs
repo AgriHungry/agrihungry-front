@@ -64,7 +64,33 @@ export function createBrowser(origin) {
     }
     return response
   }
-  return { fetch: browserFetch, cookies, requests }
+  // 같은 origin의 탭들이 공유하는 localStorage 대역 (새로 연 탭·새로고침에도 남는다)
+  return { fetch: browserFetch, cookies, requests, storage: createMemoryStorage() }
+}
+
+/**
+ * localStorage 대역. failRead·failWrite를 켜면 실제 브라우저의 SecurityError·QuotaExceededError처럼 던진다.
+ */
+export function createMemoryStorage() {
+  const data = new Map()
+  const storage = {
+    failRead: false,
+    failWrite: false,
+    data,
+    getItem(key) {
+      if (storage.failRead) throw new DOMException('denied', 'SecurityError')
+      return data.has(key) ? data.get(key) : null
+    },
+    setItem(key, value) {
+      if (storage.failWrite) throw new DOMException('quota', 'QuotaExceededError')
+      data.set(key, String(value))
+    },
+    removeItem(key) {
+      if (storage.failWrite) throw new DOMException('denied', 'SecurityError')
+      data.delete(key)
+    },
+  }
+  return storage
 }
 
 /** 같은 origin의 Web Locks 대역: 이름별 배타 잠금, 요청 순서대로 부여 */
@@ -127,6 +153,7 @@ export function createTab(browser, { locks, hub, baseUrl = '/api/v1', ...session
     authClient,
     locks: locks === undefined ? createLockManager() : locks,
     channel: hub ? hub.create() : null,
+    storage: browser.storage,
     ...sessionOptions,
   })
   const api = createHttpClient({ baseUrl, fetch: createAuthFetch({ session, fetch: browser.fetch }) })

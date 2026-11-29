@@ -97,7 +97,7 @@ onBeforeUnmount(() => clearInterval(timer))
           안내: <code data-testid="auth-notice">{{ auth.notice ? `${auth.notice.kind}${auth.notice.cause ? ` (${auth.notice.cause})` : ''}` : '-' }}</code>
         </li>
         <li>access token: <code>{{ authSession.getAccessToken() && auth.status === 'authenticated' ? '메모리에 있음' : '없음' }}</code> · 만료 예정 {{ expiresAtText }}</li>
-        <li>Web Locks: <code>{{ authSession.supportsLocks ? '지원' : '미지원 (자동 재발급 안 함)' }}</code></li>
+        <li>탭 간 조정(Web Locks·localStorage 표식): <code>{{ authSession.supportsLocks ? '사용 가능' : '사용 불가 (자동 재발급 안 함)' }}</code></li>
       </ul>
       <div class="toolbar">
         <RouterLink v-if="auth.status !== 'authenticated'" to="/login" class="button">로그인</RouterLink>
