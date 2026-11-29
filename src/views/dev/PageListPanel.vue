@@ -1,5 +1,6 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
+import { toPageNumber } from '@/api/pagination'
 import AsyncContent from '@/components/common/AsyncContent.vue'
 import { usePageList } from '@/composables/usePageList'
 import { createDevApi } from '@/mocks/api/devApi'
@@ -27,7 +28,24 @@ const pager = usePageList(
 const { status, data, error, nav } = pager
 
 const jumpTo = ref('')
+const jumpError = ref('')
+// 입력을 고치거나(@input) 다른 방법으로 페이지가 바뀌면 이전 안내를 지운다.
+watch(
+  () => pager.page.value,
+  () => {
+    jumpError.value = ''
+  },
+)
+function onJumpInput() {
+  jumpError.value = ''
+}
 function onJump() {
+  // 잘못된 입력('2abc', '2.9', '1e2' 등)은 요청하지 않고 안내만 한다.
+  if (toPageNumber(jumpTo.value) === null) {
+    jumpError.value = '1 이상의 정수 페이지 번호를 입력해 주세요.'
+    return
+  }
+  jumpError.value = ''
   pager.goTo(jumpTo.value)
 }
 function failNextWith503() {
@@ -55,11 +73,21 @@ function failNextWith503() {
       <button type="button" class="button button--secondary" :disabled="!nav.canLast" @click="pager.last">마지막</button>
       <form class="inline-form" @submit.prevent="onJump">
         <label for="page-jump">페이지</label>
-        <input id="page-jump" v-model="jumpTo" class="input" inputmode="numeric" size="4" />
+        <input
+          id="page-jump"
+          v-model="jumpTo"
+          class="input"
+          inputmode="numeric"
+          size="4"
+          :aria-invalid="jumpError ? 'true' : undefined"
+          @input="onJumpInput"
+          aria-describedby="page-jump-error"
+        />
         <button type="submit" class="button button--secondary">이동</button>
       </form>
       <button type="button" class="button button--secondary" @click="failNextWith503">다음 요청 503</button>
     </div>
+    <p id="page-jump-error" class="muted" role="status" data-testid="jump-error">{{ jumpError }}</p>
 
     <AsyncContent
       :status="status"

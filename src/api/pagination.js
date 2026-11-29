@@ -12,18 +12,24 @@ import { ApiError } from './ApiError.js'
 export const DEFAULT_PAGE_SIZE = 20
 export const MAX_PAGE_SIZE = 100
 
-const isInt = (v) => Number.isInteger(v)
+/** BE PageParams.page는 Java Integer이므로 요청 page 상한도 같게 둔다. */
+export const MAX_PAGE_NUMBER = 2_147_483_647
 
-/** 페이지 응답 형식을 확인한다. 계약과 다르면 ApiError(kind 'parse'). */
+const isNonNegativeInt = (v) => Number.isSafeInteger(v) && v >= 0
+const inRange = (v, min, max) => Number.isSafeInteger(v) && v >= min && v <= max
+
+/**
+ * 페이지 응답 형식을 확인한다 (BE PageParams/PageResponse 제약).
+ * page 1~Integer 최대, size 1~100, totalElements·totalPages 0 이상 정수. 계약과 다르면 ApiError(kind 'parse').
+ */
 export function normalizePageResponse(raw) {
   if (
     !raw ||
     !Array.isArray(raw.content) ||
-    !isInt(raw.page) ||
-    raw.page < 1 ||
-    !isInt(raw.size) ||
-    !isInt(raw.totalElements) ||
-    !isInt(raw.totalPages)
+    !inRange(raw.page, 1, MAX_PAGE_NUMBER) ||
+    !inRange(raw.size, 1, MAX_PAGE_SIZE) ||
+    !isNonNegativeInt(raw.totalElements) ||
+    !isNonNegativeInt(raw.totalPages)
   ) {
     throw new ApiError({ kind: 'parse', status: 200, cause: new TypeError('PageResponse 형식이 올바르지 않습니다.') })
   }
@@ -70,8 +76,18 @@ export function pageNavigation({ page, totalPages }) {
   }
 }
 
-/** 사용자가 입력한 페이지 번호를 1 이상의 정수로 정리한다. 유효하지 않으면 null. */
+/**
+ * 페이지 번호 입력을 1~MAX_PAGE_NUMBER의 정수로 정리한다. 유효하지 않으면 null.
+ * 문자열은 앞뒤 공백을 제외하고 숫자만 허용한다 ('2abc', '2.9', '1e2', '-1', 정밀도를 넘는 큰 수는 거부).
+ */
 export function toPageNumber(value) {
-  const n = typeof value === 'number' ? value : Number.parseInt(String(value ?? ''), 10)
-  return Number.isInteger(n) && n >= 1 ? n : null
+  let n
+  if (typeof value === 'number') {
+    n = value
+  } else if (typeof value === 'string' && /^\s*\d+\s*$/.test(value)) {
+    n = Number(value.trim())
+  } else {
+    return null
+  }
+  return inRange(n, 1, MAX_PAGE_NUMBER) ? n : null
 }

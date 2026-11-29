@@ -8,6 +8,8 @@ import { normalizePageResponse, pageNavigation, toPageNumber } from '../api/pagi
  * - page는 1부터. 처음/이전/다음/마지막 이동을 제공한다.
  * - 범위를 벗어난 유효 페이지는 status 'empty'와 함께 이동 버튼으로 복귀할 수 있다.
  * - 빠른 연속 이동은 마지막 요청만 반영한다 (이전 요청은 AbortSignal로 취소 + 응답 무시).
+ * - 잘못된 페이지 입력('2abc', '2.9', 0 등)은 요청하지 않는다. 유효하지만 범위 밖인 page(예: 99)는 요청한다.
+ * - scope 종료 시 진행 중 요청을 무효화한다 (signal을 무시한 응답도 반영하지 않음).
  *
  * @param {(params: { page: number, size: number, signal: AbortSignal }) => Promise<unknown>} fetchPage
  * @param {{ size?: number, initialPage?: number, immediate?: boolean }} [options]
@@ -53,7 +55,14 @@ export function usePageList(fetchPage, options = {}) {
   const last = () => (nav.value.canLast ? goTo(nav.value.lastPage) : undefined)
   const retry = () => goTo(page.value)
 
-  if (getCurrentScope()) onScopeDispose(() => controller?.abort())
+  if (getCurrentScope()) {
+    onScopeDispose(() => {
+      // signal을 무시하는 전송 계층이 나중에 응답해도 반영되지 않도록 요청을 무효화한다.
+      requestId += 1
+      controller?.abort()
+      if (status.value === 'loading') status.value = 'idle'
+    })
+  }
   if (immediate) goTo(page.value)
 
   return {

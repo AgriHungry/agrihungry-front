@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { ApiError, isAbortError } from '../src/api/ApiError.js'
-import { buildUrl, createHttpClient } from '../src/api/httpClient.js'
+import { buildUrl, createHttpClient, mergeHeaders } from '../src/api/httpClient.js'
 
 /** 호출을 기록하고 정해진 Response를 돌려주는 fetch 대역 */
 function stubFetch(respond) {
@@ -52,7 +52,7 @@ describe('createHttpClient', () => {
     assert.deepEqual(await client.get('/members/me'), { memberId: 7 })
     assert.equal(calls[0].url, '/api/v1/members/me')
     assert.equal(calls[0].init.method, 'GET')
-    assert.match(calls[0].init.headers.Accept, /application\/problem\+json/)
+    assert.match(new Headers(calls[0].init.headers).get('accept'), /application\/problem\+json/)
   })
 
   it('204 무본문은 JSON을 파싱하지 않고 null을 반환한다', async () => {
@@ -68,7 +68,7 @@ describe('createHttpClient', () => {
     await client.patch('/members/me', { nickname: '영농새내기' }, { signal: controller.signal })
     assert.equal(calls[0].url, 'https://api.example.com/api/v1/members/me')
     assert.equal(calls[0].init.body, '{"nickname":"영농새내기"}')
-    assert.equal(calls[0].init.headers['Content-Type'], 'application/json')
+    assert.equal(new Headers(calls[0].init.headers).get('content-type'), 'application/json')
     assert.equal(calls[0].init.signal, controller.signal)
     assert.equal(calls[0].init.credentials, 'include')
   })
@@ -173,5 +173,92 @@ describe('createHttpClient', () => {
     assert.ok(error instanceof ApiError)
     assert.equal(error.kind, 'parse')
     assert.equal(error.status, 200)
+  })
+
+  describe('headers (표준 HeadersInit, 대소문자 무시, 요청 > 기본 > Accept)', () => {
+    const sentAt = (calls, i = 0) => new Headers(calls[i].init.headers)
+
+    it('요청 Headers 인스턴스가 기본 Authorization을 덧붙이지 않고 덮어쓰며 다른 값도 유지한다', async () => {
+      const { fetch, calls } = stubFetch(() => Response.json({}))
+      const client = createHttpClient({ fetch, headers: { Authorization: 'Bearer first', 'X-Client': 'web' } })
+      await client.get('/a', {
+        headers: new Headers({ authorization: 'Bearer second', 'x-demo': 'retained' }),
+      })
+      const h = sentAt(calls)
+      assert.equal(h.get('authorization'), 'Bearer second')
+      assert.equal(h.get('x-demo'), 'retained')
+      assert.equal(h.get('x-client'), 'web') // 남은 기본값 유지
+      assert.match(h.get('accept'), /application\/json/)
+    })
+
+    it('대소문자가 다른 객체·튜플 요청 headers도 같은 이름으로 덮어쓴다', async () => {
+      const { fetch, calls } = stubFetch(() => Response.json({}))
+      const client = createHttpClient({ fetch, headers: new Headers({ authorization: 'Bearer first' }) })
+      await client.get('/a', { headers: { AUTHORIZATION: 'Bearer plain' } })
+      await client.get('/a', {
+        headers: [
+          ['Authorization', 'Bearer tuple'],
+          ['ACCEPT', 'application/json'],
+        ],
+      })
+      assert.equal(sentAt(calls, 0).get('authorization'), 'Bearer plain')
+      assert.equal(sentAt(calls, 1).get('authorization'), 'Bearer tuple')
+      assert.equal(sentAt(calls, 1).get('accept'), 'application/json') // 내장 Accept도 덮어쓸 수 있음
+    })
+
+    it('JSON 본문: Content-Type이 없을 때만 application/json, 어떤 대소문자로든 지정하면 유지', async () => {
+      const { fetch, calls } = stubFetch(() => new Response(null, { status: 204 }))
+      const client = createHttpClient({ fetch })
+      await client.patch('/a', { x: 1 })
+      await client.patch('/a', { x: 1 }, { headers: { 'CONTENT-TYPE': 'application/merge-patch+json' } })
+      await client.post('/a', new URLSearchParams({ q: '1' }))
+      assert.equal(sentAt(calls, 0).get('content-type'), 'application/json')
+      assert.equal(sentAt(calls, 1).get('content-type'), 'application/merge-patch+json')
+      assert.equal(sentAt(calls, 2).has('content-type'), false) // 비JSON 본문은 fetch가 정함
+    })
+
+    it('기본 headers의 Content-Type도 존중하고, 본문이 없으면 Content-Type을 추가하지 않는다', async () => {
+      const { fetch, calls } = stubFetch(() => new Response(null, { status: 204 }))
+      const client = createHttpClient({ fetch, headers: [['content-type', 'application/vnd.agri+json']] })
+      await client.post('/a', { x: 1 })
+      assert.equal(sentAt(calls).get('content-type'), 'application/vnd.agri+json')
+      const bare = stubFetch(() => new Response(null, { status: 204 }))
+      await createHttpClient({ fetch: bare.fetch }).delete('/a')
+      assert.equal(sentAt(bare.calls).has('content-type'), false)
+    })
+
+    it('잘못된 header 이름은 동기 throw가 아니라 request()의 거부로 전달된다', async () => {
+      const { fetch, calls } = stubFetch(() => Response.json({}))
+      const client = createHttpClient({ fetch })
+      let syncThrown = false
+      let result
+      try {
+        result = client.get('/a', { headers: { 'bad name': 'x' } })
+      } catch {
+        syncThrown = true
+      }
+      assert.equal(syncThrown, false)
+      await assert.rejects(result, TypeError)
+      await assert.rejects(client.get('/a', { headers: [['bad name', 'x']] }), TypeError)
+      assert.equal(calls.length, 0) // 요청은 보내지 않는다
+    })
+
+    it('한 source 안의 같은 이름은 Headers 표준대로 합쳐지고, source 사이에서는 덮어쓴다', async () => {
+      const { fetch, calls } = stubFetch(() => Response.json({}))
+      const client = createHttpClient({ fetch, headers: { 'X-Trace': 'default' } })
+      await client.get('/a', {
+        headers: [
+          ['X-Trace', 'a'],
+          ['x-trace', 'b'],
+        ],
+      })
+      assert.equal(sentAt(calls).get('x-trace'), 'a, b') // 기본값 'default'는 남지 않는다
+    })
+
+    it('mergeHeaders 우선순위: 뒤의 source가 앞을 덮어쓴다', () => {
+      const h = mergeHeaders({ accept: 'text/plain', 'x-a': '1' }, [['X-A', '2']], undefined)
+      assert.equal(h.get('accept'), 'text/plain')
+      assert.equal(h.get('x-a'), '2')
+    })
   })
 })

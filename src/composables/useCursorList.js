@@ -39,9 +39,17 @@ export function useCursorList(fetchPage, options = {}) {
     const params = { size, signal: controller.signal }
     if (!isFirst) params.cursor = nextCursor.value // 그대로 전달
 
+    // fetchPage가 동기적으로 throw해도 거부된 Promise로 바꿔, pending이 설치된 뒤 비동기로 정리되게 한다.
+    let response
+    try {
+      response = Promise.resolve(fetchPage(params))
+    } catch (err) {
+      response = Promise.reject(err)
+    }
+
     const run = (async () => {
       try {
-        const result = normalizeCursorResponse(await fetchPage(params))
+        const result = normalizeCursorResponse(await response)
         if (gen !== generation) return
         const seen = getKey ? new Set(items.value.map(getKey)) : null
         const added = seen ? result.content.filter((item) => !seen.has(getKey(item))) : result.content
@@ -57,7 +65,8 @@ export function useCursorList(fetchPage, options = {}) {
         if (isFirst) status.value = 'error'
         else moreStatus.value = 'error'
       } finally {
-        if (gen === generation) pending = null
+        // await가 항상 한 번은 양보하므로 이 시점에는 pending = run 이 이미 설정돼 있다.
+        if (pending === run) pending = null
       }
     })()
     pending = run

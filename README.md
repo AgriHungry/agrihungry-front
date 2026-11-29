@@ -106,7 +106,7 @@ VITE_API_BASE_URL=/custom/api npm run build && VITE_API_BASE_URL=/custom/api npm
 | `/dev/api-pages` | `GET …/posts?page=1&size=10` → 10건, totalElements 45, totalPages 5. `처음`·`이전` 비활성 |
 | `다음` / `마지막` / `이전` / `처음` | page 2 → 5(5건, `다음`·`마지막` 비활성) → 4 → 1. 비활성 버튼은 요청하지 않음 |
 | `/dev/api-pages?list=posts&page=99` | 200 + 빈 content → "이 페이지에는 항목이 없습니다"(마지막 5페이지 안내). `이전` → 5페이지 |
-| `페이지` 입력 + `이동` | 입력한 페이지 요청 (1 미만·숫자가 아니면 무시) |
+| `페이지` 입력 + `이동` | 1 이상의 정수만 요청 (`99`처럼 범위 밖이어도 요청 → 빈 페이지). `2abc`·`2.9`·`1e2`·`0`은 요청하지 않고 안내 문구 표시 |
 | `/dev/api-pages?list=comments` | `GET …/posts/101/comments?page=1&size=5` → 5건, totalElements 7, totalPages 2 |
 | `/dev/api-pages?list=posts&scenario=empty` | totalElements 0 · totalPages 0 → 빈 상태, 이동 버튼 모두 비활성 |
 | `다음 요청 503` 후 이동 | 503 일시 장애 상태 → `다시 시도`로 같은 page 재요청 → 정상 |
@@ -148,12 +148,15 @@ mock 503의 `detail`에는 일부러 내부 정보(`mock-internal: redis …`)�
 - `src/composables/useAsyncData.js` — `status`, `data`, `error`, `run`, `retry` 제공
 - `src/config/env.js` — 공개 환경 변수 단일 진입점 (`env.apiBaseUrl`, `isMockEnabled`, `mockEntryPath`)
 - `src/api/httpClient.js` — `createHttpClient({ baseUrl, fetch, headers, credentials })`, `get/post/put/patch/delete`.
+  headers는 표준 HeadersInit(Headers·튜플·객체)이며 이름 대소문자와 무관하게 요청 > 클라이언트 기본 > 내장 Accept 순으로 덮어씀
+  (한 source 안의 중복 이름은 Headers 표준대로 ", "로 합쳐짐, 잘못된 이름은 TypeError로 거부).
   JSON 직접 반환, 204·빈 본문은 `null`, 오류는 `ApiError`(HTTP status, problem+json `code`·`errors` 보존),
   네트워크 오류는 `kind: 'network'`, 취소는 원래 `AbortError`. 상대·절대 기본 경로, `query`(null 생략·배열 반복), `signal` 지원
 - `src/api/client.js` — `VITE_API_BASE_URL` 기본 클라이언트 (`apiClient`)
 - `src/api/errorPresentation.js` — `describeApiError(error)`: 401/403/404/503 등 화면 분류·고정 문구·재시도 여부·세션 의미
 - `src/components/common/ApiErrorState.vue` — API 오류 공통 상태 화면 (`AsyncContent`가 `ApiError`를 받으면 자동 사용)
-- `src/api/pagination.js`, `src/composables/usePageList.js` — 1부터 시작하는 번호 목록 (처음/이전/다음/마지막, 범위 밖 빈 페이지)
+- `src/api/pagination.js`, `src/composables/usePageList.js` — 1부터 시작하는 번호 목록 (처음/이전/다음/마지막, 범위 밖 빈 페이지).
+  응답 검증: page 1~2147483647 정수(BE Integer), size 1~100, totalElements·totalPages 0 이상 정수. 화면 종료 시 진행 중 요청 무효화
 - `src/composables/useCursorList.js` — 커서 목록 (첫 요청 cursor 생략, nextCursor 그대로 전달, null이면 중단, 중복 요청·목록 혼합 방지)
 
 ```vue

@@ -164,3 +164,85 @@ describe('useCursorList: 목록 간 격리', () => {
     assert.equal(list.hasMore.value, false)
   })
 })
+
+describe('useCursorList: fetchPage 동기 throw와 거부된 Promise', () => {
+  /** 호출 순서대로 동작을 정하는 fetchPage 대역 */
+  function scripted(steps) {
+    const calls = []
+    const fetchPage = (params) => {
+      calls.push({ cursor: params.cursor, hasCursor: 'cursor' in params })
+      return steps[calls.length - 1](params)
+    }
+    return { fetchPage, calls }
+  }
+  const page = (ids, nextCursor) => ({ content: ids.map((id) => ({ id })), nextCursor })
+  const failures = [
+    [
+      '동기 throw',
+      () => {
+        throw new TypeError('sync boom')
+      },
+      'sync boom',
+    ],
+    ['거부된 Promise', () => Promise.reject(new TypeError('async boom')), 'async boom'],
+  ]
+
+  for (const [label, fail, message] of failures) {
+    it(`다음 페이지 ${label} 후 재시도는 같은 cursor로 세 번째 요청을 보내 성공한다`, async () => {
+      const { fetchPage, calls } = scripted([() => page([1], 'c1'), fail, () => page([2], null)])
+      const list = effectScope().run(() => useCursorList(fetchPage, { immediate: false }))
+      await list.reload()
+      await list.loadMore()
+      assert.equal(list.moreStatus.value, 'error')
+      assert.equal(list.error.value.message, message)
+      assert.deepEqual(list.items.value.map((x) => x.id), [1])
+      assert.equal(list.nextCursor.value, 'c1')
+
+      await list.retry()
+      assert.equal(calls.length, 3)
+      assert.equal(calls[1].cursor, 'c1')
+      assert.equal(calls[2].cursor, 'c1')
+      assert.equal(list.moreStatus.value, 'idle')
+      assert.deepEqual(list.items.value.map((x) => x.id), [1, 2])
+      assert.equal(list.nextCursor.value, null)
+      await list.loadMore() // 마지막 이후 요청 없음
+      assert.equal(calls.length, 3)
+    })
+
+    it(`첫 페이지 ${label} 후 재시도는 cursor 없이 다시 요청한다`, async () => {
+      const { fetchPage, calls } = scripted([fail, () => page([1], null)])
+      const list = effectScope().run(() => useCursorList(fetchPage, { immediate: false }))
+      await list.reload()
+      assert.equal(list.status.value, 'error')
+      await list.retry()
+      assert.equal(calls.length, 2)
+      assert.equal(calls[1].hasCursor, false)
+      assert.equal(list.status.value, 'success')
+    })
+  }
+
+  it('동기 throw 이후에도 동시 호출 공유와 세대 격리가 유지된다', async () => {
+    let resolveStale
+    const { fetchPage, calls } = scripted([
+      () => page([1], 'c1'),
+      () => {
+        throw new TypeError('sync boom')
+      },
+      () => new Promise((resolve) => (resolveStale = resolve)),
+      () => page([9], null),
+    ])
+    const list = effectScope().run(() => useCursorList(fetchPage, { immediate: false }))
+    await list.reload()
+    await list.loadMore() // 동기 throw
+    const a = list.loadMore()
+    const b = list.loadMore()
+    assert.equal(a, b) // 진행 중 요청 공유
+    assert.equal(calls.length, 3)
+    const fresh = list.reload() // 새 세대
+    resolveStale(page([2], 'c2')) // 이전 세대 응답은 버린다
+    await Promise.all([a, fresh])
+    assert.deepEqual(list.items.value.map((x) => x.id), [9])
+    assert.equal(list.nextCursor.value, null)
+    assert.equal(calls.length, 4)
+  })
+})

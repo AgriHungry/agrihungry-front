@@ -78,10 +78,26 @@ export function parseProblem(text, contentType) {
 }
 
 /**
+ * 표준 HeadersInit(Headers·[key,value][]·객체)을 대소문자 구분 없이 합친다.
+ * 우선순위: 요청 headers > 클라이언트 기본 headers > 내장 Accept. source 사이에서 같은 이름은 덧붙이지 않고 덮어쓴다.
+ * 한 source 안에서 같은 이름을 여러 번 주면 Headers 표준대로 ", "로 합쳐진 값이 된다.
+ * 잘못된 header 이름은 TypeError이며, request() 안에서 처리되므로 Promise 거부로 전달된다.
+ * @returns {Headers}
+ */
+export function mergeHeaders(...sources) {
+  const merged = new Headers({ Accept: ACCEPT })
+  for (const source of sources) {
+    if (source === undefined || source === null) continue
+    new Headers(source).forEach((value, name) => merged.set(name, value))
+  }
+  return merged
+}
+
+/**
  * @param {{
  *   baseUrl?: string,
  *   fetch?: typeof fetch,
- *   headers?: Record<string, string>,
+ *   headers?: HeadersInit,
  *   credentials?: RequestCredentials,
  * }} [options]
  */
@@ -89,19 +105,19 @@ export function createHttpClient(options = {}) {
   const {
     baseUrl = '/api/v1',
     fetch: fetchImpl = (...args) => globalThis.fetch(...args),
-    headers: defaultHeaders = {},
+    headers: defaultHeaders,
     credentials,
   } = options
 
   /**
    * @param {string} method
    * @param {string} path
-   * @param {{ query?: object, body?: unknown, headers?: Record<string,string>, signal?: AbortSignal, credentials?: RequestCredentials }} [init]
+   * @param {{ query?: object, body?: unknown, headers?: HeadersInit, signal?: AbortSignal, credentials?: RequestCredentials }} [init]
    */
   async function request(method, path, init = {}) {
     const { query, body, headers, signal, credentials: reqCredentials } = init
     const url = buildUrl(baseUrl, path, query)
-    const finalHeaders = { Accept: ACCEPT, ...defaultHeaders, ...headers }
+    const finalHeaders = mergeHeaders(defaultHeaders, headers)
 
     let payload
     if (body !== undefined) {
@@ -109,9 +125,7 @@ export function createHttpClient(options = {}) {
         payload = body
       } else {
         payload = JSON.stringify(body)
-        if (!Object.keys(finalHeaders).some((k) => k.toLowerCase() === 'content-type')) {
-          finalHeaders['Content-Type'] = 'application/json'
-        }
+        if (!finalHeaders.has('Content-Type')) finalHeaders.set('Content-Type', 'application/json')
       }
     }
 
