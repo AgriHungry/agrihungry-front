@@ -1,5 +1,7 @@
 <script setup>
 import { ref, watch } from 'vue'
+import { isApiError } from '@/api/ApiError'
+import ApiErrorState from './ApiErrorState.vue'
 import EmptyState from './EmptyState.vue'
 import ErrorState from './ErrorState.vue'
 import LoadingState from './LoadingState.vue'
@@ -8,6 +10,7 @@ import { canTakeFocus, hasFocusWithin, isFocusLost } from '@/utils/focus'
 /**
  * useAsyncData의 status에 맞춰 로딩/빈/오류/정상 화면을 전환한다.
  * 정상 데이터는 default slot(`#default="{ data }"`)으로 렌더링한다.
+ * error가 ApiError이면 ApiErrorState(401/403/404/503 구분, 서버 원문 미노출)를 사용한다.
  */
 const props = defineProps({
   status: { type: String, required: true },
@@ -54,6 +57,7 @@ watch(
 <template>
   <div ref="region" class="async-region" tabindex="-1">
     <LoadingState v-if="status === 'loading' || status === 'idle'" :message="loadingMessage" />
+    <ApiErrorState v-else-if="status === 'error' && isApiError(error)" :error="error" @retry="onRetry" />
     <ErrorState
       v-else-if="status === 'error'"
       :title="errorTitle"

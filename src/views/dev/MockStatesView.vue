@@ -5,6 +5,7 @@ import AsyncContent from '@/components/common/AsyncContent.vue'
 import { useAsyncData } from '@/composables/useAsyncData'
 import { env } from '@/config/env'
 import { MOCK_MARKER, MOCK_SCENARIOS, createMockPriceLoader } from '@/mocks/priceMock'
+import DevNav from './DevNav.vue'
 
 const route = useRoute()
 
@@ -30,6 +31,7 @@ const formatPrice = (value) => `${value.toLocaleString('ko-KR')}원`
   <section class="page" aria-labelledby="page-title" :data-mock-marker="MOCK_MARKER">
     <p class="page-eyebrow">개발 전용 (npm run dev + VITE_USE_MOCK=true)</p>
     <h1 id="page-title" class="page-title">공통 상태 화면 확인</h1>
+    <DevNav />
     <p class="page-description">
       임시 데이터로 로딩 → 정상 / 빈 결과 / 오류 → 재시도 흐름을 확인합니다. 실제 백엔드
       (<code>{{ env.apiBaseUrl }}</code>)는 호출하지 않습니다.

@@ -66,6 +66,27 @@ if (__AGRIHUNGRY_DEV_SERVER__ && mockEntryPath) {
     component: () => import('@/views/dev/MockStatesView.vue'),
     meta: { title: '[DEV] 상태 화면 확인', group: 'DEV' },
   })
+  // SCRUM-60 API 계약 확인 화면 (개발 mock 서버 사용)
+  routes.push(
+    {
+      path: '/dev/api-pages',
+      name: 'dev-api-pages',
+      component: () => import('@/views/dev/ApiPagesView.vue'),
+      meta: { title: '[DEV] 번호 목록', group: 'DEV' },
+    },
+    {
+      path: '/dev/api-cursor',
+      name: 'dev-api-cursor',
+      component: () => import('@/views/dev/ApiCursorView.vue'),
+      meta: { title: '[DEV] 커서 목록', group: 'DEV' },
+    },
+    {
+      path: '/dev/api-errors',
+      name: 'dev-api-errors',
+      component: () => import('@/views/dev/ApiErrorsView.vue'),
+      meta: { title: '[DEV] API 오류 상태', group: 'DEV' },
+    },
+  )
 }
 
 // 잘못된 경로 처리 (항상 마지막)

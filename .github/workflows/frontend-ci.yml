@@ -30,6 +30,10 @@ jobs:
       - name: Install (clean)
         run: npm ci
 
+      # API 계약 회귀 검사 (Node 내장 테스트, 추가 의존성 없음)
+      - name: Test
+        run: npm test
+
       - name: Build
         run: npm run build
 
