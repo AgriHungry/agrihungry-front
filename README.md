@@ -43,6 +43,15 @@ mock 진입점(`/dev/mock-states`) 동작:
 | `npm run dev` | `false` 또는 미설정 | 404 화면 |
 | `npm run build` / `preview` | 값과 무관 | 404 화면, 코드 자체가 번들에서 제거됨 (`check:build`로 확인) |
 
+mock 진입점은 `import.meta.env.DEV`(NODE_ENV에 따라 바뀜)가 아니라 `vite.config.js`의 `command === 'serve'`에서 정한
+컴파일 타임 상수 `__AGRIHUNGRY_DEV_SERVER__`로만 열립니다. 따라서 `NODE_ENV=development`로 빌드해도 포함되지 않습니다.
+
+```powershell
+# 회귀 확인 (CI의 Build isolation 단계와 동일)
+$env:NODE_ENV='development'; $env:VITE_USE_MOCK='true'; npm.cmd run build; npm.cmd run check:build
+Remove-Item Env:NODE_ENV, Env:VITE_USE_MOCK
+```
+
 현재 적용된 값은 모든 화면 하단(footer)에 `API 기본 경로 / 모드 / mock on|off`로 표시됩니다.
 값을 바꾼 뒤에는 개발 서버를 재시작합니다. 셸 환경 변수가 `.env`보다 우선합니다.
 
@@ -105,7 +114,8 @@ const { status, data, error, retry } = useAsyncData(() => fetchSomething())
 ## CI
 
 `.github/workflows/frontend-ci.yml` — `dev`/`main` 대상 PR과 `dev` push에서 Node 24로
-`npm ci` → `npm run build` → `npm run check:build`를 실행합니다. 배포 구성은 포함하지 않습니다.
+`npm ci` → `npm run build` → `npm run check:build` → 같은 빌드·검사를 `NODE_ENV=development VITE_USE_MOCK=true`로
+한 번 더(빌드 격리 회귀 검사) 실행합니다. 배포 구성은 포함하지 않습니다.
 
 ## 범위 밖 (후속 작업)
 

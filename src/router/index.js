@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
+/* global __AGRIHUNGRY_DEV_SERVER__ */
 import { mockEntryPath } from '@/config/env'
 import HomeView from '@/views/home/HomeView.vue'
 
@@ -56,9 +57,9 @@ const routes = [
   },
 ]
 
-// 개발 mock 진입점: `import.meta.env.DEV`가 빌드 시 false로 치환되므로
+// 개발 mock 진입점: `__AGRIHUNGRY_DEV_SERVER__`(vite.config.js define)가 빌드 시 false로 치환되므로
 // 아래 블록과 동적 import는 프로덕션 번들에서 제거된다.
-if (import.meta.env.DEV && mockEntryPath) {
+if (__AGRIHUNGRY_DEV_SERVER__ && mockEntryPath) {
   routes.push({
     path: mockEntryPath,
     name: 'dev-mock-states',

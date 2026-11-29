@@ -1,5 +1,6 @@
 <script setup>
 import { onMounted, ref } from 'vue'
+import { canTakeFocus } from '@/utils/focus'
 
 const props = defineProps({
   title: { type: String, default: '문제가 발생했습니다' },
@@ -12,15 +13,20 @@ const props = defineProps({
   alert: { type: Boolean, default: true },
 })
 const emit = defineEmits(['retry'])
+const root = ref(null)
 const retryButton = ref(null)
 
+// 늦게 도착한 오류가 사용자가 조작 중인 다른 컨트롤(예: 시나리오 링크)의 포커스를 빼앗지 않도록,
+// 포커스가 비어 있거나 이 오류가 속한 비동기 영역(.async-region) 안에 있을 때만 재시도 버튼으로 옮긴다.
 onMounted(() => {
-  if (props.retryable && props.autofocus) retryButton.value?.focus()
+  if (!props.retryable || !props.autofocus) return
+  const scope = root.value?.closest('.async-region') ?? root.value
+  if (canTakeFocus(scope)) retryButton.value?.focus()
 })
 </script>
 
 <template>
-  <div class="state state--error" :role="alert ? 'alert' : undefined" data-state="error">
+  <div ref="root" class="state state--error" :role="alert ? 'alert' : undefined" data-state="error">
     <p class="state-title">{{ title }}</p>
     <p class="state-message">{{ message }}</p>
     <div class="state-actions">

@@ -3,6 +3,7 @@ import { ref, watch } from 'vue'
 import EmptyState from './EmptyState.vue'
 import ErrorState from './ErrorState.vue'
 import LoadingState from './LoadingState.vue'
+import { canTakeFocus, hasFocusWithin, isFocusLost } from '@/utils/focus'
 
 /**
  * useAsyncData의 status에 맞춰 로딩/빈/오류/정상 화면을 전환한다.
@@ -19,14 +20,34 @@ const props = defineProps({
 })
 const emit = defineEmits(['retry'])
 
-// 오류 화면의 "다시 시도" 버튼은 재시도 시 사라지므로, 포커스를 영역 컨테이너로 옮겨 잃지 않게 한다.
+// 포커스 복구: 상태 전환으로 영역 안의 포커스된 컨트롤(예: "다시 시도" 버튼)이 사라질 때만
+// 영역 컨테이너로 포커스를 옮긴다. 영역 밖 컨트롤(시나리오 링크 등)에 있는 포커스는 건드리지 않는다.
 const region = ref(null)
+let focusWasInside = false
+// 마우스 클릭 시 버튼에 포커스를 주지 않는 브라우저(Safari, macOS Firefox)에서도
+// "다시 시도"를 누른 사용자는 이 영역을 조작 중인 것으로 본다 (다른 컨트롤에 포커스가 있으면 제외).
+let retryActivated = false
+function onRetry() {
+  retryActivated = canTakeFocus(region.value)
+  emit('retry')
+}
 watch(
   () => props.status,
-  (next, prev) => {
-    if (prev === 'error' && next !== 'error') region.value?.focus()
+  () => {
+    // flush: 'pre' — DOM이 바뀌기 전, 포커스가 영역 안 컨트롤에 있었는지 기록
+    focusWasInside = hasFocusWithin(region.value) || retryActivated
+    retryActivated = false
   },
   { flush: 'pre' },
+)
+watch(
+  () => props.status,
+  () => {
+    // flush: 'post' — DOM 갱신 후, 그 컨트롤이 사라져 포커스가 비었을 때만 복구
+    if (focusWasInside && isFocusLost()) region.value?.focus()
+    focusWasInside = false
+  },
+  { flush: 'post' },
 )
 </script>
 
@@ -37,7 +58,7 @@ watch(
       v-else-if="status === 'error'"
       :title="errorTitle"
       :message="error?.message || undefined"
-      @retry="emit('retry')"
+      @retry="onRetry"
     />
     <EmptyState v-else-if="status === 'empty'" :title="emptyTitle" :description="emptyDescription">
       <slot name="empty-actions" />

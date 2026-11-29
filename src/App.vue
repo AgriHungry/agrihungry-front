@@ -64,7 +64,7 @@ router.afterEach(async (to, from, failure) => {
       <span>모드: <code data-testid="env-mode">{{ env.mode }}</code></span>
       <span>
         mock: <code data-testid="env-mock">{{ isMockEnabled ? 'on' : 'off' }}</code>
-        <template v-if="!env.isDev"> (빌드 결과물에서는 항상 off)</template>
+        <template v-if="!env.isDevServer"> (빌드 결과물에서는 항상 off)</template>
       </span>
     </div>
   </footer>

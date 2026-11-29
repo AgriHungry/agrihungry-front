@@ -35,3 +35,13 @@ jobs:
 
       - name: Check build output
         run: npm run check:build
+
+      # 회귀 검사: NODE_ENV=development로 import.meta.env.DEV가 true가 되어도
+      # vite build 결과물에는 개발 mock 진입점이 포함되지 않아야 한다.
+      - name: Build isolation (NODE_ENV=development, VITE_USE_MOCK=true)
+        env:
+          NODE_ENV: development
+          VITE_USE_MOCK: 'true'
+        run: |
+          npm run build
+          npm run check:build
