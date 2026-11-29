@@ -1,0 +1,56 @@
+// 빌드 결과물(dist) 검사: npm run build 이후 실행한다.
+// 1) dist/index.html 존재  2) 개발 mock 코드/경로가 번들에 없음
+// 3) .env.example에 정의한 공개 API 기본 경로 사용 여부 4) 비밀값으로 보이는 문자열 없음
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { loadEnv } from 'vite'
+
+const distDir = new URL('../dist/', import.meta.url)
+const failures = []
+
+if (!existsSync(new URL('index.html', distDir))) {
+  console.error('[check:build] dist/index.html 이 없습니다. 먼저 npm run build 를 실행하세요.')
+  process.exit(1)
+}
+
+function listFiles(dir) {
+  return readdirSync(dir).flatMap((name) => {
+    const full = join(dir, name)
+    return statSync(full).isDirectory() ? listFiles(full) : [full]
+  })
+}
+
+const files = listFiles(fileURLToPath(distDir))
+const textFiles = files.filter((f) => /\.(js|css|html)$/.test(f))
+const bundle = textFiles.map((f) => readFileSync(f, 'utf8')).join('\n')
+
+const forbidden = [
+  { pattern: 'AGRIHUNGRY_DEV_MOCK', reason: '개발 mock 데이터 모듈이 번들에 포함됨' },
+  { pattern: '/dev/mock-states', reason: '개발 mock 진입 경로가 번들에 포함됨' },
+  { pattern: '임시 가격 데이터', reason: '개발 mock 화면 문구가 번들에 포함됨' },
+  { pattern: '[DEV]', reason: '개발 전용 라우트 제목이 번들에 포함됨' },
+]
+for (const { pattern, reason } of forbidden) {
+  if (bundle.includes(pattern)) failures.push(`${reason}: "${pattern}"`)
+}
+
+const secretLike = [/sk-[A-Za-z0-9]{20,}/, /-----BEGIN [A-Z ]*PRIVATE KEY-----/, /AKIA[0-9A-Z]{16}/]
+for (const re of secretLike) {
+  if (re.test(bundle)) failures.push(`비밀값으로 보이는 문자열 발견: ${re}`)
+}
+
+// vite build와 같은 규칙(셸 환경 변수 > .env.production.local > ... > .env)으로 값을 읽는다.
+const viteEnv = loadEnv('production', fileURLToPath(new URL('..', import.meta.url)), 'VITE_')
+const expectedApiBase = viteEnv.VITE_API_BASE_URL || '/api/v1'
+if (!bundle.includes(expectedApiBase)) {
+  failures.push(`API 기본 경로 "${expectedApiBase}" 가 번들에 없음 (VITE_API_BASE_URL 미적용)`)
+}
+
+if (failures.length > 0) {
+  console.error('[check:build] FAIL')
+  for (const f of failures) console.error(`  - ${f}`)
+  process.exit(1)
+}
+
+console.log(`[check:build] PASS (${textFiles.length} files, API base "${expectedApiBase}", dev mock excluded)`)
