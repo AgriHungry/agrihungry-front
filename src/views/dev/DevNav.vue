@@ -6,6 +6,7 @@ const links = [
   { to: '/dev/api-pages', label: '번호 목록' },
   { to: '/dev/api-cursor', label: '커서 목록' },
   { to: '/dev/api-errors', label: 'API 오류' },
+  { to: '/dev/auth', label: '인증 세션' },
 ]
 </script>
 

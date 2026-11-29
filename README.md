@@ -4,8 +4,9 @@ AgriHungry 프론트엔드 (Vue 3 + JavaScript, Vite, Vue Router).
 
 - SCRUM-17: 기능군(A–E) 진입 라우트, 잘못된 경로 처리, 공통 로딩·빈 상태·오류 화면, 개발용 mock 진입점, 최소 CI
 - SCRUM-60: 공통 HTTP 클라이언트, 페이지 번호·커서 목록 처리, 401/403/404/503 공통 상태 화면, 개발 전용 API mock 화면, 계약 회귀 테스트
+- SCRUM-23 (FE, mock 기준): 회원가입·로그인 화면, access token 메모리 보관, 공통 재발급·원 요청 1회 재전송, 탭 간 재발급·로그아웃 직렬화, 개발 전용 인증 mock
 
-실제 기능 화면·확정 디자인·인증 토큰/refresh(W09)는 포함하지 않습니다.
+확정 디자인과 실제 백엔드 인증 연동(API·쿠키·Redis)은 포함하지 않습니다. 아래 [인증 (SCRUM-23)](#인증-scrum-23) 참고.
 
 ## 요구 사항
 
@@ -68,7 +69,7 @@ VITE_API_BASE_URL=/custom/api npm run build && VITE_API_BASE_URL=/custom/api npm
 
 | 기능군 | 경로 | 화면 |
 | --- | --- | --- |
-| A 가입/로그인 | `/login`, `/signup` | 임시 진입 화면 |
+| A 가입/로그인 | `/login`, `/signup` | 로그인(A-4)·회원가입(A-1~A-3) 폼. 로그인 상태면 메뉴에 `로그아웃`(A-6) |
 | B 홈/가격 | `/`, `/prices` | 홈(기능군 링크 모음), 가격 임시 화면 |
 | C 게시판 | `/board` | 임시 진입 화면 |
 | D 프로필 | `/profile` | 임시 진입 화면 |
@@ -152,7 +153,8 @@ mock 503의 `detail`에는 일부러 내부 정보(`mock-internal: redis …`)�
   (한 source 안의 중복 이름은 Headers 표준대로 ", "로 합쳐짐, 잘못된 이름은 TypeError로 거부).
   JSON 직접 반환, 204·빈 본문은 `null`, 오류는 `ApiError`(HTTP status, problem+json `code`·`errors` 보존),
   네트워크 오류는 `kind: 'network'`, 취소는 원래 `AbortError`. 상대·절대 기본 경로, `query`(null 생략·배열 반복), `signal` 지원
-- `src/api/client.js` — `VITE_API_BASE_URL` 기본 클라이언트 (`apiClient`)
+- `src/api/client.js` — `VITE_API_BASE_URL` 기본 클라이언트 (`apiClient`). `fetch` 옵션으로 인증 래퍼(`src/auth/authFetch.js`) 연결.
+  fetch 구현이 `ApiError`를 던지면 network 오류로 감싸지 않고 그대로 전달 (그 외 동작은 기존과 같음)
 - `src/api/errorPresentation.js` — `describeApiError(error)`: 401/403/404/503 등 화면 분류·고정 문구·재시도 여부·세션 의미
 - `src/components/common/ApiErrorState.vue` — API 오류 공통 상태 화면 (`AsyncContent`가 `ApiError`를 받으면 자동 사용)
 - `src/api/pagination.js`, `src/composables/usePageList.js` — 1부터 시작하는 번호 목록 (처음/이전/다음/마지막, 범위 밖 빈 페이지).
@@ -182,6 +184,79 @@ const { status, data, error, retry } = useAsyncData(() => fetchSomething())
 - `pagination` — 처음/이전/다음/마지막, 범위 밖 빈 content, 빈 목록, 실패 후 재시도, 빠른 연속 이동
 - `cursorList` — 알림·팔로워 첫/다음/마지막/빈 목록, nextCursor 그대로 전달, 실패 페이지 재시도, 중복 조작, 목록 혼합 방지, 팔로잉 재사용
 - `buildIsolation` — `NODE_ENV=development VITE_USE_MOCK=true` 빌드 + `check:build` 통과, 누출된 표식이 있으면 `check:build`가 실패하는지
+- `authSession` — 실제 `session.js`·`authFetch.js`·`httpClient.js`를 HTTP로 띄운 인증 mock + 브라우저 쿠키 저장소 대역 + Web Locks·BroadcastChannel 대역(두 탭)에 연결:
+  메모리 보관·HttpOnly 쿠키, A-5/A-6 credentials·JSON `{}`, 한 탭 Promise 공유, 동시 만료 1회 재발급·1회 재전송, 재전송 최대 1회,
+  FormData 재전송·스트림 미재전송, 대기 중 취소, 두 탭 동시 만료(잠금 있음/없음 대조), 갱신 중 로그아웃, 종료 뒤 늦은 응답, REUSED 전파,
+  Web Locks 미지원, 503 유지·재시도, 코드 없는 503·타임아웃 차단, 첫 로딩, 로그아웃 503·연결 실패
+- `signup` — 입력 검증, A-1/A-2 중복·늦은 응답 무시·입력 변경 무효화·429, A-3 중복·약관·검증 오류 분류
+- `authMockIsolation` — `vite.config.js`가 개발 서버 + mock on에서만 인증 mock을 연결하는지, 실제 Vite 개발 서버 mock on/off 응답
+
+## 인증 (SCRUM-23)
+
+API 명세 v2 §1(A-1~A-6)과 "FE 재발급 기준안"을 **개발용 mock으로만** 구현·검증했습니다. 실제 백엔드(W07/W08)·쿠키·Redis 연동은 확인하지 않았고, Jira 완료 조건도 아닙니다.
+
+- `src/auth/session.js` — 세션 상태. access token은 모듈 클로저(메모리)에만 두고 상태·URL·브라우저 저장소·로그에 남기지 않습니다.
+  refresh는 HttpOnly 쿠키로만 오가며 JS가 읽지 않습니다(`credentials: 'include'`). A-5/A-6은 `Content-Type: application/json` + `{}`.
+- 첫 로딩에 공통 재발급(A-5) 1회. 쿠키가 없을 때의 401은 안내 없이 비로그인. 첫 로딩의 회전 여부 불명확은 "확인하지 못했습니다" 안내만(재로그인 강요 없음).
+- 로그인(A-4)도 잠금 안에서 실행해 다른 탭의 재발급과 쿠키 갱신이 엇갈리지 않게 하고, `session-started`(토큰 없음)를 알립니다.
+  비로그인 탭은 새 쿠키로 세션을 가져오고, 이전 세션 토큰을 가진 탭은 그 로그인을 끝냅니다(다른 계정 상태를 이어 쓰지 않음).
+- 만료 응답을 받은 요청의 토큰이 이미 지워졌다면(로그아웃·다른 탭 종료·이 탭 정보 지우기) 재발급하지 않습니다(세션 부활 방지).
+- `src/auth/authFetch.js` — `apiClient`의 fetch 래퍼. 401 `AUTH_TOKEN_EXPIRED`에서만 재발급 후 원 요청을 **한 번만** 다시 보냅니다.
+  401 `AUTH_UNAUTHORIZED`는 세션 종료. 로그인·재발급·로그아웃은 래퍼 없는 별도 클라이언트(`authClient`)라 재귀하지 않습니다.
+- 한 탭: 진행 중 재발급 Promise 공유. 여러 탭: Web Locks(`agrihungry-auth-session`)로 재발급·명시적 로그아웃 직렬화.
+  잠금을 얻은 뒤 세션 세대·토큰을 다시 확인하고, 세션이 끝난 뒤 도착한 응답은 버립니다(로그아웃을 되살리지 않음).
+- 세션 종료(로그아웃 성공, A-5의 `AUTH_UNAUTHORIZED`·`AUTH_REFRESH_REUSED`)는 `BroadcastChannel`(`agrihungry-auth`)로 다른 탭에 알립니다. 메시지에는 종류·사유만 있습니다.
+- Web Locks 미지원(예: `http://<LAN IP>`처럼 보안 컨텍스트가 아닌 주소) → 첫 로딩은 안내 없이 비로그인, 로그인은 가능, 만료 시 자동 재발급 없이 재로그인 안내.
+- 재발급 503: problem+json `AUTH_STATE_UNAVAILABLE`이면 세션 유지 + 일시 장애 안내 + `다시 시도`.
+  코드 없는 503(프록시)·타임아웃(8초)·연결 끊김·기타 응답은 회전 여부 불명확 → 같은 쿠키로 자동 재시도하지 않고 재로그인 안내(재로그인 전까지 이 탭의 자동 재발급 차단).
+- 로그아웃은 만료된 것으로 아는 access를 보내지 않고, `AUTH_TOKEN_EXPIRED`를 받으면 재발급(쿠키 회전) 없이 refresh 쿠키만으로 한 번 더 보냅니다
+  (mock은 만료 access를 거절하는 엄격한 변형으로 구현).
+- 로그아웃 503·연결 실패: 서버 폐기를 주장하지 않고 로그인 상태 유지 + `로그아웃 다시 시도`(A-6은 이미 끝난 세션에도 204) 또는 `이 탭에서만 로그인 정보 지우기`.
+- 회원가입: 이메일·닉네임은 blur/`중복 확인`에서 A-1/A-2 확인. 입력이 바뀌면 이전 결과·진행 중 요청을 무효화하고 늦은 응답은 버립니다.
+  제출 시 확인되지 않은 값은 다시 확인, 제출 중 입력·버튼 비활성(중복 제출 방지). A-3의 `EMAIL_DUPLICATED`·`NICKNAME_DUPLICATED`·`TERMS_REQUIRED`·`INVALID_INPUT`은
+  정해진 문구로 필드에 연결(서버 원문 미표시). 가입 성공 → `/login` 이동(완료 안내는 메모리로 전달, URL에 이메일 없음).
+- 소셜 로그인·비밀번호 재설정·탈퇴 화면은 W14 범위라 연결하지 않았습니다.
+
+### 인증 mock 확인 — `/dev/auth`
+
+`VITE_USE_MOCK=true npm run dev`(PowerShell: `$env:VITE_USE_MOCK='true'; npm.cmd run dev`)에서만 동작합니다.
+Vite 개발 서버 미들웨어(`mock-server/authMock.js`)가 `${VITE_API_BASE_URL}`의 `/auth/login|refresh|logout`, `/members`, `/members/email-availability`,
+`/members/nickname-availability`, `/members/me`와 조작 경로 `/__mock-auth/*`를 처리합니다. 세션은 개발 서버 메모리에 있어 같은 브라우저의 탭들이 공유하고,
+refresh는 `HttpOnly; SameSite=Lax; Path=/api/v1/auth` mock 쿠키입니다. 이 미들웨어는 `src/` 밖에 있어 번들에 들어가지 않고, mock off·`vite build`·`vite preview`에서는 연결되지 않습니다
+(VITE_API_BASE_URL이 절대 URL이면 요청이 개발 서버로 오지 않으므로 mock이 동작하지 않습니다).
+
+| 가짜 값 (mock 전용) | 용도 |
+| --- | --- |
+| `mock-farmer@example.test` / `mock-pass-1234` | 로그인 계정 |
+| `taken@example.test`, 닉네임 `중복닉네임` | A-1/A-2 중복 |
+| `race@example.test`, 닉네임 `경합닉네임` | 확인은 사용 가능, A-3에서 중복 (확인 직후 다른 가입) |
+| `slow@example.test` / `limit@example.test` | A-1 늦은 응답(2초) / 429 |
+
+`/dev/auth`의 버튼: access 만료시키기, 다음 재발급 3초 지연·503·코드 없는 503·응답 유실(서버는 회전, 응답은 10초 뒤), 서버에서 먼저 회전(→ REUSED),
+서버 세션 모두 폐기, 다음 로그아웃 503, 다음 로그인 503, 초기화. 화면에 mock 서버의 호출 수(refresh 등)·세션·요청 기록(경로·상태만)이 표시됩니다. 토큰·쿠키 값은 어디에도 표시하지 않습니다.
+조작 경로 `POST /__mock-auth/control`은 `Content-Type: application/json`과 같은 Origin 요청만 받습니다.
+
+두 탭 확인 예:
+1. 탭 A `/login`에서 가짜 계정으로 로그인 → 탭 B로 `/dev/auth` 열기(첫 로딩 재발급으로 로그인 상태).
+2. `다음 재발급 3초 지연` → `access 만료시키기` → 두 탭에서 `보호 요청 M-1 ×3 동시`: 6건 모두 200, refresh 호출 +2(탭마다 1회, 차례로), REUSED 없음.
+3. 탭 A `로그아웃` → 탭 B에 "다른 탭에서 로그인이 종료" 안내. `다음 로그아웃 503`을 먼저 누르면 A는 로그인 유지 + `로그아웃 다시 시도`.
+
+### 팀 확인 대상 (임의로 확정하지 않음)
+
+- 약관 필수·선택 최종 문구와 버전: 현재 안 `{terms, privacy, marketing}`(terms·privacy 필수 표시)만 보내고 버전 값은 없음
+- 비밀번호 조합·최대 길이(41-5 인코더 정책): FE는 10자 이상만 확인
+- "회전을 시작하지 않았음을 보장하는 503"의 식별 방법: 현재는 서버가 만든 problem+json `AUTH_STATE_UNAVAILABLE`을 그 보장으로 간주
+- A-6이 만료된 access + 유효 refresh 쿠키에서 204를 주는지(가안). FE는 `AUTH_TOKEN_EXPIRED`면 쿠키만으로 1회 재시도, 401 `AUTH_UNAUTHORIZED`/`AUTH_REFRESH_REUSED`는 종료, 그 외 401은 실패로 표시
+- 같은 브라우저에서 다른 탭이 새로 로그인했을 때 기존 탭 처리(현재: 이전 로그인 종료 안내)
+- 운영 도메인·쿠키 속성(Secure, Path), 허용 Origin
+- Web Locks 미지원 환경의 재로그인 안내(명세 초기안)
+
+### 알려진 한계
+
+- 다른 탭의 로그아웃 알림보다 먼저 잠금을 얻은 탭은 삭제된 쿠키로 A-5를 보내 401을 받고 스스로 종료합니다(세션을 되살리지는 않음).
+- 회전 여부 불명확 후 새로고침하면 첫 로딩 재발급이 같은 쿠키를 한 번 더 쓰므로 서버가 REUSED로 세션을 폐기할 수 있습니다(재로그인 필요라는 결과는 같음).
+- access 만료 전 선제 재발급은 하지 않습니다(명세: `AUTH_TOKEN_EXPIRED`에서만 진입).
+- 실제 백엔드·브라우저 쿠키 정책(SameSite, Secure, CORS credentials)은 W07/W08 연동 시 확인해야 합니다.
 
 ## CI
 
@@ -191,6 +266,7 @@ const { status, data, error, retry } = useAsyncData(() => fetchSomething())
 
 ## 범위 밖 (후속 작업)
 
-- 토큰 보관·`Authorization` 주입, `AUTH_TOKEN_EXPIRED` 재발급·원 요청 재전송, 로그인 상태 변경 (W09 SCRUM-23)
+- SCRUM-23 실제 연동: 백엔드 A-1~A-6(W07/W08), 쿠키 속성·CORS, Redis 세션 동작 확인과 팀 확인 항목 반영 (W05 SCRUM-19·W06 SCRUM-20 승인 대기)
+- 소셜 가입·로그인, 비밀번호 재설정, 탈퇴 화면 (W14)
 - 기능군별 실제 API 목록 화면과 확정 디자인
 - 팔로잉(M-10) 커서 적용 확정 (API 명세 가안)

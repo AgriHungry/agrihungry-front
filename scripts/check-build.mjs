@@ -41,6 +41,12 @@ const forbidden = [
   { pattern: '/dev/api-cursor', reason: '개발 커서 목록 경로가 번들에 포함됨' },
   { pattern: '/dev/api-errors', reason: '개발 오류 상태 경로가 번들에 포함됨' },
   { pattern: 'mock-internal:', reason: '개발 mock 오류 본문이 번들에 포함됨' },
+  // SCRUM-23 개발 전용 인증 mock (개발 서버 미들웨어·화면·가짜 계정)
+  { pattern: 'AGRIHUNGRY_DEV_MOCK_AUTH', reason: '개발 인증 mock 서버가 번들에 포함됨' },
+  { pattern: '/__mock-auth', reason: '개발 인증 mock 조작 경로가 번들에 포함됨' },
+  { pattern: '/dev/auth', reason: '개발 인증 세션 화면 경로가 번들에 포함됨' },
+  { pattern: 'mock-farmer@example.test', reason: '개발 mock 가짜 계정이 번들에 포함됨' },
+  { pattern: 'agrihungry_mock_refresh', reason: '개발 mock refresh 쿠키 이름이 번들에 포함됨' },
 ]
 for (const { pattern, reason } of forbidden) {
   if (bundle.includes(pattern)) failures.push(`${reason}: "${pattern}"`)

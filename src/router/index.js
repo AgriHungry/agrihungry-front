@@ -86,6 +86,13 @@ if (__AGRIHUNGRY_DEV_SERVER__ && mockEntryPath) {
       component: () => import('@/views/dev/ApiErrorsView.vue'),
       meta: { title: '[DEV] API 오류 상태', group: 'DEV' },
     },
+    // SCRUM-23 인증 세션 확인 (개발 서버 인증 mock 미들웨어 사용)
+    {
+      path: '/dev/auth',
+      name: 'dev-auth',
+      component: () => import('@/views/dev/AuthMockView.vue'),
+      meta: { title: '[DEV] 인증 세션', group: 'DEV' },
+    },
   )
 }
 

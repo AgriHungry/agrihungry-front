@@ -7,8 +7,8 @@ import { ApiError, isAbortError } from './ApiError.js'
  * - 실패는 ApiError로 던진다. problem+json의 status·code·errors를 보존한다.
  * - 표준 fetch 옵션(signal, credentials, headers)을 그대로 전달한다.
  *
- * 범위 밖(W09): 토큰 보관·Authorization 주입, 401 AUTH_TOKEN_EXPIRED 시 재발급·재전송, 로그인 상태 변경.
- * 이후 작업은 createHttpClient의 fetch 옵션이나 래퍼로 연결한다.
+ * 인증(SCRUM-23)은 이 파일을 바꾸지 않고 fetch 옵션 래퍼(src/auth/authFetch.js)로 연결한다.
+ * fetch 구현이 ApiError를 던지면 network 오류로 감싸지 않고 그대로 전달한다.
  */
 
 const ACCEPT = 'application/json, application/problem+json'
@@ -140,6 +140,8 @@ export function createHttpClient(options = {}) {
       })
     } catch (error) {
       if (isAbortError(error)) throw error
+      // fetch 래퍼(예: 인증 재발급 래퍼)가 이미 ApiError로 판정한 실패는 그대로 전달한다.
+      if (error instanceof ApiError) throw error
       throw new ApiError({ kind: 'network', url, cause: error })
     }
 
