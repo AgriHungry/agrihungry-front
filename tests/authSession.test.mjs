@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
-import { after, before, beforeEach, describe, it } from 'node:test'
+import { after, afterEach, before, beforeEach, describe, it } from 'node:test'
 import { ApiError, isAbortError } from '../src/api/ApiError.js'
 import { createHttpClient } from '../src/api/httpClient.js'
 import { createAuthFetch } from '../src/auth/authFetch.js'
 import { createAuthSession, LOGIN_SEQ_KEY, REFRESH_BARRIER_KEY } from '../src/auth/session.js'
 import { MOCK_ACCOUNT, REFRESH_COOKIE } from '../mock-server/authMock.js'
-import { createBrowser, createChannelHub, createLockManager, createMemoryStorage, createTab, delay, startMockServer } from './helpers/authHarness.mjs'
+import { createBrowser, createChannelHub, createLockManager, createMemoryStorage, createTab, delay, flushChannelDeliveries, settleAuthHarness, startMockServer } from './helpers/authHarness.mjs'
 
 /**
  * SCRUM-23 인증 세션 회귀 테스트.
@@ -18,6 +18,8 @@ before(async () => {
 })
 after(() => server.close())
 beforeEach(() => server.control('reset'))
+// 이전 테스트의 탭·채널·잠금 작업·HTTP 요청이 다음 테스트의 공유 서버 상태에 섞이지 않게 정리하고 기다린다
+afterEach(() => settleAuthHarness())
 
 const credentials = { email: MOCK_ACCOUNT.email, password: MOCK_ACCOUNT.password }
 
@@ -213,9 +215,17 @@ describe('여러 탭: Web Locks 직렬화와 BroadcastChannel 종료 알림', ()
     // 탭마다 별도 잠금 관리자·저장소 = 탭 사이 직렬화·표식 공유 없음
     const tabs = [createTab(browser, { hub, storage: createMemoryStorage() }), createTab(browser, { hub, storage: createMemoryStorage() })]
     await tabs[0].session.login(credentials)
+    // 로그인 알림(session-started)을 먼저 전달한다. 저장소를 공유하지 않아 B는 로그인 순번을 모르므로, 알림이 B의 첫 로딩
+    // 뒤에 도착하면 B는 세션을 끝내고 재발급하지 않는다(전달 시점에 따라 결과가 달라지던 원인).
+    await flushChannelDeliveries()
     await tabs[1].session.initialize()
     server.control('expire-access')
+    // 두 탭의 A-5가 모두 보내진(같은 쿠키) 뒤에 서버가 처리하게 한다: 한 탭의 회전이 다른 탭의 요청보다 먼저 끝나 새 쿠키가
+    // 쓰이는 실행 순서(비결정적)를 없앤다.
+    server.holdRequests('/auth/refresh', 2)
+    const before = server.counters().refresh
     const results = await Promise.allSettled(tabs.map((t) => t.api.get('/members/me')))
+    assert.equal(server.counters().refresh - before, 2, '두 탭이 같은 쿠키로 한 번씩')
     assert.ok(results.some((r) => r.status === 'rejected'))
     assert.equal(server.mock.snapshot().sessions[0].endedBy, 'refresh-reused')
   })

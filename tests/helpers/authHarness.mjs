@@ -6,13 +6,59 @@ import { createAuthFetch } from '../../src/auth/authFetch.js'
 import { createAuthSession } from '../../src/auth/session.js'
 import { createAuthMock } from '../../mock-server/authMock.js'
 
+/**
+ * 테스트 격리: 이 도구로 만든 세션·채널 전달 예약·잠금 작업·HTTP 요청(클라이언트·서버)을 모두 기록해 두고,
+ * settleAuthHarness()가 세션을 정리하고 남은 작업이 끝날 때까지 기다린다. 이전 테스트의 탭이 뒤늦게 보낸 요청
+ * (예: 로그인 알림을 받은 비로그인 탭의 재발급)이 다음 테스트의 공유 mock 서버 카운터에 섞이지 않게 한다.
+ */
+const sessions = new Set()
+const deliveries = new Set()
+const pending = new Set()
+function track(promise) {
+  const entry = Promise.resolve(promise).then(
+    () => {},
+    () => {},
+  )
+  pending.add(entry)
+  entry.finally(() => pending.delete(entry))
+  return promise
+}
+
+/** 예약된 BroadcastChannel 전달이 모두 끝날 때까지 기다린다 (전달이 새 전달을 예약하면 그것까지). 고정 대기 대신 쓴다. */
+export async function flushChannelDeliveries() {
+  while (deliveries.size) await new Promise((resolve) => setTimeout(resolve, 0))
+}
+
+/** afterEach에서 호출: 세션 정리 → 전달 전 채널 메시지 취소 → 진행 중인 잠금 작업·HTTP 요청이 끝날 때까지 대기 */
+export async function settleAuthHarness() {
+  for (;;) {
+    for (const session of sessions) session.dispose()
+    sessions.clear()
+    for (const timer of deliveries) clearTimeout(timer)
+    deliveries.clear()
+    if (pending.size === 0) return
+    await Promise.all([...pending])
+  }
+}
+
 export async function startMockServer(options = {}) {
   const mock = createAuthMock({ availabilityDelayMs: 0, slowDelayMs: 150, timeoutDelayMs: 400, ...options })
+  let hold = null
   const server = createServer((req, res) => {
-    mock.handle(req, res, () => {
-      res.statusCode = 404
-      res.end()
-    })
+    // 응답이 끊긴 뒤에도(클라이언트 타임아웃) 서버 처리가 끝날 때까지 기록한다
+    const dispatch = () =>
+      track(
+        mock.handle(req, res, () => {
+          res.statusCode = 404
+          res.end()
+        }),
+      )
+    if (hold && new URL(req.url ?? '/', 'http://mock.invalid').pathname.endsWith(hold.path)) {
+      hold.waiting.push(dispatch)
+      if (hold.waiting.length >= hold.count) hold.release()
+      return
+    }
+    dispatch()
   })
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   const origin = `http://127.0.0.1:${server.address().port}`
@@ -21,6 +67,24 @@ export async function startMockServer(options = {}) {
     origin,
     control: (action) => mock.control(action),
     counters: () => mock.snapshot().counters,
+    /**
+     * 다음 count개의 path 요청을 모두 도착할 때까지 붙잡았다가 한꺼번에 처리한다 (요청 헤더는 이미 보낸 그대로).
+     * 동시 요청이 반드시 겹치게 하는 결정적 재현용. 다 오지 않으면 maxWaitMs 뒤 그대로 처리한다(실패 경로의 상한).
+     */
+    holdRequests(path, count, { maxWaitMs = 2000 } = {}) {
+      const timer = setTimeout(() => current.release(), maxWaitMs)
+      const current = {
+        path,
+        count,
+        waiting: [],
+        release() {
+          clearTimeout(timer)
+          if (hold === current) hold = null
+          for (const dispatch of current.waiting.splice(0)) dispatch()
+        },
+      }
+      hold = current
+    },
     close: () =>
       new Promise((resolve) => {
         server.closeAllConnections?.()
@@ -45,7 +109,7 @@ export function createBrowser(origin) {
       if (pairs.length) headers.set('Cookie', pairs.map(([n, c]) => `${n}=${c.value}`).join('; '))
     }
     requests.push({ method: init.method ?? 'GET', path: url.pathname, url: url.href, headers, body: init.body, credentials: init.credentials })
-    const response = await fetch(url, { ...init, headers })
+    const response = await track(fetch(url, { ...init, headers }))
     if (include) {
       for (const line of response.headers.getSetCookie()) {
         const [pair, ...attrs] = line.split(';').map((s) => s.trim())
@@ -116,12 +180,15 @@ export function createLockManager() {
         name,
         run.catch(() => {}),
       )
-      return run
+      return track(run)
     },
   }
 }
 
-/** BroadcastChannel 대역: 보낸 채널을 제외한 같은 이름 채널에 비동기로 전달 */
+/**
+ * BroadcastChannel 대역: 보낸 채널을 제외한 같은 이름 채널에 비동기로 전달.
+ * 실제 BroadcastChannel처럼 닫힌 채널은 보내지 못하고(InvalidStateError) 전달 시점에 닫혀 있으면 받지 않는다.
+ */
 export function createChannelHub() {
   const channels = new Set()
   const sent = []
@@ -129,10 +196,16 @@ export function createChannelHub() {
     const listeners = new Set()
     const channel = {
       postMessage(data) {
+        if (!channels.has(channel)) throw new DOMException('closed', 'InvalidStateError')
         sent.push(structuredClone(data))
         for (const other of channels) {
           if (other === channel) continue
-          setTimeout(() => other.deliver(structuredClone(data)), 0)
+          const message = structuredClone(data)
+          const timer = setTimeout(() => {
+            deliveries.delete(timer)
+            if (channels.has(other)) other.deliver(message)
+          }, 0)
+          deliveries.add(timer)
         }
       },
       addEventListener: (type, fn) => type === 'message' && listeners.add(fn),
@@ -156,6 +229,7 @@ export function createTab(browser, { locks, hub, baseUrl = '/api/v1', ...session
     storage: browser.storage,
     ...sessionOptions,
   })
+  sessions.add(session)
   const api = createHttpClient({ baseUrl, fetch: createAuthFetch({ session, fetch: browser.fetch }) })
   return { session, api, authClient }
 }

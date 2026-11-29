@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { after, before, beforeEach, describe, it } from 'node:test'
+import { after, afterEach, before, beforeEach, describe, it } from 'node:test'
 import { ApiError } from '../src/api/ApiError.js'
 import { createHttpClient } from '../src/api/httpClient.js'
 import {
@@ -12,7 +12,7 @@ import {
   validatePassword,
 } from '../src/auth/signup.js'
 import { MOCK_ACCOUNT, RACE_EMAIL, RACE_NICKNAME, SLOW_EMAIL } from '../mock-server/authMock.js'
-import { createBrowser, delay, startMockServer } from './helpers/authHarness.mjs'
+import { createBrowser, delay, settleAuthHarness, startMockServer } from './helpers/authHarness.mjs'
 
 /** SCRUM-23 가입 입력 검증·A-1/A-2 확인 경합·A-3 오류 분류. 응답은 개발용 인증 mock(HTTP). */
 let server
@@ -23,6 +23,8 @@ before(async () => {
 })
 after(() => server.close())
 beforeEach(() => server.control('reset'))
+// 이전 테스트의 탭·채널·잠금 작업·HTTP 요청이 다음 테스트의 공유 서버 상태에 섞이지 않게 정리하고 기다린다
+afterEach(() => settleAuthHarness())
 
 const checkEmail = (email, signal) => client.get('/members/email-availability', { query: { email }, signal })
 const checkNickname = (nickname, signal) => client.get('/members/nickname-availability', { query: { nickname }, signal })

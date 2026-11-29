@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
-import { after, before, beforeEach, describe, it } from 'node:test'
+import { after, afterEach, before, beforeEach, describe, it } from 'node:test'
 import { createHttpClient } from '../src/api/httpClient.js'
 import { createAuthSession, LOGIN_SEQ_KEY, REFRESH_BARRIER_KEY } from '../src/auth/session.js'
 import { MOCK_ACCOUNT } from '../mock-server/authMock.js'
-import { createBrowser, createChannelHub, createLockManager, createMemoryStorage, createTab, delay, startMockServer } from './helpers/authHarness.mjs'
+import { createBrowser, createChannelHub, createLockManager, createMemoryStorage, createTab, delay, settleAuthHarness, startMockServer } from './helpers/authHarness.mjs'
 
 /**
  * 회전 여부 불명확 뒤 origin 전체 차단(refresh barrier)과 Web Locks 요청 거부 회귀 테스트 (Codex 리뷰 후속).
@@ -15,6 +15,8 @@ before(async () => {
 })
 after(() => server.close())
 beforeEach(() => server.control('reset'))
+// 이전 테스트의 탭·채널·잠금 작업·HTTP 요청이 다음 테스트의 공유 서버 상태에 섞이지 않게 정리하고 기다린다
+afterEach(() => settleAuthHarness())
 
 const credentials = { email: MOCK_ACCOUNT.email, password: MOCK_ACCOUNT.password }
 const errorOf = (promise) => promise.then(() => null, (e) => e)
