@@ -1,16 +1,21 @@
 // 빌드 결과물(dist) 검사: npm run build 이후 실행한다.
 // 1) dist/index.html 존재  2) 개발 mock 코드/경로가 번들에 없음
 // 3) .env.example에 정의한 공개 API 기본 경로 사용 여부 4) 비밀값으로 보이는 문자열 없음
+// 사용법: node scripts/check-build.mjs [--dist <dir>]   (기본 dist/)
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join, resolve, sep } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { loadEnv } from 'vite'
 
-const distDir = new URL('../dist/', import.meta.url)
+const distArgIndex = process.argv.indexOf('--dist')
+const distDir =
+  distArgIndex !== -1 && process.argv[distArgIndex + 1]
+    ? pathToFileURL(`${resolve(process.argv[distArgIndex + 1])}${sep}`)
+    : new URL('../dist/', import.meta.url)
 const failures = []
 
 if (!existsSync(new URL('index.html', distDir))) {
-  console.error('[check:build] dist/index.html 이 없습니다. 먼저 npm run build 를 실행하세요.')
+  console.error(`[check:build] ${fileURLToPath(distDir)}index.html 이 없습니다. 먼저 npm run build 를 실행하세요.`)
   process.exit(1)
 }
 
@@ -30,6 +35,12 @@ const forbidden = [
   { pattern: '/dev/mock-states', reason: '개발 mock 진입 경로가 번들에 포함됨' },
   { pattern: '임시 가격 데이터', reason: '개발 mock 화면 문구가 번들에 포함됨' },
   { pattern: '[DEV]', reason: '개발 전용 라우트 제목이 번들에 포함됨' },
+  // SCRUM-60 개발 전용 API mock 서버·화면
+  { pattern: 'AGRIHUNGRY_DEV_MOCK_API', reason: '개발 API mock 서버가 번들에 포함됨' },
+  { pattern: '/dev/api-pages', reason: '개발 번호 목록 경로가 번들에 포함됨' },
+  { pattern: '/dev/api-cursor', reason: '개발 커서 목록 경로가 번들에 포함됨' },
+  { pattern: '/dev/api-errors', reason: '개발 오류 상태 경로가 번들에 포함됨' },
+  { pattern: 'mock-internal:', reason: '개발 mock 오류 본문이 번들에 포함됨' },
 ]
 for (const { pattern, reason } of forbidden) {
   if (bundle.includes(pattern)) failures.push(`${reason}: "${pattern}"`)

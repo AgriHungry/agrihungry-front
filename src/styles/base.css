@@ -130,7 +130,8 @@ a {
   padding-bottom: 32px;
 }
 .app-main:focus,
-.async-region:focus {
+.async-region:focus,
+.more:focus {
   outline: none;
 }
 .app-footer {
@@ -303,4 +304,62 @@ a {
 .table td:last-child,
 .table th:last-child {
   text-align: right;
+}
+
+/* dev / list helpers (임시) */
+.muted {
+  color: var(--color-muted);
+}
+.section-title {
+  margin: 0 0 8px;
+  font-size: 1.125rem;
+}
+.dev-nav {
+  margin-bottom: 8px;
+}
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0;
+}
+.button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.inline-form {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.input {
+  padding: 7px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  font: inherit;
+}
+.item-list {
+  margin: 0;
+  padding-left: 2.5em;
+}
+.item-list li {
+  padding: 4px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+.more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  margin-top: 12px;
+}
+.request-log {
+  margin-top: 16px;
+}
+.log-list {
+  margin: 0;
+  padding-left: 1.25em;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
 }

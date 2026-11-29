@@ -1,0 +1,50 @@
+/**
+ * API 호출 실패를 하나의 형태로 표현한다.
+ *
+ * - kind 'http'    : 서버가 2xx가 아닌 상태로 응답. status는 항상 HTTP 상태를 따른다.
+ *                    본문이 application/problem+json(RFC 9457)이면 code·title·detail·instance·errors를 보존한다.
+ * - kind 'network' : 응답을 받지 못함(연결 실패, CORS 차단 등). status는 0.
+ * - kind 'parse'   : 2xx 응답 본문이 JSON이 아니거나 해석하지 못함.
+ *
+ * detail·title은 서버 원문이므로 화면에 그대로 보여주지 않는다. 화면 문구는 describeApiError()를 사용한다.
+ * 요청 취소(AbortSignal)는 ApiError로 감싸지 않고 원래의 AbortError를 그대로 던진다.
+ */
+export class ApiError extends Error {
+  constructor({
+    kind,
+    status = 0,
+    code = null,
+    title = null,
+    detail = null,
+    instance = null,
+    errors = [],
+    problem = false,
+    url = null,
+    cause,
+  }) {
+    // message는 개발자용 요약이다. 서버 detail을 넣지 않는다.
+    super(kind === 'network' ? 'API network error' : `API ${kind} error ${status}${code ? ` ${code}` : ''}`, {
+      cause,
+    })
+    this.name = 'ApiError'
+    this.kind = kind
+    this.status = status
+    this.code = code
+    this.title = title
+    this.detail = detail
+    this.instance = instance
+    this.errors = errors
+    /** 본문이 유효한 problem+json 객체였는지 */
+    this.problem = problem
+    this.url = url
+  }
+}
+
+export function isApiError(error) {
+  return error instanceof ApiError
+}
+
+/** fetch 취소(AbortController.abort())로 발생한 오류인지 */
+export function isAbortError(error) {
+  return error?.name === 'AbortError'
+}

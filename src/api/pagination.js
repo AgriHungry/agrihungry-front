@@ -1,0 +1,77 @@
+/**
+ * 목록 응답 계약 (API 명세 v2 §0, BE PageResponse/CursorResponse).
+ *
+ * 페이지 번호: { content, page(1부터), size, totalElements, totalPages }
+ *   - 범위를 벗어난 유효 페이지는 200 + 빈 content (totalElements/totalPages는 유지)
+ * 커서:        { content, nextCursor(string | null) }
+ *   - 첫 요청은 cursor 생략, 다음 요청은 nextCursor를 해석하지 않고 그대로 전달, null이면 마지막
+ */
+
+import { ApiError } from './ApiError.js'
+
+export const DEFAULT_PAGE_SIZE = 20
+export const MAX_PAGE_SIZE = 100
+
+const isInt = (v) => Number.isInteger(v)
+
+/** 페이지 응답 형식을 확인한다. 계약과 다르면 ApiError(kind 'parse'). */
+export function normalizePageResponse(raw) {
+  if (
+    !raw ||
+    !Array.isArray(raw.content) ||
+    !isInt(raw.page) ||
+    raw.page < 1 ||
+    !isInt(raw.size) ||
+    !isInt(raw.totalElements) ||
+    !isInt(raw.totalPages)
+  ) {
+    throw new ApiError({ kind: 'parse', status: 200, cause: new TypeError('PageResponse 형식이 올바르지 않습니다.') })
+  }
+  const { content, page, size, totalElements, totalPages } = raw
+  return { content, page, size, totalElements, totalPages }
+}
+
+/** 커서 응답 형식을 확인한다. nextCursor는 string 또는 null만 허용한다. */
+export function normalizeCursorResponse(raw) {
+  if (!raw || !Array.isArray(raw.content)) {
+    throw new ApiError({ kind: 'parse', status: 200, cause: new TypeError('CursorResponse 형식이 올바르지 않습니다.') })
+  }
+  const { nextCursor } = raw
+  if (nextCursor !== null && (typeof nextCursor !== 'string' || nextCursor === '')) {
+    throw new ApiError({
+      kind: 'parse',
+      status: 200,
+      cause: new TypeError('CursorResponse.nextCursor는 문자열 또는 null이어야 합니다.'),
+    })
+  }
+  return { content: raw.content, nextCursor }
+}
+
+/**
+ * 처음/이전/다음/마지막 이동 가능 여부와 대상 페이지를 계산한다.
+ * @param {{ page: number, totalPages: number }} state 현재 요청한 page와 응답 totalPages
+ */
+export function pageNavigation({ page, totalPages }) {
+  const lastPage = Math.max(totalPages, 1)
+  const outOfRange = page > lastPage
+  return {
+    page,
+    totalPages,
+    lastPage,
+    outOfRange,
+    canFirst: page > 1,
+    canPrev: page > 1,
+    canNext: page < totalPages,
+    canLast: page !== lastPage,
+    firstPage: 1,
+    // 범위를 벗어났을 때 '이전'은 마지막 유효 페이지로 돌아간다.
+    prevPage: outOfRange ? lastPage : Math.max(page - 1, 1),
+    nextPage: Math.min(page + 1, lastPage),
+  }
+}
+
+/** 사용자가 입력한 페이지 번호를 1 이상의 정수로 정리한다. 유효하지 않으면 null. */
+export function toPageNumber(value) {
+  const n = typeof value === 'number' ? value : Number.parseInt(String(value ?? ''), 10)
+  return Number.isInteger(n) && n >= 1 ? n : null
+}
