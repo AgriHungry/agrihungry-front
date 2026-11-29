@@ -210,8 +210,8 @@ describe('여러 탭: Web Locks 직렬화와 BroadcastChannel 종료 알림', ()
   it('대조: 탭 사이 잠금이 없으면 같은 쿠키가 동시에 쓰여 AUTH_REFRESH_REUSED로 세션이 폐기된다', async () => {
     const browser = createBrowser(server.origin)
     const hub = createChannelHub()
-    // 탭마다 별도 잠금 관리자 = 탭 사이 직렬화 없음
-    const tabs = [createTab(browser, { hub }), createTab(browser, { hub })]
+    // 탭마다 별도 잠금 관리자·저장소 = 탭 사이 직렬화·표식 공유 없음
+    const tabs = [createTab(browser, { hub, storage: createMemoryStorage() }), createTab(browser, { hub, storage: createMemoryStorage() })]
     await tabs[0].session.login(credentials)
     await tabs[1].session.initialize()
     server.control('expire-access')

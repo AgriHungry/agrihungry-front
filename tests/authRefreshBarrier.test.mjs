@@ -216,15 +216,104 @@ describe('회전 여부 불명확 차단 (origin 전체)', () => {
     assert.equal(session.getState().notice.cause, 'storage-unavailable')
   })
 
-  it('표식 쓰기 실패: 이 탭은 계속 차단된다 (다른 탭 보호는 README 알려진 한계)', async () => {
-    const { browser, tabs } = await loggedInBrowser()
-    const [a] = tabs
-    browser.storage.failWrite = true
-    server.control('refresh-503-proxy')
-    assert.equal((await a.session.refresh()).outcome, 'uncertain')
+  it('표식 쓰기 실패(읽기는 가능): A-5를 보내기 전에 막는다. 동시에 만료된 두 탭·새 탭 모두 요청 없음, 저장소가 돌아오면 로그인으로 복구', async () => {
+    const { browser, tabs, hub, locks } = await loggedInBrowser({ tabs: 2, refreshTimeoutMs: 100 })
+    await delay(10)
+    browser.storage.failWrite = true // QuotaExceededError
+    server.control('expire-access')
+    // (refresh-timeout을 걸어 둔 원래 재현과 같은 흐름. 여기서는 A-5가 하나도 나가지 않으므로 걸어 두면 복구 단계의 요청이 소비한다)
     const before = server.counters().refresh
-    assert.equal((await a.session.refresh()).outcome, 'blocked')
-    assert.equal(server.counters().refresh, before)
+    const results = await Promise.all(tabs.map((t) => errorOf(t.api.get('/members/me')))) // B는 A의 잠금 뒤에 대기
+    await delay(20)
+    assert.equal(server.counters().refresh - before, 0, '어느 탭도 A-5를 보내지 않는다')
+    for (const [i, tab] of tabs.entries()) {
+      assert.equal(results[i].status, 401)
+      assert.equal(tab.session.getState().status, 'anonymous')
+      assert.deepEqual(tab.session.getState().notice, { kind: 'reauth-required', cause: 'storage-unavailable' })
+    }
+    assert.ok(!hub.sent.some((m) => m.type === 'session-ended' || m.type === 'refresh-uncertain'))
+    const fresh = createTab(browser, { locks, hub })
+    assert.equal((await fresh.session.initialize()).outcome, 'storage-unavailable', '새 탭 첫 로딩도 요청하지 않는다')
+    assert.equal(server.counters().refresh - before, 0)
+    assert.equal(server.mock.snapshot().sessions[0].active, true, '쿠키는 소비되지 않았다')
+    browser.storage.failWrite = false
+    await tabs[0].session.login(credentials)
+    await delay(50)
+    assert.equal(tabs[1].session.getState().status, 'authenticated', '잠금 안 로그인 뒤 다른 탭이 새 쿠키로 세션을 가져온다')
+    server.control('expire-access')
+    assert.equal((await tabs[0].api.get('/members/me')).email, MOCK_ACCOUNT.email)
+    assert.equal(browser.storage.data.has(REFRESH_BARRIER_KEY), false)
+  })
+
+  it('성공한 재발급은 요청 중 표식을 잠금 안에서 지운다: 두 탭 차례 재발급이 그대로 동작한다', async () => {
+    const { browser, tabs, hub } = await loggedInBrowser({ tabs: 2 })
+    server.control('refresh-slow')
+    server.control('expire-access')
+    const before = server.counters().refresh
+    const results = await Promise.all(tabs.map((t) => t.api.get('/members/me')))
+    assert.ok(results.every((r) => r.email === MOCK_ACCOUNT.email))
+    assert.equal(server.counters().refresh - before, 2, '탭마다 1회, 차례로')
+    assert.equal(browser.storage.data.has(REFRESH_BARRIER_KEY), false)
+    assert.ok(!hub.sent.some((m) => m.type === 'session-ended' || m.type === 'refresh-uncertain'))
+    for (const tab of tabs) assert.equal(tab.session.getState().status, 'authenticated')
+    server.control('expire-access')
+    assert.equal((await tabs[1].api.get('/members/me')).email, MOCK_ACCOUNT.email, '이후 재발급도 막히지 않는다')
+  })
+
+  it('쿠키 없는 첫 방문의 401은 요청 중 표식을 남기지 않는다 (다음 방문도 안내 없이 비로그인)', async () => {
+    const browser = createBrowser(server.origin)
+    for (let i = 0; i < 2; i += 1) {
+      const { session } = createTab(browser)
+      assert.equal((await session.initialize()).outcome, 'terminated')
+      assert.equal(session.getState().status, 'anonymous')
+      assert.equal(session.getState().notice, null)
+      assert.equal(browser.storage.data.has(REFRESH_BARRIER_KEY), false)
+    }
+  })
+
+  it('A-5 응답을 기다리는 중 탭이 비정상 종료돼도 새 탭 첫 로딩은 같은 쿠키를 보내지 않는다', async () => {
+    const { browser, tabs } = await loggedInBrowser()
+    server.control('refresh-slow')
+    const before = server.counters().refresh
+    const pending = tabs[0].session.refresh()
+    await delay(20)
+    assert.ok(JSON.parse(browser.storage.data.get(REFRESH_BARRIER_KEY)).pending, '보내기 전에 표식이 저장돼 있다')
+    // 비정상 종료: 그 탭의 잠금은 풀리고 표식만 남는다 (새 잠금 관리자 = 이전 보유자 없음)
+    const fresh = createTab(browser, { locks: createLockManager() })
+    assert.deepEqual(await fresh.session.initialize(), { ok: false, outcome: 'blocked', cause: 'uncertain-elsewhere' })
+    assert.equal(server.counters().refresh - before, 1)
+    await pending
+  })
+
+  it('표식 지우기 실패: 이번 성공 결과는 쓰되 표식이 남아 이후 자동 재발급을 막는다 (fail closed), 로그인으로 복구', async () => {
+    const backing = createMemoryStorage()
+    const storage = {
+      failRemove: false,
+      getItem: (key) => backing.getItem(key),
+      setItem: (key, value) => backing.setItem(key, value),
+      removeItem(key) {
+        if (storage.failRemove) throw new DOMException('denied', 'SecurityError')
+        backing.removeItem(key)
+      },
+    }
+    const { browser, tabs, locks } = await loggedInBrowser({ tabs: 2, storage })
+    const [a, b] = tabs
+    storage.failRemove = true
+    server.control('expire-access')
+    const before = server.counters().refresh
+    assert.equal((await a.api.get('/members/me')).email, MOCK_ACCOUNT.email)
+    assert.equal(server.counters().refresh - before, 1)
+    assert.ok(backing.data.has(REFRESH_BARRIER_KEY), '지우지 못한 표식이 남는다')
+    server.control('expire-access')
+    await assert.rejects(b.api.get('/members/me'), (e) => e.status === 401)
+    assert.equal(createTab(browser, { locks, storage }).session.getState().status, 'initializing')
+    assert.equal(server.counters().refresh - before, 1, '남은 표식 때문에 다시 보내지 않는다')
+    assert.equal(b.session.getState().notice.kind, 'reauth-required')
+    storage.failRemove = false
+    await a.session.login(credentials)
+    assert.equal(backing.data.has(REFRESH_BARRIER_KEY), false)
+    const fresh = createTab(browser, { locks, storage })
+    assert.equal((await fresh.session.initialize()).ok, true)
   })
 
   it('기본 구성은 window.localStorage를 쓰고, 접근이 거부되면 자동 재발급을 하지 않는다', async () => {

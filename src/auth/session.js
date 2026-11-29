@@ -11,9 +11,11 @@ import { isAbortError, isApiError } from '../api/ApiError.js'
  * - 세션 종료는 BroadcastChannel로 다른 탭에 알린다. 메시지에는 종류와 사유만 담고 토큰은 담지 않는다.
  * - Web Locks가 없거나 잠금 요청이 거부되면(SecurityError 등) 자동 재발급을 하지 않고 재로그인을 안내한다 (명세의 초기안).
  * - 회전 여부 불명확 차단(refresh barrier): 같은 origin의 localStorage에 비밀이 아닌 표식(REFRESH_BARRIER_KEY,
- *   값은 {"v":1,"at":<ms>}뿐)을 둔다. 표식은 재발급 잠금 안에서 쓰고, 재발급은 잠금을 얻은 뒤 표식을 다시 읽는다.
- *   → 이미 잠금을 기다리던 다른 탭, 새로 연 탭, 새로고침한 탭도 소비됐을 수 있는 쿠키로 다시 요청하지 않는다.
- *   표식은 잠금 안에서 성공한 명시적 로그인만 지운다. 읽을 수 없거나 알 수 없는 값이면 차단으로 본다(fail closed).
+ *   값은 {"v":1,"at":<ms>} 또는 요청 중 {"v":1,"at":<ms>,"pending":true}뿐)을 둔다. 재발급은 잠금을 얻은 뒤 표식을 다시 읽는다.
+ *   A-5를 보내기 전에(잠금 안) 요청 중 표식을 먼저 쓰고 쓰기가 확인된 경우에만 보낸다. 쓰지 못하면 보내지 않는다(storage-unavailable).
+ *   결과가 확정(성공·401·안전한 503)이면 잠금을 놓기 전에 그 표식을 지우고, 그 외(타임아웃·연결 끊김·코드 없는 503·잘못된 200·
+ *   탭 종료 등)에는 남긴다 → 이미 잠금을 기다리던 다른 탭, 새로 연 탭, 새로고침한 탭도 소비됐을 수 있는 쿠키로 다시 요청하지 않는다.
+ *   남은 표식은 잠금 안에서 성공한 명시적 로그인만 지운다. 읽을 수 없거나 알 수 없는 값, 지우기 실패도 차단으로 본다(fail closed).
  *   저장소를 쓸 수 없는 환경은 탭 사이 차단을 보장할 수 없으므로 Web Locks 미지원과 같이 자동 재발급을 하지 않는다.
  *
  * 재발급 결과 분류 (RefreshResult.outcome):
@@ -25,7 +27,8 @@ import { isAbortError, isApiError } from '../api/ApiError.js'
  *   uncertain    타임아웃·연결 끊김·코드 없는 503(프록시 등)·기타 응답 → 회전 여부를 알 수 없음.
  *                origin 전체 표식을 남기고, 같은 쿠키로 자동 재시도하지 않으며(재로그인 전까지 차단) 재로그인을 안내한다.
  *   blocked      표식(또는 이 탭의 차단) 때문에 요청하지 않음
- *   locks-unavailable / storage-unavailable / superseded  요청하지 않음 (아래 참고)
+ *   storage-unavailable  요청 중 표식을 쓰지 못해 요청하지 않음(또는 저장소 없음) → 재로그인 안내
+ *   locks-unavailable / superseded  요청하지 않음 (아래 참고)
  */
 
 export const LOCK_NAME = 'agrihungry-auth-session'
@@ -86,8 +89,9 @@ function defaultStorage() {
 
 /**
  * origin 전체의 재발급 차단 표식.
- * read(): 'clear' | 'set' | 'unknown'(읽기 실패 → 호출자가 차단으로 처리).
- * 값의 형태와 관계없이 키가 있으면 차단이다 (다른 버전·손상·교체된 값도 fail closed).
+ * read(): 'clear' | 'pending' | 'set' | 'unknown'(읽기 실패 → 호출자가 차단으로 처리).
+ * 'pending'은 어느 탭이 A-5를 보내는 중(또는 보낸 뒤 결과 없이 종료됨)이라는 뜻이다. 잠금 안의 확인에서는 'clear'가 아니면 모두 차단이다
+ * (다른 버전·손상·교체된 값, 비정상 종료로 남은 요청 중 표식도 fail closed).
  * 시간으로 만료시키지 않는다: 남은 표식의 비용은 다시 로그인 한 번이고, 만료시키면 소비됐을 수 있는 쿠키를 다시 쓸 수 있다.
  */
 export function createRefreshBarrier(storage) {
@@ -104,29 +108,39 @@ export function createRefreshBarrier(storage) {
     usable,
     read() {
       if (!usable) return 'unknown'
+      let raw
       try {
-        return storage.getItem(REFRESH_BARRIER_KEY) === null ? 'clear' : 'set'
+        raw = storage.getItem(REFRESH_BARRIER_KEY)
       } catch {
         return 'unknown'
       }
+      if (raw === null) return 'clear'
+      try {
+        if (JSON.parse(raw)?.pending === true) return 'pending'
+      } catch {
+        // 형태가 다른 값은 차단 표식으로 본다.
+      }
+      return 'set'
     },
-    set(at) {
+    /** 표식을 쓰고 다시 읽어 확인한다. 쓰기·확인 실패면 false */
+    set(at, { pending = false } = {}) {
       if (!usable) return false
       try {
-        storage.setItem(REFRESH_BARRIER_KEY, JSON.stringify({ v: 1, at }))
-        return true
+        storage.setItem(REFRESH_BARRIER_KEY, JSON.stringify(pending ? { v: 1, at, pending: true } : { v: 1, at }))
       } catch {
         return false
       }
+      return this.read() === (pending ? 'pending' : 'set')
     },
+    /** 표식을 지우고 다시 읽어 확인한다. 실패하면 false (표식이 남아 차단 = fail closed) */
     clear() {
       if (!usable) return false
       try {
         storage.removeItem(REFRESH_BARRIER_KEY)
-        return true
       } catch {
         return false
       }
+      return this.read() === 'clear'
     },
     /** 잠금 안에서 성공한 로그인 횟수(비밀 아님). 읽을 수 없거나 형태가 다르면 null */
     readLoginSeq() {
@@ -250,8 +264,10 @@ export function createAuthSession(options) {
       })
     } else if (message.type === 'refresh-uncertain') {
       // 다른 탭의 재발급 결과가 불명확했다. 이 알림은 늦게 올 수 있으므로 표식을 다시 읽어,
-      // 그 뒤의 새 로그인이 표식을 지웠다면 무시한다(새 세션을 끝내지 않음). 실제 차단은 잠금 안의 확인이 담당한다.
-      if (barrier.read() === 'clear') return
+      // 그 뒤의 새 로그인이 표식을 지웠거나(clear) 다른 탭이 지금 재발급 중이면(pending) 무시한다(새 세션을 끝내지 않음).
+      // 실제 차단은 잠금 안의 확인이 담당한다.
+      const current = barrier.read()
+      if (current === 'clear' || current === 'pending') return
       if (hadSession) endSession({ notice: { kind: 'reauth-required', cause: 'uncertain-elsewhere' } })
     } else if (message.type === 'session-started') {
       // 다른 탭의 새 로그인으로 쿠키가 바뀌었다. 이전 세션 토큰·화면 상태를 이어 쓰지 않는다.
@@ -340,38 +356,41 @@ export function createAuthSession(options) {
     // 잠금 안에서 origin 전체의 표식을 확인한다. 잠금을 기다리는 동안 다른 탭이 불명확 결과를 남겼을 수 있다
     // (그 탭의 BroadcastChannel 알림보다 이 확인이 먼저일 수 있으므로 알림에 의존하지 않는다).
     const barrierState = barrier.read()
-    if (barrierState !== 'clear') return applyBarrier(barrierState === 'set' ? 'uncertain-elsewhere' : 'barrier-unreadable')
+    if (barrierState !== 'clear') return applyBarrier(barrierState === 'unknown' ? 'barrier-unreadable' : 'uncertain-elsewhere')
     // 잠금 안이므로 지금 쿠키 저장소의 쿠키는 이 순번의 로그인(또는 그 회전) 것이다.
     const seqAtSend = barrier.readLoginSeq()
+    // 보내기 전에 요청 중 표식을 남긴다. 응답 유실·탭 종료로 결과를 모르게 되어도 다음에 잠금을 얻는 탭(대기 중·새 탭·새로고침)은
+    // 이 표식을 보고 요청하지 않는다. 쓰기가 확인되지 않으면(용량 초과 등) 탭 사이 보호가 없으므로 보내지 않는다.
+    if (!barrier.set(now(), { pending: true })) return applyBarrier('storage-unavailable', 'storage-unavailable')
 
     const result = await callWithTimeout(refreshTimeoutMs, (signal) =>
       authClient.post('/auth/refresh', {}, { credentials: 'include', signal }),
     )
-    // 응답을 기다리는 사이 세션이 끝났거나 새로 로그인했다면 늦은 결과로 상태를 되살리지 않는다.
-    // (요청은 이미 보냈으므로 결과가 불명확이면 세대와 관계없이 표식은 남긴다)
-    if (gen !== generation) {
-      if (!result.ok && classifyRefreshFailure(result.error, { timedOut: result.timedOut }).outcome === 'uncertain') {
-        markUncertain()
-      }
-      return { ok: false, outcome: 'superseded' }
-    }
+    const token = result.ok ? parseTokenResponse(result.value) : null
+    // 200인데 토큰이 없으면 서버는 회전했을 수 있다 → 불명확으로 처리
+    const failure = result.ok
+      ? token
+        ? null
+        : { outcome: 'uncertain', cause: 'invalid-response' }
+      : { ...classifyRefreshFailure(result.error, { timedOut: result.timedOut }), error: result.error }
+    // 아직 잠금 안: 결과가 확정(성공·401·안전한 503 가정)이면 이 요청의 표식을 지우고, 불명확이면 남긴다(세대와 관계없이).
+    // 지우기에 실패하면 표식이 남아 이후 자동 재발급이 막힌다(fail closed). 이번 결과 처리는 그대로 한다.
+    if (failure?.outcome === 'uncertain') markUncertain()
+    else barrier.clear()
 
-    if (result.ok) {
-      const token = parseTokenResponse(result.value)
-      if (token) {
-        storeToken(token)
-        sessionSeq = seqAtSend
-        if (state.notice?.kind === 'refresh-unavailable') setState({ notice: null })
-        return { ok: true, outcome: 'ok' }
-      }
-      // 200인데 토큰이 없으면 서버는 회전했을 수 있다 → 불명확으로 처리
-      return applyFailure({ outcome: 'uncertain', cause: 'invalid-response' })
+    // 응답을 기다리는 사이 세션이 끝났거나 새로 로그인했다면 늦은 결과로 상태를 되살리지 않는다.
+    if (gen !== generation) return { ok: false, outcome: 'superseded' }
+    if (!failure) {
+      storeToken(token)
+      sessionSeq = seqAtSend
+      if (state.notice?.kind === 'refresh-unavailable') setState({ notice: null })
+      return { ok: true, outcome: 'ok' }
     }
-    return applyFailure({ ...classifyRefreshFailure(result.error, { timedOut: result.timedOut }), error: result.error })
+    return applyFailure(failure)
   }
 
-  /** 표식 때문에 요청하지 않은 경우. 세션이 있던 탭은 재로그인 안내, 첫 로딩은 확인 실패 안내 */
-  function applyBarrier(cause) {
+  /** 표식(또는 표식을 쓸 수 없음) 때문에 요청하지 않은 경우. 세션이 있던 탭은 재로그인 안내, 첫 로딩은 확인 실패 안내 */
+  function applyBarrier(cause, outcome = 'blocked') {
     if (state.status === 'initializing') {
       endSession({ notice: { kind: 'startup-unknown', cause } })
     } else if (accessToken !== null || state.status === 'authenticated') {
@@ -380,13 +399,13 @@ export function createAuthSession(options) {
       // 비로그인 탭(다른 탭 로그인 알림으로 시도한 경우 등): 새 세션을 가져올 수 없으니 재로그인을 안내한다.
       setState({ notice: { kind: 'reauth-required', cause } })
     }
-    return { ok: false, outcome: 'blocked', cause }
+    return { ok: false, outcome, cause }
   }
 
   /**
-   * 회전 여부 불명확: 잠금을 놓기 전에(재발급 잠금 안에서 호출) 표식을 남긴다 → 다음에 잠금을 얻는 탭
-   * (이미 대기 중이던 탭·새 탭·새로고침)이 반드시 본다. 다른 탭 알림은 이미 열린 탭의 화면을 맞추기 위한 보조 수단이다.
-   * 쓰기에 실패하면 이 탭만 차단되고 다른 탭은 보호되지 않는다 (README 알려진 한계).
+   * 회전 여부 불명확: 잠금을 놓기 전에(재발급 잠금 안에서 호출) 요청 중 표식을 불명확 표식으로 바꾼다.
+   * 바꾸지 못해도 요청 전에 쓴 요청 중 표식이 남아 있으므로 다음에 잠금을 얻는 탭(대기 중·새 탭·새로고침)은 요청하지 않는다.
+   * 다른 탭 알림은 이미 열린 탭의 화면을 맞추기 위한 보조 수단이다.
    */
   function markUncertain() {
     refreshBlocked = true
@@ -413,8 +432,8 @@ export function createAuthSession(options) {
     } else {
       // 첫 로딩에서는 로그인한 적 없는 방문자일 수도 있으므로 "다시 로그인" 대신 확인 실패만 알린다.
       const startup = state.status === 'initializing'
+      // 표식·차단·알림은 performRefresh가 잠금 안에서 이미 처리했다(markUncertain).
       endSession({ notice: { kind: startup ? 'startup-unknown' : 'reauth-required', cause } })
-      markUncertain()
     }
     return { ok: false, ...failure }
   }
