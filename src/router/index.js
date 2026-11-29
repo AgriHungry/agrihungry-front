@@ -1,0 +1,91 @@
+import { createRouter, createWebHistory } from 'vue-router'
+import { mockEntryPath } from '@/config/env'
+import HomeView from '@/views/home/HomeView.vue'
+
+/**
+ * A–E 기능군의 대표 진입 라우트.
+ * 실제 기능은 후속 Task에서 각 view에 연결한다.
+ */
+const routes = [
+  // A. 가입/로그인
+  {
+    path: '/login',
+    name: 'login',
+    component: () => import('@/views/auth/LoginView.vue'),
+    meta: { title: '로그인', group: 'A' },
+  },
+  {
+    path: '/signup',
+    name: 'signup',
+    component: () => import('@/views/auth/SignupView.vue'),
+    meta: { title: '회원가입', group: 'A' },
+  },
+  // B. 홈/가격
+  {
+    path: '/',
+    name: 'home',
+    component: HomeView,
+    meta: { title: '홈', group: 'B' },
+  },
+  {
+    path: '/prices',
+    name: 'prices',
+    component: () => import('@/views/home/PricesView.vue'),
+    meta: { title: '가격', group: 'B' },
+  },
+  // C. 게시판
+  {
+    path: '/board',
+    name: 'board',
+    component: () => import('@/views/board/BoardView.vue'),
+    meta: { title: '게시판', group: 'C' },
+  },
+  // D. 프로필
+  {
+    path: '/profile',
+    name: 'profile',
+    component: () => import('@/views/profile/ProfileView.vue'),
+    meta: { title: '프로필', group: 'D' },
+  },
+  // E. 알림
+  {
+    path: '/notifications',
+    name: 'notifications',
+    component: () => import('@/views/notifications/NotificationsView.vue'),
+    meta: { title: '알림', group: 'E' },
+  },
+]
+
+// 개발 mock 진입점: `import.meta.env.DEV`가 빌드 시 false로 치환되므로
+// 아래 블록과 동적 import는 프로덕션 번들에서 제거된다.
+if (import.meta.env.DEV && mockEntryPath) {
+  routes.push({
+    path: mockEntryPath,
+    name: 'dev-mock-states',
+    component: () => import('@/views/dev/MockStatesView.vue'),
+    meta: { title: '[DEV] 상태 화면 확인', group: 'DEV' },
+  })
+}
+
+// 잘못된 경로 처리 (항상 마지막)
+routes.push({
+  path: '/:pathMatch(.*)*',
+  name: 'not-found',
+  component: () => import('@/views/NotFoundView.vue'),
+  meta: { title: '페이지를 찾을 수 없음' },
+})
+
+const router = createRouter({
+  history: createWebHistory(import.meta.env.BASE_URL),
+  routes,
+  scrollBehavior() {
+    return { top: 0 }
+  },
+})
+
+router.afterEach((to) => {
+  const title = to.meta.title
+  document.title = title ? `${title} | AgriHungry` : 'AgriHungry'
+})
+
+export default router
