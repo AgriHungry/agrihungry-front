@@ -4,6 +4,7 @@ AgriHungry 프론트엔드 (Vue 3 + JavaScript, Vite, Vue Router).
 
 - SCRUM-17: 기능군(A–E) 진입 라우트, 잘못된 경로 처리, 공통 로딩·빈 상태·오류 화면, 개발용 mock 진입점, 최소 CI
 - SCRUM-60: 공통 HTTP 클라이언트, 페이지 번호·커서 목록 처리, 401/403/404/503 공통 상태 화면, 개발 전용 API mock 화면, 계약 회귀 테스트
+- SCRUM-42: B1 홈·B2 가격 화면 (지역·품목·기간 선택, 최신 소매가, 기간 차트, 예측 없음 상태, 관련 글 2개) — 개발 mock 데이터 기준
 
 실제 기능 화면·확정 디자인·인증 토큰/refresh(W09)는 포함하지 않습니다.
 
@@ -69,7 +70,7 @@ VITE_API_BASE_URL=/custom/api npm run build && VITE_API_BASE_URL=/custom/api npm
 | 기능군 | 경로 | 화면 |
 | --- | --- | --- |
 | A 가입/로그인 | `/login`, `/signup` | 임시 진입 화면 |
-| B 홈/가격 | `/`, `/prices` | 홈(기능군 링크 모음), 가격 임시 화면 |
+| B 홈/가격 | `/`, `/prices` | B1 홈·B2 가격 (아래 "홈·가격 화면" 참고) |
 | C 게시판 | `/board` | 임시 진입 화면 |
 | D 프로필 | `/profile` | 임시 진입 화면 |
 | E 알림 | `/notifications` | 임시 진입 화면 |
@@ -141,6 +142,30 @@ VITE_API_BASE_URL=/custom/api npm run build && VITE_API_BASE_URL=/custom/api npm
 mock 503의 `detail`에는 일부러 내부 정보(`mock-internal: redis …`)를 넣었습니다. 화면에는 표시되지 않아야 합니다.
 라우트 404 비교: `/no-such-page` → 라우터 404 화면.
 
+## 홈·가격 화면 (SCRUM-42, mock)
+
+API 명세 v2 I-0~I-4·P-1 응답 모양(KAMIS 일별 **소매가**, `regionCode` 지역)에 맞춘 화면입니다. 실제 API 연결은 SCRUM-47(실측·관련 글),
+예측 연결은 SCRUM-48에서 합니다. 지역 코드·품목·단위·가격은 모두 바뀔 수 있는 **표본 값**이며 화면에도 mock 표본임을 표시합니다.
+
+| 실행 방식 | `/`, `/prices` |
+| --- | --- |
+| `npm run dev` + `VITE_USE_MOCK=true` | 개발 mock 가격 서버(`src/mocks/price/`)로 동작, 상단에 `[DEV] mock 시나리오` 선택 |
+| mock 꺼짐 / `npm run build`·`preview` | "가격 정보는 아직 연결되지 않았습니다" 안내만 표시, API 요청 없음. mock 모듈은 번들에서 제거 (`check:build`) |
+
+선택값은 주소에 남습니다 (`/prices?region=3211&item=1&period=3m`). 개발 시나리오는 `mock=` 값입니다.
+
+| `mock=` | 확인할 상태 |
+| --- | --- |
+| `normal` (기본) | 일요일 휴장 구간은 회색 띠, 선을 잇지 않음. 포항(3711)은 지원하지만 미수집 → 빈 상태. 강릉(3214)에는 양파가 없어 양파 선택 중 강릉으로 바꾸면 배추로 바뀌고 안내 표시 |
+| `missing` | 미거래·수집 실패·결측 섞임. 양파 최신 값 없음(결측), 무는 비교 가능한 이전 관측 없음 → "비교 불가" |
+| `empty` | 모든 지역 미수집 (baseDate·collectedAt null, prices []), 관련 글 없음 |
+| `error` / `error-once` | 가격 요청 실패 → `다시 시도` / 첫 요청만 실패 후 재시도 성공 |
+| `slow` | 요청마다 지연이 달라 빠르게 바꾸면 늦은 응답이 도착 → 마지막 선택만 표시 |
+| `prediction` | 예측 점선 (신뢰구간 없음). 그 외 시나리오는 "예측 정보 없음" |
+
+차트 아래에 요약 문장과 `일별 가격 표 보기`(상태 포함 원래 값)가 있습니다. 값이 없는 날은 0으로 그리지 않고 null로 둡니다.
+게시글 카드는 상세 화면이 아직 없어(SCRUM-31) 링크하지 않고 `/board`로만 연결합니다.
+
 ## 재사용 구성 요소
 
 - `src/components/common/LoadingState.vue` / `EmptyState.vue` / `ErrorState.vue` — 공통 상태 화면
@@ -181,6 +206,8 @@ const { status, data, error, retry } = useAsyncData(() => fetchSomething())
 - `errorPresentation` — mock problem+json으로 401/403/404/503 분류·재시도·세션 의미, 서버 detail 미노출
 - `pagination` — 처음/이전/다음/마지막, 범위 밖 빈 content, 빈 목록, 실패 후 재시도, 빠른 연속 이동
 - `cursorList` — 알림·팔로워 첫/다음/마지막/빈 목록, nextCursor 그대로 전달, 실패 페이지 재시도, 중복 조작, 목록 혼합 방지, 팔로잉 재사용
+- `priceSeries` — 내림차순→오름차순, 값 없음 null 유지(0 금지), 값 없음·빠진 날짜에서 선 끊기, 상태별 개수, 비교 불가
+- `priceExplorer` — 지역→카탈로그·개요→기간 가격·예측·관련 글, 사라진 품목 대체, 빠른 지역·기간 변경 시 늦은 응답 무시, 미수집·결측·오류 재시도·예측
 - `buildIsolation` — `NODE_ENV=development VITE_USE_MOCK=true` 빌드 + `check:build` 통과, 누출된 표식이 있으면 `check:build`가 실패하는지
 
 ## CI

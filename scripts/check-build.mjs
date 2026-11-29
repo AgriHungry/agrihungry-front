@@ -41,6 +41,11 @@ const forbidden = [
   { pattern: '/dev/api-cursor', reason: '개발 커서 목록 경로가 번들에 포함됨' },
   { pattern: '/dev/api-errors', reason: '개발 오류 상태 경로가 번들에 포함됨' },
   { pattern: 'mock-internal:', reason: '개발 mock 오류 본문이 번들에 포함됨' },
+  // SCRUM-42 개발 전용 가격 mock 서버·시나리오 화면
+  { pattern: 'AGRIHUNGRY_DEV_MOCK_PRICE', reason: '개발 가격 mock 서버가 번들에 포함됨' },
+  { pattern: 'mock 표본 데이터', reason: '개발 가격 mock 안내 문구가 번들에 포함됨' },
+  { pattern: '[표본]', reason: '개발 가격 mock 게시글 표본이 번들에 포함됨' },
+  { pattern: 'mock-sample-0', reason: '개발 가격 mock 예측 모델 표식이 번들에 포함됨' },
 ]
 for (const { pattern, reason } of forbidden) {
   if (bundle.includes(pattern)) failures.push(`${reason}: "${pattern}"`)

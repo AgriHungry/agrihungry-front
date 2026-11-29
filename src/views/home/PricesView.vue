@@ -1,10 +1,12 @@
 <script setup>
-import { RouterLink } from 'vue-router'
-import FeaturePlaceholder from '@/components/common/FeaturePlaceholder.vue'
+import PricePage from '@/components/price/PricePage.vue'
 </script>
 
 <template>
-  <FeaturePlaceholder group="B" title="가격" description="홈/가격 기능군의 가격 조회 진입 화면입니다.">
-    <p><RouterLink to="/">홈으로 이동</RouterLink></p>
-  </FeaturePlaceholder>
+  <PricePage
+    variant="prices"
+    eyebrow="가격"
+    title="품목별 소매가"
+    description="지역과 품목을 고르면 최근 소매가와 기간별 변화를 볼 수 있습니다."
+  />
 </template>
