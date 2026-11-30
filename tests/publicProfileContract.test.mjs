@@ -239,3 +239,86 @@ describe('범위 밖 경로', () => {
     }
   })
 })
+
+// 독립 검토 지적: 회원 7의 M-10/M-11 항목이 viewer와 무관한 고정 isFollowing을 반환하던 문제의 회귀 테스트.
+// API v2 §0: 게스트의 isFollowing·isMe는 false. 로그인 viewer는 관계 그래프 기준으로 계산한다.
+describe('M-10·M-11 목록 항목의 isFollowing·isMe (mock viewer 기준)', () => {
+  const flagsOf = (items) => Object.fromEntries(items.map((m) => [m.memberId, [m.isMe, m.isFollowing]]))
+
+  it('게스트: 회원 7의 첫 페이지(size=3)에서 모든 항목이 false', async () => {
+    const server = createMockApiServer()
+    for (const kind of ['followers', 'followings']) {
+      const { status, body } = await getJson(server, `/members/7/${kind}?size=3`)
+      assert.equal(status, 200)
+      assert.equal(body.content.length, 3)
+      for (const m of body.content) assert.deepEqual([m.isMe, m.isFollowing], [false, false], `${kind} ${m.memberId}`)
+    }
+  })
+
+  it('게스트: 모든 대상 회원·여러 페이지에서 모든 항목이 false', async () => {
+    const server = createMockApiServer()
+    for (const id of [7, 5, 100, 111, 200, 202]) {
+      for (const kind of ['followers', 'followings']) {
+        let cursor = null
+        let pages = 0
+        do {
+          const { status, body } = await getJson(server, `/members/${id}/${kind}?size=2${cursor ? `&cursor=${cursor}` : ''}`)
+          assert.equal(status, 200)
+          for (const m of body.content) assert.deepEqual([m.isMe, m.isFollowing], [false, false], `${id} ${kind}`)
+          cursor = body.nextCursor
+          pages += 1
+        } while (cursor)
+        if (id === 7) assert.ok(pages > 1, '회원 7은 여러 페이지를 거친다')
+      }
+    }
+  })
+
+  it('회원 7 목록의 순서·건수는 기존과 같다 (작성일 내림차순)', async () => {
+    const server = createMockApiServer()
+    const followers = await allCursor(server, '/members/7/followers')
+    const followings = await allCursor(server, '/members/7/followings')
+    assert.deepEqual(followers.map((m) => m.memberId), Array.from({ length: 12 }, (_, i) => 100 + i))
+    assert.deepEqual(followings.map((m) => m.memberId), [200, 201, 202])
+    for (const list of [followers, followings]) {
+      for (let i = 1; i < list.length; i++) assert.ok(Date.parse(list[i - 1].createdAt) >= Date.parse(list[i].createdAt))
+    }
+    const profile = (await getJson(server, '/members/7')).body
+    assert.equal(followers.length, profile.followerCount)
+    assert.equal(followings.length, profile.followingCount)
+  })
+
+  it('viewer 7(목록 주인): 팔로잉 항목은 isFollowing=true, 맞팔이 아닌 팔로워는 false', async () => {
+    const server = createMockApiServer({ viewerMemberId: 7 })
+    for (const m of await allCursor(server, '/members/7/followings')) assert.deepEqual([m.isMe, m.isFollowing], [false, true])
+    for (const m of await allCursor(server, '/members/7/followers')) assert.deepEqual([m.isMe, m.isFollowing], [false, false])
+    // 회원 7 외 회원의 목록에 viewer 자신이 나오면 isMe=true·isFollowing=false
+    assert.deepEqual(flagsOf(await allCursor(server, '/members/100/followings')), { 7: [true, false] })
+    assert.deepEqual(flagsOf(await allCursor(server, '/members/200/followers')), { 7: [true, false] })
+  })
+
+  it('viewer 100: 자기 항목은 isMe=true, 나머지 팔로워는 false, 회원 7은 isFollowing=true', async () => {
+    const server = createMockApiServer({ viewerMemberId: 100 })
+    const flags = flagsOf(await allCursor(server, '/members/7/followers'))
+    assert.deepEqual(flags[100], [true, false])
+    for (const [id, f] of Object.entries(flags)) if (Number(id) !== 100) assert.deepEqual(f, [false, false], id)
+    for (const m of await allCursor(server, '/members/7/followings')) assert.deepEqual([m.isMe, m.isFollowing], [false, false])
+    assert.deepEqual(flagsOf(await allCursor(server, '/members/200/followers')), { 7: [false, true] })
+    // M-7과 일치
+    assert.equal((await getJson(server, '/members/7')).body.isFollowing, true)
+  })
+
+  it('목록 항목 플래그는 같은 viewer의 M-7 isMe·isFollowing과 항상 일치하고, viewer를 바꾸면 따라 바뀐다', async () => {
+    const server = createMockApiServer()
+    for (const viewer of [null, 7, 5, 100, 105, 200]) {
+      server.setViewer(viewer)
+      for (const id of [7, 5, 100, 200]) {
+        for (const kind of ['followers', 'followings']) {
+          for (const m of await allCursor(server, `/members/${id}/${kind}`)) {
+            const p = (await getJson(server, `/members/${m.memberId}`)).body
+            assert.deepEqual([m.isMe, m.isFollowing], [p.isMe, p.isFollowing], `viewer ${viewer} ${id}/${kind} ${m.memberId}`)
+          }
+        }
+      }
+    }
+  })
+})

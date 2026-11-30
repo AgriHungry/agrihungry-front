@@ -181,8 +181,10 @@ BE의 `CORS_ALLOWED_ORIGINS`·Origin 검사 허용값·OAuth 콜백 등록값도
 | viewer | 기본 게스트(`isMe`·`isFollowing` false). `createMockApiServer({ viewerMemberId })`·`server.setViewer(id \| null)`·`createDevApi({ viewerMemberId })`로만 바꿈. `Authorization` 헤더는 읽지 않음 — **실제 인증·권한 확인이 아님** |
 | 없는 경로 | 타인 좋아요 목록(`/members/{id}/liked-posts`)은 만들지 않음 → 404 `RESOURCE_NOT_FOUND` (M-9는 본인 전용) |
 
-mock 가정(명세 미확정): 본인 프로필의 `isFollowing`은 false, M-8에서 회원 404를 page/size 검증보다 먼저 판단. 회원 7의 기존 M-10·M-11 목록
-항목의 `isFollowing`·`isMe`는 이전과 같이 viewer와 무관한 고정 값입니다(D14 미결정, 기존 커서 mock 유지).
+M-10·M-11 목록 항목의 `isFollowing`·`isMe`도 모든 회원(회원 7 포함)에서 M-7과 같은 팔로우 관계·mock viewer로 계산합니다. 게스트는 둘 다 false,
+viewer 자신인 항목은 `isMe` true·`isFollowing` false입니다. 회원 7 목록의 순서·건수는 이전과 같습니다.
+
+mock 가정(명세 미확정): 본인 프로필의 `isFollowing`은 false, M-8에서 회원 404를 page/size 검증보다 먼저 판단. D14는 미결정이며 이 mock이 결정하지 않습니다.
 
 ### API 오류 상태 — `/dev/api-errors?case=…`
 

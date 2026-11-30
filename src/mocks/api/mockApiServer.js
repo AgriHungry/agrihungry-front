@@ -97,8 +97,6 @@ function buildData(counts) {
       nickname: `회원${offset + i}`,
       bio: null,
       profileImageUrl: null,
-      isFollowing: i % 2 === 0,
-      isMe: false,
       createdAt: iso(BASE_TIME - i * 86_400_000),
     }))
   const followers = relation(counts.followers, 100)
@@ -273,7 +271,8 @@ export function createMockApiServer(options = {}) {
     return { memberId, nickname, bio, profileImageUrl, ...statsOf(memberId), joinedAt, ...viewerFlags(memberId) }
   }
 
-  // 회원 7 외 회원의 M-10/M-11: 관계에서 만든 목록. 회원 7은 기존 목록(data.followers/followings)을 그대로 쓴다.
+  // 모든 회원의 M-10/M-11: 관계 그래프에서 만든 목록. isFollowing·isMe는 항목마다 현재 mock viewer 기준으로 계산한다
+  // (게스트는 둘 다 false, API v2 §0). 회원 7의 목록 순서·건수는 기존과 같다(작성일 내림차순, 같으면 ID 내림차순).
   function relationList(memberId, kind) {
     const edges =
       kind === 'followers'
@@ -387,7 +386,7 @@ export function createMockApiServer(options = {}) {
     if (method === 'GET' && (m = path.match(/^\/members\/(\d+)\/(followers|followings)$/))) {
       const memberId = Number(m[1])
       if (!activeMember(memberId)) return problem('MEMBER_NOT_FOUND', instance)
-      const list = memberId === PROFILE_MEMBER_ID ? data[m[2]] : relationList(memberId, m[2])
+      const list = relationList(memberId, m[2])
       return cursorOf(list, query, instance, m[2], m[1])
     }
     return problem('RESOURCE_NOT_FOUND', instance)
