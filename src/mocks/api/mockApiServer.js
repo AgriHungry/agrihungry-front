@@ -190,7 +190,8 @@ function cursorOf(list, query, instance, listType, scope) {
   if (errors.length) return problem('INVALID_INPUT', instance, errors)
   const cursor = query.get('cursor')
   let start = 0
-  if (cursor !== null && cursor !== '') {
+  // 명세 v2 §0: 생략·빈 값·공백만 있는 값은 첫 페이지. 그 밖의 값은 정규화하지 않고 불투명 커서로 해석한다.
+  if (cursor !== null && cursor.trim() !== '') {
     const index = decodeCursor(cursor, listType, scope)
     if (index === null) return problem('INVALID_CURSOR', instance)
     start = index
