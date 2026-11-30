@@ -85,7 +85,14 @@ function sourceLine(meta) {
 
 <template>
   <div class="price-explorer">
-    <p class="notice notice--sample" role="note">{{ source.sampleNotice }}</p>
+    <p
+      class="notice"
+      :class="source.kind === 'live' ? 'notice--live' : 'notice--sample'"
+      role="note"
+      :data-source-kind="source.kind"
+    >
+      {{ source.notice }}
+    </p>
 
     <!-- 지역 목록 -->
     <div v-if="ex.regions.status === 'loading' || ex.regions.status === 'idle'" class="panel">

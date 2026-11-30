@@ -54,6 +54,16 @@ describe('build isolation', () => {
     assert.match(check.output, /\[check:build\] PASS/)
   })
 
+  it('SCRUM-47: VITE_PRICE_API=live 빌드도 개발 mock 가격 모듈을 포함하지 않는다', () => {
+    const outDir = join(work, 'live-price-build')
+    const liveEnv = { NODE_ENV: 'development', VITE_USE_MOCK: 'true', VITE_PRICE_API: 'live' }
+    const build = run([viteBin, 'build', '--outDir', outDir, '--emptyOutDir', '--logLevel', 'error'], liveEnv)
+    assert.equal(build.code, 0, build.output)
+    const check = run([checkBuild, '--dist', outDir], liveEnv)
+    assert.equal(check.code, 0, check.output)
+    assert.match(check.output, /\[check:build\] PASS/)
+  })
+
   it('check:build는 개발 프록시 대상 주소가 번들에 있으면 실패한다', () => {
     const fake = join(work, 'proxy-leaky-dist')
     mkdirSync(join(fake, 'assets'), { recursive: true })
