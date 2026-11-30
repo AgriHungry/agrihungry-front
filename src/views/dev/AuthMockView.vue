@@ -1,0 +1,154 @@
+<script setup>
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { RouterLink } from 'vue-router'
+import { apiClient } from '@/api/client'
+import { describeApiError } from '@/api/errorPresentation'
+import { authSession, useAuthState } from '@/auth/appSession'
+import { env } from '@/config/env'
+import DevNav from './DevNav.vue'
+
+/**
+ * 개발 전용: 인증 세션 mock 확인 (SCRUM-23).
+ * - 응답은 Vite 개발 서버의 인증 mock 미들웨어(mock-server/authMock.js)가 만든다. 실제 백엔드가 아니다.
+ * - 보호 요청은 운영과 같은 apiClient(인증 fetch 래퍼)를 사용한다.
+ * - 이 화면은 토큰·쿠키 값을 표시하지 않는다. "토큰 보유" 여부만 표시한다.
+ */
+const CONTROL = '/__mock-auth'
+const auth = useAuthState()
+const mockState = ref(null)
+const results = reactive([])
+let seq = 0
+let timer = null
+
+const CONTROLS = [
+  { action: 'expire-access', label: 'access 만료시키기', hint: '다음 보호 요청이 AUTH_TOKEN_EXPIRED → 재발급 → 1회 재전송' },
+  { action: 'refresh-slow', label: '다음 재발급 3초 지연', hint: '두 탭에서 동시에 보호 요청 → 재발급 1회만' },
+  { action: 'refresh-503', label: '다음 재발급 503', hint: '세션 유지 + 일시 장애 안내, 다시 시도 가능' },
+  { action: 'refresh-503-proxy', label: '다음 재발급 503 (코드 없음)', hint: '회전 여부 불명확 → 재로그인 안내' },
+  { action: 'refresh-timeout', label: '다음 재발급 응답 유실', hint: '서버는 회전, 응답은 FE 제한 시간 뒤 → 재로그인 안내' },
+  { action: 'rotate-elsewhere', label: '서버에서 먼저 회전', hint: '브라우저 쿠키가 소비된 토큰이 됨 → AUTH_REFRESH_REUSED' },
+  { action: 'revoke-all', label: '서버 세션 모두 폐기', hint: '보호 요청·재발급이 AUTH_UNAUTHORIZED → 세션 종료' },
+  { action: 'logout-503', label: '다음 로그아웃 503', hint: '세션 유지 + 로그아웃 다시 시도' },
+  { action: 'login-503', label: '다음 로그인 503', hint: '로그인 화면에 일시 장애 문구' },
+  { action: 'reset', label: 'mock 초기화', hint: '세션·가입 계정·대기 설정 삭제' },
+]
+
+async function loadMockState() {
+  try {
+    const res = await fetch(`${CONTROL}/state`)
+    mockState.value = res.ok ? await res.json() : null
+  } catch {
+    mockState.value = null
+  }
+}
+
+async function control(action) {
+  await fetch(`${CONTROL}/control`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action }),
+  })
+  await loadMockState()
+}
+
+async function callMe(count = 1) {
+  const batch = Array.from({ length: count }, () => {
+    const id = ++seq
+    results.unshift({ id, status: 'pending', text: '' })
+    if (results.length > 12) results.pop()
+    return apiClient
+      .get('/members/me')
+      .then((me) => update(id, 'success', `200 · ${me.nickname} (memberId ${me.memberId})`))
+      .catch((error) => {
+        const info = describeApiError(error)
+        update(id, 'error', `${info.status || info.kind} ${info.code ?? ''} · ${info.title}`)
+      })
+  })
+  await Promise.allSettled(batch)
+  await loadMockState()
+}
+function update(id, status, text) {
+  const item = results.find((r) => r.id === id)
+  if (item) Object.assign(item, { status, text })
+}
+
+const expiresAtText = computed(() =>
+  auth.value.expiresAt ? new Date(auth.value.expiresAt).toLocaleTimeString('ko-KR') : '-',
+)
+
+onMounted(() => {
+  loadMockState()
+  timer = setInterval(loadMockState, 2000)
+})
+onBeforeUnmount(() => clearInterval(timer))
+</script>
+
+<template>
+  <section class="page" aria-labelledby="page-title">
+    <p class="page-eyebrow">개발 전용 · 인증 mock ({{ env.apiBaseUrl }}/auth/*, 개발 서버 미들웨어)</p>
+    <h1 id="page-title" class="page-title">인증 세션 확인</h1>
+    <DevNav />
+
+    <div class="panel">
+      <h2 class="section-title">이 탭의 세션</h2>
+      <ul class="item-list">
+        <li>상태: <code data-testid="auth-status">{{ auth.status }}</code> · 진행: <code>{{ auth.busy ?? '-' }}</code></li>
+        <li>
+          안내: <code data-testid="auth-notice">{{ auth.notice ? `${auth.notice.kind}${auth.notice.cause ? ` (${auth.notice.cause})` : ''}` : '-' }}</code>
+        </li>
+        <li>access token: <code>{{ authSession.getAccessToken() && auth.status === 'authenticated' ? '메모리에 있음' : '없음' }}</code> · 만료 예정 {{ expiresAtText }}</li>
+        <li>탭 간 조정(Web Locks·localStorage 표식): <code>{{ authSession.supportsLocks ? '사용 가능' : '사용 불가 (자동 재발급 안 함)' }}</code></li>
+      </ul>
+      <div class="toolbar">
+        <RouterLink v-if="auth.status !== 'authenticated'" to="/login" class="button">로그인</RouterLink>
+        <button v-else type="button" class="button" :disabled="auth.busy !== null" @click="authSession.logout()">로그아웃</button>
+        <button type="button" class="button button--secondary" @click="callMe(1)">보호 요청 M-1</button>
+        <button type="button" class="button button--secondary" @click="callMe(3)">보호 요청 M-1 ×3 동시</button>
+        <button type="button" class="button button--secondary" :disabled="auth.busy !== null" @click="authSession.refresh()">재발급 직접 호출</button>
+      </div>
+      <ol v-if="results.length" class="log-list" data-testid="me-results" aria-live="polite">
+        <li v-for="r in results" :key="r.id"><code>#{{ r.id }}</code> {{ r.status }} {{ r.text }}</li>
+      </ol>
+    </div>
+
+    <div class="panel" style="margin-top: 16px">
+      <h2 class="section-title">mock 서버 조작 (같은 브라우저의 모든 탭이 공유)</h2>
+      <ul class="entry-list">
+        <li v-for="c in CONTROLS" :key="c.action" class="entry">
+          <button type="button" class="button button--secondary" @click="control(c.action)">{{ c.label }}</button>
+          <span class="muted">{{ c.hint }}</span>
+        </li>
+      </ul>
+    </div>
+
+    <div class="panel" style="margin-top: 16px">
+      <h2 class="section-title">mock 서버 상태</h2>
+      <p v-if="!mockState" class="muted">mock 서버에 연결할 수 없습니다 (VITE_USE_MOCK=true로 개발 서버를 실행했는지 확인).</p>
+      <template v-else>
+        <p>
+          호출 수: login {{ mockState.counters.login }} · refresh <strong data-testid="refresh-count">{{ mockState.counters.refresh }}</strong> ·
+          logout {{ mockState.counters.logout }} · M-1 {{ mockState.counters.me }} · 대기 설정:
+          <code>{{ [...mockState.queued.refresh, ...mockState.queued.logout, ...mockState.queued.login].join(', ') || '-' }}</code>
+        </p>
+        <p>
+          세션:
+          <code v-for="s in mockState.sessions" :key="s.id" style="margin-right: 8px">
+            {{ s.id }} {{ s.active ? 'active' : `ended(${s.endedBy})` }} · 회전 {{ s.rotations }}
+          </code>
+          <span v-if="!mockState.sessions.length" class="muted">없음</span>
+        </p>
+        <ol class="log-list">
+          <li v-for="(e, i) in [...mockState.events].reverse()" :key="i">
+            <code>{{ e.method }} {{ e.path }}</code> → <strong>{{ e.status }}</strong> {{ e.code ?? '' }}
+          </li>
+        </ol>
+      </template>
+    </div>
+
+    <p class="muted">
+      가짜 계정: <code>mock-farmer@example.test</code> / <code>mock-pass-1234</code> (mock 전용 임의 값). 중복 확인용:
+      <code>taken@example.test</code>, 닉네임 <code>중복닉네임</code>. 가입 직전 중복: <code>race@example.test</code>,
+      <code>경합닉네임</code>. 늦은 확인 응답: <code>slow@example.test</code>. 요청 제한: <code>limit@example.test</code>.
+    </p>
+  </section>
+</template>
