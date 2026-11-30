@@ -13,18 +13,20 @@ import { isAbortError, isApiError } from '../api/ApiError.js'
  * - 회전 여부 불명확 차단(refresh barrier): 같은 origin의 localStorage에 비밀이 아닌 표식(REFRESH_BARRIER_KEY,
  *   값은 {"v":1,"at":<ms>} 또는 요청 중 {"v":1,"at":<ms>,"pending":true}뿐)을 둔다. 재발급은 잠금을 얻은 뒤 표식을 다시 읽는다.
  *   A-5를 보내기 전에(잠금 안) 요청 중 표식을 먼저 쓰고 쓰기가 확인된 경우에만 보낸다. 쓰지 못하면 보내지 않는다(storage-unavailable).
- *   결과가 확정(성공·401·안전한 503)이면 잠금을 놓기 전에 그 표식을 지우고, 그 외(타임아웃·연결 끊김·코드 없는 503·잘못된 200·
+ *   결과가 확정(성공·알아볼 수 있는 401·안전한 503)이면 잠금을 놓기 전에 그 표식을 지우고, 그 외(타임아웃·연결 끊김·코드 없는 401·503·잘못된 200·
  *   탭 종료 등)에는 남긴다 → 이미 잠금을 기다리던 다른 탭, 새로 연 탭, 새로고침한 탭도 소비됐을 수 있는 쿠키로 다시 요청하지 않는다.
  *   남은 표식은 잠금 안에서 성공한 명시적 로그인만 지운다. 읽을 수 없거나 알 수 없는 값, 지우기 실패도 차단으로 본다(fail closed).
  *   저장소를 쓸 수 없는 환경은 탭 사이 차단을 보장할 수 없으므로 Web Locks 미지원과 같이 자동 재발급을 하지 않는다.
  *
  * 재발급 결과 분류 (RefreshResult.outcome):
  *   ok           새 access token 저장
- *   terminated   401 (AUTH_UNAUTHORIZED·AUTH_REFRESH_REUSED 등) → 세션 종료, 다른 탭에 알림
+ *   terminated   401 problem+json AUTH_UNAUTHORIZED·AUTH_REFRESH_REUSED만 → 세션 종료, 다른 탭에 알림
  *   unavailable  503 problem+json AUTH_STATE_UNAVAILABLE → 세션 유지, 일시 장애 안내, 나중에 재시도 가능. 표식을 남기지 않는다.
  *                (팀 확인: 명세는 "회전을 시작하지 않았음을 보장하는 503"만 재시도 가능하다고 한다.
  *                 A-5가 원자적이라는 계약에 따라 서버가 직접 만든 AUTH_STATE_UNAVAILABLE 응답을 그 보장으로 본다. 가정이며 백엔드 확인 전)
- *   uncertain    타임아웃·연결 끊김·코드 없는 503(프록시 등)·기타 응답 → 회전 여부를 알 수 없음.
+ *   uncertain    타임아웃·연결 끊김·코드 없는(또는 A-5 계약 밖 code의) 401·503(게이트웨이·프록시 등)·기타 응답 → 회전 여부를 알 수 없음.
+ *                (UX 비용: 게이트웨이가 쿠키 없는 첫 방문에도 code 없는 401을 준다면 그 방문자도 'startup-unknown' 안내를 보고
+ *                 로그인 전까지 표식이 남는다. 명세대로 BE가 A-5에 problem+json code를 주면 생기지 않는다.)
  *                origin 전체 표식을 남기고, 같은 쿠키로 자동 재시도하지 않으며(재로그인 전까지 차단) 재로그인을 안내한다.
  *   blocked      표식(또는 이 탭의 차단) 때문에 요청하지 않음
  *   storage-unavailable  요청 중 표식을 쓰지 못해 요청하지 않음(또는 저장소 없음) → 재로그인 안내
@@ -59,13 +61,17 @@ export function classifyRefreshFailure(error, { timedOut = false } = {}) {
   if (timedOut || isAbortError(error)) return { outcome: 'uncertain', cause: 'timeout' }
   if (!isApiError(error)) return { outcome: 'uncertain', cause: 'unknown' }
   if (error.kind === 'network') return { outcome: 'uncertain', cause: 'network' }
-  if (error.kind === 'http' && error.status === 401) {
+  // 명세 v2 §1: A-5의 AUTH_UNAUTHORIZED·AUTH_REFRESH_REUSED만 세션 종료다. 서버가 직접 만든(problem+json의 code로 알아볼 수 있는)
+  // 응답만 그 결과로 본다. code 없는 401(게이트웨이·프록시·HTML·빈 본문·잘못된 JSON 등)은 출처와 실제 회전 여부를 알 수 없고,
+  // 명세는 "모든 HTTP 401 = 회전 없음"을 보장하지 않으므로 불명확으로 처리한다(표식 유지, 재로그인 전까지 자동 재발급 없음).
+  if (error.kind === 'http' && error.status === 401 && error.problem && TERMINATING_CODES.has(error.code)) {
     return { outcome: 'terminated', cause: error.code === 'AUTH_REFRESH_REUSED' ? 'reused' : 'unauthorized' }
   }
   if (error.kind === 'http' && error.status === 503 && error.problem && error.code === REFRESH_SAFE_503_CODE) {
     return { outcome: 'unavailable', cause: 'unavailable' }
   }
-  return { outcome: 'uncertain', cause: error.status === 503 ? 'unavailable-unknown' : 'unexpected' }
+  const cause = error.status === 503 ? 'unavailable-unknown' : error.status === 401 ? 'unauthorized-unknown' : 'unexpected'
+  return { outcome: 'uncertain', cause }
 }
 
 function defaultLocks() {
