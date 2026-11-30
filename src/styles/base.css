@@ -11,6 +11,9 @@
   --color-error: #a4231c;
   --color-error-bg: #fdecea;
   --color-focus: #1a5fd0;
+  --chart-actual: #2f6b30;
+  --chart-prediction: #3a5fb0;
+  --chart-missing: rgba(85, 96, 77, 0.16);
   --radius: 8px;
   font-family: system-ui, -apple-system, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
   line-height: 1.6;
@@ -362,4 +365,240 @@ a {
   padding-left: 1.25em;
   font-size: 0.875rem;
   overflow-wrap: anywhere;
+}
+
+/* B1 홈 · B2 가격 (SCRUM-42, 확정 디자인 전 임시) */
+.price-page,
+.price-explorer {
+  min-width: 0;
+  max-width: 100%;
+}
+.price-explorer {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.price-explorer > *,
+.price-section {
+  min-width: 0;
+}
+.notice--sample {
+  margin: 0;
+  border-left-color: var(--color-dev);
+  font-size: 0.875rem;
+}
+.price-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  align-items: flex-end;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.field label {
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+.field .input {
+  width: 100%;
+  min-height: 40px;
+  background: var(--color-surface);
+}
+.price-note {
+  margin: 0;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.price-note--warn {
+  flex-basis: 100%;
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  background: #fff4e0;
+}
+.price-section {
+  padding: 16px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+.price-section__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-bottom: 8px;
+}
+.price-section__head .section-title {
+  margin: 0;
+}
+.price-source {
+  margin: 4px 0 8px;
+  font-size: 0.8125rem;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+.latest-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.latest-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.latest-row.is-selected {
+  border-color: var(--color-primary);
+  box-shadow: inset 3px 0 0 var(--color-primary);
+}
+.latest-row__name {
+  font-weight: 600;
+}
+.latest-row__price {
+  text-align: right;
+  font-weight: 700;
+}
+.latest-row__change {
+  grid-column: 1 / -1;
+  font-size: 0.8125rem;
+  color: var(--color-muted);
+}
+.latest-row__change[data-direction='up'] {
+  color: var(--color-error);
+}
+.latest-row__change[data-direction='down'] {
+  color: var(--color-focus);
+}
+.status-badge {
+  display: inline-block;
+  padding: 0 8px;
+  border: 1px dashed var(--color-muted);
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+.period-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+}
+.period-chip {
+  cursor: pointer;
+  min-height: 32px;
+}
+.period-chip:focus-within {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.price-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin: 0 0 8px;
+}
+.price-summary__label {
+  flex-basis: 100%;
+  font-size: 0.8125rem;
+  color: var(--color-muted);
+}
+.price-summary__value {
+  font-size: 1.375rem;
+}
+.prediction-state {
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--color-border);
+}
+.button--small {
+  padding: 2px 10px;
+  font-size: 0.875rem;
+}
+.price-table {
+  margin-top: 8px;
+}
+.price-table summary {
+  cursor: pointer;
+  color: var(--color-primary);
+}
+.price-table__scroll {
+  max-height: 320px;
+  overflow-y: auto;
+  margin-top: 8px;
+}
+.price-table .is-missing td {
+  color: var(--color-muted);
+}
+.price-table .is-prediction td {
+  color: var(--chart-prediction);
+}
+.post-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.post-card {
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  min-width: 0;
+}
+.post-card p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.post-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  font-size: 0.8125rem;
+  color: var(--color-muted);
+}
+.post-card__title {
+  font-weight: 600;
+}
+.post-card__excerpt,
+.post-card__stats {
+  font-size: 0.875rem;
+  color: var(--color-muted);
+}
+.post-cards + .price-note {
+  margin-top: 8px;
+}
+.dev-panel {
+  margin-bottom: 16px;
+  padding: 8px 12px;
+  border: 1px dashed var(--color-dev);
+  border-radius: var(--radius);
+  font-size: 0.875rem;
+}
+.dev-panel summary {
+  cursor: pointer;
+  color: var(--color-dev);
+  font-weight: 600;
 }
