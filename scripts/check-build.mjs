@@ -52,9 +52,28 @@ const forbidden = [
   { pattern: 'mock 표본 데이터', reason: '개발 가격 mock 안내 문구가 번들에 포함됨' },
   { pattern: '[표본]', reason: '개발 가격 mock 게시글 표본이 번들에 포함됨' },
   { pattern: 'mock-sample-0', reason: '개발 가격 mock 예측 모델 표식이 번들에 포함됨' },
+  // SCRUM-76 개발 전용 /api 프록시 (개발 서버 설정만, 번들에는 없어야 함)
+  { pattern: 'AGRIHUNGRY_DEV_API_PROXY_TARGET', reason: '개발 프록시 설정 이름이 번들에 포함됨' },
+  { pattern: '[dev api proxy]', reason: '개발 프록시 코드가 번들에 포함됨' },
 ]
 for (const { pattern, reason } of forbidden) {
   if (bundle.includes(pattern)) failures.push(`${reason}: "${pattern}"`)
+}
+
+// 빌드 시점에 개발 프록시 대상이 설정돼 있었다면 그 주소가 번들에 들어가지 않았는지 확인한다 (값 자체는 출력하지 않음).
+const proxyTarget = String(
+  loadEnv('production', fileURLToPath(new URL('..', import.meta.url)), 'AGRIHUNGRY_').AGRIHUNGRY_DEV_API_PROXY_TARGET ?? '',
+).trim()
+if (proxyTarget) {
+  let proxyOrigin = proxyTarget
+  try {
+    proxyOrigin = new URL(proxyTarget).origin
+  } catch {
+    // URL이 아니면 원문 그대로 찾는다.
+  }
+  if (bundle.includes(proxyTarget) || bundle.includes(proxyOrigin)) {
+    failures.push('개발 프록시 대상 주소(AGRIHUNGRY_DEV_API_PROXY_TARGET)가 번들에 포함됨')
+  }
 }
 
 const secretLike = [/sk-[A-Za-z0-9]{20,}/, /-----BEGIN [A-Z ]*PRIVATE KEY-----/, /AKIA[0-9A-Z]{16}/]

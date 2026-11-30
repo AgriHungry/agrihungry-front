@@ -39,6 +39,7 @@ npm run dev                # http://localhost:5173
 | --- | --- | --- |
 | `VITE_API_BASE_URL` | `/api/v1` | 백엔드 HTTP 기본 경로 (API 명세 v2) |
 | `VITE_USE_MOCK` | `true` (예시) | 개발 mock 진입점 사용 여부. `.env`가 없으면 off |
+| `AGRIHUNGRY_DEV_API_PROXY_TARGET` | 비어 있음(꺼짐) | 개발 서버 전용 `/api` 프록시 대상 로컬 BE origin. `VITE_` 값이 아니라 번들에 들어가지 않음 (아래 "로컬 BE 연결") |
 
 mock 진입점(`/dev/mock-states`) 동작:
 
@@ -65,6 +66,41 @@ VITE_USE_MOCK=false npm run dev                        # bash
 $env:VITE_USE_MOCK='false'; npm.cmd run dev            # PowerShell
 VITE_API_BASE_URL=/custom/api npm run build && VITE_API_BASE_URL=/custom/api npm run check:build
 ```
+
+## 로컬 BE 연결 (개발 프록시, SCRUM-76, 선택)
+
+기본 `VITE_API_BASE_URL=/api/v1`은 상대 경로라 프록시가 없으면 개발 서버가 `/api/v1/...` 요청에 SPA HTML을 돌려줍니다
+(`httpClient`는 `ApiError` `kind: 'parse'`). 로컬 BE에 붙일 때만 `AGRIHUNGRY_DEV_API_PROXY_TARGET`을 켭니다. **기본은 꺼짐**입니다.
+
+```powershell
+# BE가 http://localhost:8080 에서 실행 중일 때 (mock은 반드시 끔)
+$env:VITE_USE_MOCK='false'; $env:AGRIHUNGRY_DEV_API_PROXY_TARGET='http://localhost:8080'; npm.cmd run dev
+Remove-Item Env:VITE_USE_MOCK, Env:AGRIHUNGRY_DEV_API_PROXY_TARGET
+```
+
+```sh
+VITE_USE_MOCK=false AGRIHUNGRY_DEV_API_PROXY_TARGET=http://localhost:8080 npm run dev   # bash
+```
+
+`.env.local`에 `VITE_USE_MOCK=false`와 `AGRIHUNGRY_DEV_API_PROXY_TARGET=http://localhost:8080`을 적어도 됩니다(git 제외 파일).
+시작 로그에 `[dev api proxy] /api/* -> http://localhost:8080`이 보이면 켜진 것입니다.
+
+| 항목 | 동작 |
+| --- | --- |
+| 전달 범위 | `/api`, `/api/...`, `/api?...`만 BE로 전달. `/`, `/prices`, `/apiary`, `/__mock-auth` 등은 Vite가 처리 |
+| 헤더 | `Host`는 FE origin 유지(`changeOrigin: false`), `X-Forwarded-Host/Proto/For` 추가. 요청 `Cookie`·`Origin`과 응답 `Set-Cookie`는 그대로 전달 → refresh 쿠키가 FE origin에 붙음, CORS 불필요 |
+| 허용 대상 | `http`/`https` + loopback(`localhost`, `127.0.0.0/8`, `[::1]`)의 origin만. 경로·query·fragment·계정 정보(`user:pw@`)가 있으면 개발 서버가 시작되지 않음. 오류 메시지에 입력 원문을 출력하지 않음 |
+| BE가 꺼져 있을 때 | `/api` 요청은 502 (SPA HTML로 숨지 않음) |
+| `VITE_USE_MOCK=true`와 함께 | **거부**: 개발 서버가 오류로 시작되지 않음. 인증 mock은 일부 `/api/v1` 경로만 응답하고 나머지를 다음 미들웨어로 넘기므로, 같이 켜면 mock 응답과 BE 응답이 섞임. mock 확인은 대상을 비우고, BE 확인은 mock을 끔 |
+| `VITE_API_BASE_URL` | 상대 경로이고 `/api` 아래일 때만 허용. 절대 URL(브라우저가 BE를 직접 호출)이나 `/custom/api`처럼 `/api` 밖이면 거부 |
+| `npm run build` / `preview` | 값을 읽지 않음. 프록시 없음, 대상 주소는 번들에 없음 (`check:build`가 확인) |
+
+다른 포트로 띄우면(예: 기존 5173을 그대로 두고 `-- --port 5174 --strictPort`) 그 포트가 브라우저 origin이므로
+BE의 `CORS_ALLOWED_ORIGINS`·Origin 검사 허용값·OAuth 콜백 등록값도 같은 포트로 맞춰야 합니다.
+스테이징·원격 BE는 이 프록시 대상이 아닙니다(리버스 프록시 구성, 루트 문서 SCRUM-76 §4).
+
+**현재 상태**: 프록시 동작은 테스트의 가짜 로컬 BE로만 확인했습니다. BE `origin/dev`에는 아직 인증 엔드포인트(A-4~A-8)가 없어
+실제 BE와의 로그인·refresh 연동은 확인하지 않았고 동작한다고 볼 수 없습니다. BE CORS·인증 구현은 이 변경 범위가 아닙니다.
 
 ## 라우트
 
@@ -210,7 +246,8 @@ const { status, data, error, retry } = useAsyncData(() => fetchSomething())
 - `cursorList` — 알림·팔로워 첫/다음/마지막/빈 목록, nextCursor 그대로 전달, 실패 페이지 재시도, 중복 조작, 목록 혼합 방지, 팔로잉 재사용
 - `priceSeries` — 내림차순→오름차순, 값 없음 null 유지(0 금지), 값 없음·빠진 날짜에서 선 끊기, 상태별 개수, 비교 불가
 - `priceExplorer` — 지역→카탈로그·개요→기간 가격·예측·관련 글, 사라진 품목 대체, 빠른 지역·기간 변경 시 늦은 응답 무시, 미수집·결측·오류 재시도·예측
-- `buildIsolation` — `NODE_ENV=development VITE_USE_MOCK=true` 빌드 + `check:build` 통과, 누출된 표식이 있으면 `check:build`가 실패하는지
+- `buildIsolation` — `NODE_ENV=development VITE_USE_MOCK=true` 빌드 + `check:build` 통과, 누출된 표식이 있으면 `check:build`가 실패하는지,
+  개발 프록시 대상을 설정한 빌드도 통과하고 대상 주소가 번들에 없는지(있으면 `check:build` 실패, 주소 원문 미출력)
 - `authSession` — 실제 `session.js`·`authFetch.js`·`httpClient.js`를 HTTP로 띄운 인증 mock + 브라우저 쿠키 저장소 대역 + Web Locks·BroadcastChannel 대역(두 탭)에 연결:
   메모리 보관·HttpOnly 쿠키, A-5/A-6 credentials·JSON `{}`, 한 탭 Promise 공유, 동시 만료 1회 재발급·1회 재전송, 재전송 최대 1회,
   FormData 재전송·스트림 미재전송, 대기 중 취소, 두 탭 동시 만료(잠금 있음/없음 대조), 갱신 중 로그아웃, 종료 뒤 늦은 응답, REUSED 전파,
@@ -222,6 +259,8 @@ const { status, data, error, retry } = useAsyncData(() => fetchSomething())
   표식 지우기 실패 시 이후 재발급 차단, 표식에 비밀 없음, 기본 `window.localStorage` 사용, Web Locks 요청 거부(SecurityError)
 - `signup` — 입력 검증, A-1/A-2 중복·늦은 응답 무시·입력 변경 무효화·429, A-3 중복·약관·검증 오류 분류
 - `authMockIsolation` — `vite.config.js`가 개발 서버 + mock on에서만 인증 mock을 연결하는지, 실제 Vite 개발 서버 mock on/off 응답
+- `devApiProxy` — 프록시 대상 검사(스킴·loopback·origin만·계정 정보 거부, 오류에 원문 없음), 기본 꺼짐, build·preview 제외, mock 동시 사용 거부,
+  실제 Vite 개발 서버(임의 포트) → 가짜 로컬 BE: JSON·`Set-Cookie`·`Cookie`·`Host`·`X-Forwarded-*` 전달, `/api` 밖 미전달, BE 꺼짐 502, 꺼짐 시 SPA HTML
 
 ## 인증 (SCRUM-23)
 
