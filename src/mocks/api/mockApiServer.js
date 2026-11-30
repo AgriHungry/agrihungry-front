@@ -261,7 +261,21 @@ export function createMockApiServer(options = {}) {
       return new Response(null, { status: 204 })
     }
     if (method === 'GET' && path === '/members/me') {
-      return json(200, { ...member(PROFILE_MEMBER_ID, '농부김씨'), email: 'farmer@example.com', role: 'USER' })
+      return json(200, {
+        memberId: PROFILE_MEMBER_ID,
+        nickname: '농부김씨',
+        bio: null,
+        profileImageUrl: null,
+        postCount: data.posts.length,
+        receivedLikeCount: data.posts.reduce((total, post) => total + post.likeCount, 0),
+        followingCount: data.followings.length,
+        followerCount: data.followers.length,
+        email: 'farmer@example.com',
+        socialProviders: [],
+        hasPassword: true,
+        role: 'USER',
+        createdAt: '2026-11-20T14:30:00+09:00',
+      })
     }
     if (method === 'GET' && (m = path.match(/^\/members\/(\d+)\/(followers|followings)$/))) {
       if (Number(m[1]) !== PROFILE_MEMBER_ID) return problem('MEMBER_NOT_FOUND', instance)
