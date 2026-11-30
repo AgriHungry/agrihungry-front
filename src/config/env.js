@@ -20,6 +20,12 @@ export const env = Object.freeze({
   apiBaseUrl: import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL,
   /** .env의 VITE_USE_MOCK 원본 설정값 */
   useMockSetting: parseBoolean(import.meta.env.VITE_USE_MOCK),
+  /**
+   * 가격·관련 글 실제 API 연결 여부 (SCRUM-47). VITE_PRICE_API=live일 때만 true. 기본은 꺼짐.
+   * 꺼져 있으면 홈·가격 화면은 "준비 중"을 보여 주고 요청을 보내지 않는다.
+   * 개발 서버에서 VITE_USE_MOCK=true이면 mock이 우선한다.
+   */
+  priceApiLive: String(import.meta.env.VITE_PRICE_API ?? '').trim().toLowerCase() === 'live',
   /** 개발 서버 여부. 빌드 결과물에서는 항상 false */
   isDevServer: IS_DEV_SERVER,
   mode: import.meta.env.MODE,

@@ -39,6 +39,7 @@ npm run dev                # http://localhost:5173
 | --- | --- | --- |
 | `VITE_API_BASE_URL` | `/api/v1` | 백엔드 HTTP 기본 경로 (API 명세 v2) |
 | `VITE_USE_MOCK` | `true` (예시) | 개발 mock 진입점 사용 여부. `.env`가 없으면 off |
+| `VITE_PRICE_API` | 비어 있음(꺼짐) | `live`이면 홈·가격 화면이 실제 가격·관련 글 API(I-0~I-4, P-1)를 호출 (SCRUM-47). 개발 서버에서 `VITE_USE_MOCK=true`이면 mock이 우선 |
 | `AGRIHUNGRY_DEV_API_PROXY_TARGET` | 비어 있음(꺼짐) | 개발 서버 전용 `/api` 프록시 대상 로컬 BE origin. `VITE_` 값이 아니라 번들에 들어가지 않음 (아래 "로컬 BE 연결") |
 
 mock 진입점(`/dev/mock-states`) 동작:
@@ -187,7 +188,8 @@ API 명세 v2 I-0~I-4·P-1 응답 모양(KAMIS 일별 **소매가**, `regionCode
 | 실행 방식 | `/`, `/prices` |
 | --- | --- |
 | `npm run dev` + `VITE_USE_MOCK=true` | 개발 mock 가격 서버(`src/mocks/price/`)로 동작, 상단에 `[DEV] mock 시나리오` 선택 |
-| mock 꺼짐 / `npm run build`·`preview` | "가격 정보는 아직 연결되지 않았습니다" 안내만 표시, API 요청 없음. mock 모듈은 번들에서 제거 (`check:build`) |
+| mock 꺼짐 + `VITE_PRICE_API=live` (SCRUM-47) | 앱 기본 API 클라이언트로 실제 API 호출. 응답의 `source`가 `KAMIS`, `priceType`이 `RETAIL`이 아니거나 목록·Page 모양이 다르면 '응답을 처리할 수 없습니다' 오류로 표시 (mock 데이터로 대체하지 않음) |
+| mock 꺼짐 + `VITE_PRICE_API` 비어 있음 (기본) / `npm run build`·`preview` 기본 | "가격 정보는 아직 연결되지 않았습니다" 안내만 표시, API 요청 없음. mock 모듈은 번들에서 제거 (`check:build`) |
 
 선택값은 주소에 남습니다 (`/prices?region=3211&item=1&period=3m`). 개발 시나리오는 `mock=` 값입니다.
 
@@ -202,6 +204,10 @@ API 명세 v2 I-0~I-4·P-1 응답 모양(KAMIS 일별 **소매가**, `regionCode
 
 차트 아래에 요약 문장과 `일별 가격 표 보기`(상태 포함 원래 값)가 있습니다. 값이 없는 날은 0으로 그리지 않고 null로 둡니다.
 게시글 카드는 상세 화면이 아직 없어(SCRUM-31) 링크하지 않고 `/board`로만 연결합니다.
+
+실제 API 연결 확인 (SCRUM-47): BE 가격 API(SCRUM-41)·게시글 목록 API(SCRUM-30)가 로컬 BE에 준비된 뒤
+`VITE_USE_MOCK=false`, `VITE_PRICE_API=live`, `AGRIHUNGRY_DEV_API_PROXY_TARGET=http://localhost:8080`으로 `npm run dev`를 실행합니다.
+BE에 해당 경로가 없으면 각 영역에 404 오류 화면이 나옵니다. 예측(I-4)은 SCRUM-48 범위라 계약 검사를 하지 않습니다.
 
 ## 재사용 구성 요소
 

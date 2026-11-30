@@ -523,6 +523,10 @@ a {
   border-left-color: var(--color-dev);
   font-size: 0.875rem;
 }
+.notice--live {
+  margin: 0;
+  font-size: 0.875rem;
+}
 .price-controls {
   display: flex;
   flex-wrap: wrap;

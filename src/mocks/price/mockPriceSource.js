@@ -13,9 +13,10 @@ export function createMockPriceSource({ scenario = 'normal', delayMs = 500 } = {
   const server = createPriceMockServer({ scenario, basePath: env.apiBaseUrl, delayMs, log })
   const client = createHttpClient({ baseUrl: env.apiBaseUrl, fetch: server.fetch })
   return {
+    kind: 'mock',
     api: createPriceApi(client),
     scenario: server.scenario,
     log,
-    sampleNotice: '개발용 mock 표본 데이터입니다. 지역·품목·가격은 실제 KAMIS 측정값이 아닙니다.',
+    notice: '개발용 mock 표본 데이터입니다. 지역·품목·가격은 실제 KAMIS 측정값이 아닙니다.',
   }
 }

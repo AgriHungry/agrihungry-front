@@ -1,0 +1,76 @@
+import { ApiError } from '../../api/ApiError.js'
+
+/**
+ * 실제 가격·관련 글 API 응답의 최소 계약 검사 (API 명세 v2 I-0~I-3, P-1).
+ *
+ * 목적: 실제 BE 응답이 계약과 다른 모양일 때 "빈 화면"이나 "KAMIS 소매가"로 잘못 보이지 않게,
+ * 응답 오류(ApiError kind 'parse')로 바꿔 화면이 오류 상태를 보여 주게 한다.
+ * - I-0 / I-1: 배열이어야 한다.
+ * - I-2 / I-3: 객체이고 source "KAMIS", priceType "RETAIL"이어야 한다. (가격 화면은 KAMIS 일별 소매가만 표시)
+ *   I-2 items, I-3 prices는 배열이어야 한다. I-3 latest는 객체 또는 null.
+ * - P-1: Page 객체이고 content가 배열이어야 한다.
+ * - I-4(예측)는 SCRUM-48 범위라 검사하지 않고 그대로 전달한다.
+ *
+ * 개별 행(가격 값·상태)의 해석은 기존 화면 로직(usePriceExplorer·priceFormat)이 담당한다.
+ * 요청 취소(AbortError)와 HTTP·network 오류는 그대로 전달한다.
+ */
+
+export const PRICE_CONTRACT = Object.freeze({ source: 'KAMIS', priceType: 'RETAIL' })
+
+const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
+
+function contractError(path, reason) {
+  // detail·title은 서버 원문 자리이므로 비워 두고, 개발자용 사유는 cause에만 남긴다.
+  return new ApiError({ kind: 'parse', status: 200, url: path, code: 'CONTRACT_MISMATCH', cause: new Error(reason) })
+}
+
+function expect(condition, path, reason) {
+  if (!condition) throw contractError(path, reason)
+}
+
+function checkRetailMeta(body, path) {
+  expect(isObject(body), path, 'object expected')
+  expect(body.source === PRICE_CONTRACT.source, path, 'source must be KAMIS')
+  expect(body.priceType === PRICE_CONTRACT.priceType, path, 'priceType must be RETAIL')
+}
+
+export const priceContractChecks = Object.freeze({
+  getRegions(body) {
+    expect(Array.isArray(body), '/price-regions', 'array expected')
+    return body
+  },
+  getItems(body) {
+    expect(Array.isArray(body), '/items', 'array expected')
+    return body
+  },
+  getLatest(body) {
+    checkRetailMeta(body, '/prices/latest')
+    expect(Array.isArray(body.items), '/prices/latest', 'items array expected')
+    return body
+  },
+  getSeries(body) {
+    checkRetailMeta(body, '/prices')
+    expect(Array.isArray(body.prices), '/prices', 'prices array expected')
+    expect(body.latest === null || isObject(body.latest), '/prices', 'latest object or null expected')
+    return body
+  },
+  getPosts(body) {
+    expect(isObject(body) && Array.isArray(body.content), '/posts', 'Page content array expected')
+    return body
+  },
+})
+
+/**
+ * createPriceApi()의 결과를 감싸 계약 검사를 붙인다. 검사가 없는 메서드는 그대로 둔다.
+ * @template {Record<string, Function>} T
+ * @param {T} api
+ * @returns {T}
+ */
+export function withPriceContract(api) {
+  const guarded = { ...api }
+  for (const [name, check] of Object.entries(priceContractChecks)) {
+    if (typeof api[name] !== 'function') continue
+    guarded[name] = async (...args) => check(await api[name](...args))
+  }
+  return guarded
+}
