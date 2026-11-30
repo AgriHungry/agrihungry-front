@@ -10,13 +10,29 @@
  *   GET  /notifications?cursor&size            N-1  CursorPage<Notification>
  *   POST /notifications/read-all               N-4  204
  *   GET  /members/me                           M-1  MyProfile
+ *   GET  /members/{memberId}                   M-7  PublicProfile (선택 인증 → mock viewer 기준 isMe/isFollowing)
+ *   GET  /members/{memberId}/posts?page&size   M-8  Page<PostSummary>
  *   GET  /members/{memberId}/followers         M-11 CursorPage<MemberListItem>
  *   GET  /members/{memberId}/followings        M-10 (가안) CursorPage<MemberListItem>
+ *
+ * 회원·통계 (API v2 §2, 15 D32):
+ * - 회원 7(농부김씨)은 모든 게시글의 작성자이며 followers/followings 목록의 상대 회원(100번대·200번대)과 관계를 갖는다.
+ *   회원 5(초보농부)는 글·관계가 없는 회원, 회원 9는 탈퇴 회원(M-7·M-8·M-10·M-11 모두 404 MEMBER_NOT_FOUND)이다.
+ * - M-1과 M-7의 네 통계는 같은 함수(statsOf)로 게시글 목록·팔로우 관계에서 계산한다.
+ *   postCount = 작성 글 수, receivedLikeCount = 작성 글 likeCount 합, followingCount/followerCount = 관계 수.
+ * - 타인 좋아요 목록 경로(/members/{id}/liked-posts)는 만들지 않는다 (M-9는 본인 전용, 이 mock 범위 밖).
+ *
+ * mock viewer (개발·테스트 전용):
+ * - M-7의 isMe/isFollowing은 options.viewerMemberId 또는 setViewer()로 정한 mock viewer 기준이다. 기본은 게스트(null).
+ * - Authorization 헤더·토큰은 읽지 않는다. 실제 인증 성공·권한 검사를 흉내 내지 않으며, 그렇게 간주하면 안 된다.
+ * - 게스트는 isMe·isFollowing 모두 false (API v2 §0 응답 기본값).
  */
 export const MOCK_API_MARKER = 'AGRIHUNGRY_DEV_MOCK_API'
 
 const DEFAULT_COUNTS = { posts: 45, comments: 7, notifications: 23, followers: 12, followings: 3 }
 const PROFILE_MEMBER_ID = 7
+const QUIET_MEMBER_ID = 5 // 글·관계가 없는 활성 회원 (빈 목록 확인용)
+const WITHDRAWN_MEMBER_ID = 9 // 탈퇴 회원: 공개 프로필·하위 목록 404
 const POST_WITH_COMMENTS = 101
 const BASE_TIME = Date.parse('2026-11-20T15:00:00+09:00')
 
@@ -85,13 +101,34 @@ function buildData(counts) {
       isMe: false,
       createdAt: iso(BASE_TIME - i * 86_400_000),
     }))
-  return {
-    posts,
-    comments,
-    notifications,
-    followers: relation(counts.followers, 100),
-    followings: relation(counts.followings, 200),
+  const followers = relation(counts.followers, 100)
+  const followings = relation(counts.followings, 200)
+
+  // 공개 프로필 회원 목록. joinedAt은 KST 가입 날짜(YYYY-MM-DD) — 회원 7은 M-1 createdAt과 같은 날짜.
+  const members = new Map()
+  const addMember = (memberId, nickname, extra = {}) =>
+    members.set(memberId, {
+      memberId,
+      nickname,
+      bio: null,
+      profileImageUrl: null,
+      joinedAt: '2026-11-20',
+      withdrawn: false,
+      ...extra,
+    })
+  addMember(PROFILE_MEMBER_ID, '농부김씨')
+  addMember(QUIET_MEMBER_ID, '초보농부', { bio: '배추와 무를 키우고 있어요.', joinedAt: '2026-11-21' })
+  addMember(WITHDRAWN_MEMBER_ID, '탈퇴 회원', { withdrawn: true })
+  for (const m of [...followers, ...followings]) {
+    if (!members.has(m.memberId)) addMember(m.memberId, m.nickname, { joinedAt: '2026-11-01' })
   }
+  // 팔로우 관계 (from이 to를 팔로우). 회원 7의 followers/followings 목록과 같은 관계에서 만든다.
+  const follows = [
+    ...followers.map((m) => ({ from: m.memberId, to: PROFILE_MEMBER_ID, createdAt: m.createdAt })),
+    ...followings.map((m) => ({ from: PROFILE_MEMBER_ID, to: m.memberId, createdAt: m.createdAt })),
+  ]
+
+  return { posts, comments, notifications, followers, followings, members, follows }
 }
 
 // BE CursorCodec과 같은 모양의 불투명 커서 (base64url, 패딩 없음). 클라이언트는 내부를 해석하지 않는다.
@@ -182,12 +219,75 @@ function wait(ms, signal) {
 }
 
 /**
- * @param {{ basePath?: string, delayMs?: number, counts?: Partial<typeof DEFAULT_COUNTS>, log?: any[] }} [options]
+ * @param {{ basePath?: string, delayMs?: number, counts?: Partial<typeof DEFAULT_COUNTS>, log?: any[],
+ *   viewerMemberId?: number | null }} [options]
  */
 export function createMockApiServer(options = {}) {
   const basePath = new URL(options.basePath ?? '/api/v1', 'http://mock.invalid').pathname.replace(/\/+$/, '')
   const delayMs = options.delayMs ?? 0
   const data = buildData({ ...DEFAULT_COUNTS, ...options.counts })
+
+  function activeMember(memberId) {
+    const found = data.members.get(memberId)
+    return found && !found.withdrawn ? found : null
+  }
+
+  let viewerMemberId = null
+  /**
+   * 개발·테스트 전용 mock viewer 설정. null이면 게스트. 실제 인증과 무관하다.
+   * 존재하지 않거나 탈퇴한 회원은 viewer로 둘 수 없다 (잘못된 시험 조건을 조용히 받아들이지 않도록 예외).
+   * @param {number | null} memberId
+   */
+  function setViewer(memberId) {
+    if (memberId !== null && !activeMember(memberId)) {
+      throw new Error(`mock viewer는 활성 mock 회원이어야 합니다: ${memberId}`)
+    }
+    viewerMemberId = memberId
+  }
+  setViewer(options.viewerMemberId ?? null)
+
+  const postsBy = (memberId) =>
+    data.posts
+      .filter((p) => p.author.memberId === memberId)
+      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.postId - a.postId)
+  const follows = (from, to) => data.follows.some((f) => f.from === from && f.to === to)
+  // 게스트는 false, 본인은 자기 자신을 팔로우할 수 없으므로(CANNOT_FOLLOW_SELF) false.
+  const viewerFlags = (memberId) => {
+    const isMe = viewerMemberId !== null && viewerMemberId === memberId
+    return { isMe, isFollowing: viewerMemberId !== null && !isMe && follows(viewerMemberId, memberId) }
+  }
+
+  /** M-1·M-7 공통 집계 (15 D32). */
+  function statsOf(memberId) {
+    const posts = postsBy(memberId)
+    return {
+      postCount: posts.length,
+      receivedLikeCount: posts.reduce((total, post) => total + post.likeCount, 0),
+      followingCount: data.follows.filter((f) => f.from === memberId).length,
+      followerCount: data.follows.filter((f) => f.to === memberId).length,
+    }
+  }
+
+  function publicProfile(memberId) {
+    const { nickname, bio, profileImageUrl, joinedAt } = activeMember(memberId)
+    return { memberId, nickname, bio, profileImageUrl, ...statsOf(memberId), joinedAt, ...viewerFlags(memberId) }
+  }
+
+  // 회원 7 외 회원의 M-10/M-11: 관계에서 만든 목록. 회원 7은 기존 목록(data.followers/followings)을 그대로 쓴다.
+  function relationList(memberId, kind) {
+    const edges =
+      kind === 'followers'
+        ? data.follows.filter((f) => f.to === memberId).map((f) => ({ id: f.from, createdAt: f.createdAt }))
+        : data.follows.filter((f) => f.from === memberId).map((f) => ({ id: f.to, createdAt: f.createdAt }))
+    return edges
+      .filter((e) => activeMember(e.id))
+      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id - a.id)
+      .map(({ id, createdAt }) => {
+        const { nickname, bio, profileImageUrl } = activeMember(id)
+        const { isMe, isFollowing } = viewerFlags(id)
+        return { memberId: id, nickname, bio, profileImageUrl, isFollowing, isMe, createdAt }
+      })
+  }
   /** @type {{ method: string, path: string, query: Record<string,string>, status: number|string }[]} */
   const log = options.log ?? [] // 화면에서는 reactive 배열을 넘겨 요청 기록을 바로 표시한다
   const failures = []
@@ -266,10 +366,7 @@ export function createMockApiServer(options = {}) {
         nickname: '농부김씨',
         bio: null,
         profileImageUrl: null,
-        postCount: data.posts.length,
-        receivedLikeCount: data.posts.reduce((total, post) => total + post.likeCount, 0),
-        followingCount: data.followings.length,
-        followerCount: data.followers.length,
+        ...statsOf(PROFILE_MEMBER_ID),
         email: 'farmer@example.com',
         socialProviders: [],
         hasPassword: true,
@@ -277,9 +374,21 @@ export function createMockApiServer(options = {}) {
         createdAt: '2026-11-20T14:30:00+09:00',
       })
     }
+    if (method === 'GET' && (m = path.match(/^\/members\/(\d+)$/))) {
+      const memberId = Number(m[1])
+      return activeMember(memberId) ? json(200, publicProfile(memberId)) : problem('MEMBER_NOT_FOUND', instance)
+    }
+    if (method === 'GET' && (m = path.match(/^\/members\/(\d+)\/posts$/))) {
+      const memberId = Number(m[1])
+      // 미존재·탈퇴 회원 확인을 page/size 검증보다 먼저 한다 (오류 우선순위는 명세 미확정, 이 mock의 가정).
+      if (!activeMember(memberId)) return problem('MEMBER_NOT_FOUND', instance)
+      return pageOf(postsBy(memberId), query, instance)
+    }
     if (method === 'GET' && (m = path.match(/^\/members\/(\d+)\/(followers|followings)$/))) {
-      if (Number(m[1]) !== PROFILE_MEMBER_ID) return problem('MEMBER_NOT_FOUND', instance)
-      return cursorOf(data[m[2]], query, instance, m[2], m[1])
+      const memberId = Number(m[1])
+      if (!activeMember(memberId)) return problem('MEMBER_NOT_FOUND', instance)
+      const list = memberId === PROFILE_MEMBER_ID ? data[m[2]] : relationList(memberId, m[2])
+      return cursorOf(list, query, instance, m[2], m[1])
     }
     return problem('RESOURCE_NOT_FOUND', instance)
   }
@@ -307,5 +416,17 @@ export function createMockApiServer(options = {}) {
     }
   }
 
-  return { marker: MOCK_API_MARKER, basePath, fetch: mockFetch, log, failNext, clearFailures, data }
+  return {
+    marker: MOCK_API_MARKER,
+    basePath,
+    fetch: mockFetch,
+    log,
+    failNext,
+    clearFailures,
+    data,
+    setViewer,
+    get viewerMemberId() {
+      return viewerMemberId
+    },
+  }
 }
