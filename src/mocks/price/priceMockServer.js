@@ -12,6 +12,8 @@
  *   slow        요청마다 지연이 달라 늦게 도착한 이전 응답이 생김 (빠른 선택 변경 확인용)
  *   prediction  예측 응답 available:true (신뢰구간 없음: lowerBound·upperBound null)
  */
+import { todayInSeoul } from '../../features/prices/priceFormat.js'
+
 export const MOCK_PRICE_MARKER = 'AGRIHUNGRY_DEV_MOCK_PRICE'
 
 export const PRICE_MOCK_SCENARIOS = Object.freeze([
@@ -57,6 +59,17 @@ const toMs = (date) => Date.parse(`${date}T00:00:00Z`)
 const toDate = (ms) => new Date(ms).toISOString().slice(0, 10)
 const isDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(toMs(v))
 
+/**
+ * 기본 표본 기준일: 한국 날짜 기준 어제부터 거슬러 올라간 첫 비일요일.
+ * 일요일(휴장)을 기준일로 두면 모든 최신 값이 '휴장'이 되어 월요일에는 결측·비교 불가 시나리오를 확인할 수 없다.
+ * @param {string} today 'YYYY-MM-DD' (한국 날짜)
+ */
+export function defaultMockBaseDate(today) {
+  let ms = toMs(today) - DAY_MS
+  if (new Date(ms).getUTCDay() === 0) ms -= DAY_MS
+  return toDate(ms)
+}
+
 /** 날짜·품목·지역으로 정해지는 0~1 값 (같은 입력이면 항상 같은 값) */
 function noise(...parts) {
   let h = 2166136261
@@ -96,13 +109,13 @@ function wait(ms, signal) {
 /**
  * @param {{ scenario?: string, basePath?: string, delayMs?: number, baseDate?: string, log?: any[],
  *   delayFor?: (path: string, query: URLSearchParams) => number }} [options]
- *   baseDate: 마지막 표본 관측일 (기본: 어제). delayFor: 요청별 지연(ms)을 직접 정할 때 (테스트용)
+ *   baseDate: 마지막 표본 관측일 (기본: defaultMockBaseDate, 한국 날짜 어제·일요일이면 토요일). delayFor: 요청별 지연(ms)을 직접 정할 때 (테스트용)
  */
 export function createPriceMockServer(options = {}) {
   const scenario = PRICE_MOCK_SCENARIOS.some((s) => s.id === options.scenario) ? options.scenario : 'normal'
   const basePath = new URL(options.basePath ?? '/api/v1', 'http://mock.invalid').pathname.replace(/\/+$/, '')
   const delayMs = options.delayMs ?? 0
-  const baseDate = options.baseDate ?? toDate(Date.now() - DAY_MS)
+  const baseDate = options.baseDate ?? defaultMockBaseDate(todayInSeoul())
   const log = options.log ?? []
   const failOnce = new Set(scenario === 'error-once' ? ['/prices/latest', '/prices'] : [])
   let slowCounter = 0

@@ -4,7 +4,7 @@ import { effectScope } from 'vue'
 import { createHttpClient } from '../src/api/httpClient.js'
 import { createPriceApi } from '../src/features/prices/priceApi.js'
 import { usePriceExplorer } from '../src/features/prices/usePriceExplorer.js'
-import { createPriceMockServer } from '../src/mocks/price/priceMockServer.js'
+import { createPriceMockServer, defaultMockBaseDate } from '../src/mocks/price/priceMockServer.js'
 
 const TODAY = '2026-11-29'
 const BASE_DATE = '2026-11-28'
@@ -191,5 +191,22 @@ describe('usePriceExplorer', () => {
     assert.equal(postRequests[0].query.itemId, undefined)
     assert.equal(ex.posts.data.length, 2)
     scope.stop()
+  })
+})
+
+describe('가격 mock 기본 기준일', () => {
+  // 회귀: 기준일이 '어제'였을 때 월요일에는 일요일(휴장)이 기준일이 되어 모든 최신 값이 휴장으로 보였다.
+  it('어느 요일에 열어도 기준일은 일요일이 아니고 결측 시나리오의 양파 최신 값은 결측이다', async () => {
+    for (let d = 30; d <= 36; d += 1) {
+      const today = new Date(Date.UTC(2026, 10, d)).toISOString().slice(0, 10) // 2026-11-30(월) ~ 12-06(일)
+      const baseDate = defaultMockBaseDate(today)
+      assert.notEqual(new Date(`${baseDate}T00:00:00Z`).getUTCDay(), 0, `${today} → ${baseDate}`)
+      assert.ok(baseDate < today, `${today} → ${baseDate}`)
+      const server = createPriceMockServer({ scenario: 'missing', baseDate })
+      const latest = await (await server.fetch('/api/v1/prices/latest?region=3211')).json()
+      const onion = latest.items.find((r) => r.item.itemId === 3)
+      assert.equal(onion.status, 'MISSING', today)
+      assert.equal(onion.price, null, today)
+    }
   })
 })
