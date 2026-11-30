@@ -44,11 +44,12 @@ describe('build isolation', () => {
     writeFileSync(join(fake, 'index.html'), '<!doctype html><script src="/assets/a.js"></script>')
     writeFileSync(
       join(fake, 'assets', 'a.js'),
-      'const base="/api/v1";const r="/dev/api-cursor";const m="AGRIHUNGRY_DEV_MOCK_API";const c="/__mock-auth/control";',
+      'const base="/api/v1";const r="/dev/api-cursor";const m="AGRIHUNGRY_DEV_MOCK_API";const c="/__mock-auth/control";const p="AGRIHUNGRY_DEV_MOCK_PRICE";',
     )
     const check = run([checkBuild, '--dist', fake])
     assert.equal(check.code, 1, check.output)
     assert.match(check.output, /AGRIHUNGRY_DEV_MOCK_API/)
+    assert.match(check.output, /AGRIHUNGRY_DEV_MOCK_PRICE/)
     assert.match(check.output, /\/dev\/api-cursor/)
     assert.match(check.output, /__mock-auth/)
   })
