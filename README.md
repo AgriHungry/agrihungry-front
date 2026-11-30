@@ -166,6 +166,26 @@ BE의 `CORS_ALLOWED_ORIGINS`·Origin 검사 허용값·OAuth 콜백 등록값도
 
 팔로잉(M-10)은 API 명세에서 커서 적용이 가안이므로 같은 `useCursorList`를 재사용할 수 있게만 두고 테스트에서 mock으로 확인합니다.
 
+### 공개 프로필 mock — M-7 · M-8 (SCRUM-58, 화면 없음·테스트로 확인)
+
+`mockApiServer.js`가 `GET …/members/{memberId}`(M-7 `PublicProfile`)와 `GET …/members/{memberId}/posts?page&size`(M-8 `Page<PostSummary>`)를
+응답합니다. 확인은 `tests/publicProfileContract.test.mjs`로 합니다. 실제 프로필 화면·디자인과 BE 연동은 포함하지 않습니다.
+
+| 항목 | mock 동작 |
+| --- | --- |
+| 회원 | 7 농부김씨(모든 mock 게시글 작성자), 5 초보농부(글·관계 없음 → 빈 목록), 100번대·200번대(회원 7의 팔로워·팔로잉), 9 탈퇴 회원 |
+| 통계 (D32) | M-1과 M-7이 같은 집계 함수 사용. 게시글 수·받은 좋아요 합 = M-8 목록, 팔로잉·팔로워 수 = M-10·M-11 목록 |
+| 응답 필드 | M-7은 `memberId,nickname,bio,profileImageUrl` + 네 통계 + `joinedAt`(YYYY-MM-DD) + `isMe,isFollowing`. 이메일·소셜·role 없음 |
+| M-8 | page 1부터, 기본 size 20·최대 100, 작성일·ID 내림차순. page 0·음수·size 범위 밖은 400 `INVALID_INPUT`, 범위 밖 page는 빈 `content` |
+| 404 | 미존재·탈퇴 회원의 M-7·M-8(및 M-10·M-11)은 `MEMBER_NOT_FOUND` |
+| viewer | 기본 게스트(`isMe`·`isFollowing` false). `createMockApiServer({ viewerMemberId })`·`server.setViewer(id \| null)`·`createDevApi({ viewerMemberId })`로만 바꿈. `Authorization` 헤더는 읽지 않음 — **실제 인증·권한 확인이 아님** |
+| 없는 경로 | 타인 좋아요 목록(`/members/{id}/liked-posts`)은 만들지 않음 → 404 `RESOURCE_NOT_FOUND` (M-9는 본인 전용) |
+
+M-10·M-11 목록 항목의 `isFollowing`·`isMe`도 모든 회원(회원 7 포함)에서 M-7과 같은 팔로우 관계·mock viewer로 계산합니다. 게스트는 둘 다 false,
+viewer 자신인 항목은 `isMe` true·`isFollowing` false입니다. 회원 7 목록의 순서·건수는 이전과 같습니다.
+
+mock 가정(명세 미확정): 본인 프로필의 `isFollowing`은 false, M-8에서 회원 404를 page/size 검증보다 먼저 판단. D14는 미결정이며 이 mock이 결정하지 않습니다.
+
 ### API 오류 상태 — `/dev/api-errors?case=…`
 
 | case | 응답 (problem+json) | 화면 |

@@ -8,9 +8,10 @@ import { createMockApiServer } from './mockApiServer'
  * 클라이언트는 운영과 같은 createHttpClient이고, fetch만 mock으로 바꾼다.
  * 기본 경로는 VITE_API_BASE_URL(env.apiBaseUrl)을 그대로 사용한다.
  */
-export function createDevApi({ counts, delayMs = 600 } = {}) {
+export function createDevApi({ counts, delayMs = 600, viewerMemberId = null } = {}) {
   const log = reactive([])
-  const server = createMockApiServer({ basePath: env.apiBaseUrl, counts, delayMs, log })
+  // viewerMemberId: M-7 isMe/isFollowing 확인용 mock viewer (기본 게스트). 실제 인증과 무관하다.
+  const server = createMockApiServer({ basePath: env.apiBaseUrl, counts, delayMs, log, viewerMemberId })
   const client = createHttpClient({ baseUrl: env.apiBaseUrl, fetch: server.fetch })
   return { server, client, log }
 }
