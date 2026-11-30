@@ -2,19 +2,41 @@ import { fileURLToPath, URL } from 'node:url'
 import { defineConfig, loadEnv } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { authMockPlugin } from './mock-server/viteAuthMockPlugin.js'
+import {
+  DEV_API_PROXY_ENV,
+  DEV_API_PROXY_ENV_PREFIX,
+  devApiProxyPlugin,
+  resolveDevApiProxy,
+} from './dev-server/devApiProxy.js'
 
 export default defineConfig(({ command, mode, isPreview }) => {
   const isDevServer = command === 'serve' && !isPreview
+  const root = fileURLToPath(new URL('.', import.meta.url))
   // 셸 환경 변수 > .env.[mode].local > ... > .env (Vite와 같은 규칙)
-  const viteEnv = loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), 'VITE_')
+  const viteEnv = loadEnv(mode, root, 'VITE_')
   const useMock = String(viteEnv.VITE_USE_MOCK ?? '').trim().toLowerCase() === 'true'
+  const apiBaseUrl = viteEnv.VITE_API_BASE_URL || '/api/v1'
+
+  // 개발 전용 /api 프록시 (SCRUM-76): 개발 서버 + AGRIHUNGRY_DEV_API_PROXY_TARGET 설정 시에만. 기본 꺼짐.
+  // VITE_ 접두사가 아니므로 대상 주소는 브라우저 번들에 들어가지 않는다. build·preview에서는 읽지 않는다.
+  const devApiProxy = isDevServer
+    ? resolveDevApiProxy({
+        isDevServer,
+        useMock,
+        apiBaseUrl,
+        rawTarget: loadEnv(mode, root, DEV_API_PROXY_ENV_PREFIX)[DEV_API_PROXY_ENV],
+      })
+    : null
 
   return {
     plugins: [
       vue(),
       // 개발 전용 인증 mock (SCRUM-23): 개발 서버 + VITE_USE_MOCK=true에서만 연결. 빌드·preview에는 없음.
-      ...(isDevServer && useMock ? [authMockPlugin({ basePath: viteEnv.VITE_API_BASE_URL || '/api/v1' })] : []),
+      ...(isDevServer && useMock ? [authMockPlugin({ basePath: apiBaseUrl })] : []),
+      ...(devApiProxy ? [devApiProxyPlugin(devApiProxy)] : []),
     ],
+    // server.proxy만 설정한다. preview.proxy는 server.proxy를 물려받으므로 preview(isDevServer=false)에서는 비어 있다.
+    ...(devApiProxy ? { server: { proxy: devApiProxy.proxy } } : {}),
     define: {
       // 개발 서버(vite / npm run dev)에서만 true인 컴파일 타임 상수.
       // import.meta.env.DEV는 NODE_ENV로 바뀔 수 있으므로(NODE_ENV=development vite build),
