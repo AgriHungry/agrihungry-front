@@ -6,7 +6,8 @@ import { ApiError } from '../../api/ApiError.js'
  * 목적: 실제 BE 응답이 계약과 다른 모양일 때 "빈 화면"이나 "KAMIS 소매가"로 잘못 보이지 않게,
  * 응답 오류(ApiError kind 'parse')로 바꿔 화면이 오류 상태를 보여 주게 한다.
  * - I-0 / I-1: 배열이어야 한다.
- * - I-2 / I-3: 객체이고 source "KAMIS", priceType "RETAIL"이어야 한다. (가격 화면은 KAMIS 일별 소매가만 표시)
+ * - I-2 / I-3: 객체이고 source "KAMIS", priceType "RETAIL", currency "KRW"여야 한다.
+ *   (가격 화면은 KAMIS 일별 소매가를 원 단위로만 표시하므로, 통화가 없거나 다르면 원으로 잘못 보이지 않게 거부)
  *   I-2 items, I-3 prices는 배열이어야 한다. I-3 latest는 객체 또는 null.
  * - P-1: Page 객체이고 content가 배열이어야 한다.
  * - I-4(예측)는 SCRUM-48 범위라 검사하지 않고 그대로 전달한다.
@@ -15,7 +16,7 @@ import { ApiError } from '../../api/ApiError.js'
  * 요청 취소(AbortError)와 HTTP·network 오류는 그대로 전달한다.
  */
 
-export const PRICE_CONTRACT = Object.freeze({ source: 'KAMIS', priceType: 'RETAIL' })
+export const PRICE_CONTRACT = Object.freeze({ source: 'KAMIS', priceType: 'RETAIL', currency: 'KRW' })
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 
@@ -32,6 +33,7 @@ function checkRetailMeta(body, path) {
   expect(isObject(body), path, 'object expected')
   expect(body.source === PRICE_CONTRACT.source, path, 'source must be KAMIS')
   expect(body.priceType === PRICE_CONTRACT.priceType, path, 'priceType must be RETAIL')
+  expect(body.currency === PRICE_CONTRACT.currency, path, 'currency must be KRW')
 }
 
 export const priceContractChecks = Object.freeze({

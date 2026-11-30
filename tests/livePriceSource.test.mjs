@@ -126,6 +126,10 @@ describe('createLivePriceSource (SCRUM-47)', () => {
     assert.equal(source.kind, 'live')
     assert.equal(source.notice, LIVE_PRICE_NOTICE)
     assert.doesNotMatch(source.notice, /mock|표본/)
+    // 사용자 안내에는 내부 설정 이름·경로를 노출하지 않는다 (VITE_*, /api, URL)
+    assert.doesNotMatch(source.notice, /VITE_|API_BASE|\/api|https?:|localhost/i)
+    assert.match(source.notice, /KAMIS/)
+    assert.match(source.notice, /소매가/)
     assert.equal(source.scenario, null)
     assert.deepEqual(source.log, [])
   })
@@ -214,6 +218,37 @@ describe('createLivePriceSource (SCRUM-47)', () => {
     assert.equal(ex.series.status, 'idle') // 품목이 정해지지 않아 기간 가격을 요청하지 않는다
     scope.stop()
   })
+
+  it('I-2 최신 개요의 currency가 없으면 원으로 표시하지 않고 오류로 바꾼다', async () => {
+    const noCurrency = (path, q) => {
+      if (path !== '/prices/latest') return null
+      const { currency, ...rest } = contract['/prices/latest'](q)
+      return json(200, rest)
+    }
+    const { ex, scope } = setup(noCurrency)
+    ex.start()
+    await settled(ex)
+    assert.equal(ex.overview.status, 'error')
+    assert.equal(ex.overview.data, null)
+    assert.equal(ex.overview.error.code, 'CONTRACT_MISMATCH')
+    assert.match(ex.overview.error.cause.message, /KRW/)
+    assert.equal(describeApiError(ex.overview.error).kind, 'invalidResponse')
+    scope.stop()
+  })
+
+  it('I-3 기간 가격의 currency가 KRW가 아니면 원으로 표시하지 않고 오류로 바꾼다 (I-2는 정상)', async () => {
+    const usd = (path, q) => (path === '/prices' ? json(200, { ...contract['/prices'](q), currency: 'USD' }) : null)
+    const { backend, ex, scope } = setup(usd)
+    ex.start()
+    await settled(ex)
+    assert.equal(ex.overview.status, 'success') // I-2는 KRW라 그대로 표시
+    assert.ok(backend.calls.some((c) => c.path === '/api/v1/prices'))
+    assert.equal(ex.series.status, 'error')
+    assert.equal(ex.series.data, null)
+    assert.equal(ex.series.error.code, 'CONTRACT_MISMATCH')
+    assert.equal(describeApiError(ex.series.error).kind, 'invalidResponse')
+    scope.stop()
+  })
 })
 
 describe('withPriceContract', () => {
@@ -258,14 +293,24 @@ describe('withPriceContract', () => {
     await rejectsContract(apiReturning(null).getPosts({}))
   })
 
-  it('I-2·I-3의 source·priceType·배열 모양이 다르면 거부하고 사유는 서버 원문 자리에 넣지 않는다', async () => {
-    const good = { source: 'KAMIS', priceType: 'RETAIL', items: [], prices: [], latest: null }
+  it('I-2·I-3의 source·priceType·currency·배열 모양이 다르면 거부하고 사유는 서버 원문 자리에 넣지 않는다', async () => {
+    const good = { source: 'KAMIS', priceType: 'RETAIL', currency: 'KRW', items: [], prices: [], latest: null }
+    // 기준 객체 자체는 두 경로 모두 통과해야 아래 거부가 해당 필드 때문임이 보장된다
+    assert.equal(await apiReturning(good).getLatest({}), good)
+    assert.equal(await apiReturning(good).getSeries({}), good)
+    const { currency: _omit, ...noCurrency } = good
     for (const bad of [
       null,
       [],
       { ...good, source: 'MOCK' },
       { ...good, source: undefined },
       { ...good, priceType: 'WHOLESALE' },
+      noCurrency,
+      { ...good, currency: null },
+      { ...good, currency: '' },
+      { ...good, currency: 'USD' },
+      { ...good, currency: 'krw' },
+      { ...good, currency: 'KRW ' },
     ]) {
       await rejectsContract(apiReturning(bad).getLatest({}))
       await rejectsContract(apiReturning(bad).getSeries({}))
@@ -277,6 +322,10 @@ describe('withPriceContract', () => {
     assert.equal(error.detail, null)
     assert.equal(error.title, null)
     assert.match(error.cause.message, /KAMIS/)
+    const currencyError = await apiReturning({ ...good, currency: 'USD' }).getSeries({}).catch((e) => e)
+    assert.equal(currencyError.detail, null)
+    assert.equal(currencyError.title, null)
+    assert.match(currencyError.cause.message, /KRW/)
   })
 
   it('예측(I-4, SCRUM-48)은 검사하지 않고 그대로 전달한다', async () => {

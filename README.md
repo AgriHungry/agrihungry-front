@@ -188,7 +188,7 @@ API 명세 v2 I-0~I-4·P-1 응답 모양(KAMIS 일별 **소매가**, `regionCode
 | 실행 방식 | `/`, `/prices` |
 | --- | --- |
 | `npm run dev` + `VITE_USE_MOCK=true` | 개발 mock 가격 서버(`src/mocks/price/`)로 동작, 상단에 `[DEV] mock 시나리오` 선택 |
-| mock 꺼짐 + `VITE_PRICE_API=live` (SCRUM-47) | 앱 기본 API 클라이언트로 실제 API 호출. 응답의 `source`가 `KAMIS`, `priceType`이 `RETAIL`이 아니거나 목록·Page 모양이 다르면 '응답을 처리할 수 없습니다' 오류로 표시 (mock 데이터로 대체하지 않음) |
+| mock 꺼짐 + `VITE_PRICE_API=live` (SCRUM-47) | 앱 기본 API 클라이언트로 실제 API 호출. 응답의 `source`가 `KAMIS`, `priceType`이 `RETAIL`, `currency`가 `KRW`가 아니거나(없는 경우 포함) 목록·Page 모양이 다르면 '응답을 처리할 수 없습니다' 오류로 표시 (mock 데이터로 대체하지 않음) |
 | mock 꺼짐 + `VITE_PRICE_API` 비어 있음 (기본) / `npm run build`·`preview` 기본 | "가격 정보는 아직 연결되지 않았습니다" 안내만 표시, API 요청 없음. mock 모듈은 번들에서 제거 (`check:build`) |
 
 선택값은 주소에 남습니다 (`/prices?region=3211&item=1&period=3m`). 개발 시나리오는 `mock=` 값입니다.
