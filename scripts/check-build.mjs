@@ -1,11 +1,19 @@
 // 빌드 결과물(dist) 검사: npm run build 이후 실행한다.
 // 1) dist/index.html 존재  2) 개발 mock 코드/경로가 번들에 없음
 // 3) .env.example에 정의한 공개 API 기본 경로 사용 여부 4) 비밀값으로 보이는 문자열 없음
+// 5) vercel.json SPA fallback: 화면 경로만 index.html, /api·누락 자산은 404, 산출물 파일은 그대로
 // 사용법: node scripts/check-build.mjs [--dist <dir>]   (기본 dist/)
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { loadEnv } from 'vite'
+import {
+  MUST_NOT_FALLBACK,
+  readVercelConfig,
+  resolveVercelRequest,
+  routerPaths,
+  spaRewriteMatcher,
+} from './vercelSpaRouting.mjs'
 
 const distArgIndex = process.argv.indexOf('--dist')
 const distDir =
@@ -90,6 +98,24 @@ const viteEnv = loadEnv('production', fileURLToPath(new URL('..', import.meta.ur
 const expectedApiBase = viteEnv.VITE_API_BASE_URL || '/api/v1'
 if (!bundle.includes(expectedApiBase)) {
   failures.push(`API 기본 경로 "${expectedApiBase}" 가 번들에 없음 (VITE_API_BASE_URL 미적용)`)
+}
+
+// SCRUM-76 vercel.json SPA fallback을 실제 산출물 파일 목록에 대입한다 (Vercel 호출 없는 로컬 판정).
+const distRoot = fileURLToPath(distDir)
+const distPaths = new Set(files.map((f) => `/${f.slice(distRoot.length).split(sep).join('/')}`))
+const spaMatcher = spaRewriteMatcher(readVercelConfig(new URL('..', import.meta.url)))
+const routeOf = (path) => resolveVercelRequest(path, { files: distPaths, matcher: spaMatcher })
+if ([...distPaths].some((p) => p === '/api' || p.startsWith('/api/'))) {
+  failures.push('산출물에 /api 경로 파일이 있어 배포에서 API 경로를 가림')
+}
+for (const path of routerPaths(readFileSync(new URL('../src/router/index.js', import.meta.url), 'utf8'))) {
+  if (routeOf(path).kind !== 'spa') failures.push(`화면 경로 ${path} 가 index.html fallback을 받지 못함`)
+}
+for (const path of MUST_NOT_FALLBACK) {
+  if (routeOf(path).kind !== 'not-found') failures.push(`${path} 가 404 대신 ${routeOf(path).servedPath} 로 응답함`)
+}
+for (const path of distPaths) {
+  if (routeOf(path).servedPath !== path && path !== '/index.html') failures.push(`산출물 파일 ${path} 가 그대로 응답하지 않음`)
 }
 
 if (failures.length > 0) {
