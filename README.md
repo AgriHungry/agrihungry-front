@@ -105,6 +105,41 @@ OAuth(A-7/A-8)와 M-1은 아직 없습니다. 이 프록시 경유로 로컬 HTT
 격리 환경에서 확인했습니다(SCRUM-23 브라우저 점검). HTTPS·`Secure` 쿠키·운영 도메인·배포 호스트에서는 확인하지 않았습니다(SCRUM-52/76, 15 D26·D28 미정).
 배포 환경에는 이 개발 프록시가 없으므로 `/api/v1` 상대 경로를 쓰려면 배포 호스트에서 같은 origin으로 BE에 전달하는 구성이 따로 필요합니다.
 
+## Vercel 배포 설정 (SCRUM-76, 실제 배포 미검증)
+
+`vercel.json`은 history 라우터의 직접 접근·새로고침용 SPA fallback 한 개만 둡니다. 도메인·BE 주소·Secrets·빌드 설정은 넣지 않습니다.
+근거: Vercel은 Vite SPA의 deep link가 기본으로 동작하지 않아 `rewrites`로 `/index.html`에 보내라고 안내하고
+([Vite on Vercel](https://vercel.com/docs/frameworks/frontend/vite)), rewrite보다 빌드 산출물 파일이 먼저 응답합니다
+("precedence is given to the filesystem prior to rewrites being applied", [vercel.json rewrites](https://vercel.com/docs/project-configuration/vercel-json#rewrites)).
+공식 예시(`/(.*)`)는 `/api/...`·없는 자산까지 `index.html` 200으로 돌려주므로 아래처럼 범위를 좁혔습니다.
+
+| 요청 | 처리 |
+| --- | --- |
+| 산출물에 있는 파일 (`/assets/*.js`, `/favicon.svg`) | 그 파일 |
+| `/`, `/login`, `/prices/`, `/apiary`, 라우터에 없는 `/nope` | `index.html` 200 → 라우터가 화면 또는 NotFound 화면을 그림 (없는 화면도 HTTP는 200) |
+| `/api`, `/api/...` | fallback 안 함 → 404 |
+| `/assets/...` 중 없는 파일, 마지막 경로 조각에 `.`이 있는 경로 (`/favicon.ico`, `/x.js`) | fallback 안 함 → 404 |
+
+새 화면 경로가 `/api`·`/assets/`로 시작하거나 마지막 조각에 `.`을 넣으면 fallback을 받지 못합니다. `npm run check:build`가
+라우터의 모든 정적 `path`, 위 404 경로, 산출물 파일을 이 규칙에 대입해 어긋나면 실패합니다(테스트: `tests/vercelSpaRouting.test.mjs`).
+
+**API 주소 (`VITE_API_BASE_URL`)**: 빌드 시 번들에 들어가는 값이라 Vercel 프로젝트의 Environment Variables(Production·Preview)에
+등록하고 값을 바꾸면 재배포해야 합니다(41-7). 별도 API 하위 도메인을 쓰면 `https://api.<확정 도메인>/api/v1` 형태의 절대 URL을 넣습니다(도메인 미확정).
+
+- **미설정이면** 기본 `/api/v1`(상대)로 FE 자신의 도메인에 요청합니다. 이 설정은 `/api`를 BE로 전달하지 않으므로(같은 origin 전달 규칙 없음)
+  응답은 Vercel 404이고, `httpClient`는 `ApiError` `kind: 'http'`, `status: 404`(Problem Details 아님)로 처리합니다. 화면은 열리지만
+  가입·로그인·refresh, `VITE_PRICE_API=live`의 가격 요청은 모두 실패합니다. Vercel 404 본문 형식은 확인하지 않았습니다.
+- **절대 URL이면** 브라우저가 BE를 교차 origin으로 호출합니다. BE `CORS_ALLOWED_ORIGINS`·Origin 검사에 FE origin이 정확히 있어야 하고,
+  refresh 쿠키(`SameSite=Lax`)는 FE와 API가 같은 사이트(같은 등록 도메인의 하위 도메인)일 때만 fetch에 붙습니다.
+  `*.vercel.app` Preview 주소와 커스텀 API 도메인은 다른 사이트라 Preview에서는 refresh가 동작하지 않으며, Preview URL은 배포마다 바뀌어
+  정확 일치 Origin 목록과도 맞지 않습니다(15 D26·D28, 41-7 미결).
+
+**확인하지 않은 것**: Vercel 프로젝트 연결 여부, Framework Preset·Build Command·Output Directory(`npm run build` → `dist/`를 가정),
+실제 Vercel의 rewrite·404 응답, 배포 주소·Preview 정책·API origin·TLS·DNS. 로컬 판정은 Vercel 공식 문서의 순서(파일 → rewrite → 404)와
+Vercel CLI 변환 라이브러리 `@vercel/routing-utils` 6.6.1이 이 `source`를 `^(?:<source>)$` 정규식으로 바꾸는 것을 저장소 밖에서 대조한 근사입니다.
+같은 라이브러리에서 `\.` 같은 백슬래시 이스케이프는 변환 중 사라져 의미가 바뀌므로 `source`에는 `[.]`처럼 이스케이프 없는 형태만 씁니다.
+배포 후 확인: `/login` 등 직접 접근 200 HTML, `/api/v1/...`가 HTML 200이 아닌지, `/assets/없는파일.js` 404.
+
 ## 라우트
 
 | 기능군 | 경로 | 화면 |
@@ -377,7 +412,7 @@ refresh는 `HttpOnly; SameSite=Lax; Path=/api/v1/auth` mock 쿠키입니다. 이
 
 `.github/workflows/frontend-ci.yml` — `dev`/`main` 대상 PR과 `dev` push에서 Node 24로
 `npm ci` → `npm test` → `npm run build` → `npm run check:build` → 같은 빌드·검사를 `NODE_ENV=development VITE_USE_MOCK=true`로
-한 번 더(빌드 격리 회귀 검사) 실행합니다. 배포 구성은 포함하지 않습니다.
+한 번 더(빌드 격리 회귀 검사) 실행합니다. 배포는 하지 않으며, `check:build`는 `vercel.json` fallback 규칙을 산출물에 대입하는 로컬 판정만 합니다.
 
 ## 범위 밖 (후속 작업)
 
