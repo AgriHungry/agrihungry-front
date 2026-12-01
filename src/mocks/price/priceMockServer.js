@@ -5,12 +5,26 @@
  *
  * 시나리오 (scenario):
  *   normal      일요일 휴장(CLOSED) 정도만 있는 일반 응답. 포항은 지원하지만 아직 수집되지 않은 지역(빈 개요)
- *   missing     미거래·수집 실패·결측이 섞이고, 최신 값이 없거나 비교할 이전 관측이 없는 품목 포함
+ *   missing     미거래·수집 실패·결측이 섞이고, 최신 값이 없거나 비교할 이전 관측이 없는 품목 포함.
+ *               사과는 기준일 전 3주 동안 거래가 없어 14일보다 오래된 직전 유효 거래 가격과 비교한다 (D33)
  *   empty       모든 지역이 미수집 (baseDate·collectedAt null, items [], prices [], 관련 글 없음)
  *   error       가격·카탈로그 요청이 계속 500
  *   error-once  최신 개요·기간 가격 첫 요청만 500, 재시도하면 정상
  *   slow        요청마다 지연이 달라 늦게 도착한 이전 응답이 생김 (빠른 선택 변경 확인용)
  *   prediction  예측 응답 available:true (신뢰구간 없음: lowerBound·upperBound null)
+ *
+ * 오류 (API v2 §5·§7):
+ *   400 INVALID_INPUT          필수 값 누락·형식 오류 (region 누락, itemId가 양의 정수가 아님, 날짜 형식, from > to, 4년 초과)
+ *   404 REGION_NOT_FOUND       형식은 맞지만 I-0에 없는 지역 코드
+ *   404 ITEM_NOT_FOUND         형식은 맞지만 서비스 품목에 없는 itemId
+ *   404 ITEM_NOT_AVAILABLE_IN_REGION  품목은 있지만 그 지역 카탈로그에 없음
+ *   I-1은 region을 생략하면 전체 서비스 품목 합집합을 반환한다 (게시글 태그용).
+ * 명세에 없는 부분은 mock의 임시 동작이며 확정값이 아니다:
+ *   - 여러 오류가 겹칠 때: 400(형식)을 먼저 모두 모아 반환하고, 그다음 REGION_NOT_FOUND → ITEM_NOT_FOUND → ITEM_NOT_AVAILABLE_IN_REGION 순
+ *   - I-1 region= 빈 값·공백: 400 INVALID_INPUT (생략과 같게 볼지 미정)
+ *   - I-1 합집합 정렬: itemId 오름차순
+ *   - I-4 from·to 생략 시 대상 기간: 기준일 다음 날부터 1년 (명세의 "일별·향후 1년" 출발안)
+ *   - D33 직전 유효 거래 가격 탐색: 명세에 한도가 없어 mock 보관 범위(4년) 안에서 찾는다
  */
 import { todayInSeoul } from '../../features/prices/priceFormat.js'
 
@@ -49,6 +63,9 @@ const RETENTION_DAYS = 4 * 366
 
 const PROBLEMS = {
   INVALID_INPUT: [400, 'Bad Request', '요청 값이 올바르지 않습니다.'],
+  REGION_NOT_FOUND: [404, 'Not Found', '지원하지 않는 지역입니다.'],
+  ITEM_NOT_FOUND: [404, 'Not Found', '품목을 찾을 수 없습니다.'],
+  ITEM_NOT_AVAILABLE_IN_REGION: [404, 'Not Found', '선택한 지역에서 제공하지 않는 품목입니다.'],
   RESOURCE_NOT_FOUND: [404, 'Not Found', '요청한 리소스를 찾을 수 없습니다.'],
   // 공통 503 문구는 로그인 상태 안내를 포함하므로 가격 조회 실패는 500으로 흉내 낸다.
   INTERNAL_ERROR: [500, 'Internal Server Error', 'mock-internal: kamis batch unavailable'],
@@ -136,8 +153,8 @@ export function createPriceMockServer(options = {}) {
       else if (r < 0.12) status = 'MISSING'
       // 양파는 최근 이틀 값이 없다 → 최신 가격 없음 / 비교 불가
       if (itemId === 3 && toMs(baseDate) - ms < 2 * DAY_MS) status = 'MISSING'
-      // 무는 기준일 직전 관측이 없다 → 최신 가격은 있지만 비교 불가
-      if (itemId === 2 && date !== baseDate && toMs(baseDate) - ms < 8 * DAY_MS) status = 'COLLECTION_FAILED'
+      // 사과는 기준일 전 3주 동안 거래가 없다 → 그보다 이전의 직전 유효 거래 가격과 비교 (D33, 14일보다 오래됨)
+      if (itemId === 4 && date !== baseDate && toMs(baseDate) - ms <= 21 * DAY_MS) status = 'NO_TRADE'
     }
     if (status !== 'TRADED') return { date, price: null, status }
     const day = ms / DAY_MS
@@ -147,17 +164,27 @@ export function createPriceMockServer(options = {}) {
     return { date, price: Math.round(raw / 10) * 10, status }
   }
 
-  /** 기준일 이하 date의 최신 값과, 그 이전 가장 가까운 거래 관측으로 비교값을 만든다. */
+  /**
+   * missing 시나리오의 무는 기준일에 처음 수집된 품목이다. 그 이전 날짜는 관측 행이 없다(I-3 prices에도 없음).
+   * → 최신 가격은 있지만 직전 유효 거래 가격이 없어 비교 불가.
+   */
+  const hasRow = (itemId, date) => !(scenario === 'missing' && itemId === 2 && date < baseDate)
+
+  /**
+   * 기준일의 최신 값과, 같은 지역·품목의 직전 유효 거래 가격(D33)으로 비교값을 만든다.
+   * 휴장·미거래·수집 실패·결측과 행이 없는 날은 건너뛴다. 명세에 탐색 한도가 없어 mock 보관 범위(4년) 안에서 찾는다.
+   */
   function latestOf(itemId, region) {
     const current = observe(itemId, region, baseDate)
     let comparison = null
-    for (let i = 1; i <= 14; i += 1) {
-      const prev = observe(itemId, region, toDate(toMs(baseDate) - i * DAY_MS))
+    for (let i = 1; i <= RETENTION_DAYS; i += 1) {
+      const date = toDate(toMs(baseDate) - i * DAY_MS)
+      if (!hasRow(itemId, date)) break
+      const prev = observe(itemId, region, date)
       if (prev.price !== null) {
         comparison = prev
         break
       }
-      if (scenario === 'missing' && itemId === 2 && i >= 7) break
     }
     const canCompare = current.price !== null && comparison !== null
     const changeAmount = canCompare ? current.price - comparison.price : null
@@ -174,21 +201,38 @@ export function createPriceMockServer(options = {}) {
   const itemRef = (id) => ({ itemId: id, name: ITEMS[id].name })
   const meta = { source: 'KAMIS', priceType: 'RETAIL', currency: 'KRW' }
 
+  /** 형식 검사(400)만 한다. 존재 여부(404)는 resolveNotFound에서 본다. */
   function validateRegion(query, errors) {
     const region = query.get('region')
-    if (!CATALOG[region]) errors.push({ field: 'region', message: '지원하지 않는 지역입니다.' })
+    if (region === null || region.trim() === '') errors.push({ field: 'region', message: '지역을 지정해야 합니다.' })
     return region
   }
-  function validateItem(query, region, errors) {
-    const itemId = Number(query.get('itemId'))
-    if (!Number.isInteger(itemId) || !ITEMS[itemId] || !(CATALOG[region] ?? []).includes(itemId)) {
-      errors.push({ field: 'itemId', message: '이 지역에서 제공하지 않는 품목입니다.' })
+  function validateItem(query, errors) {
+    const raw = query.get('itemId')
+    const itemId = /^\d+$/.test(raw ?? '') ? Number(raw) : NaN
+    if (!Number.isSafeInteger(itemId) || itemId < 1) {
+      errors.push({ field: 'itemId', message: '품목 ID는 양의 정수여야 합니다.' })
     }
     return itemId
+  }
+  /** 형식이 맞는 요청의 지역·품목 존재 여부. 겹치면 지역을 먼저 본다 (mock 임시 순서, 명세 미정). */
+  function resolveNotFound(instance, region, itemId) {
+    // region은 신뢰할 수 없는 쿼리 문자열이다. 'constructor'·'__proto__' 같은 프로토타입 이름을 지역으로 오인하지 않도록 자체 속성만 본다.
+    if (!Object.hasOwn(CATALOG, region)) return problem('REGION_NOT_FOUND', instance)
+    if (itemId === undefined) return null
+    if (!ITEMS[itemId]) return problem('ITEM_NOT_FOUND', instance)
+    if (!CATALOG[region].includes(itemId)) return problem('ITEM_NOT_AVAILABLE_IN_REGION', instance)
+    return null
+  }
+  const catalogItem = (id) => {
+    const { base: _base, ...item } = ITEMS[id]
+    return item
   }
   function validateRange(query, errors, { future = false } = {}) {
     const from = query.get('from')
     const to = query.get('to')
+    // I-4: 기간은 두 값을 함께 지정하거나 함께 생략한다. 생략 시 대상 기간은 호출부에서 정한다.
+    if (future && from === null && to === null) return { from: null, to: null }
     if (!isDate(from) || !isDate(to) || from > to) {
       errors.push({ field: 'from', message: 'from <= to 형식의 날짜여야 합니다.' })
     } else if (!future && (toMs(to) - toMs(from)) / DAY_MS > RETENTION_DAYS) {
@@ -201,19 +245,22 @@ export function createPriceMockServer(options = {}) {
     const errors = []
     if (path === '/price-regions') return json(200, REGIONS)
     if (path === '/items') {
+      // region 생략: 게시글 태그용 전체 서비스 품목 합집합 (중복 없음, itemId 오름차순)
+      if (query.get('region') === null) {
+        const union = [...new Set(Object.values(CATALOG).flat())].sort((a, b) => a - b)
+        return json(200, union.map(catalogItem))
+      }
       const region = validateRegion(query, errors)
       if (errors.length) return problem('INVALID_INPUT', instance, errors)
-      return json(
-        200,
-        CATALOG[region].map((id) => {
-          const { base: _base, ...item } = ITEMS[id]
-          return item
-        }),
-      )
+      const notFound = resolveNotFound(instance, region)
+      if (notFound) return notFound
+      return json(200, CATALOG[region].map(catalogItem))
     }
     if (path === '/prices/latest') {
       const region = validateRegion(query, errors)
       if (errors.length) return problem('INVALID_INPUT', instance, errors)
+      const notFound = resolveNotFound(instance, region)
+      if (notFound) return notFound
       if (!sampled(region)) return json(200, { region, baseDate: null, ...meta, collectedAt: null, items: [] })
       return json(200, {
         region,
@@ -228,21 +275,28 @@ export function createPriceMockServer(options = {}) {
     }
     if (path === '/prices') {
       const region = validateRegion(query, errors)
-      const itemId = validateItem(query, region, errors)
+      const itemId = validateItem(query, errors)
       const { from, to } = validateRange(query, errors)
       if (errors.length) return problem('INVALID_INPUT', instance, errors)
+      const notFound = resolveNotFound(instance, region, itemId)
+      if (notFound) return notFound
       const head = { item: itemRef(itemId), region, unit: ITEMS[itemId].unit, ...meta }
       if (!sampled(region)) return json(200, { ...head, collectedAt: null, latest: null, prices: [] })
       const prices = []
       const end = to < baseDate ? to : baseDate
-      for (let ms = toMs(end); ms >= toMs(from); ms -= DAY_MS) prices.push(observe(itemId, region, toDate(ms)))
+      for (let ms = toMs(end); ms >= toMs(from); ms -= DAY_MS) {
+        const date = toDate(ms)
+        if (hasRow(itemId, date)) prices.push(observe(itemId, region, date))
+      }
       return json(200, { ...head, collectedAt: collectedAt(), latest: latestOf(itemId, region), prices })
     }
     if (path === '/price-predictions') {
       const region = validateRegion(query, errors)
-      const itemId = validateItem(query, region, errors)
-      const { from, to } = validateRange(query, errors, { future: true })
+      const itemId = validateItem(query, errors)
+      const range = validateRange(query, errors, { future: true })
       if (errors.length) return problem('INVALID_INPUT', instance, errors)
+      const notFound = resolveNotFound(instance, region, itemId)
+      if (notFound) return notFound
       const head = { item: itemRef(itemId), region, unit: ITEMS[itemId].unit, ...meta }
       if (scenario !== 'prediction' || !sampled(region)) {
         return json(200, {
@@ -256,6 +310,9 @@ export function createPriceMockServer(options = {}) {
         })
       }
       const last = latestOf(itemId, region).price ?? ITEMS[itemId].base
+      // 기간 생략 시: 기준일 다음 날부터 1년 (명세 "일별·향후 1년" 출발안을 따른 mock 임시 값)
+      const from = range.from ?? toDate(toMs(baseDate) + DAY_MS)
+      const to = range.to ?? toDate(toMs(baseDate) + 365 * DAY_MS)
       const predictions = []
       for (let ms = toMs(from), i = 1; ms <= toMs(to); ms += DAY_MS, i += 1) {
         predictions.push({
@@ -271,7 +328,7 @@ export function createPriceMockServer(options = {}) {
         baseDate,
         generatedAt: collectedAt(),
         modelVersion: 'mock-sample-0',
-        interval: 'DAILY',
+        interval: 'DAY',
         predictions,
       })
     }
