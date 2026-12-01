@@ -3,6 +3,7 @@ import { computed, nextTick, ref } from 'vue'
 import { RouterLink, RouterView, START_LOCATION, useRouter } from 'vue-router'
 import { authSession, useAuthState } from '@/auth/appSession'
 import SessionNotice from '@/components/common/SessionNotice.vue'
+import NotificationBell from '@/components/notifications/NotificationBell.vue'
 import { env, isMockEnabled, mockEntryPath } from '@/config/env'
 
 const router = useRouter()
@@ -16,16 +17,13 @@ const baseNavItems = [
   { to: '/', label: '홈' },
   { to: '/prices', label: '가격' },
   { to: '/board', label: '게시판' },
-  { to: '/notifications', label: '알림' },
   { to: '/profile', label: '프로필' },
 ]
 const guestNavItems = [
   { to: '/login', label: '로그인' },
   { to: '/signup', label: '회원가입' },
 ]
-const navItems = computed(() =>
-  auth.value.status === 'authenticated' ? baseNavItems : [...baseNavItems, ...guestNavItems],
-)
+const guestItems = computed(() => (auth.value.status === 'authenticated' ? [] : guestNavItems))
 
 // 로그아웃 성공 시 버튼이 사라지므로 포커스를 본문으로 옮긴다 (안내는 SessionNotice가 알린다).
 async function onLogout() {
@@ -54,7 +52,14 @@ router.afterEach(async (to, from, failure) => {
       <RouterLink to="/" class="brand">AgriHungry</RouterLink>
       <nav aria-label="주요 메뉴">
         <ul class="nav-list">
-          <li v-for="item in navItems" :key="item.to">
+          <li v-for="item in baseNavItems" :key="item.to">
+            <RouterLink :to="item.to" class="nav-link" exact-active-class="is-active">
+              {{ item.label }}
+            </RouterLink>
+          </li>
+          <!-- 알림: 종 아이콘 + 미읽음 수 (SCRUM-50 / E1) -->
+          <li><NotificationBell /></li>
+          <li v-for="item in guestItems" :key="item.to">
             <RouterLink :to="item.to" class="nav-link" exact-active-class="is-active">
               {{ item.label }}
             </RouterLink>

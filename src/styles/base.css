@@ -742,3 +742,25 @@ a {
   color: var(--color-dev);
   font-weight: 600;
 }
+
+/* 헤더 종 아이콘 (SCRUM-50 / E1) */
+.bell-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.bell-icon {
+  flex: none;
+}
+.bell-badge {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--color-error);
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+}
