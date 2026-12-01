@@ -28,6 +28,9 @@ export const NOTIFICATION_CONTROL_ACTIONS = Object.freeze([
   'fail-network', // 다음 요청: 연결 끊김
   'slow', // 다음 요청: 3초 늦게 응답 (늦은 응답·계정 전환 확인용)
   'add', // 기본 mock 계정에 새 미읽음 알림 1건 추가
+  // 기본 mock 계정에 "늦게 커밋된" 미읽음 알림 1건 추가: createdAt은 가장 최근 알림보다 1ms 이른 과거 시각.
+  // BE에서 원천 트랜잭션이 전체 읽음(N-4) 처리 뒤 커밋된 경우를 흉내 낸다(전체 읽음 뒤에도 미읽음으로 남는다).
+  'add-late',
   'reset', // 데이터·조작 초기화
 ])
 const TARGETS = new Set(['list', 'count', 'read', 'read-all', 'any'])
@@ -281,6 +284,15 @@ export function createNotificationMock(options) {
       if (owner === null) return false
       const actor = ACTORS[0]
       listOf(owner).push(make('FOLLOWING_POST', actor, { type: 'POST', postId: 400 }, now(), false))
+      return true
+    }
+    if (action === 'add-late') {
+      const owner = memberIdOf(MOCK_ACCOUNT.email)
+      if (owner === null) return false
+      const rows = listOf(owner)
+      const latest = rows.reduce((max, row) => Math.max(max, row.createdMs), -Infinity)
+      const createdMs = Number.isFinite(latest) ? latest - 1 : now() - 60_000
+      rows.push(make('COMMENT', ACTORS[1], { type: 'POST', postId: 101, commentId: 777 }, createdMs, false))
       return true
     }
     if (!TARGETS.has(target)) return false

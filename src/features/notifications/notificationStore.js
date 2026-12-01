@@ -15,9 +15,15 @@ import { useCursorList } from '../../composables/useCursorList.js'
  * 동시성
  * - 미읽음 수(N-2): 마지막으로 시작한 요청의 응답만 반영한다(이전 요청은 취소).
  * - 단건 읽음(N-3): 같은 알림의 중복 클릭은 진행 중인 요청을 공유한다.
- * - 전체 읽음(N-4): 진행 중이면 같은 요청을 공유한다. 성공하면 요청 시점까지 받은 항목과 그보다 오래된 항목을 읽음으로 표시한다
- *   (N-4는 처리 시각까지의 미읽음을 처리하는 가안. 목록은 최신순이므로 이후 받는 다음 페이지도 그 이전 항목이다).
- * - 읽음은 되돌리지 않는다(명세에 읽지 않음 되돌리기 없음). 늦게 도착한 목록 응답이 읽은 항목을 다시 "읽지 않음"으로 만들지 않게 덮어쓴다.
+ * - 전체 읽음(N-4): 진행 중이면 같은 요청을 공유한다. N-4는 "처리 시점까지의 미읽음" 가안이고 204에는 처리 범위를 알려 주는 값이 없다.
+ *   BE는 알림을 원천 쓰기 트랜잭션 안에서 저장하므로(createdAt은 커밋 전 시각) createdAt이 더 이른 알림이 전체 읽음 처리 뒤에
+ *   커밋될 수 있고, createdAt은 마이크로초 단위라 ms로 비교할 수도 없다. 그래서 시각·ID로 처리 범위를 추정하지 않는다.
+ *   - 요청을 보내기 전에 서버에서 받아 화면에 있던 항목만 읽음으로 확정한다.
+ *     가정: 이미 응답으로 받은(=커밋된) 알림의 createdAt은 그 뒤에 시작한 N-4의 처리 시각 이하다(BE 서버 시계가 서로 어긋나지 않음).
+ *   - 그 밖의 항목은 204 뒤 첫 페이지를 다시 받아(진행 중이던 목록 요청은 취소·폐기) 서버 값을 그대로 쓰고, N-2도 다시 조회한다.
+ *     서버가 미읽음으로 돌려준 새 항목은 미읽음으로 남는다.
+ * - 읽음은 되돌리지 않는다(명세에 읽지 않음 되돌리기 없음). 단건 읽음 성공·전체 읽음으로 확정한 항목은 늦게 도착한
+ *   목록 응답이 "읽지 않음"으로 보내도 읽음으로 덮어쓴다.
  * - 읽음 처리 뒤에는 N-2를 다시 조회한다(명세 §6). SSE(N-5)는 W37 범위로 연결하지 않는다.
  *
  * @param {{ api: ReturnType<typeof import('./notificationApi.js').createNotificationApi>,
@@ -37,9 +43,8 @@ export function createNotificationStore({ api, session, pageSize = 20 }) {
   let listScope = null
   let listWanted = false
 
+  /** 서버에서 읽음으로 확정된 알림 ID(단건 읽음 성공, 전체 읽음 요청 전에 받아 둔 항목) */
   const readIds = shallowRef(new Set())
-  /** 전체 읽음 성공 시점의 기준(받은 항목 중 가장 최근 createdAt, ms). 이 시각 이하 항목은 읽음으로 표시 */
-  const readAllWatermark = ref(null)
   const pendingReads = new Map()
   const pendingIds = shallowRef(new Set())
   /** notificationId → { kind: 'gone' | 'error', title, message } */
@@ -89,7 +94,6 @@ export function createNotificationStore({ api, session, pageSize = 20 }) {
     disposeList()
     unread.value = { status: 'idle', count: null, error: null }
     readIds.value = new Set()
-    readAllWatermark.value = null
     pendingReads.clear()
     pendingIds.value = new Set()
     itemErrors.value = new Map()
@@ -147,9 +151,7 @@ export function createNotificationStore({ api, session, pageSize = 20 }) {
   }
 
   function isReadLocally(item) {
-    if (item.read || readIds.value.has(item.notificationId)) return true
-    const mark = readAllWatermark.value
-    return mark !== null && Date.parse(item.createdAt) <= mark
+    return item.read || readIds.value.has(item.notificationId)
   }
 
   const items = computed(() => {
@@ -220,15 +222,27 @@ export function createNotificationStore({ api, session, pageSize = 20 }) {
     return run
   }
 
+  /**
+   * 전체 읽음 뒤 서버 기준으로 목록을 다시 맞춘다. 보이는 항목은 유지한 채 첫 페이지를 다시 받고,
+   * 그 전에 보낸 목록 요청(첫 페이지·다음 페이지)의 응답은 버린다. 실패하면 기존 목록을 두고 안내만 한다.
+   */
+  function refreshListAfterReadAll(seq) {
+    const current = list.value
+    if (!current) return
+    current.refresh().then((result) => {
+      if (result === 'error' && isCurrent(seq) && list.value === current) {
+        feedback.value = '모든 알림을 읽음으로 표시했습니다. 목록을 새로 고치지 못했어요. 잠시 후 다시 열어 주세요.'
+      }
+    })
+  }
+
   /** N-4 전체 읽음. 진행 중이면 같은 요청을 공유한다. */
   function markAllRead() {
     if (!active.value) return Promise.resolve({ ok: false, reason: 'inactive' })
     if (readAllInflight) return readAllInflight
     const seq = sessionSeq
-    // 요청 시점까지 받은 항목의 가장 최근 시각. 그 이하(=이후 받는 다음 페이지 포함)는 서버 처리 범위 안이다.
-    const loaded = list.value?.items.value ?? []
-    const mark = loaded.reduce((max, item) => Math.max(max, Date.parse(item.createdAt)), -Infinity)
-    const firstPageLoading = list.value ? list.value.status.value === 'loading' : false
+    // 요청을 보내기 전에 이미 받은 항목만 처리 범위로 확정한다(시각 비교 없음). 요청 뒤 도착하는 목록 응답은 포함하지 않는다.
+    const covered = (list.value?.items.value ?? []).map((item) => item.notificationId)
     readAllState.value = { status: 'pending', error: null }
     feedback.value = ''
     const run = api
@@ -236,14 +250,18 @@ export function createNotificationStore({ api, session, pageSize = 20 }) {
       .then(
         () => {
           if (!isCurrent(seq)) return { ok: false, reason: 'stale' }
-          if (Number.isFinite(mark)) readAllWatermark.value = Math.max(readAllWatermark.value ?? -Infinity, mark)
-          // 읽음 처리된 항목의 이전 단건 읽음 실패 안내는 더 이상 맞지 않으므로 지운다(없는 알림 안내는 유지).
-          itemErrors.value = new Map([...itemErrors.value].filter(([, value]) => value.kind === 'gone'))
-          // 첫 페이지 응답을 기다리는 중이었다면 그 응답이 처리 전 상태일 수 있으므로 다시 불러온다.
-          if (firstPageLoading && list.value) list.value.reload()
+          if (covered.length) {
+            const next = new Set(readIds.value)
+            for (const id of covered) next.add(id)
+            readIds.value = next
+          }
+          // 확정한 항목의 이전 단건 읽음 실패 안내는 더 이상 맞지 않으므로 지운다(없는 알림 안내는 유지).
+          const coveredSet = new Set(covered)
+          itemErrors.value = new Map([...itemErrors.value].filter(([id, value]) => value.kind === 'gone' || !coveredSet.has(id)))
           readAllState.value = { status: 'idle', error: null }
           feedback.value = '모든 알림을 읽음으로 표시했습니다.'
           refreshUnread()
+          refreshListAfterReadAll(seq)
           return { ok: true }
         },
         (error) => {

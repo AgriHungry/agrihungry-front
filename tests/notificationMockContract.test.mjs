@@ -125,6 +125,18 @@ describe('mock 계약 (N-1~N-4)', () => {
     assert.equal((await b.notificationApi.list({ size: 20 })).content.length, 0)
   })
 
+  it('조작 add-late: 전체 읽음 뒤 커밋된 과거 시각 알림은 서버에서 미읽음으로 남는다(가장 최근 알림보다 이른 시각)', async () => {
+    const a = await loggedIn(MOCK_ACCOUNT)
+    await a.notificationApi.readAll()
+    const before = (await a.notificationApi.list({ size: 1 })).content[0]
+    assert.equal(notifications.control('add-late'), true)
+    assert.equal(await a.notificationApi.unreadCount(), 1)
+    const page = (await a.notificationApi.list({ size: 2 })).content
+    assert.equal(page[0].notificationId, before.notificationId, '가장 최근 알림은 그대로 맨 위')
+    assert.equal(page[1].read, false)
+    assert.ok(Date.parse(page[1].createdAt) < Date.parse(before.createdAt))
+  })
+
   it('조작: 503 problem의 내부 detail은 ApiError에만 있고 code로 분류된다, 연결 끊김은 network', async () => {
     const a = await loggedIn()
     notifications.control('fail-503', 'count')
