@@ -100,8 +100,10 @@ VITE_USE_MOCK=false AGRIHUNGRY_DEV_API_PROXY_TARGET=http://localhost:8080 npm ru
 BE의 `CORS_ALLOWED_ORIGINS`·Origin 검사 허용값·OAuth 콜백 등록값도 같은 포트로 맞춰야 합니다.
 스테이징·원격 BE는 이 프록시 대상이 아닙니다(리버스 프록시 구성, 루트 문서 SCRUM-76 §4).
 
-**현재 상태**: 프록시 동작은 테스트의 가짜 로컬 BE로만 확인했습니다. BE `origin/dev`에는 아직 인증 엔드포인트(A-4~A-8)가 없어
-실제 BE와의 로그인·refresh 연동은 확인하지 않았고 동작한다고 볼 수 없습니다. BE CORS·인증 구현은 이 변경 범위가 아닙니다.
+**현재 상태 (2026-12-01)**: BE `origin/dev` `7c86aba`에는 A-1~A-6(가입·로그인·refresh·로그아웃)과 Origin 검사·CORS·refresh 쿠키 설정이 있고,
+OAuth(A-7/A-8)와 M-1은 아직 없습니다. 이 프록시 경유로 로컬 HTTP(`localhost`, `Secure` 없음) 실제 BE와 가입·로그인·refresh·로그아웃·다중 탭 흐름을
+격리 환경에서 확인했습니다(SCRUM-23 브라우저 점검). HTTPS·`Secure` 쿠키·운영 도메인·배포 호스트에서는 확인하지 않았습니다(SCRUM-52/76, 15 D26·D28 미정).
+배포 환경에는 이 개발 프록시가 없으므로 `/api/v1` 상대 경로를 쓰려면 배포 호스트에서 같은 origin으로 BE에 전달하는 구성이 따로 필요합니다.
 
 ## 라우트
 
