@@ -12,6 +12,8 @@ import { normalizeCursorResponse } from '../api/pagination.js'
  * - 실패한 페이지는 기존 항목과 커서를 유지하고, retry는 같은 커서로 다시 요청한다.
  * - reload/scope 종료 시 진행 중 요청을 취소하고 그 응답은 버린다 (다른 목록에 섞이지 않음).
  * - getKey가 있으면 이미 받은 항목과 같은 키는 다시 추가하지 않는다.
+ * - refresh는 보이는 항목을 유지한 채 첫 페이지를 다시 받아 통째로 바꾼다(진행 중 요청은 취소·무시).
+ *   실패하면 기존 항목·커서·상태를 그대로 두고 'error'로 끝난다.
  *
  * @param {(params: { cursor?: string, size: number, signal: AbortSignal }) => Promise<unknown>} fetchPage
  * @param {{ size?: number, getKey?: (item: any) => unknown, immediate?: boolean }} [options]
@@ -33,7 +35,8 @@ export function useCursorList(fetchPage, options = {}) {
   const hasMore = computed(() => loadedPages.value === 0 || nextCursor.value !== null)
   const loading = computed(() => status.value === 'loading' || moreStatus.value === 'loading')
 
-  function request(isFirst) {
+  /** @returns {Promise<'applied' | 'stale' | 'error'>} */
+  function request(isFirst, { keepOnError = false } = {}) {
     const gen = generation
     controller = new AbortController()
     const params = { size, signal: controller.signal }
@@ -50,20 +53,24 @@ export function useCursorList(fetchPage, options = {}) {
     const run = (async () => {
       try {
         const result = normalizeCursorResponse(await response)
-        if (gen !== generation) return
-        const seen = getKey ? new Set(items.value.map(getKey)) : null
+        if (gen !== generation) return 'stale'
+        // 첫 페이지는 목록을 통째로 바꾸므로 기존 항목과 비교하지 않는다(refresh 때 기존 항목이 남아 있어도).
+        const seen = getKey && !isFirst ? new Set(items.value.map(getKey)) : null
         const added = seen ? result.content.filter((item) => !seen.has(getKey(item))) : result.content
         items.value = isFirst ? added : [...items.value, ...added]
         nextCursor.value = result.nextCursor
-        loadedPages.value += 1
+        loadedPages.value = isFirst ? 1 : loadedPages.value + 1
         error.value = null
         if (isFirst) status.value = items.value.length === 0 ? 'empty' : 'success'
         else moreStatus.value = 'idle'
+        return 'applied'
       } catch (err) {
-        if (gen !== generation || isAbortError(err)) return
+        if (gen !== generation || isAbortError(err)) return 'stale'
+        if (keepOnError) return 'error' // refresh 실패: 보이던 목록을 그대로 둔다
         error.value = err
         if (isFirst) status.value = 'error'
         else moreStatus.value = 'error'
+        return 'error'
       } finally {
         // await가 항상 한 번은 양보하므로 이 시점에는 pending = run 이 이미 설정돼 있다.
         if (pending === run) pending = null
@@ -85,6 +92,20 @@ export function useCursorList(fetchPage, options = {}) {
     moreStatus.value = 'idle'
     status.value = 'loading'
     return request(true)
+  }
+
+  /**
+   * 보이는 항목을 유지한 채 첫 페이지를 다시 받아 바꾼다. 진행 중인 요청(다음 페이지 포함)은 취소하고 그 응답은 버린다.
+   * 아직 받은 페이지가 없으면 reload와 같다. 진행 중에는 loadMore가 이 요청을 공유한다.
+   */
+  function refresh() {
+    if (loadedPages.value === 0) return reload()
+    generation += 1
+    controller?.abort()
+    pending = null
+    error.value = null
+    moreStatus.value = 'idle'
+    return request(true, { keepOnError: true })
   }
 
   /** 다음 페이지를 불러온다. 진행 중이면 그 요청을 공유하고, 마지막이면 요청하지 않는다. */
@@ -124,6 +145,7 @@ export function useCursorList(fetchPage, options = {}) {
     hasMore,
     loading,
     reload,
+    refresh,
     loadMore,
     retry,
   }

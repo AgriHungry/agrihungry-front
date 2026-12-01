@@ -15,6 +15,12 @@ export const MOCK_ACCOUNT = Object.freeze({
   password: 'mock-pass-1234',
   nickname: '목업농부',
 })
+/** 계정 전환 확인용 두 번째 가짜 계정 (SCRUM-50 알림 mock: 알림이 없는 계정) */
+export const MOCK_ACCOUNT_2 = Object.freeze({
+  email: 'mock-farmer2@example.test',
+  password: 'mock-pass-5678',
+  nickname: '목업농부둘',
+})
 /** A-1/A-2는 사용 가능이라고 답하지만 A-3에서 중복으로 거절되는 값 (가입 직전 다른 사람이 먼저 가입한 경우) */
 export const RACE_EMAIL = 'race@example.test'
 export const RACE_NICKNAME = '경합닉네임'
@@ -115,9 +121,17 @@ export function createAuthMock(options = {}) {
     }
     addUser(MOCK_ACCOUNT)
     addUser({ email: 'taken@example.test', password: randomBytes(12).toString('hex'), nickname: '중복닉네임' })
+    addUser(MOCK_ACCOUNT_2)
   }
-  function addUser({ email, password, nickname }) {
-    const user = { memberId: state.nextMemberId++, email, nickname, passwordHash: hash(password), createdAt: Date.now() }
+  function addUser({ email, password, nickname }, { seeded = true } = {}) {
+    const user = {
+      memberId: state.nextMemberId++,
+      email,
+      nickname,
+      passwordHash: hash(password),
+      createdAt: Date.now(),
+      seeded,
+    }
     state.users.set(email.toLowerCase(), user)
     return user
   }
@@ -262,13 +276,24 @@ export function createAuthMock(options = {}) {
     return { status: 204, code: null }
   }
 
-  function handleMe(req, res, instance) {
-    state.counters.me += 1
+  /**
+   * 보호 요청의 Bearer 확인 (M-1과 같은 규칙). 다른 개발 mock(알림 등)도 이 함수로 회원을 정한다.
+   * @returns {{ memberId: number } | { code: 'AUTH_UNAUTHORIZED' | 'AUTH_TOKEN_EXPIRED' }}
+   */
+  function authenticate(req) {
     const access = bearer(req)
     const info = access ? state.accessTokens.get(access) : undefined
     const session = info ? state.sessions.get(info.sessionId) : undefined
-    if (!info || !session || session.revoked) return problem(res, 'AUTH_UNAUTHORIZED', instance)
-    if (info.expiresAt <= Date.now()) return problem(res, 'AUTH_TOKEN_EXPIRED', instance)
+    if (!info || !session || session.revoked) return { code: 'AUTH_UNAUTHORIZED' }
+    if (info.expiresAt <= Date.now()) return { code: 'AUTH_TOKEN_EXPIRED' }
+    return { memberId: session.memberId }
+  }
+
+  function handleMe(req, res, instance) {
+    state.counters.me += 1
+    const auth = authenticate(req)
+    if (auth.code) return problem(res, auth.code, instance)
+    const session = { memberId: auth.memberId }
     const user = [...state.users.values()].find((u) => u.memberId === session.memberId)
     send(res, 200, {
       memberId: user.memberId,
@@ -329,7 +354,7 @@ export function createAuthMock(options = {}) {
     }
     if (findByNickname(nickname) || nickname === RACE_NICKNAME) return problem(res, 'NICKNAME_DUPLICATED', instance)
     await sleep(availabilityDelayMs)
-    const user = addUser({ email: email.trim(), password, nickname })
+    const user = addUser({ email: email.trim(), password, nickname }, { seeded: false })
     send(
       res,
       201,
@@ -352,7 +377,7 @@ export function createAuthMock(options = {}) {
       counters: { ...state.counters },
       queued: { ...state.queue },
       events: state.events.slice(-15),
-      signedUpUsers: [...state.users.values()].filter((u) => u.memberId > 101).length,
+      signedUpUsers: [...state.users.values()].filter((u) => !u.seeded).length,
     }
   }
 
@@ -427,5 +452,15 @@ export function createAuthMock(options = {}) {
     }
   }
 
-  return { handle, control, snapshot, reset, basePath, marker: AUTH_MOCK_MARKER }
+  return {
+    handle,
+    control,
+    snapshot,
+    reset,
+    authenticate,
+    /** 이메일로 mock 회원 ID를 찾는다 (다른 개발 mock의 시드 데이터용). 없으면 null */
+    memberIdOf: (email) => state.users.get(String(email).toLowerCase())?.memberId ?? null,
+    basePath,
+    marker: AUTH_MOCK_MARKER,
+  }
 }
