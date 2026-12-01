@@ -4,6 +4,12 @@ import { describeApiError } from '../../api/errorPresentation.js'
 import { useCursorList } from '../../composables/useCursorList.js'
 
 /**
+ * N-2 폴링 기본 간격(ms). 35 API v2 §6의 "연속 3회 실패 후 60초 간격 폴링"은 W37 검증값(가안)이며 확정값이 아니다.
+ * SSE(N-5) 연동 전·연결 장애 시 같은 N-2를 주기적으로 부르는 대체 경로로만 쓴다. W37 합의에 따라 바꾼다.
+ */
+export const UNREAD_POLL_INTERVAL_MS = 60_000
+
+/**
  * 사용자 알림 상태 (E1 종 아이콘·알림 목록, N-1~N-4). 브라우저 탭마다 하나.
  *
  * 계정 경계
@@ -26,11 +32,30 @@ import { useCursorList } from '../../composables/useCursorList.js'
  *   목록 응답이 "읽지 않음"으로 보내도 읽음으로 덮어쓴다.
  * - 읽음 처리 뒤에는 N-2를 다시 조회한다(명세 §6). SSE(N-5)는 W37 범위로 연결하지 않는다.
  *
+ * 미읽음 수 폴링 (SSE 연동 전 대체, SCRUM-51 준비)
+ * - 로그인 상태(active)에서만 N-2를 주기적으로 다시 부른다. setInterval이 아니라 매 N-2 시작·완료 때 타이머 하나를 다시 건다.
+ *   그래서 읽음 직후 등 다른 경로로 N-2를 부르면 다음 폴링이 그만큼 뒤로 밀린다.
+ * - 타이머가 울렸을 때 N-2가 아직 진행 중이면 새 요청을 보내지 않고(중첩·취소 없음) 다음 주기로 넘긴다.
+ * - 실패해도 같은 간격으로 계속 시도한다(백오프·전환 수치는 W37 미확정). 세션 종료 오류는 인증 계층이 세션을 끝내고,
+ *   그 세션 경계(reset)에서 타이머를 지운다. 계정 교체·dispose도 같다.
+ * - 폴링은 목록·읽음 표시·안내 문구를 건드리지 않는다(N-2만 호출).
+ * - 탭마다 store가 하나라서 로그인된 탭 수만큼 요청이 생긴다. docs/notification-unread-polling.md 참고.
+ * - setUnreadPolling(false)로 멈추고 true로 다시 켠다. 향후 SSE 연결 성공 시 끄고 장애 시 켜는 경계로 둔다.
+ *
  * @param {{ api: ReturnType<typeof import('./notificationApi.js').createNotificationApi>,
  *   session: { getState: () => { status: string, busy: string|null }, subscribe: (fn: Function) => Function },
- *   pageSize?: number }} options
+ *   pageSize?: number,
+ *   unreadPollMs?: number | null,
+ *   timers?: { setTimeout: typeof setTimeout, clearTimeout: typeof clearTimeout } }} options
+ *   unreadPollMs: 0·null이면 폴링하지 않는다. timers는 테스트용 주입.
  */
-export function createNotificationStore({ api, session, pageSize = 20 }) {
+export function createNotificationStore({
+  api,
+  session,
+  pageSize = 20,
+  unreadPollMs = UNREAD_POLL_INTERVAL_MS,
+  timers = globalThis,
+}) {
   const active = ref(false)
   let sessionSeq = 0
   let sessionController = new AbortController()
@@ -38,6 +63,10 @@ export function createNotificationStore({ api, session, pageSize = 20 }) {
   const unread = shallowRef({ status: 'idle', count: null, error: null })
   let unreadSeq = 0
   let unreadController = null
+  let unreadInflight = false
+  let pollTimer = null
+  let pollingEnabled = true
+  const pollMs = Number.isFinite(unreadPollMs) && unreadPollMs > 0 ? unreadPollMs : 0
 
   const list = shallowRef(null)
   let listScope = null
@@ -83,6 +112,26 @@ export function createNotificationStore({ api, session, pageSize = 20 }) {
     listScope = scope
   }
 
+  function clearPoll() {
+    if (pollTimer !== null) timers.clearTimeout(pollTimer)
+    pollTimer = null
+  }
+
+  /** 다음 폴링을 지금부터 한 주기 뒤로 다시 건다(타이머는 항상 하나). */
+  function schedulePoll() {
+    clearPoll()
+    if (!active.value || !pollingEnabled || !pollMs) return
+    pollTimer = timers.setTimeout(onPollTick, pollMs)
+  }
+
+  function onPollTick() {
+    pollTimer = null
+    if (!active.value || !pollingEnabled) return
+    // 이전 N-2가 아직 응답하지 않았으면 겹쳐 보내거나 취소하지 않고 다음 주기로 넘긴다.
+    if (unreadInflight) schedulePoll()
+    else refreshUnread()
+  }
+
   /** 세션 경계: 모든 상태를 비우고 진행 중 요청을 취소한다. */
   function reset() {
     sessionSeq += 1
@@ -91,6 +140,8 @@ export function createNotificationStore({ api, session, pageSize = 20 }) {
     unreadSeq += 1
     unreadController?.abort()
     unreadController = null
+    unreadInflight = false
+    clearPoll()
     disposeList()
     unread.value = { status: 'idle', count: null, error: null }
     readIds.value = new Set()
@@ -121,15 +172,24 @@ export function createNotificationStore({ api, session, pageSize = 20 }) {
     unreadController?.abort()
     const controller = new AbortController()
     unreadController = controller
+    unreadInflight = true
     if (unread.value.count === null) unread.value = { status: 'loading', count: null, error: null }
+    schedulePoll()
+    const settled = () => {
+      unreadInflight = false
+      schedulePoll()
+    }
     return api.unreadCount({ signal: sessionSignal(controller.signal) }).then(
       (count) => {
         if (!isCurrent(seq) || mySeq !== unreadSeq) return
+        settled()
         unread.value = { status: 'ready', count, error: null }
       },
       (error) => {
-        if (!isCurrent(seq) || mySeq !== unreadSeq || isAbortError(error)) return
-        // 일시 오류에서는 마지막으로 확인한 수를 유지하고 오류만 기록한다.
+        if (!isCurrent(seq) || mySeq !== unreadSeq) return
+        settled()
+        if (isAbortError(error)) return
+        // 일시 오류에서는 마지막으로 확인한 수를 유지하고 오류만 기록한다. 폴링은 같은 간격으로 계속한다.
         unread.value = { status: 'error', count: unread.value.count, error }
       },
     )
@@ -299,6 +359,12 @@ export function createNotificationStore({ api, session, pageSize = 20 }) {
     feedback: readonly(feedback),
     hasUnreadLoaded: computed(() => items.value.some((item) => !item.read)),
     refreshUnread,
+    /** N-2 폴링 켜기/끄기(기본 켬). 켤 때는 즉시 요청하지 않고 한 주기 뒤부터 시작한다. */
+    setUnreadPolling(enabled) {
+      pollingEnabled = Boolean(enabled)
+      if (!pollingEnabled) clearPoll()
+      else if (!unreadInflight) schedulePoll()
+    },
     openList,
     closeList,
     markRead,
@@ -308,6 +374,7 @@ export function createNotificationStore({ api, session, pageSize = 20 }) {
       unsubscribe?.()
       reset()
       active.value = false
+      pollingEnabled = false
     },
   }
 }

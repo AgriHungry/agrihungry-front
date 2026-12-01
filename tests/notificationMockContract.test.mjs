@@ -6,7 +6,7 @@ import { createNotificationApi } from '../src/features/notifications/notificatio
 import { createNotificationStore } from '../src/features/notifications/notificationStore.js'
 import { createAuthMock, MOCK_ACCOUNT, MOCK_ACCOUNT_2 } from '../mock-server/authMock.js'
 import { createNotificationMock } from '../mock-server/notificationMock.js'
-import { createBrowser, createTab, delay, settleAuthHarness } from './helpers/authHarness.mjs'
+import { createBrowser, createChannelHub, createTab, delay, flushChannelDeliveries, settleAuthHarness } from './helpers/authHarness.mjs'
 
 /**
  * SCRUM-50: 개발 알림 mock(N-1~N-4)의 계약 형태 + 실제 session/authFetch/httpClient + 알림 상태를 HTTP로 연결해 확인한다.
@@ -198,6 +198,73 @@ describe('알림 상태 + 실제 인증 세션 (계정 전환)', () => {
       store.openList()
       await waitFor(() => store.listStatus.value === 'success', '다시 열기')
       assert.ok(store.items.value.every((i) => i.read))
+    } finally {
+      store.dispose()
+    }
+  })
+})
+
+describe('미읽음 수 폴링 + 실제 인증 세션 (SSE 연동 전 대체)', () => {
+  const POLL_MS = 30 // 실제 간격(60초 가안) 대신 짧게
+
+  function pollingStore(tab) {
+    const api = createNotificationApi(tab.api)
+    const counter = { calls: 0 }
+    const counted = {
+      ...api,
+      unreadCount(options) {
+        counter.calls += 1
+        return api.unreadCount(options)
+      },
+    }
+    const store = createNotificationStore({ api: counted, session: tab.session, unreadPollMs: POLL_MS })
+    return { store, counter }
+  }
+
+  it('탭마다 따로 폴링하고, 다른 탭에서 로그아웃하면 두 탭 모두 폴링을 멈춘다', async () => {
+    const browser = createBrowser(origin)
+    const hub = createChannelHub()
+    const tabA = createTab(browser, { hub })
+    const tabB = createTab(browser, { hub })
+    await tabA.session.login({ email: MOCK_ACCOUNT.email, password: MOCK_ACCOUNT.password })
+    await flushChannelDeliveries()
+    await tabB.session.initialize()
+    const a = pollingStore(tabA)
+    const b = pollingStore(tabB)
+    try {
+      await waitFor(() => a.counter.calls >= 3 && b.counter.calls >= 3, '두 탭 각각 주기 조회')
+      assert.ok(a.store.unread.value.count > 0)
+      assert.equal((await tabA.session.logout()).ok, true)
+      await flushChannelDeliveries()
+      await waitFor(() => tabB.session.getState().status === 'anonymous', '다른 탭 세션 종료 전달')
+      const stopped = { a: a.counter.calls, b: b.counter.calls }
+      await delay(POLL_MS * 5)
+      assert.deepEqual({ a: a.counter.calls, b: b.counter.calls }, stopped, '로그아웃 뒤 추가 요청 없음')
+      assert.equal(a.store.unread.value.count, null)
+      assert.equal(b.store.unread.value.count, null)
+    } finally {
+      a.store.dispose()
+      b.store.dispose()
+    }
+  })
+
+  it('access 만료는 재발급 뒤 계속 폴링하고, 서버가 세션을 폐기하면 세션 종료와 함께 폴링이 멈춘다', async () => {
+    const tab = createTab(createBrowser(origin))
+    await tab.session.login({ email: MOCK_ACCOUNT.email, password: MOCK_ACCOUNT.password })
+    const { store, counter } = pollingStore(tab)
+    try {
+      await waitFor(() => store.unread.value.status === 'ready', '첫 조회')
+      auth.control('expire-access')
+      const before = counter.calls
+      await waitFor(() => counter.calls >= before + 2 && store.unread.value.status === 'ready', '재발급 뒤 계속 조회')
+      assert.equal(tab.session.getState().status, 'authenticated')
+
+      auth.control('revoke-all')
+      await waitFor(() => tab.session.getState().status === 'anonymous', '세션 종료')
+      const stopped = counter.calls
+      await delay(POLL_MS * 5)
+      assert.equal(counter.calls, stopped, '폐기된 세션으로 반복 요청하지 않는다')
+      assert.equal(store.unread.value.count, null)
     } finally {
       store.dispose()
     }
