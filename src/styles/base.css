@@ -764,3 +764,95 @@ a {
   line-height: 20px;
   text-align: center;
 }
+
+/* C 게시판 (SCRUM-31) */
+.board,
+.post-detail,
+.post-form {
+  display: grid;
+  gap: 16px;
+}
+.board-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+}
+.board-back {
+  margin: 0;
+}
+.board-filters {
+  display: grid;
+  gap: 12px;
+}
+.board-filters__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+.board-filters__row label {
+  display: grid;
+  gap: 4px;
+  font-size: 0.875rem;
+}
+.board-filters__keyword {
+  flex: 1 1 200px;
+}
+.post-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.post-list .post-card {
+  display: grid;
+  gap: 4px;
+  background: var(--color-surface);
+}
+.post-badge {
+  font-weight: 600;
+  color: var(--color-primary);
+}
+.board-pager {
+  justify-content: center;
+}
+.post-article {
+  display: grid;
+  gap: 8px;
+}
+.post-article .page-title,
+.post-article p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.post-content {
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.post-actions,
+.post-confirm {
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+}
+.post-confirm p {
+  margin: 0 0 8px;
+}
+.post-siblings {
+  display: grid;
+  gap: 4px;
+}
+.post-sibling {
+  padding: 8px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  overflow-wrap: anywhere;
+}
+.post-textarea {
+  resize: vertical;
+}

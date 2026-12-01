@@ -41,6 +41,25 @@ const routes = [
     component: () => import('@/views/board/BoardView.vue'),
     meta: { title: '게시판', group: 'C' },
   },
+  // SCRUM-31: 상세(P-2)·작성(P-4)·수정(P-5). postId는 1 이상 정수만(그 외는 404 화면), 안전한 정수 범위 안.
+  {
+    path: '/board/new',
+    name: 'post-new',
+    component: () => import('@/views/board/PostFormView.vue'),
+    meta: { title: '글쓰기', group: 'C' },
+  },
+  {
+    path: '/board/posts/:postId([1-9]\\d{0,14})',
+    name: 'post-detail',
+    component: () => import('@/views/board/PostDetailView.vue'),
+    meta: { title: '게시글', group: 'C' },
+  },
+  {
+    path: '/board/posts/:postId([1-9]\\d{0,14})/edit',
+    name: 'post-edit',
+    component: () => import('@/views/board/PostFormView.vue'),
+    meta: { title: '글 수정', group: 'C' },
+  },
   // D. 프로필
   {
     path: '/profile',

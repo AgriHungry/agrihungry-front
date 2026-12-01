@@ -62,6 +62,8 @@ const forbidden = [
   // SCRUM-42 개발 전용 가격 mock 서버·시나리오 화면
   { pattern: 'AGRIHUNGRY_DEV_MOCK_PRICE', reason: '개발 가격 mock 서버가 번들에 포함됨' },
   { pattern: 'mock 표본 데이터', reason: '개발 가격 mock 안내 문구가 번들에 포함됨' },
+  // SCRUM-31 개발 전용 게시글 mock 서버
+  { pattern: 'AGRIHUNGRY_DEV_MOCK_POST', reason: '개발 게시글 mock 서버가 번들에 포함됨' },
   { pattern: '[표본]', reason: '개발 가격 mock 게시글 표본이 번들에 포함됨' },
   { pattern: 'mock-sample-0', reason: '개발 가격 mock 예측 모델 표식이 번들에 포함됨' },
   // SCRUM-76 개발 전용 /api 프록시 (개발 서버 설정만, 번들에는 없어야 함)

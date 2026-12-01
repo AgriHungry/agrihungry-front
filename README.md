@@ -146,7 +146,7 @@ Vercel CLI 변환 라이브러리 `@vercel/routing-utils` 6.6.1이 이 `source`�
 | --- | --- | --- |
 | A 가입/로그인 | `/login`, `/signup` | 로그인(A-4)·회원가입(A-1~A-3) 폼. 로그인 상태면 메뉴에 `로그아웃`(A-6) |
 | B 홈/가격 | `/`, `/prices` | B1 홈·B2 가격 (아래 "홈·가격 화면" 참고) |
-| C 게시판 | `/board` | 임시 진입 화면 |
+| C 게시판 | `/board`, `/board/posts/:postId`, `/board/new`, `/board/posts/:postId/edit` | 목록(P-1)·상세(P-2)·작성(P-4)·수정(P-5)·삭제(P-6). mock on이면 개발 mock, 그 외 실제 BE (아래 "게시판 화면" 참고) |
 | D 프로필 | `/profile` | 임시 진입 화면 |
 | E 알림 | `/notifications` | 임시 진입 화면 |
 | 잘못된 경로 | 그 외 모든 경로 | 404 화면 + 홈으로 이동 |
@@ -266,6 +266,46 @@ API 명세 v2 I-0~I-4·P-1 응답 모양(KAMIS 일별 **소매가**, `regionCode
 `VITE_USE_MOCK=false`, `VITE_PRICE_API=live`, `AGRIHUNGRY_DEV_API_PROXY_TARGET=http://localhost:8080`으로 `npm run dev`를 실행합니다.
 BE에 해당 경로가 없으면 각 영역에 404 오류 화면이 나옵니다. 예측(I-4)은 SCRUM-48 범위라 계약 검사를 하지 않습니다.
 
+## 게시판 화면 (SCRUM-31)
+
+BE `PostController`·`PostRequestParser`·`PostResponses`(P-1·P-2·P-4·P-5·P-6) 모양에 맞춘 화면입니다. 이미지 첨부, 좋아요·댓글 동작, 조회수 증가는 범위 밖입니다.
+
+| 실행 방식 | 데이터 |
+| --- | --- |
+| `npm run dev` + `VITE_USE_MOCK=true` | 개발 mock (`src/mocks/post/`, 브라우저 메모리). 실제 BE를 부르지 않음 |
+| 그 외 (mock off 개발 서버, `build`·`preview`·배포) | 실제 BE: 앱 기본 `apiClient`(`VITE_API_BASE_URL` + 인증 래퍼). 알림(SCRUM-50)과 같은 방식. mock 모듈은 번들에서 제거(`check:build`) |
+
+실제 BE 확인 (로컬): `$env:VITE_USE_MOCK='false'; $env:AGRIHUNGRY_DEV_API_PROXY_TARGET='http://localhost:8080'; npm.cmd run dev` (위 "로컬 BE 연결").
+프록시 없이 mock만 끄면 `/api/v1/posts`가 SPA HTML로 와서 '응답을 처리할 수 없습니다'가 표시됩니다(가짜 데이터로 대체하지 않음).
+
+- 응답 검사: P-1 Page·PostSummary, P-2/P-4/P-5 PostDetail을 BE 레코드 필드·타입대로 확인(`postContract.js`). 다르면 kind `parse` 오류 화면.
+  P-6은 204. HTTP 상태 자체(P-4 201 등)는 공통 클라이언트가 노출하지 않으므로 본문만 검사합니다.
+- **품목 카탈로그(I-1 `GET /items`, SCRUM-41)는 선택 의존**입니다. BE `scrum-65` 기준으로 `/items` 컨트롤러가 없고, 게시글의 품목 이름은 BE 설정 카탈로그
+  (`app.community.items`)에서 P-1·P-2 응답으로 옵니다. I-1이 실패하면 품목 필터만 비활성(주소의 `itemId` 필터는 계속 적용), 작성은 품목 없이, 수정은 기존 품목 유지로 동작합니다.
+  I-1이 배포되면 그 `itemId`가 BE `app.community.items`와 같아야 합니다(다르면 작성·수정에서 404 `ITEM_NOT_FOUND` → 품목 필드 안내).
+
+| 항목 | 동작 |
+| --- | --- |
+| 목록 `/board` | 카테고리(전체/자유/병해충/작물)·품목(I-1 region 생략)·검색어(제목·본문)·정렬(최신/조회/좋아요). 값은 주소 query(`category`·`itemId`·`keyword`·`sort`·`page`, 기본값 생략)에 남고 바꾸면 page 1부터. 범위 밖 page는 빈 상태 + `마지막 페이지로 이동` |
+| 상세 `/board/posts/:id` | 목록 query를 이어받아 `목록으로`·이전 글(더 오래된 글)·다음 글(더 새로운 글)에 그대로 넘김. 이전/다음은 필터와 무관한 전체 순서이고 없으면 비활성. `isMine`이면 수정, `canDelete`면 삭제(확인 후 P-6 → 목록으로) |
+| 작성·수정 | 로그인 필수(비로그인은 '로그인이 필요합니다' + 로그인 이동). 수정은 `isMine`일 때만 폼을 열고, 저장은 바뀐 필드만 PATCH(품목 해제는 `itemId: null`). D09: CRLF·CR→LF, 코드포인트 기준 제목 1~100·본문 1~5000, 공백만 거부(앞뒤 공백은 유지) |
+| 오류 | 404 `POST_NOT_FOUND`·403 `AUTH_FORBIDDEN`·401·503은 공통 `ApiErrorState` 문구(서버 원문 미표시) + `게시판 목록으로`. 400 `errors[]`·404 `ITEM_NOT_FOUND`는 해당 필드에 정해진 문구. 실패해도 입력값 유지 |
+
+mock 구성: `src/mocks/post/postMockServer.js`(게시글 24건, fetch 대역) + `mockPostSource.js`. 앱과 같은 `createHttpClient` + `createAuthFetch(authSession)`을 쓰고
+전송만 mock으로 바꿉니다. 게시글 mock은 토큰을 해석하지 않고 Authorization을 개발 인증 mock의 `GET /members/me`에 물어 memberId·role을 얻습니다.
+SCRUM-60 `mockApiServer.js`(`/dev/api-pages`의 P-1·P-2)는 바꾸지 않았습니다. 작성·수정·삭제는 탭 메모리에만 남습니다(새로고침 시 초기화).
+
+| 확인 | 방법 |
+| --- | --- |
+| 본인 글 수정·삭제 | `mock-farmer@example.test` / `mock-pass-1234`로 로그인(memberId 100 목업농부) → 24·20번 등 목업농부 글 |
+| 타인 글 | 23번(농부김씨): 수정·삭제 버튼 없음. `/board/posts/23/edit` 직접 진입 → '권한이 없습니다' |
+| 없는 글 | `/board/posts/9999` → '요청한 정보를 찾을 수 없습니다' (라우트 404와 별개). `/board/posts/abc` → 라우트 404 |
+| 탈퇴 작성자·수정됨 | 21번 '탈퇴한 회원', 22번 '수정됨' |
+| 검색 | `tomato`(대소문자 무시, mock 가정) → 19번, `100%` → 18번(와일드카드 아님), `친환경`(본문만) → 23번 |
+| 만료 | `/dev/auth`에서 `access 만료시키기` 뒤 작성 → 공통 재발급 후 1회 재전송 |
+
+mock 가정(명세 미확정, 테스트로 고정하지 않음): 검색어 대소문자 무시, JSON `1.0`을 정수로 받음, 잘못된 JSON 본문과 인증 실패의 우선순위.
+
 ## 재사용 구성 요소
 
 - `src/components/common/LoadingState.vue` / `EmptyState.vue` / `ErrorState.vue` — 공통 상태 화면
@@ -320,6 +360,11 @@ const { status, data, error, retry } = useAsyncData(() => fetchSomething())
   표식 읽기 실패와 저장소 없음(fail closed), 표식 쓰기 실패 시 A-5 전 차단(대기 탭·새 탭 무요청, 저장소 복구 후 로그인으로 복구),
   성공한 재발급의 요청 중 표식 해제(두 탭 차례 재발급 유지), 쿠키 없는 첫 방문 401은 표식 없음, 요청 중 비정상 종료 뒤 새 탭 무요청,
   표식 지우기 실패 시 이후 재발급 차단, 표식에 비밀 없음, 기본 `window.localStorage` 사용, Web Locks 요청 거부(SecurityError)
+- `postContract` — D09(줄바꿈 정규화·코드포인트 길이·공백만 거부·NUL/짝 없는 서로게이트), 목록 query 해석·왕복, P-4/P-5 본문(바뀐 필드만), 상세 형식 검사
+- `livePostSource` — 실제 BE 모드: P-1 query 이름·기본값 생략·공개 요청(Authorization 없음), P-2 Bearer, P-4 JSON 본문(imageIds 없음), P-5 바뀐 필드만, P-6 204,
+  ProblemDetail status·code·errors 보존, BE 레코드와 다른 응답·SPA HTML은 parse 오류, I-1 404여도 게시글 API 동작
+- `postMockContract` — 게시글 mock의 PostSummary·PostDetail 필드, page 1부터·범위 밖·400, 필터·검색·정렬(동률 처리), 이전/다음(전체 순서·끝 null),
+  비회원/작성자/ADMIN 권한 표시, 401·403·404·503, 작성 201·Location·LF 정규화, 수정 생략/해제, 삭제 후 재연결, 품목이 가격 mock I-1과 같음, 인증 래퍼 재발급 1회 재전송
 - `signup` — 입력 검증, A-1/A-2 중복·늦은 응답 무시·입력 변경 무효화·429, A-3 중복·약관·검증 오류 분류
 - `authMockIsolation` — `vite.config.js`가 개발 서버 + mock on에서만 인증 mock을 연결하는지, 실제 Vite 개발 서버 mock on/off 응답
 - `devApiProxy` — 프록시 대상 검사(스킴·loopback·origin만·계정 정보 거부, 오류에 원문 없음), 기본 꺼짐, build·preview 제외, mock 동시 사용 거부,
