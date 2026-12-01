@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { ApiError } from '../src/api/ApiError.js'
-import { createNotificationStore } from '../src/features/notifications/notificationStore.js'
+import { UNREAD_POLL_INTERVAL_MS, createNotificationStore } from '../src/features/notifications/notificationStore.js'
 
 /**
  * SCRUM-50 알림 상태: 계정 경계·늦은 응답·중복 클릭·전체 읽음 경계·오류 처리.
@@ -63,11 +63,46 @@ const n = (id, { read = false, minutesAgo = id } = {}) => ({
   createdAt: new Date(Date.parse('2026-12-01T12:00:00+09:00') - minutesAgo * 60_000).toISOString(),
 })
 
-function setup(state = { status: 'authenticated', busy: null }, apiOptions) {
+/** 직접 진행시키는 타이머(setTimeout/clearTimeout 대역). 실제 시간은 흐르지 않는다. */
+function fakeTimers() {
+  let now = 0
+  let nextId = 0
+  const tasks = new Map()
+  return {
+    setTimeout(fn, ms) {
+      const id = ++nextId
+      tasks.set(id, { fn, at: now + ms })
+      return id
+    },
+    clearTimeout(id) {
+      tasks.delete(id)
+    },
+    get pending() {
+      return tasks.size
+    },
+    /** ms만큼 시간을 보내며 만기된 타이머를 시각 순서대로 실행 */
+    advance(ms) {
+      const until = now + ms
+      for (;;) {
+        const due = [...tasks].filter(([, t]) => t.at <= until).sort((x, y) => x[1].at - y[1].at)[0]
+        if (!due) break
+        tasks.delete(due[0])
+        now = due[1].at
+        due[1].fn()
+      }
+      now = until
+    },
+  }
+}
+
+const POLL = 60_000
+
+function setup(state = { status: 'authenticated', busy: null }, apiOptions, storeOptions = {}) {
   const api = fakeApi(apiOptions)
   const session = fakeSession(state)
-  const store = createNotificationStore({ api, session, pageSize: 2 })
-  return { api, session, store }
+  const timers = fakeTimers()
+  const store = createNotificationStore({ api, session, pageSize: 2, unreadPollMs: POLL, timers, ...storeOptions })
+  return { api, session, store, timers }
 }
 
 describe('로그인 상태와 호출', () => {
@@ -547,5 +582,229 @@ describe('목록 오류', () => {
     api.calls.list[0].resolve({ content: [n(1)], nextCursor: null })
     await tick()
     assert.equal(store.items.value.length, 0)
+  })
+})
+
+describe('미읽음 수 폴링 (SSE 연동 전 대체)', () => {
+  it('기본 간격은 60초(W37 검증용 가안)', () => {
+    assert.equal(UNREAD_POLL_INTERVAL_MS, 60_000)
+  })
+
+  it('비로그인·초기화 중·로그인 시작 중에는 타이머를 걸지 않고 N-2도 부르지 않는다', () => {
+    for (const state of [
+      { status: 'anonymous', busy: null },
+      { status: 'initializing', busy: null },
+      { status: 'authenticated', busy: 'logging-in' },
+    ]) {
+      const { api, store, timers } = setup(state)
+      store.setUnreadPolling(true)
+      timers.advance(POLL * 3)
+      assert.equal(api.calls.unreadCount.length, 0, state.status)
+      assert.equal(timers.pending, 0, state.status)
+    }
+  })
+
+  it('로그인 즉시 한 번, 응답 뒤 한 주기마다 다시 조회한다', async () => {
+    const { api, store, timers } = setup()
+    assert.equal(api.calls.unreadCount.length, 1)
+    api.calls.unreadCount[0].resolve(1)
+    await tick()
+    timers.advance(POLL - 1)
+    assert.equal(api.calls.unreadCount.length, 1, '주기 전에는 부르지 않는다')
+    timers.advance(1)
+    assert.equal(api.calls.unreadCount.length, 2)
+    api.calls.unreadCount[1].resolve(4)
+    await tick()
+    assert.deepEqual(store.unread.value, { status: 'ready', count: 4, error: null })
+    timers.advance(POLL)
+    assert.equal(api.calls.unreadCount.length, 3)
+    assert.equal(timers.pending, 1, '타이머는 항상 하나')
+  })
+
+  it('이전 N-2가 응답하지 않았으면 겹쳐 보내거나 취소하지 않고 다음 주기로 넘긴다', async () => {
+    const { api, store, timers } = setup()
+    const first = api.calls.unreadCount[0]
+    timers.advance(POLL * 5)
+    assert.equal(api.calls.unreadCount.length, 1, '무한 중첩 없음')
+    assert.equal(timers.pending, 1)
+    first.resolve(2)
+    await tick()
+    assert.equal(store.unread.value.count, 2, '느린 응답도 취소되지 않고 반영')
+    timers.advance(POLL)
+    assert.equal(api.calls.unreadCount.length, 2)
+  })
+
+  it('다른 경로의 N-2(읽음 직후 등)가 다음 폴링을 한 주기 뒤로 민다', async () => {
+    const { api, store, timers } = setup()
+    api.calls.unreadCount[0].resolve(3)
+    await tick()
+    timers.advance(POLL - 10)
+    store.refreshUnread()
+    api.calls.unreadCount[1].resolve(3)
+    await tick()
+    timers.advance(10)
+    assert.equal(api.calls.unreadCount.length, 2, '방금 조회했으므로 바로 다시 부르지 않는다')
+    timers.advance(POLL)
+    assert.equal(api.calls.unreadCount.length, 3)
+  })
+
+  it('일시 장애: 마지막 수를 유지하고 같은 간격으로 다시 시도해 회복한다', async () => {
+    const { api, store, timers } = setup()
+    api.calls.unreadCount[0].resolve(5)
+    await tick()
+    timers.advance(POLL)
+    api.calls.unreadCount[1].reject(new ApiError({ kind: 'http', status: 503, code: 'AUTH_STATE_UNAVAILABLE', problem: true }))
+    await tick()
+    assert.equal(store.unread.value.status, 'error')
+    assert.equal(store.unread.value.count, 5)
+    timers.advance(POLL)
+    api.calls.unreadCount[2].reject(new ApiError({ kind: 'network' }))
+    await tick()
+    timers.advance(POLL)
+    assert.equal(api.calls.unreadCount.length, 4)
+    api.calls.unreadCount[3].resolve(6)
+    await tick()
+    assert.deepEqual(store.unread.value, { status: 'ready', count: 6, error: null })
+  })
+
+  it('로그아웃(인증 만료로 세션 종료 포함)하면 타이머를 지우고 늦은 응답을 버린다', async () => {
+    const { api, session, store, timers } = setup({ status: 'authenticated', busy: null }, { ignoreAbort: true })
+    api.calls.unreadCount[0].resolve(1)
+    await tick()
+    timers.advance(POLL)
+    const inflight = api.calls.unreadCount[1]
+    session.set({ status: 'anonymous' })
+    assert.equal(timers.pending, 0)
+    inflight.resolve(9)
+    await tick()
+    timers.advance(POLL * 3)
+    assert.equal(api.calls.unreadCount.length, 2)
+    assert.equal(store.unread.value.count, null)
+  })
+
+  it('계정 A → B 교체: A의 폴링 응답이 B에 반영되지 않고 B 기준으로 다시 주기를 시작한다', async () => {
+    const { api, session, store, timers } = setup({ status: 'authenticated', busy: null }, { ignoreAbort: true })
+    api.calls.unreadCount[0].resolve(1)
+    await tick()
+    timers.advance(POLL)
+    const aPoll = api.calls.unreadCount[1]
+    session.set({ busy: 'logging-in' })
+    assert.equal(timers.pending, 0, '로그인 시작 순간 A의 폴링 정리')
+    session.set({ busy: null })
+    const bFirst = api.calls.unreadCount[2]
+    assert.equal(timers.pending, 1)
+    bFirst.resolve(0)
+    await tick()
+    aPoll.resolve(7)
+    await tick()
+    assert.equal(store.unread.value.count, 0)
+    timers.advance(POLL)
+    assert.equal(api.calls.unreadCount.length, 4)
+  })
+
+  it('dispose 뒤에는 타이머·요청이 남지 않고 다시 켤 수도 없다', async () => {
+    const { api, session, store, timers } = setup()
+    store.dispose()
+    assert.equal(timers.pending, 0)
+    store.setUnreadPolling(true)
+    session.set({ status: 'anonymous' })
+    session.set({ status: 'authenticated' })
+    timers.advance(POLL * 3)
+    assert.equal(api.calls.unreadCount.length, 1)
+    assert.equal(timers.pending, 0)
+  })
+
+  it('읽음 경합: 폴링 중 단건 읽음이 성공하면 폴링 응답(읽기 전 값)은 버리고 읽음 뒤 조회만 반영한다', async () => {
+    const { api, store, timers } = setup({ status: 'authenticated', busy: null }, { ignoreAbort: true })
+    store.openList()
+    api.calls.unreadCount.at(-1).resolve(2)
+    api.calls.list[0].resolve({ content: [n(1), n(2)], nextCursor: null })
+    await tick()
+    timers.advance(POLL)
+    const poll = api.calls.unreadCount.at(-1)
+    const read = store.markRead(store.items.value[0])
+    api.calls.markRead[0].resolve(n(1, { read: true }))
+    assert.deepEqual(await read, { ok: true })
+    const afterRead = api.calls.unreadCount.at(-1)
+    assert.notEqual(afterRead, poll)
+    afterRead.resolve(1)
+    await tick()
+    poll.resolve(2) // 읽기 전 상태의 늦은 폴링 응답
+    await tick()
+    assert.equal(store.unread.value.count, 1)
+    assert.equal(timers.pending, 1)
+  })
+
+  it('읽음 경합: 전체 읽음 직후 N-2 재조회가 폴링 응답보다 우선한다', async () => {
+    const { api, store, timers } = setup({ status: 'authenticated', busy: null }, { ignoreAbort: true })
+    store.openList()
+    api.calls.unreadCount.at(-1).resolve(2)
+    api.calls.list[0].resolve({ content: [n(1), n(2)], nextCursor: null })
+    await tick()
+    timers.advance(POLL)
+    const poll = api.calls.unreadCount.at(-1)
+    const all = store.markAllRead()
+    api.calls.readAll[0].resolve()
+    assert.deepEqual(await all, { ok: true })
+    api.calls.unreadCount.at(-1).resolve(0)
+    await tick()
+    poll.resolve(2)
+    await tick()
+    assert.equal(store.unread.value.count, 0)
+  })
+
+  it('폴링은 목록·읽음 표시·안내 문구를 바꾸지 않는다(N-2만 호출)', async () => {
+    const { api, store, timers } = setup()
+    store.openList()
+    api.calls.unreadCount.at(-1).resolve(2)
+    api.calls.list[0].resolve({ content: [n(1), n(2)], nextCursor: null })
+    await tick()
+    const read = store.markRead(store.items.value[0])
+    api.calls.markRead[0].reject(new ApiError({ kind: 'network' }))
+    await read
+    const feedback = store.feedback.value
+    const items = store.items.value
+    const errors = store.itemErrors.value
+    assert.ok(feedback)
+    const listCalls = api.calls.list.length
+    for (let i = 0; i < 3; i += 1) {
+      timers.advance(POLL)
+      api.calls.unreadCount.at(-1).resolve(2)
+      await tick()
+    }
+    assert.equal(api.calls.list.length, listCalls)
+    assert.equal(api.calls.markRead.length + api.calls.readAll.length, 1)
+    assert.equal(store.feedback.value, feedback)
+    assert.equal(store.items.value, items)
+    assert.equal(store.itemErrors.value, errors)
+  })
+
+  it('setUnreadPolling(false)로 멈추고 true로 다시 켜면 한 주기 뒤부터 조회한다 (SSE 연결 경계)', async () => {
+    const { api, store, timers } = setup()
+    api.calls.unreadCount[0].resolve(1)
+    await tick()
+    store.setUnreadPolling(false)
+    assert.equal(timers.pending, 0)
+    timers.advance(POLL * 3)
+    assert.equal(api.calls.unreadCount.length, 1)
+    store.refreshUnread() // 끈 상태에서도 직접 조회(읽음 뒤 등)는 그대로
+    api.calls.unreadCount[1].resolve(1)
+    await tick()
+    assert.equal(timers.pending, 0, '꺼진 동안은 조회 뒤에도 타이머를 걸지 않는다')
+    store.setUnreadPolling(true)
+    assert.equal(api.calls.unreadCount.length, 2, '켤 때 즉시 요청하지 않는다')
+    timers.advance(POLL)
+    assert.equal(api.calls.unreadCount.length, 3)
+  })
+
+  it('unreadPollMs가 0·null이면 폴링하지 않는다(로그인·읽음 뒤 조회는 유지)', async () => {
+    for (const unreadPollMs of [0, null]) {
+      const { api, timers } = setup(undefined, undefined, { unreadPollMs })
+      api.calls.unreadCount[0].resolve(1)
+      await tick()
+      timers.advance(POLL * 3)
+      assert.equal(api.calls.unreadCount.length, 1)
+      assert.equal(timers.pending, 0)
+    }
   })
 })
