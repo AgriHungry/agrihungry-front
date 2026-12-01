@@ -54,6 +54,32 @@ describe('가격 mock I-1 품목 카탈로그', () => {
   })
 })
 
+describe('가격 mock 지역 코드는 신뢰할 수 없는 문자열', () => {
+  // 객체 프로토타입 속성 이름을 지원 지역으로 오인해 예외가 나지 않아야 한다.
+  const PROTO_NAMES = ['constructor', 'toString', '__proto__', 'hasOwnProperty', 'valueOf']
+  const paths = (region) => [
+    `/items?region=${region}`,
+    `/prices/latest?region=${region}`,
+    `/prices?region=${region}&itemId=1&from=2026-11-01&to=2026-11-28`,
+    `/price-predictions?region=${region}&itemId=1`,
+  ]
+
+  it('I-1~I-4: 프로토타입 이름 지역은 404 REGION_NOT_FOUND', async () => {
+    const { get } = setup()
+    for (const name of PROTO_NAMES) {
+      for (const path of paths(name)) await expectProblem(get, path, 404, 'REGION_NOT_FOUND')
+    }
+  })
+
+  it('I-1~I-4: 지원 지역은 그대로 200', async () => {
+    const { get } = setup()
+    for (const path of paths('3211')) {
+      const res = await get(path)
+      assert.equal(res.status, 200, path)
+    }
+  })
+})
+
 describe('가격 mock 형식 오류 400과 없는 자원 404 구분', () => {
   it('I-2: region 누락은 400 INVALID_INPUT(field region), 미지원 지역은 404 REGION_NOT_FOUND', async () => {
     const { get } = setup()

@@ -217,7 +217,8 @@ export function createPriceMockServer(options = {}) {
   }
   /** 형식이 맞는 요청의 지역·품목 존재 여부. 겹치면 지역을 먼저 본다 (mock 임시 순서, 명세 미정). */
   function resolveNotFound(instance, region, itemId) {
-    if (!CATALOG[region]) return problem('REGION_NOT_FOUND', instance)
+    // region은 신뢰할 수 없는 쿼리 문자열이다. 'constructor'·'__proto__' 같은 프로토타입 이름을 지역으로 오인하지 않도록 자체 속성만 본다.
+    if (!Object.hasOwn(CATALOG, region)) return problem('REGION_NOT_FOUND', instance)
     if (itemId === undefined) return null
     if (!ITEMS[itemId]) return problem('ITEM_NOT_FOUND', instance)
     if (!CATALOG[region].includes(itemId)) return problem('ITEM_NOT_AVAILABLE_IN_REGION', instance)
