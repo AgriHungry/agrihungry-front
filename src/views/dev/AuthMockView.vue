@@ -30,6 +30,12 @@ const CONTROLS = [
   { action: 'revoke-all', label: '서버 세션 모두 폐기', hint: '보호 요청·재발급이 AUTH_UNAUTHORIZED → 세션 종료' },
   { action: 'logout-503', label: '다음 로그아웃 503', hint: '세션 유지 + 로그아웃 다시 시도' },
   { action: 'login-503', label: '다음 로그인 503', hint: '로그인 화면에 일시 장애 문구' },
+  { action: 'password-slow', label: '다음 비밀번호 변경 3초 지연', hint: '변경 확정 후 늦은 응답. 그동안 다른 탭의 M-1은 401 → 응답 뒤 새 토큰으로 복구' },
+  { action: 'password-reauth', label: '다음 비밀번호 변경 재로그인 필요', hint: '200 재로그인 필요 → 로그인 화면' },
+  { action: 'password-503', label: '다음 비밀번호 변경 503', hint: '변경 없음, 세션 유지' },
+  { action: 'password-unknown', label: '다음 비밀번호 변경 결과 불명(미반영)', hint: '503 PASSWORD_CHANGE_OUTCOME_UNKNOWN, 자동 재시도 없음' },
+  { action: 'password-unknown-committed', label: '다음 비밀번호 변경 결과 불명(반영됨)', hint: '이후 보호 요청이 401 → 새 비밀번호 확인 안내' },
+  { action: 'password-lost', label: '다음 비밀번호 변경 응답 유실', hint: '코드 없는 502 → 세션 종료, 자동 재발급 차단' },
   { action: 'reset', label: 'mock 초기화', hint: '세션·가입 계정·대기 설정 삭제' },
 ]
 
@@ -127,8 +133,8 @@ onBeforeUnmount(() => clearInterval(timer))
       <template v-else>
         <p>
           호출 수: login {{ mockState.counters.login }} · refresh <strong data-testid="refresh-count">{{ mockState.counters.refresh }}</strong> ·
-          logout {{ mockState.counters.logout }} · M-1 {{ mockState.counters.me }} · 대기 설정:
-          <code>{{ [...mockState.queued.refresh, ...mockState.queued.logout, ...mockState.queued.login].join(', ') || '-' }}</code>
+          logout {{ mockState.counters.logout }} · M-1 {{ mockState.counters.me }} · M-5 {{ mockState.counters.password }} · 대기 설정:
+          <code>{{ Object.values(mockState.queued).flat().join(', ') || '-' }}</code>
         </p>
         <p>
           세션:

@@ -67,6 +67,13 @@ const routes = [
     component: () => import('@/views/profile/ProfileView.vue'),
     meta: { title: '프로필', group: 'D' },
   },
+  // SCRUM-28: D5 비밀번호 변경(M-5)
+  {
+    path: '/profile/password',
+    name: 'profile-password',
+    component: () => import('@/views/profile/PasswordChangeView.vue'),
+    meta: { title: '비밀번호 변경', group: 'D' },
+  },
   // SCRUM-38: 공개 프로필(M-7). memberId는 1 이상 정수만.
   {
     path: '/members/:memberId([1-9]\\d{0,14})',

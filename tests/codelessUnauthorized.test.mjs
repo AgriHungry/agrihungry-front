@@ -244,8 +244,9 @@ describe('A-5의 code 없는·잘못된 401 → 차단 표식 유지, 재로그�
     const env = createBrowserEnv(backend)
     const tabA = env.openTab({ channel: false })
     const tabB = env.openTab({ channel: false }) // 알림을 받지 못한 탭 (여전히 로그인 상태)
-    await tabA.session.login({ email: 'a@b.c', password: 'x' })
+    // A가 나중에 로그인해 지금 쿠키의 주인이다. 이전 로그인 탭의 재발급은 표식과 별개로 요청하지 않는다 (SCRUM-28).
     await tabB.session.login({ email: 'a@b.c', password: 'x' })
+    await tabA.session.login({ email: 'a@b.c', password: 'x' })
 
     assert.equal((await tabA.session.refresh()).outcome, 'uncertain')
     assert.equal(env.barrierState(), 'set')

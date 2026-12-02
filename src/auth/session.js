@@ -1,14 +1,14 @@
 import { isAbortError, isApiError } from '../api/ApiError.js'
 
 /**
- * 인증 세션 (API 명세 v2 §1 A-4·A-5·A-6, FE 재발급 기준안).
+ * 인증 세션 (API 명세 v2 §1 A-4·A-5·A-6, §2 M-5, FE 재발급 기준안).
  *
  * - access token은 이 모듈의 클로저 변수에만 둔다. 상태(getState)·로그·브라우저 저장소·URL에는 넣지 않는다.
  * - refresh token은 HttpOnly 쿠키로만 오간다. JS는 읽지 않고 credentials: 'include'로만 전달한다.
  * - 한 탭: 진행 중인 재발급 Promise 하나를 공유한다.
- * - 같은 origin의 여러 탭: Web Locks(LOCK_NAME)로 재발급과 명시적 로그아웃을 직렬화한다.
+ * - 같은 origin의 여러 탭: Web Locks(LOCK_NAME)로 재발급·로그인·명시적 로그아웃·비밀번호 변경을 직렬화한다.
  *   잠금을 기다린 뒤에는 세션 세대(generation)와 토큰을 다시 확인하고, 필요한 경우에만 요청한다.
- * - 세션 종료는 BroadcastChannel로 다른 탭에 알린다. 메시지에는 종류와 사유만 담고 토큰은 담지 않는다.
+ * - 세션 종료는 BroadcastChannel로 다른 탭에 알린다. 메시지에는 종류·사유(필요하면 로그인 순번)만 담고 토큰은 담지 않는다.
  * - Web Locks가 없거나 잠금 요청이 거부되면(SecurityError 등) 자동 재발급을 하지 않고 재로그인을 안내한다 (명세의 초기안).
  * - 회전 여부 불명확 차단(refresh barrier): 같은 origin의 localStorage에 비밀이 아닌 표식(REFRESH_BARRIER_KEY,
  *   값은 {"v":1,"at":<ms>} 또는 요청 중 {"v":1,"at":<ms>,"pending":true}뿐)을 둔다. 재발급은 잠금을 얻은 뒤 표식을 다시 읽는다.
@@ -17,6 +17,25 @@ import { isAbortError, isApiError } from '../api/ApiError.js'
  *   탭 종료 등)에는 남긴다 → 이미 잠금을 기다리던 다른 탭, 새로 연 탭, 새로고침한 탭도 소비됐을 수 있는 쿠키로 다시 요청하지 않는다.
  *   남은 표식은 잠금 안에서 성공한 명시적 로그인만 지운다. 읽을 수 없거나 알 수 없는 값, 지우기 실패도 차단으로 본다(fail closed).
  *   저장소를 쓸 수 없는 환경은 탭 사이 차단을 보장할 수 없으므로 Web Locks 미지원과 같이 자동 재발급을 하지 않는다.
+ * - 로그인 계보: 토큰을 가진 탭의 재발급(만료 응답·다시 시도)은 잠금 안에서 쿠키가 같은 로그인의 것일 때만 보낸다. 순번이 같거나,
+ *   그 사이의 변화가 비밀번호 변경뿐(PASSWORD_CHAIN_KEY)이어야 한다. 다른 로그인이 있었으면 알림이 아직 안 왔어도 요청 없이 이전
+ *   세션을 끝낸다. 새 쿠키를 가져오는 것은 토큰이 없는 탭(첫 로딩·로그인 알림 등)뿐이다. 이전 로그인의 토큰으로 보낸 요청은
+ *   새 로그인의 토큰으로 다시 보내지 않는다.
+ *
+ * 비밀번호 변경(M-5, changePassword): 응답이 refresh 쿠키를 바꾸거나 지우므로 잠금 안에서만 보낸다. 잠금·표식 저장소가 없으면 보내지 않는다.
+ *   보내기 전에 로그인 순번으로 쿠키가 이 탭의 로그인 것인지 확인하고, 재발급과 같은 요청 중 표식을 쓴다. 자동으로 다시 보내지 않는다
+ *   (예외: 인증 단계에서 거절된 AUTH_TOKEN_EXPIRED는 공통 재발급 뒤 한 번). 비밀번호는 보관·저장·탭 알림·로그에 넣지 않는다.
+ *   changed          200 새 토큰 → 잠금 안에서 순번 증가·토큰 반영, 다른 탭에 알림(session-started + reason 'password-changed')
+ *   reauth-required  200 {passwordChanged, reauthenticationRequired} → 세션 종료, 새 비밀번호로 재로그인
+ *   rejected         4xx problem+json(401 제외) → 변경 없음, 세션 유지
+ *   unavailable      503 AUTH_STATE_UNAVAILABLE → 변경 없음, 세션 유지
+ *   outcome-unknown  503 PASSWORD_CHANGE_OUTCOME_UNKNOWN → 서버가 쿠키를 바꾸지 않았으므로 세션을 유지하고 확인 방법만 안내
+ *   uncertain        타임아웃·연결 끊김·그 밖의 응답 → 쿠키 회전 여부를 알 수 없음. 재발급의 불명확 결과처럼 표식을 남기고 세션 종료
+ *   unauthorized     401 AUTH_UNAUTHORIZED → 세션 종료
+ *   superseded       그 사이 세션이 바뀌어 요청하지 않음
+ *   discarded        보낸 뒤 이 탭의 세션이 끝나 응답을 반영하지 않음 (변경됐을 수 있음)
+ *   session-lost     access 만료 뒤의 재발급이 실패해 다시 보내지 못함 (변경 없음)
+ *   locks-unavailable / storage-unavailable / blocked / unverifiable  요청하지 않음
  *
  * 재발급 결과 분류 (RefreshResult.outcome):
  *   ok           새 access token 저장
@@ -36,13 +55,19 @@ import { isAbortError, isApiError } from '../api/ApiError.js'
 export const LOCK_NAME = 'agrihungry-auth-session'
 export const CHANNEL_NAME = 'agrihungry-auth'
 export const REFRESH_SAFE_503_CODE = 'AUTH_STATE_UNAVAILABLE'
+/** M-5: DB 커밋 결과 불명. 서버는 쿠키를 바꾸지 않는다. 클라이언트는 자동으로 다시 보내지 않는다. */
+export const PASSWORD_OUTCOME_UNKNOWN_CODE = 'PASSWORD_CHANGE_OUTCOME_UNKNOWN'
+/** 다른 탭 알림에서 "새 로그인이 아니라 같은 로그인의 비밀번호 변경"을 나타내는 사유 */
+const PASSWORD_CHANGED = 'password-changed'
 /** 회전 여부 불명확 표식의 localStorage 키. 값에 토큰·쿠키·계정·세션 식별자를 넣지 않는다. */
 export const REFRESH_BARRIER_KEY = 'agrihungry-auth-refresh-barrier'
 /**
  * 잠금 안의 로그인 순번(정수, 비밀 아님). session-started 알림에 함께 보내, 그 로그인 뒤의 쿠키로 이미 세션을 얻은 탭이
- * 늦게 도착한 알림 때문에 새 세션을 끝내지 않게 한다.
+ * 늦게 도착한 알림 때문에 새 세션을 끝내지 않게 한다. 새 자격 증명을 만드는 비밀번호 변경(M-5) 성공에서도 올린다.
  */
 export const LOGIN_SEQ_KEY = 'agrihungry-auth-login-seq'
+/** 로그인 순번 중 비밀번호 변경으로만 이어진 구간 {"from":n,"to":m} (정수뿐, 비밀 아님). 알림 전의 탭이 같은 로그인인지 확인한다. */
+export const PASSWORD_CHAIN_KEY = 'agrihungry-auth-password-chain'
 const TERMINATING_CODES = new Set(['AUTH_UNAUTHORIZED', 'AUTH_REFRESH_REUSED'])
 const LOCK_DENIED = Symbol('lock-denied')
 
@@ -74,6 +99,25 @@ export function classifyRefreshFailure(error, { timedOut = false } = {}) {
   return { outcome: 'uncertain', cause }
 }
 
+/** M-5의 200 중 "변경은 됐지만 이 세션을 이어 갈 수 없음" 본문인지 */
+function isReauthenticationRequired(body) {
+  return body?.passwordChanged === true && body?.reauthenticationRequired === true
+}
+
+/** M-5 실패를 결과 분류로 바꾼다. 서버가 만든 problem+json code로 알아볼 수 있는 응답만 "쿠키가 바뀌지 않음"으로 본다. */
+export function classifyPasswordFailure(error, { timedOut = false } = {}) {
+  if (timedOut || !isApiError(error)) return { outcome: 'uncertain' }
+  if (error.kind !== 'http' || !error.problem || !error.code) return { outcome: 'uncertain' }
+  if (error.status === 401) {
+    if (error.code === 'AUTH_TOKEN_EXPIRED') return { outcome: 'expired' }
+    return { outcome: error.code === 'AUTH_UNAUTHORIZED' ? 'unauthorized' : 'uncertain' }
+  }
+  if (error.status >= 400 && error.status < 500) return { outcome: 'rejected' }
+  if (error.status === 503 && error.code === REFRESH_SAFE_503_CODE) return { outcome: 'unavailable' }
+  if (error.status === 503 && error.code === PASSWORD_OUTCOME_UNKNOWN_CODE) return { outcome: 'outcome-unknown' }
+  return { outcome: 'uncertain' }
+}
+
 function defaultLocks() {
   return typeof navigator !== 'undefined' && navigator.locks && typeof navigator.locks.request === 'function'
     ? navigator.locks
@@ -102,6 +146,14 @@ function defaultStorage() {
  */
 export function createRefreshBarrier(storage) {
   let usable = false
+  function readPasswordChain() {
+    try {
+      const chain = JSON.parse(storage.getItem(PASSWORD_CHAIN_KEY))
+      return Number.isSafeInteger(chain?.from) && Number.isSafeInteger(chain?.to) ? chain : null
+    } catch {
+      return null
+    }
+  }
   if (storage) {
     try {
       storage.getItem(REFRESH_BARRIER_KEY)
@@ -171,6 +223,21 @@ export function createRefreshBarrier(storage) {
         return null
       }
     },
+    /** 잠금 안에서만 호출: 순번 from → to는 비밀번호 변경이었다. 쓰지 못하면 다른 탭은 새 로그인으로 본다 (fail closed) */
+    recordPasswordChange(from, to) {
+      const previous = readPasswordChain()
+      const start = previous?.to === from ? previous.from : from
+      try {
+        storage.setItem(PASSWORD_CHAIN_KEY, JSON.stringify({ from: start, to }))
+      } catch {
+        // 기록이 없으면 같은 로그인이라고 보지 않는다.
+      }
+    },
+    /** 순번 from의 로그인이 to까지 비밀번호 변경으로만 이어졌는지 */
+    onlyPasswordChanged(from, to) {
+      const chain = usable ? readPasswordChain() : null
+      return chain !== null && chain.to === to && chain.from <= from && from < to
+    },
   }
 }
 
@@ -182,6 +249,7 @@ export function createRefreshBarrier(storage) {
  *   storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null,
  *   refreshTimeoutMs?: number,
  *   logoutTimeoutMs?: number,
+ *   passwordTimeoutMs?: number,
  *   now?: () => number,
  * }} options
  */
@@ -193,6 +261,7 @@ export function createAuthSession(options) {
     storage = defaultStorage(),
     refreshTimeoutMs = 8000,
     logoutTimeoutMs = 8000,
+    passwordTimeoutMs = 15000, // 비밀번호 해시 대조·갱신이 있어 재발급보다 길게 둔다
     now = () => Date.now(),
   } = options
 
@@ -209,11 +278,25 @@ export function createAuthSession(options) {
   let refreshInflight = null
   let logoutInflight = null
   let loginInflight = null
+  let passwordInflight = null
+  /**
+   * 현재 토큰의 자격 증명이 교체되는 중(이 탭의 M-5, 다른 탭의 M-5를 따라가는 재발급)이면 { token, rejectedBy }.
+   * 서버는 커밋 즉시 이전 토큰을 거절하므로, 그 토큰의 401 신호는 교체 결과가 정해질 때까지 보류한다.
+   */
+  let replacing = null
+  /** 이 로그인에서 재발급·비밀번호 변경으로 교체된 이전 토큰. 이 토큰으로 보낸 요청만 현재 토큰으로 다시 보낸다 */
+  const replacedTokens = new Set()
+  /** 재발급 전에 발견해 받지 않은 다른 로그인의 순번. 그 로그인의 늦은 알림으로도 받지 않는다 */
+  let declinedSeq = null
+  /** 401로 잃은 세션의 로그인 순번. 같은 로그인의 비밀번호 변경 알림에서만 새 쿠키로 되찾는다 */
+  let lostSeq = null
+  /** M-5 결과 불명(503) 뒤에 401을 받으면 어느 비밀번호로 확인할지 안내를 유지한다 */
+  let passwordUnknown = false
 
   /** 화면에 노출하는 상태. 토큰 원문은 포함하지 않는다. */
   let state = Object.freeze({
     status: 'initializing', // 'initializing' | 'anonymous' | 'authenticated'
-    busy: null, // null | 'refreshing' | 'logging-out' | 'logging-in'
+    busy: null, // null | 'refreshing' | 'logging-out' | 'logging-in' | 'changing-password'
     notice: null, // null | { kind, cause?, retry? }
     expiresAt: null, // access 만료 예정 시각(ms). 표시용
   })
@@ -225,25 +308,41 @@ export function createAuthSession(options) {
   }
 
   function updateBusy() {
-    const busy = loginInflight ? 'logging-in' : logoutInflight ? 'logging-out' : refreshInflight ? 'refreshing' : null
+    const busy = loginInflight
+      ? 'logging-in'
+      : logoutInflight
+        ? 'logging-out'
+        : passwordInflight
+          ? 'changing-password'
+          : refreshInflight
+            ? 'refreshing'
+            : null
     if (busy !== state.busy) setState({ busy })
   }
 
   function storeToken(token) {
+    if (accessToken !== null) replacedTokens.add(accessToken)
     accessToken = token.accessToken
     setState({ status: 'authenticated', expiresAt: now() + token.expiresIn * 1000 })
   }
 
-  /** 로컬 세션을 끝낸다. 재발급 대기 중인 작업은 세대 변경으로 무효화된다. */
-  function endSession({ notice = null, broadcast = false, reason = 'ended' } = {}) {
+  /**
+   * 로컬 세션을 끝낸다. 재발급 대기 중인 작업은 세대 변경으로 무효화된다.
+   * seq: 이 종료 판단이 특정 로그인 순번의 토큰에만 근거할 때 알림에 함께 보낸다. 없으면 모든 탭에 적용된다.
+   */
+  function endSession({ notice = null, broadcast = false, reason = 'ended', seq = null } = {}) {
     accessToken = null
+    replacedTokens.clear()
     sessionSeq = null
+    replacing = null
+    lostSeq = null
+    passwordUnknown = false
     generation += 1
     setState({ status: 'anonymous', notice, expiresAt: null })
-    if (broadcast) postMessage({ type: 'session-ended', reason })
+    if (broadcast) postMessage(seq === null ? { type: 'session-ended', reason } : { type: 'session-ended', reason, seq })
   }
 
-  /** 다른 탭에 알린다. 메시지에는 종류·사유만 담는다 (토큰 없음). */
+  /** 다른 탭에 알린다. 메시지에는 종류·사유·로그인 순번만 담는다 (토큰 없음). */
   function postMessage(message) {
     if (!channel) return
     try {
@@ -251,6 +350,33 @@ export function createAuthSession(options) {
     } catch {
       // 알림 실패는 이 탭의 상태 변경에 영향을 주지 않는다.
     }
+  }
+
+  /**
+   * 서버가 현재 토큰을 거절해 세션을 끝낸다. local: 이 탭의 요청이 직접 거절됨(다른 탭에도 알림),
+   * 아니면 같은 로그인의 다른 탭이 알린 것.
+   */
+  function endRejectedSession(local) {
+    const seq = sessionSeq // endSession이 지우기 전의 값 (거절된 토큰의 순번)
+    const cause = passwordUnknown ? 'password-uncertain' : 'unauthorized'
+    if (local) {
+      endSession({ notice: { kind: 'reauth-required', cause }, broadcast: true, reason: 'unauthorized', seq })
+    } else {
+      endSession({ notice: { kind: 'ended-elsewhere', cause: 'unauthorized' } })
+    }
+    lostSeq = seq
+  }
+
+  function holdRejections() {
+    replacing = { token: accessToken, rejectedBy: null }
+    return replacing
+  }
+
+  /** 교체 시도가 끝났다. 토큰이 바뀌지 않았는데 보류한 401이 있으면 이제 적용한다 (fail closed). */
+  function releaseRejections(hold) {
+    if (replacing !== hold) return // 세션이 이미 끝났거나 토큰이 교체됨
+    replacing = null
+    if (hold.rejectedBy && accessToken === hold.token) endRejectedSession(hold.rejectedBy === 'self')
   }
 
   /** 자동 재발급을 할 수 없는 이유. 가능하면 null */
@@ -265,6 +391,18 @@ export function createAuthSession(options) {
     if (!message) return
     const hadSession = accessToken !== null || state.status === 'authenticated'
     if (message.type === 'session-ended') {
+      // 이전 로그인의 토큰이 거절됐다는 알림은 그보다 뒤의 로그인으로 얻은 세션을 끝내지 않는다(다른 탭의 늦은 401).
+      // 순번을 모르거나 같으면 끝낸다. 로그아웃·재발급 종료 알림에는 순번이 없다.
+      const seq = Number.isSafeInteger(message.seq) ? message.seq : null
+      if (seq !== null && sessionSeq !== null && sessionSeq > seq) return
+      // 이 탭이 이미 같은 이유로 잃은 로그인에 대한 중복 알림: 상태를 바꾸지 않는다.
+      if (message.reason === 'unauthorized' && !hadSession && seq !== null && seq === lostSeq) return
+      if (message.reason === 'unauthorized' && seq !== null && seq === sessionSeq) {
+        // 같은 로그인의 토큰 거절. 이 탭이 자격 증명을 교체하는 중이면 결과가 정해질 때까지 보류한다.
+        if (replacing && replacing.token === accessToken) replacing.rejectedBy ??= 'elsewhere'
+        else endRejectedSession(false)
+        return
+      }
       endSession({
         notice: hadSession ? { kind: 'ended-elsewhere', cause: String(message.reason ?? 'ended') } : state.notice,
       })
@@ -280,8 +418,12 @@ export function createAuthSession(options) {
       // 단, 이 탭의 세션이 이미 그 로그인(또는 그 뒤)의 쿠키로 얻은 것이면 늦게 온 알림이므로 무시한다.
       const seq = Number.isSafeInteger(message.seq) ? message.seq : null
       if (hadSession && seq !== null && sessionSeq !== null && sessionSeq >= seq) return
-      if (hadSession) {
+      if (message.reason === PASSWORD_CHANGED && seq !== null) {
+        followPasswordChange(seq, hadSession)
+      } else if (hadSession) {
         endSession({ notice: { kind: 'replaced-elsewhere' } })
+      } else if (seq !== null && declinedSeq !== null && seq <= declinedSeq) {
+        // 이 탭이 재발급 전에 이미 발견해 이전 세션을 끝낸 로그인이다. 알림이 먼저 온 경우처럼 새 세션을 가져오지 않는다.
       } else if (!coordinationUnavailable() && state.status !== 'initializing') {
         // 비로그인 탭은 새 쿠키로 세션을 가져온다 (잠금으로 직렬화). 이 탭의 차단도 새 로그인으로 풀린다.
         // 늦게 온 알림이어도 잠금 안에서 표식을 다시 확인하므로, 그 뒤의 불명확 결과를 무시하지 않는다.
@@ -291,6 +433,28 @@ export function createAuthSession(options) {
         }
         refresh()
       }
+    }
+  }
+
+  /**
+   * 다른 탭의 비밀번호 변경(M-5): 서버는 이 브라우저의 세션을 유지하고 쿠키를 새로 발급했다. 바로 이전 순번, 곧 같은 로그인의
+   * 세션을 가졌거나 그 변경 도중의 401로 방금 잃은 탭만 공통 재발급으로 새 토큰을 받는다. 그 밖의 이전 세션은 새 로그인처럼
+   * 끝내고, 그 밖의 비로그인 탭(스스로 로그아웃·정보 지우기 등)은 되살리지 않는다.
+   * 재발급은 잠금 안에서 순번이 그대로일 때만 보낸다(그 뒤의 다른 로그인 쿠키를 같은 세션으로 가져오지 않음).
+   */
+  function followPasswordChange(seq, hadSession) {
+    const previous = seq - 1
+    if (hadSession) {
+      if (sessionSeq !== previous || coordinationUnavailable()) {
+        endSession({ notice: { kind: 'replaced-elsewhere' } })
+        return
+      }
+      const hold = holdRejections()
+      refresh({ expectedSeq: seq }).finally(() => releaseRejections(hold))
+    } else if (lostSeq === previous && !coordinationUnavailable()) {
+      refreshBlocked = false
+      setState({ notice: null })
+      refresh({ expectedSeq: seq })
     }
   }
   channel?.addEventListener?.('message', onChannelMessage)
@@ -327,12 +491,32 @@ export function createAuthSession(options) {
   }
 
   /**
-   * staleToken: 만료 응답을 받은 요청이 사용한 토큰. 그 사이 토큰이 바뀌었으면 새 토큰으로 다시 보내면 되고,
-   * 토큰이 지워졌으면(로그아웃·다른 탭 종료·이 탭 정보 지우기) 세션을 되살리지 않도록 재발급하지 않는다.
+   * staleToken: 만료 응답을 받은 요청이 사용한 토큰. 그 사이 같은 로그인의 토큰으로 바뀌었으면 새 토큰으로 다시 보내면 된다.
+   * 토큰이 지워졌으면(로그아웃·다른 탭 종료·이 탭 정보 지우기) 세션을 되살리지 않도록 재발급하지 않고, 그 뒤 새 로그인의
+   * 토큰이 있어도 이전 로그인의 요청을 그 토큰으로 다시 보내지 않는다.
    */
   function staleResult(staleToken) {
     if (!staleToken || accessToken === staleToken) return null
-    return accessToken ? { ok: true, outcome: 'ok', reused: true } : { ok: false, outcome: 'superseded' }
+    return accessToken && replacedTokens.has(staleToken)
+      ? { ok: true, outcome: 'ok', reused: true }
+      : { ok: false, outcome: 'superseded' }
+  }
+
+  /**
+   * 토큰을 가진 탭의 재발급을 지금 쿠키(순번 seq)로 보낼 수 없으면 이전 세션을 끝내고 결과를 돌려준다. 보낼 수 있으면 null.
+   * expectedSeq: 비밀번호 변경 알림 등으로 같은 로그인임을 이미 아는 순번. 새 세션을 끝낼 수 있으므로 다른 탭에는 알리지 않는다.
+   */
+  function rejectForeignCookie(seq, expectedSeq) {
+    if (accessToken === null) return null // 첫 로딩·로그인 알림: 지금 쿠키의 세션을 가져온다
+    if (sessionSeq === null || seq === null) {
+      endSession({ notice: { kind: 'reauth-required', cause: 'storage-unavailable' } })
+    } else if (seq !== sessionSeq && seq !== expectedSeq && !barrier.onlyPasswordChanged(sessionSeq, seq)) {
+      endSession({ notice: { kind: 'replaced-elsewhere' } })
+      declinedSeq = seq
+    } else {
+      return null
+    }
+    return { ok: false, outcome: 'superseded' }
   }
 
   /** 제한 시간을 건 호출. 제한 시간이 지나면 요청을 취소하고 timedOut을 표시한다. */
@@ -352,7 +536,7 @@ export function createAuthSession(options) {
     }
   }
 
-  async function performRefresh(gen, staleToken) {
+  async function performRefresh(gen, staleToken, expectedSeq) {
     // 잠금을 얻은 뒤 다시 확인: 로그아웃·다른 탭의 종료·새 로그인으로 세대가 바뀌었으면 요청하지 않는다.
     if (gen !== generation) return { ok: false, outcome: 'superseded' }
     // 요청이 쓴 토큰이 이미 교체됐거나(다른 재발급·로그인) 지워졌다면(로그아웃·종료) 새로 요청하지 않는다.
@@ -365,6 +549,11 @@ export function createAuthSession(options) {
     if (barrierState !== 'clear') return applyBarrier(barrierState === 'unknown' ? 'barrier-unreadable' : 'uncertain-elsewhere')
     // 잠금 안이므로 지금 쿠키 저장소의 쿠키는 이 순번의 로그인(또는 그 회전) 것이다.
     const seqAtSend = barrier.readLoginSeq()
+    // 토큰을 가진 탭: 알림이 아직 안 온 다른 탭의 새 로그인 쿠키로 재발급하지 않는다 (계정이 바뀌거나 그 쿠키를 회전시키지 않게).
+    const foreign = rejectForeignCookie(seqAtSend, expectedSeq)
+    if (foreign) return foreign
+    // 특정 순번의 쿠키를 가져오려던 경우: 그 사이 다른 로그인이 있었으면 요청하지 않는다 (뒤따르는 알림이 처리).
+    if (expectedSeq !== null && seqAtSend !== expectedSeq) return { ok: false, outcome: 'superseded' }
     // 보내기 전에 요청 중 표식을 남긴다. 응답 유실·탭 종료로 결과를 모르게 되어도 다음에 잠금을 얻는 탭(대기 중·새 탭·새로고침)은
     // 이 표식을 보고 요청하지 않는다. 쓰기가 확인되지 않으면(용량 초과 등) 탭 사이 보호가 없으므로 보내지 않는다.
     if (!barrier.set(now(), { pending: true })) return applyBarrier('storage-unavailable', 'storage-unavailable')
@@ -389,6 +578,8 @@ export function createAuthSession(options) {
     if (!failure) {
       storeToken(token)
       sessionSeq = seqAtSend
+      lostSeq = null
+      passwordUnknown = false // 재발급이 됐다면 인증 버전은 그대로다
       if (state.notice?.kind === 'refresh-unavailable') setState({ notice: null })
       return { ok: true, outcome: 'ok' }
     }
@@ -424,8 +615,9 @@ export function createAuthSession(options) {
     if (outcome === 'terminated') {
       // 세션이 없던 탭(첫 로딩·비로그인)의 401 AUTH_UNAUTHORIZED는 쿠키가 없다는 뜻일 뿐이므로 조용히 처리한다.
       const silent = cause === 'unauthorized' && accessToken === null && state.status !== 'authenticated'
+      const shown = passwordUnknown && cause === 'unauthorized' ? 'password-uncertain' : cause
       endSession({
-        notice: silent ? null : { kind: 'reauth-required', cause },
+        notice: silent ? null : { kind: 'reauth-required', cause: shown },
         broadcast: !silent,
         reason: cause,
       })
@@ -446,10 +638,11 @@ export function createAuthSession(options) {
 
   /**
    * 공통 재발급 함수. 첫 로딩·AUTH_TOKEN_EXPIRED·사용자 재시도에서 호출한다.
-   * @param {{ staleToken?: string|null }} [opts] staleToken: 만료 응답을 받은 요청이 사용한 토큰
+   * @param {{ staleToken?: string|null, expectedSeq?: number|null }} [opts] staleToken: 만료 응답을 받은 요청이 사용한 토큰,
+   *   expectedSeq: 이 로그인 순번의 쿠키일 때만 요청 (다른 탭의 비밀번호 변경을 따라갈 때)
    * @returns {Promise<{ ok: boolean, outcome: string, cause?: string }>}
    */
-  function refresh({ staleToken = null } = {}) {
+  function refresh({ staleToken = null, expectedSeq = null } = {}) {
     const stale = staleResult(staleToken)
     if (stale) return Promise.resolve(stale)
     if (refreshInflight) return refreshInflight
@@ -460,7 +653,7 @@ export function createAuthSession(options) {
       return Promise.resolve({ ok: false, outcome: unavailable })
     }
     const gen = generation
-    refreshInflight = withLock(() => performRefresh(gen, staleToken))
+    refreshInflight = withLock(() => performRefresh(gen, staleToken, expectedSeq))
       .then((result) => (result === LOCK_DENIED ? applyLockDenied(gen) : result))
       .finally(() => {
         refreshInflight = null
@@ -511,8 +704,14 @@ export function createAuthSession(options) {
       if (serialized) barrier.clear()
       // 순번은 잠금 안에서만 올린다. 잠금 없는 로그인·쓰기 실패면 순번 없이 알린다 → 받은 탭은 이전 세션을 끝낸다(fail closed).
       const seq = serialized ? barrier.bumpLoginSeq() : null
+      accessToken = null // 이전 로그인의 토큰은 "교체된 토큰"이 아니다
+      replacedTokens.clear()
+      declinedSeq = null
       storeToken(token)
       sessionSeq = seq
+      replacing = null
+      lostSeq = null
+      passwordUnknown = false
       setState({ notice: null })
       // 다른 탭: 이전 세션의 토큰을 버리고 새 쿠키로 다시 확인하게 한다 (토큰은 보내지 않음).
       postMessage(seq === null ? { type: 'session-started' } : { type: 'session-started', seq })
@@ -578,6 +777,113 @@ export function createAuthSession(options) {
     return logoutInflight
   }
 
+  /** 잠금 안에서 M-5를 한 번 보내고 결과를 반영한다. gen·lineage: 사용자가 요청한 시점의 세션 세대와 로그인 순번 */
+  async function performPasswordChange(gen, lineage, body) {
+    if (gen !== generation || !accessToken) return { ok: false, outcome: 'superseded' }
+    const barrierState = barrier.read()
+    if (barrierState !== 'clear') return applyBarrier(barrierState === 'unknown' ? 'barrier-unreadable' : 'uncertain-elsewhere')
+    // 응답이 refresh 쿠키를 바꾸므로 지금 쿠키와 이 탭의 토큰이 모두 요청 시점의 로그인 것인지 확인한다. 알림이 아직
+    // 안 온 다른 탭의 로그인·비밀번호 변경 뒤라면 보내지 않는다 (새 쿠키를 덮거나 다른 계정에 보내지 않게).
+    const seqAtSend = barrier.readLoginSeq()
+    if (seqAtSend === null || lineage === null) return { ok: false, outcome: 'unverifiable' }
+    if (seqAtSend !== lineage || sessionSeq !== lineage) return { ok: false, outcome: 'superseded' }
+    if (!barrier.set(now(), { pending: true })) return { ok: false, outcome: 'storage-unavailable' }
+
+    const token = accessToken
+    const hold = holdRejections()
+    const result = await callWithTimeout(passwordTimeoutMs, (signal) =>
+      authClient.patch('/members/me/password', body, {
+        credentials: 'include', // 교차 출처에서도 새 refresh 쿠키(또는 삭제)가 적용되어야 한다
+        signal,
+        headers: { Authorization: `Bearer ${token}` },
+      }),
+    )
+    const next = result.ok ? parseTokenResponse(result.value) : null
+    const failure = result.ok
+      ? { outcome: next ? 'changed' : isReauthenticationRequired(result.value) ? 'reauth-required' : 'uncertain' }
+      : { ...classifyPasswordFailure(result.error, { timedOut: result.timedOut }), error: result.error }
+    const { outcome } = failure
+    // 아직 잠금 안: 재발급과 같은 규칙으로 요청 중 표식을 정리한다 (세대와 관계없이).
+    if (outcome === 'uncertain') markUncertain()
+    else barrier.clear()
+
+    // 응답을 기다리는 사이 이 탭의 세션이 끝났다면(정보 지우기·다른 탭 종료) 늦은 응답으로 되살리지 않는다.
+    if (gen !== generation) return { ok: false, outcome: 'discarded' }
+
+    if (outcome === 'changed') {
+      // 이전 access token은 모두 무효다. 순번을 올려, 이전 토큰의 늦은 401 알림이 이 세션을 끝내지 않게 한다.
+      const seq = barrier.bumpLoginSeq()
+      if (seq !== null) barrier.recordPasswordChange(seqAtSend, seq)
+      replacing = null
+      passwordUnknown = false
+      storeToken(next)
+      sessionSeq = seq
+      setState({ notice: null })
+      postMessage(seq === null ? { type: 'session-started' } : { type: 'session-started', seq, reason: PASSWORD_CHANGED })
+      return { ok: true, outcome }
+    }
+    if (outcome === 'reauth-required') {
+      // 서버가 쿠키를 지웠고 이 토큰은 무효다. 같은 로그인의 다른 탭도 끝낸다.
+      const seq = sessionSeq
+      endSession({ notice: { kind: 'reauth-required', cause: PASSWORD_CHANGED }, broadcast: true, reason: PASSWORD_CHANGED, seq })
+      return { ok: true, outcome }
+    }
+    if (outcome === 'uncertain') {
+      endSession({ notice: { kind: 'reauth-required', cause: 'password-uncertain' } })
+      return { ok: false, outcome }
+    }
+    if (outcome === 'unauthorized') {
+      endRejectedSession(true)
+      return { ok: false, outcome }
+    }
+    if (outcome === 'outcome-unknown') {
+      passwordUnknown = true
+      setState({ notice: { kind: 'password-outcome-unknown', retry: 'logout' } })
+    }
+    releaseRejections(hold)
+    return { ok: false, outcome, error: failure.error, usedToken: token }
+  }
+
+  async function runPasswordChange(body) {
+    const unavailable = coordinationUnavailable()
+    if (unavailable) return { ok: false, outcome: unavailable }
+    const gen = generation
+    const lineage = sessionSeq
+    const attempt = async () => {
+      const result = await withLock(() => performPasswordChange(gen, lineage, body))
+      return result === LOCK_DENIED ? { ok: false, outcome: 'locks-unavailable' } : result
+    }
+    let result = await attempt()
+    if (result.outcome === 'expired') {
+      // 인증 단계에서 거절됨: 공통 재발급(잠금을 다시 얻는다) 뒤 한 번만 다시 보낸다.
+      const refreshed = await refresh({ staleToken: result.usedToken, expectedSeq: lineage })
+      // 변경 요청은 처리되지 않았다. 재발급 실패의 안내는 세션 상태가 담당한다.
+      if (!refreshed.ok) {
+        const kept = refreshed.outcome === 'unavailable' || refreshed.outcome === 'superseded'
+        return { ok: false, outcome: kept ? refreshed.outcome : 'session-lost' }
+      }
+      result = await attempt()
+    }
+    const { usedToken, ...publicResult } = result // 토큰은 호출자에게 돌려주지 않는다
+    return publicResult
+  }
+
+  /**
+   * M-5 비밀번호 변경. 진행 중 중복 호출은 같은 결과를 공유한다. 비밀번호는 요청 본문으로만 쓰고 보관하지 않는다.
+   * @param {{ currentPassword: string, newPassword: string }} input
+   * @returns {Promise<{ ok: boolean, outcome: string, error?: unknown }>} 분류는 파일 머리말
+   */
+  function changePassword({ currentPassword, newPassword }) {
+    if (passwordInflight) return passwordInflight
+    if (!accessToken) return Promise.resolve({ ok: false, outcome: 'superseded' })
+    passwordInflight = runPasswordChange({ currentPassword, newPassword }).finally(() => {
+      passwordInflight = null
+      updateBusy()
+    })
+    updateBusy()
+    return passwordInflight
+  }
+
   /**
    * 서버 폐기를 확인하지 못한 상태에서 사용자가 이 탭의 로그인 정보만 지우기로 선택한 경우.
    * 서버 세션은 만료 또는 다음 로그아웃 성공 전까지 남아 있을 수 있다.
@@ -589,7 +895,12 @@ export function createAuthSession(options) {
   /** 일반 요청이 현재 토큰으로 401 AUTH_UNAUTHORIZED를 받으면 세션이 끝난 것으로 본다. */
   function handleUnauthorized(usedToken) {
     if (!usedToken || usedToken !== accessToken) return
-    endSession({ notice: { kind: 'reauth-required', cause: 'unauthorized' }, broadcast: true, reason: 'unauthorized' })
+    if (replacing && replacing.token === usedToken) {
+      // 비밀번호 변경이 이 토큰을 교체하는 중이다. 커밋 직후의 거절일 수 있으므로 결과가 정해질 때까지 보류한다.
+      replacing.rejectedBy = 'self'
+      return
+    }
+    endRejectedSession(true)
   }
 
   return {
@@ -607,6 +918,7 @@ export function createAuthSession(options) {
     login,
     refresh,
     logout,
+    changePassword,
     clearLocalSession,
     handleUnauthorized,
     dismissNotice: () => setState({ notice: null }),
