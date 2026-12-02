@@ -21,6 +21,10 @@ import { isAbortError, isApiError } from '../api/ApiError.js'
  *   그 사이의 변화가 비밀번호 변경뿐(PASSWORD_CHAIN_KEY)이어야 한다. 다른 로그인이 있었으면 알림이 아직 안 왔어도 요청 없이 이전
  *   세션을 끝낸다. 새 쿠키를 가져오는 것은 토큰이 없는 탭(첫 로딩·로그인 알림 등)뿐이다. 이전 로그인의 토큰으로 보낸 요청은
  *   새 로그인의 토큰으로 다시 보내지 않는다.
+ * - 명시적 로그아웃(A-6)도 같은 대조를 한다: A-6은 공유 쿠키의 세션을 폐기하거나(access가 없거나 만료) 쿠키를 지울 수 있으므로,
+ *   사용자가 요청한 로그인과 지금 쿠키의 로그인이 다르면 보내지 않는다. 이 탭의 이전 로그인만 끝내고 서버 폐기 완료로 표시하지 않으며
+ *   다른 탭에도 알리지 않는다. 순번을 읽을 수 없으면 세션을 유지하고 보내지 않았음을 알린다. 순번 없이 로그인한 탭(잠금 없음·거부,
+ *   저장소 없음)은 대조할 근거가 없어, 기다리는 사이 세션이 끝난 경우를 빼고는 그대로 보낸다.
  *
  * 비밀번호 변경(M-5, changePassword): 응답이 refresh 쿠키를 바꾸거나 지우므로 잠금 안에서만 보낸다. 잠금·표식 저장소가 없으면 보내지 않는다.
  *   보내기 전에 로그인 순번으로 쿠키가 이 탭의 로그인 것인지 확인하고, 재발급과 같은 요청 중 표식을 쓴다. 자동으로 다시 보내지 않는다
@@ -292,6 +296,8 @@ export function createAuthSession(options) {
   let lostSeq = null
   /** M-5 결과 불명(503) 뒤에 401을 받으면 어느 비밀번호로 확인할지 안내를 유지한다 */
   let passwordUnknown = false
+  /** 확인되지 않은 로그아웃의 대상 로그인 순번. 그 사이 세션이 끝난 탭의 '로그아웃 다시 시도'가 다른 로그인에 보내지 않게 한다 */
+  let failedLogoutSeq = null
 
   /** 화면에 노출하는 상태. 토큰 원문은 포함하지 않는다. */
   let state = Object.freeze({
@@ -428,7 +434,8 @@ export function createAuthSession(options) {
         // 비로그인 탭은 새 쿠키로 세션을 가져온다 (잠금으로 직렬화). 이 탭의 차단도 새 로그인으로 풀린다.
         // 늦게 온 알림이어도 잠금 안에서 표식을 다시 확인하므로, 그 뒤의 불명확 결과를 무시하지 않는다.
         refreshBlocked = false
-        if (state.notice?.kind === 'startup-unknown' || state.notice?.kind === 'reauth-required') {
+        // 이전 로그인의 '로그아웃 다시 시도'가 남아 새 세션에 적용되지 않게 함께 지운다.
+        if (['startup-unknown', 'reauth-required', 'logout-failed'].includes(state.notice?.kind)) {
           setState({ notice: null })
         }
         refresh()
@@ -730,7 +737,47 @@ export function createAuthSession(options) {
     return loginInflight
   }
 
-  async function performLogout() {
+  /**
+   * 지금 쿠키가 로그아웃하려는 로그인(lineage)의 것인지: 'same' | 'other' | 'unknown'.
+   * 순번이 없으면 대조할 근거가 없으므로, 기다리는 사이 세션이 끝난 경우만 'unknown'으로 본다.
+   */
+  function cookieLogin(lineage, endedWhileWaiting) {
+    if (lineage === null) return endedWhileWaiting ? 'unknown' : 'same'
+    const seq = barrier.readLoginSeq()
+    if (seq === null) return 'unknown'
+    return seq === lineage || barrier.onlyPasswordChanged(lineage, seq) ? 'same' : 'other'
+  }
+
+  /** 지금 쿠키로 A-6을 보내지 않는 경우. 서버 폐기를 확인한 것이 아니므로 'logged-out'으로 표시하거나 다른 탭에 알리지 않는다. */
+  function skipLogout(owner, lineage, request) {
+    // 이 탭의 상태가 아직 요청 대상의 것인지. 그 사이 세션이 끝났거나 새 세션을 얻었으면 그 상태를 덮지 않는다.
+    const ownsState = request.gen === generation && (request.held || accessToken === null)
+    // 로그아웃을 누른 탭이 늦게 온 알림으로 다른 로그인의 세션을 가져오지 않는다.
+    if (owner === 'other') declinedSeq = barrier.readLoginSeq()
+    if (owner === 'unknown') {
+      if (ownsState) {
+        failedLogoutSeq = lineage
+        setState({ notice: { kind: 'logout-failed', cause: 'unverifiable', retry: 'logout' } })
+      }
+      return { ok: false, cause: 'unverifiable' }
+    }
+    const notice = { kind: 'replaced-elsewhere', cause: 'logout-not-sent' }
+    if (ownsState) {
+      // 비밀번호 변경 결과가 불명이던 세션은 어느 비밀번호로 확인할지 안내를 남긴다.
+      endSession({ notice: passwordUnknown ? { kind: 'reauth-required', cause: 'password-uncertain' } : notice })
+    } else if (accessToken === null && state.notice?.kind === 'replaced-elsewhere') {
+      setState({ notice }) // 새 로그인 알림이 먼저 와서 끝난 경우: 로그아웃은 보내지 않았음을 덧붙인다
+    }
+    return { ok: false, cause: 'superseded' }
+  }
+
+  /** request: 사용자가 로그아웃을 요청한 시점의 { gen: 세션 세대, held: 토큰 보유, seq: 대상 로그인 순번 } */
+  async function performLogout(request) {
+    // 잠금을 기다린 뒤 대조한다. 같은 세션이 이어졌으면 지금 순번(그 사이의 비밀번호 변경 반영), 아니면 요청 시점의 순번을 쓴다.
+    const unchanged = request.gen === generation
+    const lineage = request.held && unchanged ? sessionSeq : request.seq
+    const owner = cookieLogin(lineage, request.held && !unchanged)
+    if (owner !== 'same') return skipLogout(owner, lineage, request)
     // A-6은 유효한 access 또는 refresh 쿠키로 세션을 확인한다(가안). 만료된 것으로 아는 access는 보내지 않는다.
     const token = accessToken && (state.expiresAt === null || state.expiresAt > now()) ? accessToken : null
     const send = (bearer) =>
@@ -760,6 +807,7 @@ export function createAuthSession(options) {
         : isApiError(error) && error.status === 503
           ? 'unavailable'
           : 'unexpected'
+    failedLogoutSeq = lineage
     setState({ notice: { kind: 'logout-failed', cause, retry: 'logout' } })
     return { ok: false, cause }
   }
@@ -769,7 +817,11 @@ export function createAuthSession(options) {
     if (logoutInflight) return logoutInflight
     // 잠금이 없거나 거부되면 잠금 없이 로그아웃한다. 그 탭은 자동 재발급을 하지 않으므로 탭 안에서 겹칠 재발급이 없다.
     // 로그아웃은 쿠키를 회전시키지 않으므로 표식을 바꾸지 않는다.
-    logoutInflight = withLockOrDirect(performLogout, performLogout).finally(() => {
+    const held = accessToken !== null
+    const retrySeq = state.notice?.kind === 'logout-failed' ? failedLogoutSeq : null
+    const request = { gen: generation, held, seq: held ? sessionSeq : retrySeq }
+    const perform = () => performLogout(request)
+    logoutInflight = withLockOrDirect(perform, perform).finally(() => {
       logoutInflight = null
       updateBusy()
     })
