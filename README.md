@@ -59,7 +59,7 @@ $env:NODE_ENV='development'; $env:VITE_USE_MOCK='true'; npm.cmd run build; npm.c
 Remove-Item Env:NODE_ENV, Env:VITE_USE_MOCK
 ```
 
-현재 적용된 값은 모든 화면 하단(footer)에 `API 기본 경로 / 모드 / mock on|off`로 표시됩니다.
+현재 적용된 값은 개발 서버(`npm run dev`)에서만 모든 화면 하단(footer)에 `API 기본 경로 / 모드 / mock on|off`로 표시됩니다. 빌드 결과물(`build`/`preview`)에서는 footer 자체를 그리지 않습니다.
 값을 바꾼 뒤에는 개발 서버를 재시작합니다. 셸 환경 변수가 `.env`보다 우선합니다.
 
 ```sh

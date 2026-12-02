@@ -4,7 +4,7 @@ import { RouterLink, RouterView, START_LOCATION, useRouter } from 'vue-router'
 import { authSession, useAuthState } from '@/auth/appSession'
 import SessionNotice from '@/components/common/SessionNotice.vue'
 import NotificationBell from '@/components/notifications/NotificationBell.vue'
-import { env, isMockEnabled, mockEntryPath } from '@/config/env'
+import { env, IS_DEV_SERVER, isMockEnabled, mockEntryPath } from '@/config/env'
 
 const router = useRouter()
 const mainRef = ref(null)
@@ -89,13 +89,13 @@ router.afterEach(async (to, from, failure) => {
     <RouterView />
   </main>
 
-  <footer class="app-footer">
+  <!-- 개발 진단(API 경로·모드·mock)은 개발 서버에서만 보인다. 빌드 결과물에서는 IS_DEV_SERVER가 false라 렌더되지 않는다. -->
+  <footer v-if="IS_DEV_SERVER" class="app-footer">
     <div class="container footer-inner">
       <span>API 기본 경로: <code data-testid="env-api-base">{{ env.apiBaseUrl }}</code></span>
       <span>모드: <code data-testid="env-mode">{{ env.mode }}</code></span>
       <span>
         mock: <code data-testid="env-mock">{{ isMockEnabled ? 'on' : 'off' }}</code>
-        <template v-if="!env.isDevServer"> (빌드 결과물에서는 항상 off)</template>
       </span>
     </div>
   </footer>
