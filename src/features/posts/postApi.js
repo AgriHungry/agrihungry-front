@@ -1,9 +1,18 @@
 import { ApiError } from '../../api/ApiError.js'
 import { normalizePageResponse } from '../../api/pagination.js'
+import { createPostImageApi } from '../images/imageContract.js'
 import { assertPostDetail, assertPostSummary, toApiQuery } from './postContract.js'
+import {
+  COMMENT_PAGE_SIZE,
+  MENTION_SEARCH_SIZE,
+  assertComment,
+  assertLikeResult,
+  assertMemberSearch,
+} from './reactionContract.js'
 
 /**
  * 게시글 API 호출 (API 명세 v2 P-1·P-2·P-4·P-5·P-6, 품목 선택용 I-1).
+ * SCRUM-35: 이미지 P-3·P-9·미리보기(images), 좋아요 P-7·P-8, 댓글 R-1~R-3, 언급 자동완성 M-14.
  * client는 createHttpClient()가 만든 클라이언트. 인증은 client의 fetch(authFetch)가 붙인다.
  * 응답은 최소 형식을 검사하고 어긋나면 ApiError(kind 'parse')로 던진다.
  *
@@ -14,7 +23,40 @@ export function createPostApi(client) {
     if (!Number.isSafeInteger(postId) || postId < 1) throw new TypeError('postId는 양의 정수여야 합니다.')
     return `/posts/${postId}`
   }
+  const commentPathOf = (postId, commentId) => {
+    if (!Number.isSafeInteger(commentId) || commentId < 1) throw new TypeError('commentId는 양의 정수여야 합니다.')
+    return `${pathOf(postId)}/comments/${commentId}`
+  }
   return {
+    images: createPostImageApi(client),
+    /** P-7: 요청 본문 없이 보냄 → 201 응답 본문 { postId, isLiked: true, likeCount } */
+    async like(postId, { signal } = {}) {
+      return assertLikeResult(await client.post(`${pathOf(postId)}/likes`, undefined, { signal }))
+    },
+    /** P-8 → 204 */
+    async unlike(postId, { signal } = {}) {
+      await client.delete(`${pathOf(postId)}/likes`, { signal })
+    },
+    /** R-1 Page<CommentResponse> (선택 인증) */
+    async listComments(postId, { page = 1, size = COMMENT_PAGE_SIZE, signal } = {}) {
+      const result = normalizePageResponse(
+        await client.get(`${pathOf(postId)}/comments`, { query: { page, size }, signal }),
+      )
+      result.content.forEach(assertComment)
+      return result
+    },
+    /** R-2 → 201 CommentResponse. body: buildCommentBody() 결과 */
+    async createComment(postId, body, { signal } = {}) {
+      return assertComment(await client.post(`${pathOf(postId)}/comments`, body, { signal }))
+    },
+    /** R-3 → 204 */
+    async deleteComment(postId, commentId, { signal } = {}) {
+      await client.delete(commentPathOf(postId, commentId), { signal })
+    },
+    /** M-14 닉네임 접두 검색 (회원 전용) → [{ memberId, nickname, profileImageUrl }] */
+    async searchMembers(nickname, { size = MENTION_SEARCH_SIZE, signal } = {}) {
+      return assertMemberSearch(await client.get('/members', { query: { nickname, size }, signal }))
+    },
     /** P-1 Page<PostSummary>. filters: parseListQuery 결과 */
     async list({ filters, size, signal } = {}) {
       const page = normalizePageResponse(await client.get('/posts', { query: toApiQuery(filters ?? {}, size), signal }))

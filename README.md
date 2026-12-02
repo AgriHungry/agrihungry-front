@@ -147,7 +147,7 @@ Vercel CLI 변환 라이브러리 `@vercel/routing-utils` 6.6.1이 이 `source`�
 | A 가입/로그인 | `/login`, `/signup` | 로그인(A-4)·회원가입(A-1~A-3) 폼. 로그인 상태면 메뉴에 `로그아웃`(A-6) |
 | B 홈/가격 | `/`, `/prices` | B1 홈·B2 가격 (아래 "홈·가격 화면" 참고) |
 | C 게시판 | `/board`, `/board/posts/:postId`, `/board/new`, `/board/posts/:postId/edit` | 목록(P-1)·상세(P-2)·작성(P-4)·수정(P-5)·삭제(P-6). mock on이면 개발 mock, 그 외 실제 BE (아래 "게시판 화면" 참고) |
-| D 프로필 | `/profile` | 임시 진입 화면 |
+| D 프로필 | `/profile` | 임시 진입 화면 + 프로필 이미지 교체·삭제(M-3·M-4, SCRUM-35) |
 | E 알림 | `/notifications` | 임시 진입 화면 |
 | 잘못된 경로 | 그 외 모든 경로 | 404 화면 + 홈으로 이동 |
 | DEV | `/dev/mock-states`, `/dev/api-pages`, `/dev/api-cursor`, `/dev/api-errors` | 개발 mock 전용 (위 표 참고) |
@@ -268,7 +268,7 @@ BE에 해당 경로가 없으면 각 영역에 404 오류 화면이 나옵니다
 
 ## 게시판 화면 (SCRUM-31)
 
-BE `PostController`·`PostRequestParser`·`PostResponses`(P-1·P-2·P-4·P-5·P-6) 모양에 맞춘 화면입니다. 이미지 첨부, 좋아요·댓글 동작, 조회수 증가는 범위 밖입니다.
+BE `PostController`·`PostRequestParser`·`PostResponses`(P-1·P-2·P-4·P-5·P-6) 모양에 맞춘 화면입니다. 이미지 첨부·좋아요·댓글은 아래 "이미지·좋아요·댓글 (SCRUM-35)"에서 다룹니다. 조회수 증가는 범위 밖입니다.
 
 | 실행 방식 | 데이터 |
 | --- | --- |
@@ -305,6 +305,41 @@ SCRUM-60 `mockApiServer.js`(`/dev/api-pages`의 P-1·P-2)는 바꾸지 않았습
 | 만료 | `/dev/auth`에서 `access 만료시키기` 뒤 작성 → 공통 재발급 후 1회 재전송 |
 
 mock 가정(명세 미확정, 테스트로 고정하지 않음): 검색어 대소문자 무시, JSON `1.0`을 정수로 받음, 잘못된 JSON 본문과 인증 실패의 우선순위.
+
+## 이미지·좋아요·댓글 (SCRUM-35)
+
+BE `agrihungry-back-spring` SCRUM-32 소스(`PostImageController`·`PostImageService`·`ImageUploadValidator`·`ProfileController`·`PostLikeController`·
+`CommentController`·`CommentRequestParser`·`MemberSearchController`, `docs/db/post-image.md`)를 읽고 맞춘 화면입니다. 실제 R2·배포 BE로는 확인하지 않았습니다.
+데이터 소스는 게시판과 같습니다(mock on 개발 서버 = 탭 메모리 mock, 그 외 = 앱 `apiClient`). 프로필 이미지는 `src/features/profile/profileImageSource.js`가 같은 규칙으로 고릅니다.
+
+| 기능 | API | FE 동작 |
+| --- | --- | --- |
+| 게시글 이미지 임시 업로드 | P-3 `POST /post-images` multipart `file` | 고르면 바로 업로드. 선택 순서대로 자리를 먼저 만들고 동시에 올림(늦게 끝나도 자리 유지). 최대 5장(실패 항목 제외), 넘는 파일은 올리지 않고 안내 |
+| 미리보기 | `GET /post-images/{id}/preview` (Bearer) | 공통 클라이언트 `responseType: 'blob'` → `URL.createObjectURL`. 응답 `url`(API origin 절대 주소)이 아니라 `VITE_API_BASE_URL` + imageId로 요청해 인증 래퍼(재발급·1회 재전송)를 그대로 씀. 빼기·화면 종료 시 `revokeObjectURL` |
+| 취소 | P-9 `DELETE /post-images/{id}` | 업로드 완료 항목 빼기 → P-9. 404(만료·이미 취소)는 조용히 끝, 그 밖의 실패는 첨부에서 빼고 "24시간 뒤 자동 삭제" 안내. 업로드 중 빼기는 요청 중단. 저장하지 않고 화면을 떠나면 임시 업로드를 P-9로 취소(최선 노력) |
+| 첨부·재배치·해제 | P-4/P-5 `imageIds` | 화면 순서 = position. ↑/↓ 버튼으로 순서 변경. P-4는 첨부가 있을 때만, P-5는 id·순서가 바뀐 경우에만 보냄(빈 배열 = 모두 해제). 업로드 중·실패 항목이 있으면 저장을 막음. 404 `IMAGE_NOT_FOUND`(만료 등)는 이미지 칸 문구, 다른 입력은 유지 |
+| 첨부 이미지 표시 | P-2 `images[].url` (공개 `/content` 또는 레거시 공개 URL) | `<img src>` 그대로. `url`이 null(BE `public-base-url` 미설정)이면 자리만 표시 |
+| 프로필 이미지 | M-3 `PUT /members/me/profile-image`, M-4 `DELETE` | `/profile`에 최소 영역만 추가(SCRUM-38 화면 구성과 무관). 고른 파일 로컬 미리보기 → 바꾸기, 삭제는 확인 후. 실패해도 고른 파일·현재 이미지 유지 |
+| 좋아요 | P-7 201 `{postId,isLiked,likeCount}`, P-8 204 | 상세에서 토글. P-8은 개수를 화면에서 1 줄임. 409 `ALREADY_LIKED`·404 `LIKE_NOT_FOUND`는 서버 상태에 맞춤. 비로그인은 로그인 링크 |
+| 댓글 | R-1 목록(page, 오름차순)·R-2 작성·R-3 삭제 | 삭제 댓글은 "삭제된 댓글입니다" 자리 유지. D09(LF, 1~500 코드포인트). 작성 뒤 마지막 페이지로. `canDelete`일 때만 삭제(확인 후). 실패해도 입력 유지 |
+| 언급 | M-14 `GET /members?nickname&size` (회원 전용) | `@접두어` 입력 중 250ms 뒤 검색 → 고르면 `@닉네임 ` 삽입. 본문에 `@닉네임`이 남은 회원만 `mentionMemberIds`로 보냄. 404 `MEMBER_NOT_FOUND`는 댓글 칸 문구 |
+| 공유 | BE API 없음 | 상세 주소(`/board/posts/{id}`, 목록 필터 제외)를 클립보드에 복사. 실패하면 주소를 보여 주고 직접 복사 |
+
+- 파일 규칙: JPEG·PNG·WebP, 장당 20,000,000바이트(같은 값 허용). FE 사전 검사(크기, 선언 형식이 비어 있지 않고 세 형식이 아닌 경우)는 안내용이며
+  최종 판단은 서버 시그니처 판정(400 `INVALID_IMAGE`)·크기(413 `IMAGE_TOO_LARGE`)입니다. 선언 형식이 비어 있는 파일은 서버에 맡깁니다.
+- multipart: `FormData`에 `file` 하나만 넣고 `Content-Type`을 지정하지 않습니다(`httpClient`가 FormData에는 붙이지 않음, boundary는 fetch가 정함). 테스트로 고정.
+- 오류 문구는 `describeImageError`·`describeCommentError`의 고정 문구만 쓰고 서버 `detail`은 표시하지 않습니다.
+- mock: 게시글 mock이 P-3·P-9·preview·content·imageIds·P-7·P-8·R-1~R-3·M-14를, `src/mocks/profile/`이 M-1(이미지 필드)·M-3·M-4를 흉내 냅니다.
+  첨부·프로필 이미지 주소는 탭 메모리 Blob의 object URL입니다(mock 가정, 실제 BE는 `/content`·공개 버킷 URL). 23번 글에 언급·삭제 자리·탈퇴 작성자 댓글이 있습니다.
+
+남은 일·의존성:
+
+- 로컬 BE 연동 검증 완료, 실제 R2 검증 대기: 로컬 BE에서 `POST_IMAGE_STORAGE=local`과 `POST_IMAGE_PUBLIC_BASE_URL`(프록시를 쓰면 FE origin, 예 `http://localhost:5173`)을 켜야 P-3이 503이 아닙니다.
+  `public-base-url`이 FE origin과 다르면 첨부 이미지 `<img>`는 교차 origin 요청(BE가 `Cross-Origin-Resource-Policy: cross-origin`을 붙임)이 됩니다.
+- 브라우저 탭 닫기·새로고침으로 떠나면 P-9를 보내지 않습니다(BE가 24시간 뒤 만료 처리). 업로드 응답 전에 취소한 파일도 서버에 남았다면 만료에 맡깁니다.
+- 끌어 놓기 재배치·이미지 확대 보기·업로드 진행률·EXIF 제거 없음. 디자인(SCRUM-38 등) 미반영 최소 배치.
+- 좋아요 취소(P-8) 뒤 개수는 다음 상세 조회 때 서버 값으로 맞춰집니다. 댓글 실시간 갱신 없음.
+- 언급 대상 범위(본인 제외 등)는 BE가 팀 확인 전이라 좁히지 않습니다. 공유는 주소 복사뿐(공유 API·OG 태그 없음).
 
 ## 재사용 구성 요소
 
@@ -365,6 +400,10 @@ const { status, data, error, retry } = useAsyncData(() => fetchSomething())
   ProblemDetail status·code·errors 보존, BE 레코드와 다른 응답·SPA HTML은 parse 오류, I-1 404여도 게시글 API 동작
 - `postMockContract` — 게시글 mock의 PostSummary·PostDetail 필드, page 1부터·범위 밖·400, 필터·검색·정렬(동률 처리), 이전/다음(전체 순서·끝 null),
   비회원/작성자/ADMIN 권한 표시, 401·403·404·503, 작성 201·Location·LF 정규화, 수정 생략/해제, 삭제 후 재연결, 품목이 가격 mock I-1과 같음, 인증 래퍼 재발급 1회 재전송
+- `postImageLifecycle` (SCRUM-35) — FormData Content-Type 미지정·boundary, blob 응답·오류, 미리보기 Bearer·재발급 재전송, 사전 검사와 서버 판단(400·413·503),
+  선택 순서 유지·재배치, 최대 5장, object URL 생성·해제, P-9 취소(404 무시·실패 안내), 업로드 중 취소, 폼 종료 정리, 만료 미리보기 404,
+  P-4/P-5 imageIds(첨부·재배치·해제·만료·남의 이미지 404), 프로필 M-3·M-4(교체·삭제·400·413·503·응답 형식)
+- `postReactions` (SCRUM-35) — 좋아요 201/409/204/404·401, 댓글 목록(삭제 자리·언급·viewer별 권한)·작성(LF·언급 중복)·검증·삭제(403·관리자·404), M-14, 언급 삽입·전송 규칙, D09, 공유 주소
 - `signup` — 입력 검증, A-1/A-2 중복·늦은 응답 무시·입력 변경 무효화·429, A-3 중복·약관·검증 오류 분류
 - `authMockIsolation` — `vite.config.js`가 개발 서버 + mock on에서만 인증 mock을 연결하는지, 실제 Vite 개발 서버 mock on/off 응답
 - `devApiProxy` — 프록시 대상 검사(스킴·loopback·origin만·계정 정보 거부, 오류에 원문 없음), 기본 꺼짐, build·preview 제외, mock 동시 사용 거부,

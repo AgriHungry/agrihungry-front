@@ -207,7 +207,7 @@ describe('P-4 작성', () => {
     }
   })
 
-  it('없는 품목은 404 ITEM_NOT_FOUND, 이미지 ID는 404 IMAGE_NOT_FOUND (이미지 첨부 전)', async () => {
+  it('없는 품목은 404 ITEM_NOT_FOUND, 없는 이미지 ID는 404 IMAGE_NOT_FOUND', async () => {
     const { as } = setup()
     await rejects(as('owner').create({ category: 'FREE', itemId: 99, title: 't', content: 'c' }), 404, 'ITEM_NOT_FOUND')
     await rejects(as('owner').create({ category: 'FREE', imageIds: [1], title: 't', content: 'c' }), 404, 'IMAGE_NOT_FOUND')

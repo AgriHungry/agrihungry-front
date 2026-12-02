@@ -112,10 +112,13 @@ export function createHttpClient(options = {}) {
   /**
    * @param {string} method
    * @param {string} path
-   * @param {{ query?: object, body?: unknown, headers?: HeadersInit, signal?: AbortSignal, credentials?: RequestCredentials }} [init]
+   * responseType 'blob'(SCRUM-35): 2xx 본문을 Blob으로 돌려준다(인증 이미지 미리보기 등). Accept는 호출자가 정하고,
+   * 실패 응답은 JSON과 같은 규칙(problem+json → ApiError)으로 처리한다.
+   * FormData·Blob 본문은 Content-Type을 붙이지 않는다. multipart 경계(boundary)는 fetch가 직접 정한다.
+   * @param {{ query?: object, body?: unknown, headers?: HeadersInit, signal?: AbortSignal, credentials?: RequestCredentials, responseType?: 'json' | 'blob' }} [init]
    */
   async function request(method, path, init = {}) {
-    const { query, body, headers, signal, credentials: reqCredentials } = init
+    const { query, body, headers, signal, credentials: reqCredentials, responseType = 'json' } = init
     const url = buildUrl(baseUrl, path, query)
     const finalHeaders = mergeHeaders(defaultHeaders, headers)
 
@@ -146,6 +149,14 @@ export function createHttpClient(options = {}) {
     }
 
     const contentType = response.headers.get('content-type')
+    if (responseType === 'blob' && response.ok) {
+      try {
+        return await response.blob()
+      } catch (error) {
+        if (isAbortError(error)) throw error
+        throw new ApiError({ kind: 'network', status: response.status, url, cause: error })
+      }
+    }
     let text = ''
     if (response.status !== 204 && response.status !== 205) {
       try {
