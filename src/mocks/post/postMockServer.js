@@ -17,10 +17,23 @@
  *   브라우저에서는 mockPostSource가 개발 인증 mock(M-1 /members/me)에 물어본다.
  * 권한: 수정은 작성자만(관리자도 불가) 403 AUTH_FORBIDDEN, 삭제는 작성자 또는 ADMIN. 검사 순서: 인증 → 본문 → 404 → 403 → 품목.
  *
+ * SCRUM-35 추가 (BE scrum-32 PostImageController·PostImageService·PostLikeController·CommentController·MemberSearchController 규칙):
+ *   POST   /post-images                         P-3 multipart file → 201 { imageId, url(미리보기 경로), expiresAt } + Location
+ *   DELETE /post-images/{id}                    P-9 204 / 404 IMAGE_NOT_FOUND / 409 IMAGE_ALREADY_ATTACHED
+ *   GET    /post-images/{id}/preview            업로더 본인의 만료 전 임시만 200 바이트 (Bearer 필요)
+ *   GET    /post-images/{id}/content            살아 있는 글에 첨부된 것만 200 바이트 (공개)
+ *   POST   /posts (imageIds) · PATCH /posts/{id} (imageIds)   본인 만료 전 임시 또는 그 글의 현재 첨부만, 그 외 404 (변경 없음)
+ *   POST/DELETE /posts/{id}/likes               P-7 201 LikeResult / 409 ALREADY_LIKED, P-8 204 / 404 LIKE_NOT_FOUND
+ *   GET/POST /posts/{id}/comments, DELETE /posts/{id}/comments/{cid}   R-1~R-3
+ *   GET    /members?nickname&size               M-14 활성 회원 닉네임 접두 검색 (회원 전용)
+ *   파일 검증: 빈 파일·시그니처가 JPEG·PNG·WebP가 아님 400 INVALID_IMAGE, 20,000,000바이트 초과 413 (선언 형식은 보지 않음).
+ *
  * mock 가정(명세·BE에서 확인하지 않은 부분, 테스트로 고정하지 않음):
  *   - keyword는 대소문자를 구분하지 않는 부분 일치(BE는 MySQL LIKE, 기본 collation 가정).
  *   - JSON 1.0과 1은 JS에서 구분할 수 없어 정수로 받는다(BE는 1.0 거부).
- *   - 조회수 증가·좋아요·팔로우·이미지는 다루지 않는다(isLiked·author.isFollowing은 false, images []).
+ *   - 조회수 증가·팔로우는 다루지 않는다(author.isFollowing은 false).
+ *   - 첨부 이미지 images[].url·thumbnailUrl은 브라우저 메모리 Blob의 object URL이다(실제 BE는 API origin의 /content 경로).
+ *     <img src>가 개발 서버로 가지 않게 하려는 mock 전용 처리다. 저장은 탭 메모리뿐이다.
  */
 export const MOCK_POST_MARKER = 'AGRIHUNGRY_DEV_MOCK_POST'
 
@@ -56,6 +69,14 @@ const PROBLEMS = {
   POST_NOT_FOUND: [404, 'Not Found', '게시글을 찾을 수 없습니다.'],
   ITEM_NOT_FOUND: [404, 'Not Found', '품목을 찾을 수 없습니다.'],
   IMAGE_NOT_FOUND: [404, 'Not Found', '이미지를 찾을 수 없습니다.'],
+  IMAGE_ALREADY_ATTACHED: [409, 'Conflict', '이미 게시글에 첨부된 이미지입니다.'],
+  INVALID_IMAGE: [400, 'Bad Request', '올바른 이미지 파일이 아닙니다.'],
+  IMAGE_TOO_LARGE: [413, 'Content Too Large', '이미지 파일이 너무 큽니다.'],
+  IMAGE_STORAGE_UNAVAILABLE: [503, 'Service Unavailable', 'mock-internal: image storage unavailable'],
+  ALREADY_LIKED: [409, 'Conflict', '이미 좋아요한 게시글입니다.'],
+  LIKE_NOT_FOUND: [404, 'Not Found', '좋아요하지 않은 게시글입니다.'],
+  COMMENT_NOT_FOUND: [404, 'Not Found', '댓글을 찾을 수 없습니다.'],
+  MEMBER_NOT_FOUND: [404, 'Not Found', '회원을 찾을 수 없습니다.'],
   INTERNAL_ERROR: [500, 'Internal Server Error', '서버 오류가 발생했습니다.'],
   // detail에 내부 정보를 일부러 넣어 화면이 서버 원문을 노출하지 않는지 확인한다.
   AUTH_STATE_UNAVAILABLE: [503, 'Service Unavailable', 'mock-internal: post auth state unavailable'],
@@ -247,7 +268,47 @@ function seed() {
   const edited = posts.find((p) => p.postId === 22)
   edited.updatedAt = edited.createdAt + HOUR
   edited.edited = true
-  return { members, posts }
+
+  // 댓글: 글마다 commentCount개(살아 있는 댓글 수와 같게). 23번은 언급·삭제 자리·탈퇴 작성자 확인용.
+  const comments = []
+  let commentId = 0
+  const addComment = (postId, memberId, content, at, extra = {}) => {
+    commentId += 1
+    comments.push({ commentId, postId, memberId, content, mentions: [], deleted: false, createdAt: at, ...extra })
+  }
+  for (const post of posts) {
+    if (post.postId === 23) continue
+    for (let i = 0; i < post.commentCount; i += 1) {
+      addComment(post.postId, authors[(post.postId + i) % 3], `임시 댓글 ${i + 1}입니다.`, post.createdAt + (i + 1) * 60_000)
+    }
+  }
+  const p23 = posts.find((p) => p.postId === 23)
+  addComment(23, QUIET, '저도 같은 증상이 있었어요. @농부김씨 님 사진 있나요?', p23.createdAt + 60_000, { mentions: [OTHER] })
+  addComment(23, OWNER, '삭제될 댓글', p23.createdAt + 120_000, { deleted: true })
+  addComment(23, WITHDRAWN, '탈퇴 회원의 댓글입니다.', p23.createdAt + 180_000)
+  addComment(23, OTHER, '난황유를 써 보세요.', p23.createdAt + 240_000)
+  p23.commentCount = 3
+  return { members, posts, comments, images: new Map(), likes: new Set() }
+}
+
+// ---------------------------------------------------------------- 이미지 (BE ImageFormat.sniff·ImageUploadValidator)
+
+export const MOCK_IMAGE_MAX_BYTES = 20_000_000
+const TEMP_TTL_MS = 24 * HOUR
+
+/** 앞 바이트 시그니처로 형식 판정. 선언 Content-Type·파일 이름은 보지 않는다. */
+export function sniffImage(bytes) {
+  const b = (i) => bytes[i]
+  if (bytes.length >= 3 && b(0) === 0xff && b(1) === 0xd8 && b(2) === 0xff) return 'image/jpeg'
+  if (
+    bytes.length >= 8 &&
+    [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((v, i) => b(i) === v)
+  ) {
+    return 'image/png'
+  }
+  const ascii = (from, to) => String.fromCharCode(...bytes.slice(from, to))
+  if (bytes.length >= 12 && ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WEBP') return 'image/webp'
+  return null
 }
 
 // ---------------------------------------------------------------- HTTP 도우미
@@ -321,14 +382,259 @@ export function createPostMockServer(options = {}) {
       : { memberId: m.memberId, nickname: m.nickname, profileImageUrl: m.profileImageUrl, withdrawn: false }
   }
 
+  // ---- 이미지 상태
+  let imageSeq = 0
+  const attachedOf = (postId) =>
+    [...data.images.values()].filter((img) => img.postId === postId).sort((a, b) => a.position - b.position)
+  /** 첨부 이미지 표시 주소: mock은 메모리 Blob의 object URL (BE는 API origin /content) */
+  function contentUrl(img) {
+    if (img.objectUrl === undefined) {
+      img.objectUrl = typeof URL.createObjectURL === 'function' ? URL.createObjectURL(img.blob) : null
+    }
+    return img.objectUrl
+  }
+  const isLiveTemporary = (img, memberId) =>
+    img.postId === null && img.memberId === memberId && img.expiresAt > now()
+  /** 화면 순서대로 position 1~ (임시 → 첨부, expiresAt 없음) */
+  function attach(postId, images) {
+    images.forEach((img, i) => Object.assign(img, { postId, position: i + 1, expiresAt: null }))
+  }
+  function detach(img) {
+    if (img.objectUrl) URL.revokeObjectURL?.(img.objectUrl)
+    data.images.delete(img.imageId)
+  }
+  const imageBytes = (img) =>
+    new Response(img.blob, {
+      status: 200,
+      headers: { 'Content-Type': img.contentType, 'Content-Length': String(img.size), 'X-Content-Type-Options': 'nosniff' },
+    })
+
+  async function routeImages(method, path, init, instance) {
+    const m = path.match(/^\/post-images(?:\/(\d+)(\/preview|\/content)?)?$/)
+    if (!m) return problem('RESOURCE_NOT_FOUND', instance)
+    const imageId = m[1] ? Number(m[1]) : null
+    const sub = m[2] ?? null
+    const img = imageId === null ? null : data.images.get(imageId)
+
+    if (sub === '/content') {
+      if (method !== 'GET') return problem('RESOURCE_NOT_FOUND', instance)
+      // 공개: 살아 있는 글에 첨부된 것만
+      return img && img.postId !== null && findLive(img.postId) ? imageBytes(img) : problem('IMAGE_NOT_FOUND', instance)
+    }
+    const allowed = imageId === null ? method === 'POST' : sub === '/preview' ? method === 'GET' : method === 'DELETE'
+    if (!allowed) return problem('RESOURCE_NOT_FOUND', instance)
+
+    const auth = await resolveViewer(new Headers(init.headers), init.signal)
+    if (auth.problem) return problem(auth.problem, instance)
+    if (auth.viewer === null) return problem('AUTH_UNAUTHORIZED', instance)
+    const { viewer } = auth
+
+    if (sub === '/preview') {
+      return img && isLiveTemporary(img, viewer.memberId) ? imageBytes(img) : problem('IMAGE_NOT_FOUND', instance)
+    }
+    if (method === 'DELETE') {
+      if (!img || img.memberId !== viewer.memberId) return problem('IMAGE_NOT_FOUND', instance)
+      if (img.postId !== null) return problem('IMAGE_ALREADY_ATTACHED', instance)
+      if (img.expiresAt <= now()) return problem('IMAGE_NOT_FOUND', instance)
+      detach(img)
+      return new Response(null, { status: 204 })
+    }
+    // P-3 multipart file
+    const file = typeof FormData !== 'undefined' && init.body instanceof FormData ? init.body.get('file') : null
+    if (!(file instanceof Blob) || file.size === 0) return problem('INVALID_IMAGE', instance)
+    if (file.size > MOCK_IMAGE_MAX_BYTES) return problem('IMAGE_TOO_LARGE', instance)
+    const head = new Uint8Array(await file.slice(0, 12).arrayBuffer())
+    const contentType = sniffImage(head)
+    if (!contentType) return problem('INVALID_IMAGE', instance)
+    imageSeq += 1
+    const id = 9000 + imageSeq
+    const expiresAt = now() + TEMP_TTL_MS
+    data.images.set(id, {
+      imageId: id,
+      memberId: viewer.memberId,
+      blob: new Blob([file], { type: contentType }),
+      contentType,
+      size: file.size,
+      postId: null,
+      position: null,
+      expiresAt,
+    })
+    const url = `${basePath}/post-images/${id}/preview`
+    return json(201, { imageId: id, url, expiresAt: kst(expiresAt) }, { ...PRIVATE, Location: url })
+  }
+
+  // ---- 좋아요 (P-7·P-8)
+  async function routeLikes(method, postId, init, instance) {
+    if (method !== 'POST' && method !== 'DELETE') return problem('RESOURCE_NOT_FOUND', instance)
+    const auth = await resolveViewer(new Headers(init.headers), init.signal)
+    if (auth.problem) return problem(auth.problem, instance)
+    if (auth.viewer === null) return problem('AUTH_UNAUTHORIZED', instance)
+    const post = findLive(postId)
+    if (!post) return problem('POST_NOT_FOUND', instance)
+    const key = `${postId}:${auth.viewer.memberId}`
+    if (method === 'POST') {
+      if (data.likes.has(key)) return problem('ALREADY_LIKED', instance)
+      data.likes.add(key)
+      post.likeCount += 1
+      return json(
+        201,
+        { postId, isLiked: true, likeCount: post.likeCount },
+        { ...PRIVATE, Location: `${basePath}/posts/${postId}/likes` },
+      )
+    }
+    if (!data.likes.delete(key)) return problem('LIKE_NOT_FOUND', instance)
+    post.likeCount = Math.max(0, post.likeCount - 1)
+    return new Response(null, { status: 204 })
+  }
+
+  // ---- 댓글 (R-1~R-3)
+  function commentResponse(c, viewer) {
+    if (c.deleted) {
+      return { commentId: c.commentId, author: null, content: null, mentions: [], deleted: true, isMine: false, canDelete: false, createdAt: kst(c.createdAt) }
+    }
+    const author = authorOf(c.memberId)
+    const mine = viewer !== null && !author.withdrawn && viewer.memberId === c.memberId
+    return {
+      commentId: c.commentId,
+      author,
+      content: c.content,
+      mentions: c.mentions.map((id) => {
+        const a = authorOf(id)
+        return { memberId: a.memberId, nickname: a.nickname }
+      }),
+      deleted: false,
+      isMine: mine,
+      canDelete: mine || viewer?.role === 'ADMIN',
+      createdAt: kst(c.createdAt),
+    }
+  }
+
+  async function routeComments(method, postId, commentIdRaw, query, init, instance) {
+    if (commentIdRaw !== null ? method !== 'DELETE' : !['GET', 'POST'].includes(method)) {
+      return problem('RESOURCE_NOT_FOUND', instance)
+    }
+    const auth = await resolveViewer(new Headers(init.headers), init.signal)
+    if (auth.problem) return problem(auth.problem, instance)
+    const { viewer } = auth
+    const ofPost = () =>
+      data.comments.filter((c) => c.postId === postId).sort((a, b) => a.createdAt - b.createdAt || a.commentId - b.commentId)
+
+    if (method === 'GET') {
+      const errors = []
+      const rawPage = query.get('page')
+      const page = rawPage === null ? 1 : Number(rawPage)
+      if (!Number.isInteger(page) || page < 1) errors.push({ field: 'page', message: 'page는 1 이상이어야 합니다.' })
+      const rawSize = query.get('size')
+      const size = rawSize === null ? 20 : Number(rawSize)
+      if (!Number.isInteger(size) || size < 1 || size > 100) errors.push({ field: 'size', message: 'size는 1~100이어야 합니다.' })
+      if (errors.length) return problem('INVALID_INPUT', instance, errors)
+      if (!findLive(postId)) return problem('POST_NOT_FOUND', instance)
+      const rows = ofPost()
+      const start = (page - 1) * size
+      return json(
+        200,
+        {
+          content: rows.slice(start, start + size).map((c) => commentResponse(c, viewer)),
+          page,
+          size,
+          totalElements: rows.length,
+          totalPages: Math.ceil(rows.length / size),
+        },
+        PRIVATE,
+      )
+    }
+    if (viewer === null) return problem('AUTH_UNAUTHORIZED', instance)
+
+    if (method === 'DELETE') {
+      if (!/^\d+$/.test(commentIdRaw)) return problem('INVALID_INPUT', instance)
+      const post = findLive(postId)
+      if (!post) return problem('POST_NOT_FOUND', instance)
+      const comment = data.comments.find((c) => c.postId === postId && c.commentId === Number(commentIdRaw) && !c.deleted)
+      if (!comment) return problem('COMMENT_NOT_FOUND', instance)
+      if (comment.memberId !== viewer.memberId && viewer.role !== 'ADMIN') return problem('AUTH_FORBIDDEN', instance)
+      comment.deleted = true
+      post.commentCount = Math.max(0, post.commentCount - 1)
+      return new Response(null, { status: 204 })
+    }
+
+    // POST
+    const body = readBody(init)
+    if (body === null) return problem('INVALID_INPUT', instance)
+    const errors = []
+    let content = null
+    if (body.content === undefined || body.content === null) errors.push({ field: 'content', message: 'content는 필수입니다.' })
+    else if (typeof body.content !== 'string') errors.push({ field: 'content', message: 'content는 문자열이어야 합니다.' })
+    else {
+      content = normalizeNewlines(body.content)
+      const cps = codePoints(content)
+      if (cps.every(isSpaceCp)) errors.push({ field: 'content', message: '댓글은 비어 있을 수 없습니다.' })
+      else if (cps.some((ch) => ch === '\u0000' || /^[\ud800-\udfff]$/.test(ch))) {
+        errors.push({ field: 'content', message: '댓글에 허용되지 않는 문자가 있습니다.' })
+      } else if (cps.length > 500) errors.push({ field: 'content', message: '댓글은 1~500자입니다.' })
+    }
+    const mentions = []
+    if (body.mentionMemberIds !== undefined && body.mentionMemberIds !== null) {
+      if (!Array.isArray(body.mentionMemberIds) || !body.mentionMemberIds.every((v) => Number.isSafeInteger(v) && v > 0)) {
+        errors.push({ field: 'mentionMemberIds', message: 'mentionMemberIds는 양의 정수 배열이어야 합니다.' })
+      } else {
+        for (const id of body.mentionMemberIds) if (!mentions.includes(id)) mentions.push(id)
+      }
+    }
+    if (errors.length) return problem('INVALID_INPUT', instance, errors)
+    const post = findLive(postId)
+    if (!post) return problem('POST_NOT_FOUND', instance)
+    if (mentions.some((id) => !data.members.get(id) || data.members.get(id).withdrawn)) {
+      return problem('MEMBER_NOT_FOUND', instance)
+    }
+    const at = Math.max(now(), ...ofPost().map((c) => c.createdAt + 1))
+    const comment = {
+      commentId: Math.max(0, ...data.comments.map((c) => c.commentId)) + 1,
+      postId,
+      memberId: viewer.memberId,
+      content,
+      mentions,
+      deleted: false,
+      createdAt: at,
+    }
+    data.comments.push(comment)
+    post.commentCount += 1
+    return json(201, commentResponse(comment, viewer), {
+      ...PRIVATE,
+      Location: `${basePath}/posts/${postId}/comments/${comment.commentId}`,
+    })
+  }
+
+  // ---- 언급 자동완성 (M-14)
+  async function routeMemberSearch(method, query, init, instance) {
+    if (method !== 'GET') return problem('RESOURCE_NOT_FOUND', instance)
+    const auth = await resolveViewer(new Headers(init.headers), init.signal)
+    if (auth.problem) return problem(auth.problem, instance)
+    if (auth.viewer === null) return problem('AUTH_UNAUTHORIZED', instance)
+    const errors = []
+    const prefix = (query.get('nickname') ?? '').trim()
+    if (!prefix) errors.push({ field: 'nickname', message: 'nickname은 필수입니다.' })
+    else if (codePoints(prefix).length > 12) errors.push({ field: 'nickname', message: 'nickname은 12자 이하여야 합니다.' })
+    const rawSize = query.get('size')
+    const size = rawSize === null ? 10 : Number(rawSize)
+    if (!Number.isInteger(size) || size < 1 || size > 10) errors.push({ field: 'size', message: 'size는 1~10이어야 합니다.' })
+    if (errors.length) return problem('INVALID_INPUT', instance, errors)
+    const content = [...data.members.values()]
+      .filter((m) => !m.withdrawn && m.nickname.toLowerCase().startsWith(prefix.toLowerCase()))
+      .sort((a, b) => a.nickname.localeCompare(b.nickname) || a.memberId - b.memberId)
+      .slice(0, size)
+      .map(({ memberId, nickname, profileImageUrl }) => ({ memberId, nickname, profileImageUrl }))
+    return json(200, { content }, PRIVATE)
+  }
+
   function summary(p) {
+    const first = attachedOf(p.postId)[0]
     return {
       postId: p.postId,
       category: p.category,
       item: itemRef(p.itemId),
       title: p.title,
       excerpt: excerptOf(p.content),
-      thumbnailUrl: null,
+      thumbnailUrl: first ? contentUrl(first) : null,
       author: authorOf(p.memberId),
       viewCount: p.viewCount,
       likeCount: p.likeCount,
@@ -350,12 +656,12 @@ export function createPostMockServer(options = {}) {
       item: itemRef(p.itemId),
       title: p.title,
       content: p.content,
-      images: [],
+      images: attachedOf(p.postId).map((img) => ({ imageId: img.imageId, url: contentUrl(img) })),
       author: { ...authorOf(p.memberId), isFollowing: false },
       viewCount: p.viewCount,
       likeCount: p.likeCount,
       commentCount: p.commentCount,
-      isLiked: false,
+      isLiked: viewer !== null && data.likes.has(`${p.postId}:${viewer.memberId}`),
       isMine: mine,
       canDelete: mine || admin,
       edited: p.edited,
@@ -433,6 +739,14 @@ export function createPostMockServer(options = {}) {
   }
 
   async function route(method, path, query, init, instance) {
+    if (path === '/post-images' || path.startsWith('/post-images/')) return routeImages(method, path, init, instance)
+    if (path === '/members') return routeMemberSearch(method, query, init, instance)
+    const sub = path.match(/^\/posts\/(\d+)\/(likes|comments)(?:\/([^/]+))?$/)
+    if (sub) {
+      const postId = Number(sub[1])
+      if (sub[2] === 'likes') return sub[3] === undefined ? routeLikes(method, postId, init, instance) : problem('RESOURCE_NOT_FOUND', instance)
+      return routeComments(method, postId, sub[3] ?? null, query, init, instance)
+    }
     if (path === '/posts') {
       if (method === 'GET') return list(query, instance)
       if (method !== 'POST') return problem('RESOURCE_NOT_FOUND', instance)
@@ -471,7 +785,10 @@ export function createPostMockServer(options = {}) {
       if (parsed.errors) return problem('INVALID_INPUT', instance, parsed.errors)
       const { command } = parsed
       if (command.itemId !== null && !itemRef(command.itemId)) return problem('ITEM_NOT_FOUND', instance)
-      if (command.imageIds.length) return problem('IMAGE_NOT_FOUND', instance) // W18 전에는 붙일 이미지가 없다
+      const toAttach = command.imageIds.map((id) => data.images.get(id))
+      if (toAttach.some((img) => !img || !isLiveTemporary(img, viewer.memberId))) {
+        return problem('IMAGE_NOT_FOUND', instance) // 글 변경 전체 롤백(아무것도 만들지 않음)
+      }
       const at = Math.max(now(), ...data.posts.map((p) => p.createdAt))
       const post = {
         postId: Math.max(0, ...data.posts.map((p) => p.postId)) + 1,
@@ -489,6 +806,7 @@ export function createPostMockServer(options = {}) {
         deleted: false,
       }
       data.posts.push(post)
+      attach(post.postId, toAttach)
       return json(201, detail(post, viewer), { ...PRIVATE, Location: `${basePath}/posts/${post.postId}` })
     }
 
@@ -508,8 +826,20 @@ export function createPostMockServer(options = {}) {
     if (command.itemIdPresent && next.itemId !== null && !itemRef(next.itemId)) {
       return problem('ITEM_NOT_FOUND', instance)
     }
-    if (command.imageIds !== null && command.imageIds.length) return problem('IMAGE_NOT_FOUND', instance)
-    const changed = Object.keys(next).some((k) => next[k] !== post[k])
+    let imagesChanged = false
+    if (command.imageIds !== null) {
+      const requested = command.imageIds.map((id) => data.images.get(id))
+      if (requested.some((img) => !img || !(img.postId === post.postId || isLiveTemporary(img, viewer.memberId)))) {
+        return problem('IMAGE_NOT_FOUND', instance)
+      }
+      const before = attachedOf(post.postId).map((img) => img.imageId)
+      imagesChanged = before.length !== command.imageIds.length || before.some((id, i) => id !== command.imageIds[i])
+      for (const img of attachedOf(post.postId)) {
+        if (!command.imageIds.includes(img.imageId)) detach(img)
+      }
+      attach(post.postId, requested)
+    }
+    const changed = Object.keys(next).some((k) => next[k] !== post[k]) || imagesChanged
     if (changed) {
       Object.assign(post, next, { updatedAt: Math.max(now(), post.createdAt), edited: true })
     }
@@ -542,5 +872,11 @@ export function createPostMockServer(options = {}) {
     }
   }
 
-  return { marker: MOCK_POST_MARKER, basePath, fetch: mockFetch, log, data, failNext }
+  /** 임시 업로드를 바로 만료시킨다 (24시간 경과 확인용) */
+  function expireImage(imageId) {
+    const img = data.images.get(imageId)
+    if (img && img.postId === null) img.expiresAt = now()
+  }
+
+  return { marker: MOCK_POST_MARKER, basePath, fetch: mockFetch, log, data, failNext, expireImage }
 }

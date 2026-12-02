@@ -1,0 +1,151 @@
+/**
+ * 게시글 반응 계약 (SCRUM-35 FE): 좋아요 P-7·P-8, 댓글 R-1~R-3, 언급 자동완성 M-14.
+ *
+ * BE 근거 (agrihungry-back-spring scrum-32):
+ * - PostLikeController: POST /posts/{id}/likes → 201 { postId, isLiked: true, likeCount }, 409 ALREADY_LIKED.
+ *   DELETE → 204, 404 LIKE_NOT_FOUND. 둘 다 인증 필수, 삭제된 글 404 POST_NOT_FOUND.
+ * - CommentController·CommentRequestParser·CommentResponse·CommentService:
+ *   GET /posts/{id}/comments?page&size (선택 인증, page 1부터, size 기본 20·최대 100, createdAt·commentId 오름차순)
+ *     → Page<{ commentId, author: AuthorSummary|null, content|null, mentions: [{memberId|null, nickname}], deleted, isMine, canDelete, createdAt }>
+ *     삭제 댓글은 자리 유지(author·content null, mentions []).
+ *   POST { content, mentionMemberIds? } → 201 CommentResponse. content: CRLF·CR→LF 후 1~500 코드포인트, 공백만·NUL·짝 없는 서로게이트 400.
+ *     언급 중 미존재·탈퇴 회원이 있으면 404 MEMBER_NOT_FOUND(아무것도 저장 안 함).
+ *   DELETE /comments/{commentId} → 204, 작성자 또는 ADMIN(403 AUTH_FORBIDDEN), 404 COMMENT_NOT_FOUND.
+ * - MemberSearchController (M-14): GET /members?nickname=&size= (회원 전용) → { content: [{ memberId, nickname, profileImageUrl }] }
+ *   nickname 앞뒤 공백 제거 후 1~12자(밖이면 400), size 1~10. 닉네임 규칙 밖 문자는 400이 아니라 빈 목록.
+ *
+ * 공유: BE에 공유 API가 없다. 상세 화면 주소(/board/posts/{id})를 복사하는 FE 동작만 둔다.
+ *
+ * Node 테스트에서 직접 import 하므로 vue·별칭(@/) 없이 상대 경로만 쓴다.
+ */
+import { ApiError } from '../../api/ApiError.js'
+import { codePointLength, isBlankText, normalizeNewlines } from './postContract.js'
+
+export const COMMENT_CONTENT_MAX = 500
+export const COMMENT_PAGE_SIZE = 20
+export const MENTION_NICKNAME_MAX = 12
+export const MENTION_SEARCH_SIZE = 10
+
+const DISALLOWED = /\u0000|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/
+
+/** 댓글 본문 검사 (D09). 정상이면 null, 아니면 화면 문구 */
+export function validateCommentContent(raw) {
+  const value = normalizeNewlines(raw)
+  if (isBlankText(value)) return '댓글을 입력해 주세요.'
+  if (DISALLOWED.test(value)) return '댓글에 사용할 수 없는 문자가 있습니다.'
+  if (codePointLength(value) > COMMENT_CONTENT_MAX) return `댓글은 ${COMMENT_CONTENT_MAX}자 이하로 입력해 주세요.`
+  return null
+}
+
+/**
+ * R-2 본문. 선택한 언급 중 본문에 `@닉네임`이 아직 남아 있는 회원만 보낸다(중복 제거, 처음 순서 유지).
+ * @param {string} content
+ * @param {{ memberId: number, nickname: string }[]} selected
+ */
+export function buildCommentBody(content, selected = []) {
+  const text = normalizeNewlines(content)
+  const ids = []
+  for (const m of selected) {
+    if (!ids.includes(m.memberId) && text.includes(`@${m.nickname}`)) ids.push(m.memberId)
+  }
+  const body = { content: text }
+  if (ids.length) body.mentionMemberIds = ids
+  return body
+}
+
+/**
+ * 입력 중인 언급 접두어: 커서 바로 앞이 `@접두어`(공백 없음)일 때 { start, prefix }. 아니면 null.
+ * 접두어는 1~12자일 때만 검색한다(M-14 범위).
+ */
+export function mentionQueryAt(text, caret) {
+  const before = String(text ?? '').slice(0, caret)
+  const match = /(^|\s)@([^\s@]{1,12})$/u.exec(before)
+  if (!match) return null
+  const prefix = match[2]
+  if (codePointLength(prefix) > MENTION_NICKNAME_MAX) return null
+  return { start: before.length - prefix.length - 1, prefix }
+}
+
+/** `@접두어`를 `@닉네임 `으로 바꾼다 → { text, caret } */
+export function applyMention(text, query, caret, nickname) {
+  const head = text.slice(0, query.start)
+  const tail = text.slice(caret)
+  const inserted = `@${nickname} `
+  return { text: head + inserted + tail, caret: head.length + inserted.length }
+}
+
+function invalid(message) {
+  return new ApiError({ kind: 'parse', status: 200, cause: new TypeError(message) })
+}
+const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
+const isPositiveId = (v) => Number.isSafeInteger(v) && v > 0
+const isDateTime = (v) => typeof v === 'string' && !Number.isNaN(Date.parse(v))
+const isAuthorSummary = (v) =>
+  isObject(v) &&
+  (v.memberId === null || isPositiveId(v.memberId)) &&
+  typeof v.nickname === 'string' &&
+  (v.profileImageUrl === null || typeof v.profileImageUrl === 'string') &&
+  typeof v.withdrawn === 'boolean'
+const isMention = (v) => isObject(v) && (v.memberId === null || isPositiveId(v.memberId)) && typeof v.nickname === 'string'
+
+/** P-7 LikeResult */
+export function assertLikeResult(raw) {
+  if (!isObject(raw) || !isPositiveId(raw.postId) || raw.isLiked !== true || !(Number.isSafeInteger(raw.likeCount) && raw.likeCount >= 0)) {
+    throw invalid('LikeResult 형식이 올바르지 않습니다.')
+  }
+  return raw
+}
+
+/** R-1·R-2 CommentResponse */
+export function assertComment(raw) {
+  const base =
+    isObject(raw) &&
+    isPositiveId(raw.commentId) &&
+    typeof raw.deleted === 'boolean' &&
+    typeof raw.isMine === 'boolean' &&
+    typeof raw.canDelete === 'boolean' &&
+    Array.isArray(raw.mentions) &&
+    raw.mentions.every(isMention) &&
+    isDateTime(raw.createdAt)
+  const body = raw?.deleted
+    ? raw.author === null && raw.content === null
+    : isAuthorSummary(raw?.author) && typeof raw?.content === 'string'
+  if (!base || !body) throw invalid('CommentResponse 형식이 올바르지 않습니다.')
+  return raw
+}
+
+/** M-14 MemberSearchResponse */
+export function assertMemberSearch(raw) {
+  if (
+    !isObject(raw) ||
+    !Array.isArray(raw.content) ||
+    !raw.content.every(
+      (m) =>
+        isObject(m) &&
+        isPositiveId(m.memberId) &&
+        typeof m.nickname === 'string' &&
+        (m.profileImageUrl === null || typeof m.profileImageUrl === 'string'),
+    )
+  ) {
+    throw invalid('MemberSearchResponse 형식이 올바르지 않습니다.')
+  }
+  return raw.content
+}
+
+/** 서버 오류 → 댓글 작성 화면 문구 (서버 원문 미표시). null이면 공통 ApiErrorState로 표시 */
+export function describeCommentError(error) {
+  if (error?.status === 400 && error.errors?.some((e) => e.field === 'content')) {
+    return `댓글을 확인해 주세요. 공백만 입력할 수 없고 ${COMMENT_CONTENT_MAX}자 이하여야 합니다.`
+  }
+  if (error?.status === 400 && error.errors?.some((e) => e.field === 'mentionMemberIds')) {
+    return '언급한 회원을 다시 선택해 주세요.'
+  }
+  if (error?.code === 'MEMBER_NOT_FOUND') return '언급한 회원 중 찾을 수 없는 회원이 있습니다. 언급을 다시 선택해 주세요.'
+  if (error?.code === 'COMMENT_NOT_FOUND') return '이미 삭제되었거나 찾을 수 없는 댓글입니다.'
+  return null
+}
+
+/** 공유용 상세 주소 (목록 필터 query 없이) */
+export function postShareUrl(origin, postId) {
+  return `${String(origin).replace(/\/+$/, '')}/board/posts/${postId}`
+}

@@ -7,13 +7,16 @@ import AsyncContent from '@/components/common/AsyncContent.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import { useAuthState } from '@/auth/appSession'
 import { waitForAuthSettled } from '@/features/posts/authReady'
+import PostComments from '@/components/board/PostComments.vue'
 import { CATEGORY_LABELS, formatPostDateTime, pickListQuery } from '@/features/posts/postContract'
+import { postShareUrl } from '@/features/posts/reactionContract'
 import { loadPostSource, setPostFlash, takePostFlash } from '@/features/posts/postSource'
 
 /**
  * C 게시글 상세 (P-2, 선택 인증). 이전 글 = 더 오래된 글, 다음 글 = 더 새로운 글 (없으면 비활성).
  * 목록 필터 query를 그대로 받아 목록 복귀·이전/다음 이동·수정 화면에 넘긴다.
  * 수정 링크는 isMine, 삭제 버튼은 canDelete일 때만 보인다. 최종 권한은 서버가 판단한다(403 AUTH_FORBIDDEN 표시).
+ * SCRUM-35: 첨부 이미지(공개 /content 주소), 좋아요 P-7·P-8, 댓글 R-1~R-3(PostComments), 공유(주소 복사, BE API 없음).
  */
 const route = useRoute()
 const router = useRouter()
@@ -68,8 +71,62 @@ watch(postId, () => {
   if (route.name !== 'post-detail') return
   confirming.value = false
   deleteError.value = null
+  likeError.value = null
+  shareMessage.value = ''
   load()
 })
+
+// 좋아요 (P-7·P-8). P-8은 204라 개수는 화면에서 1 줄인다(다음 조회 때 서버 값으로 맞춰짐).
+const liking = ref(false)
+const likeError = shallowRef(null)
+const likeMessage = ref('')
+const isAuthenticated = computed(() => auth.value.status === 'authenticated')
+
+async function toggleLike() {
+  const current = post.value
+  if (!current || liking.value) return
+  liking.value = true
+  likeError.value = null
+  likeMessage.value = ''
+  try {
+    if (current.isLiked) {
+      await source.value.api.unlike(current.postId)
+      post.value = { ...current, isLiked: false, likeCount: Math.max(0, current.likeCount - 1) }
+      likeMessage.value = '좋아요를 취소했습니다.'
+    } else {
+      const result = await source.value.api.like(current.postId)
+      post.value = { ...current, isLiked: true, likeCount: result.likeCount }
+      likeMessage.value = '좋아요를 눌렀습니다.'
+    }
+  } catch (err) {
+    // 다른 탭 등에서 이미 바뀐 상태: 서버 상태에 맞춘다(개수는 다음 조회 때 맞춰짐).
+    if (err?.code === 'ALREADY_LIKED') post.value = { ...current, isLiked: true }
+    else if (err?.code === 'LIKE_NOT_FOUND') post.value = { ...current, isLiked: false }
+    else likeError.value = err
+  } finally {
+    liking.value = false
+  }
+}
+
+// 공유: 목록 필터 없이 상세 주소만 복사한다. 클립보드를 쓸 수 없으면 주소를 보여 주고 직접 복사하게 한다.
+const shareMessage = ref('')
+const shareUrl = computed(() => (post.value ? postShareUrl(window.location.origin, post.value.postId) : ''))
+const shareFallback = ref(false)
+async function copyShareLink() {
+  shareFallback.value = false
+  try {
+    await navigator.clipboard.writeText(shareUrl.value)
+    shareMessage.value = '글 주소를 복사했습니다.'
+  } catch {
+    shareFallback.value = true
+    shareMessage.value = '주소를 자동으로 복사하지 못했습니다. 아래 주소를 직접 복사해 주세요.'
+  }
+}
+
+/** 댓글 작성·삭제 뒤 글의 댓글 수를 맞춘다 */
+function onCommentCount(delta) {
+  if (post.value) post.value = { ...post.value, commentCount: Math.max(0, post.value.commentCount + delta) }
+}
 watch(
   () => auth.value.status,
   (next, prev) => {
@@ -143,6 +200,45 @@ async function onDelete() {
           <p class="post-card__stats">조회 {{ p.viewCount }} · 좋아요 {{ p.likeCount }} · 댓글 {{ p.commentCount }}</p>
           <div class="post-content">{{ p.content }}</div>
 
+          <ul v-if="p.images.length" class="post-gallery" aria-label="첨부 이미지">
+            <li v-for="(img, i) in p.images" :key="img.imageId">
+              <img v-if="img.url" :src="img.url" :alt="`첨부 이미지 ${i + 1}`" loading="lazy" />
+              <span v-else class="muted">이미지를 표시할 수 없습니다</span>
+            </li>
+          </ul>
+
+          <div class="toolbar post-reactions">
+            <button
+              v-if="isAuthenticated"
+              type="button"
+              class="button"
+              :class="{ 'button--secondary': !p.isLiked }"
+              :aria-pressed="p.isLiked ? 'true' : 'false'"
+              :disabled="liking"
+              @click="toggleLike"
+            >
+              {{ p.isLiked ? '♥ 좋아요 취소' : '♡ 좋아요' }} ({{ p.likeCount }})
+            </button>
+            <RouterLink v-else class="button button--secondary" :to="{ name: 'login' }">
+              로그인하고 좋아요
+            </RouterLink>
+            <button type="button" class="button button--secondary" @click="copyShareLink">공유 (주소 복사)</button>
+          </div>
+          <p class="visually-hidden" role="status">{{ likeMessage }}</p>
+          <p v-if="shareMessage" class="field-hint" role="status">{{ shareMessage }}</p>
+          <input
+            v-if="shareFallback"
+            class="input"
+            type="text"
+            readonly
+            :value="shareUrl"
+            aria-label="공유할 글 주소"
+            @focus="$event.target.select()"
+          />
+          <div v-if="likeError" class="post-action-error">
+            <ApiErrorState :error="likeError" :retryable="false" />
+          </div>
+
           <div v-if="p.isMine || p.canDelete" class="toolbar post-actions">
             <RouterLink
               v-if="p.isMine"
@@ -177,6 +273,14 @@ async function onDelete() {
             <ApiErrorState :error="deleteError" :retryable="false" />
           </div>
         </article>
+
+        <PostComments
+          :key="p.postId"
+          :api="source.api"
+          :post-id="p.postId"
+          :authenticated="isAuthenticated"
+          @count="onCommentCount"
+        />
 
         <nav class="post-siblings" aria-label="이전·다음 글">
           <RouterLink v-if="p.prevPost" class="post-sibling" :to="detailTo(p.prevPost.postId)">

@@ -834,6 +834,60 @@ a {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+/* SCRUM-35 첨부 이미지·반응·댓글 (확정 디자인 전 최소 배치) */
+.post-gallery {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 8px;
+}
+.post-gallery img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 6px;
+}
+.post-comments {
+  display: grid;
+  gap: 12px;
+}
+.post-comment-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.post-comment {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+.post-comment p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.mention-options {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+}
+.mention-options button {
+  width: 100%;
+  text-align: left;
+  padding: 6px 8px;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.mention-options button:hover,
+.mention-options button:focus-visible {
+  background: var(--color-border);
+}
 .post-actions,
 .post-confirm {
   padding-top: 12px;

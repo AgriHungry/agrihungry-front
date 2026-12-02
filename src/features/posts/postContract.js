@@ -3,7 +3,8 @@
  *
  * - P-1 목록: page 1부터, category FREE/PEST/CROP, itemId(양의 정수)·keyword(제목·본문) 선택, sort 3종.
  * - P-2 상세: prevPost = 더 오래된 글, nextPost = 더 새로운 글, 없으면 null (전체 목록 기준, 필터와 무관).
- * - P-4/P-5 본문: category, itemId?, title, content. 이미지는 이 화면 범위 밖이라 보내지 않는다.
+ * - P-4/P-5 본문: category, itemId?, title, content, imageIds?(SCRUM-35, 최대 5장, 화면 순서 = position).
+ *   P-4는 첨부가 있을 때만, P-5는 첨부 목록·순서가 바뀐 경우에만 imageIds를 보낸다(빈 배열 = 모두 해제).
  * - D09: CRLF·CR을 LF로 바꾼 뒤 유니코드 코드포인트로 센다. 제목 1~100, 본문 1~5000, 공백만 있는 값 거부.
  *   앞뒤 공백은 자르지 않는다(BE도 그대로 저장한다).
  *
@@ -86,23 +87,26 @@ export function validatePostForm(form) {
   return errors
 }
 
-/** P-4 요청 본문. 품목이 없으면 itemId를 생략한다. 이미지(imageIds)는 보내지 않는다. */
-export function buildCreateBody(form) {
+/** P-4 요청 본문. 품목이 없으면 itemId를, 첨부가 없으면 imageIds를 생략한다. */
+export function buildCreateBody(form, imageIds = []) {
   const body = {
     category: form.category,
     title: normalizeNewlines(form.title),
     content: normalizeNewlines(form.content),
   }
   if (isPositiveId(form.itemId)) body.itemId = form.itemId
+  if (imageIds.length) body.imageIds = [...imageIds]
   return body
 }
 
 /**
  * P-5 요청 본문: 바뀐 필드만 보낸다 (생략 = 유지).
  * itemId는 바뀐 경우에만 넣고, 품목 해제는 null로 보낸다. 바꾸지 않은 품목은 다시 검증받지 않도록 생략한다.
- * @param {{ category: string, item: { itemId: number } | null, title: string, content: string }} original P-2 응답
+ * imageIds를 주면(null 아님) 원래 images[]의 id·순서와 다를 때만 넣는다.
+ * @param {{ category: string, item: { itemId: number } | null, title: string, content: string, images?: { imageId: number }[] }} original P-2 응답
+ * @param {number[] | null} [imageIds]
  */
-export function buildPatchBody(original, form) {
+export function buildPatchBody(original, form, imageIds = null) {
   const body = {}
   if (form.category !== original.category) body.category = form.category
   const title = normalizeNewlines(form.title)
@@ -112,6 +116,10 @@ export function buildPatchBody(original, form) {
   const before = original.item?.itemId ?? null
   const after = isPositiveId(form.itemId) ? form.itemId : null
   if (after !== before) body.itemId = after
+  if (imageIds !== null) {
+    const was = (original.images ?? []).map((i) => i.imageId)
+    if (was.length !== imageIds.length || was.some((id, i) => id !== imageIds[i])) body.imageIds = [...imageIds]
+  }
   return body
 }
 
@@ -202,7 +210,8 @@ const isAuthorSummary = (v) =>
   typeof v.nickname === 'string' &&
   isStringOrNull(v.profileImageUrl) &&
   typeof v.withdrawn === 'boolean'
-const isImageRef = (v) => isObject(v) && isPositiveId(v.imageId) && typeof v.url === 'string'
+/** ImageRef: BE PostImageUrls는 API origin 설정이 비어 있으면 url null을 내린다(이미지 자리만 표시). */
+const isImageRef = (v) => isObject(v) && isPositiveId(v.imageId) && isStringOrNull(v.url)
 
 function hasSummaryCore(raw) {
   return (
