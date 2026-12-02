@@ -6,6 +6,7 @@ import { checkEmailAvailability, checkNicknameAvailability, setAuthFlash, signup
 import {
   PASSWORD_MIN_LENGTH,
   createAvailabilityCheck,
+  signupAgreements,
   signupErrorsFrom,
   validateAgreements,
   validateEmail,
@@ -19,7 +20,7 @@ import {
  */
 const router = useRouter()
 
-const form = reactive({ email: '', nickname: '', password: '', terms: false, privacy: false, marketing: false })
+const form = reactive({ email: '', nickname: '', password: '', terms: false, privacy: false })
 const touched = reactive({ email: false, nickname: false, password: false, agreements: false })
 const serverErrors = reactive({ email: '', nickname: '', password: '', agreements: '' })
 const formError = ref('')
@@ -134,7 +135,7 @@ async function onSubmit() {
     email: normalizedEmail.value,
     nickname: form.nickname,
     password: form.password,
-    agreements: { terms: form.terms, privacy: form.privacy, marketing: form.marketing },
+    agreements: signupAgreements(form),
   }
   try {
     // 확인하지 않았거나 입력이 바뀐 값은 제출 전에 다시 확인한다.
@@ -278,7 +279,6 @@ const describedBy = (id, message) => (message ? id : undefined)
             />
             개인정보 수집·이용 (필수)
           </label>
-          <label class="check"><input v-model="form.marketing" type="checkbox" name="marketing" /> 마케팅 정보 수신 (선택)</label>
           <p v-if="agreementsMessage" id="signup-agreements-msg" class="field-message field-message--error">
             {{ agreementsMessage }}
           </p>

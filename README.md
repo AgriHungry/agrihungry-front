@@ -459,6 +459,7 @@ API 명세 v2 §1(A-1~A-6)과 "FE 재발급 기준안"을 **개발용 mock으로
 - 회원가입: 이메일·닉네임은 blur/`중복 확인`에서 A-1/A-2 확인. 입력이 바뀌면 이전 결과·진행 중 요청을 무효화하고 늦은 응답은 버립니다.
   제출 시 확인되지 않은 값은 다시 확인, 제출 중 입력·버튼 비활성(중복 제출 방지). A-3의 `EMAIL_DUPLICATED`·`NICKNAME_DUPLICATED`·`TERMS_REQUIRED`·`INVALID_INPUT`은
   정해진 문구로 필드에 연결(서버 원문 미표시). 가입 성공 → `/login` 이동(완료 안내는 메모리로 전달, URL에 이메일 없음).
+  MVP는 마케팅을 발송하지 않으므로(D02) 수신 동의 입력이 없고 A-3 `agreements.marketing`은 항상 false입니다.
 - 소셜 로그인·비밀번호 재설정·탈퇴 화면은 W14 범위라 연결하지 않았습니다.
 
 ### 인증 mock 확인 — `/dev/auth`
@@ -487,7 +488,7 @@ refresh는 `HttpOnly; SameSite=Lax; Path=/api/v1/auth` mock 쿠키입니다. 이
 
 ### 팀 확인 대상 (임의로 확정하지 않음)
 
-- 약관 필수·선택 최종 문구와 버전: 현재 안 `{terms, privacy, marketing}`(terms·privacy 필수 표시)만 보내고 버전 값은 없음
+- 약관 필수·선택 최종 문구와 버전: 현재 안 `{terms, privacy, marketing}`(terms·privacy 필수 표시, marketing은 항상 false)만 보내고 버전 값은 없음
 - 비밀번호 조합·최대 길이(41-5 인코더 정책): FE는 10자 이상만 확인
 - "회전을 시작하지 않았음을 보장하는 503"의 식별 방법: 현재는 서버가 만든 problem+json `AUTH_STATE_UNAVAILABLE`을 그 보장으로 간주
 - A-6이 만료된 access + 유효 refresh 쿠키에서 204를 주는지(가안). FE는 `AUTH_TOKEN_EXPIRED`면 쿠키만으로 1회 재시도, 401 `AUTH_UNAUTHORIZED`/`AUTH_REFRESH_REUSED`는 종료, 그 외 401은 실패로 표시
