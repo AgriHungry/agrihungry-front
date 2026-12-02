@@ -9,7 +9,8 @@ import { isAbortError, isApiError } from '../api/ApiError.js'
  *   - 비밀번호: 10자 이상. "영문·한글·기호 조합"의 필수 문자 조합과 최대 길이는 팀 확인 대상이라
  *     FE는 길이만 막고 조합 규칙은 서버 검증(INVALID_INPUT) 결과를 따른다.
  *   - 약관: { terms, privacy, marketing }. 필수·선택 최종 문구와 버전은 팀 확인 대상.
- *     현재 안(terms·privacy 필수, marketing 선택)을 표시만 하며 버전 값은 보내지 않는다.
+ *     현재 안(terms·privacy 필수)을 표시만 하며 버전 값은 보내지 않는다.
+ *     MVP는 마케팅을 발송하지 않아(D02) 수신 동의를 받지 않고 marketing은 항상 false로 보낸다.
  */
 export const NICKNAME_PATTERN = /^[가-힣A-Za-z0-9]{2,12}$/
 export const PASSWORD_MIN_LENGTH = 10
@@ -40,6 +41,11 @@ export function validatePassword(value) {
 export function validateAgreements(agreements) {
   if (!agreements?.terms || !agreements?.privacy) return '필수 약관에 동의해 주세요.'
   return null
+}
+
+/** A-3 agreements 본문. marketing은 폼 값과 관계없이 false다. */
+export function signupAgreements({ terms, privacy }) {
+  return { terms, privacy, marketing: false }
 }
 
 /**
