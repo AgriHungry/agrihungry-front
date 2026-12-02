@@ -1,0 +1,137 @@
+<script setup>
+import { nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { RouterLink, useRouter } from 'vue-router'
+import EmptyState from '@/components/common/EmptyState.vue'
+import LoadingState from '@/components/common/LoadingState.vue'
+import { authSession, useAuthState } from '@/auth/appSession'
+import { describePasswordResult, PASSWORD_MAX_BYTES, validatePasswordChange } from '@/auth/passwordChange'
+import { PASSWORD_MIN_LENGTH } from '@/auth/signup'
+
+/** D5 비밀번호 변경 (M-5). 비밀번호는 이 화면의 입력 상태에만 두고, 결과가 정해지거나 화면을 벗어나면 지운다. */
+const FIELDS = [
+  { name: 'currentPassword', id: 'password-current', label: '현재 비밀번호', autocomplete: 'current-password' },
+  {
+    name: 'newPassword',
+    id: 'password-new',
+    label: '새 비밀번호',
+    autocomplete: 'new-password',
+    hint: `${PASSWORD_MIN_LENGTH}자 이상, ${PASSWORD_MAX_BYTES}바이트 이하 (한글은 한 글자에 3바이트)`,
+  },
+  { name: 'confirmPassword', id: 'password-confirm', label: '새 비밀번호 확인', autocomplete: 'new-password' },
+]
+
+const router = useRouter()
+const auth = useAuthState()
+const form = reactive({ currentPassword: '', newPassword: '', confirmPassword: '' })
+const errors = ref({})
+const formError = ref('')
+const message = ref('')
+const submitting = ref(false)
+const errorRef = ref(null)
+let unmounted = false
+
+function clear(names = FIELDS.map((f) => f.name)) {
+  for (const name of names) form[name] = ''
+}
+onBeforeUnmount(() => {
+  unmounted = true
+  clear()
+})
+// 세션이 끝나면(다른 탭의 로그아웃 등) 입력을 남기지 않는다.
+watch(
+  () => auth.value.status,
+  (status) => {
+    if (status !== 'authenticated') {
+      clear()
+      errors.value = {}
+      formError.value = ''
+      message.value = ''
+    }
+  },
+)
+
+async function focusFirstError() {
+  await nextTick()
+  const first = FIELDS.find((f) => errors.value[f.name])
+  if (first) document.getElementById(first.id)?.focus()
+  else errorRef.value?.focus()
+}
+
+async function onSubmit() {
+  if (submitting.value) return
+  message.value = ''
+  formError.value = ''
+  errors.value = validatePasswordChange(form)
+  if (Object.keys(errors.value).length) return focusFirstError()
+  submitting.value = true
+  try {
+    const result = await authSession.changePassword({
+      currentPassword: form.currentPassword,
+      newPassword: form.newPassword,
+    })
+    const view = describePasswordResult(result)
+    clear(view.clear)
+    // 재로그인이 필요한 결과는 화면이 이미 바뀌었어도(비로그인 상태 표시) 로그인으로 보낸다.
+    if (view.kind === 'login') {
+      if (!unmounted) await router.push({ name: 'login' })
+      return
+    }
+    if (view.kind === 'done') message.value = view.message
+    if (view.kind === 'error') {
+      errors.value = view.fields ?? {}
+      formError.value = view.message ?? ''
+      await focusFirstError()
+    }
+  } catch {
+    clear()
+    formError.value = '비밀번호를 변경하지 못했습니다. 로그인 상태를 확인해 주세요.'
+  } finally {
+    submitting.value = false
+  }
+}
+</script>
+
+<template>
+  <section class="page auth-page" aria-labelledby="page-title">
+    <h1 id="page-title" class="page-title">비밀번호 변경</h1>
+
+    <LoadingState v-if="auth.status === 'initializing'" message="로그인 상태를 확인하는 중입니다…" />
+    <EmptyState
+      v-else-if="auth.status !== 'authenticated'"
+      title="로그인이 필요합니다"
+      description="비밀번호는 로그인한 뒤 변경할 수 있습니다."
+    >
+      <RouterLink :to="{ name: 'login' }" class="button">로그인으로 이동</RouterLink>
+    </EmptyState>
+    <template v-else>
+      <p class="muted">변경하면 이 기기는 로그인이 유지되고 다른 기기에서는 다시 로그인해야 합니다.</p>
+      <p v-if="message" class="notice" role="status" data-testid="password-done">{{ message }}</p>
+      <form class="form" novalidate :aria-busy="submitting" @submit.prevent="onSubmit">
+        <p v-if="formError" ref="errorRef" class="form-error" role="alert" tabindex="-1">{{ formError }}</p>
+        <div v-for="field in FIELDS" :key="field.name" class="field">
+          <label :for="field.id">{{ field.label }}</label>
+          <input
+            :id="field.id"
+            v-model="form[field.name]"
+            class="input"
+            type="password"
+            :name="field.name"
+            :autocomplete="field.autocomplete"
+            :readonly="submitting"
+            required
+            :aria-invalid="errors[field.name] ? 'true' : undefined"
+            :aria-describedby="`${field.id}-msg`"
+            @input="errors[field.name] = ''"
+          />
+          <p v-if="field.hint" class="field-hint">{{ field.hint }}</p>
+          <p :id="`${field.id}-msg`" class="field-message field-message--error" role="status">{{ errors[field.name] }}</p>
+        </div>
+        <button class="button button--block" type="submit" :disabled="submitting || auth.busy === 'logging-out'">
+          {{ submitting ? '변경 중…' : '비밀번호 변경' }}
+        </button>
+      </form>
+    </template>
+
+    <p class="form-footer"><RouterLink :to="{ name: 'profile' }">프로필로 돌아가기</RouterLink></p>
+  </section>
+</template>
