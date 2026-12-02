@@ -1,0 +1,246 @@
+<script setup>
+import { computed, onBeforeUnmount, onMounted } from 'vue'
+import { RouterLink, useRouter } from 'vue-router'
+import { useAuthState } from '@/auth/appSession'
+import AsyncContent from '@/components/common/AsyncContent.vue'
+import LoadingState from '@/components/common/LoadingState.vue'
+import ApiErrorState from '@/components/common/ApiErrorState.vue'
+import { describeApiError } from '@/api/errorPresentation'
+import { notificationStore as store } from '@/features/notifications/appNotifications'
+import {
+  TYPE_LABELS,
+  formatNotificationTime,
+  resolveNotificationLink,
+} from '@/features/notifications/notificationModel'
+
+/**
+ * E1 알림 목록 (N-1 커서 목록, N-2 미읽음 수, N-3 단건 읽음, N-4 전체 읽음).
+ * 실시간 신호(N-5 SSE)는 연결하지 않는다. 화면 진입·읽음 처리 때 N-1·N-2를 다시 조회한다.
+ */
+const router = useRouter()
+const auth = useAuthState()
+
+onMounted(() => store.openList())
+onBeforeUnmount(() => store.closeList())
+
+const unreadCount = computed(() => store.unread.value.count)
+const readAllPending = computed(() => store.readAllState.value.status === 'pending')
+const canReadAll = computed(
+  () => !readAllPending.value && (store.hasUnreadLoaded.value || (unreadCount.value ?? 0) > 0),
+)
+const moreErrorInfo = computed(() =>
+  store.moreStatus.value === 'error' && store.listError.value ? describeApiError(store.listError.value) : null,
+)
+
+const rows = computed(() =>
+  store.items.value.map((item) => ({
+    item,
+    link: resolveNotificationLink(item),
+    pending: store.pendingIds.value.has(item.notificationId),
+    // 읽음이 된 항목에는 이전 읽음 실패 안내를 보이지 않는다(없는 알림 안내는 유지).
+    error: ((err) => (err && item.read && err.kind !== 'gone' ? null : err))(store.itemErrors.value.get(item.notificationId) ?? null),
+  })),
+)
+
+async function openTarget(row) {
+  // 읽음 처리 결과와 관계없이 이동한다(읽음 실패는 목록에서 다시 시도할 수 있다).
+  store.markRead(row.item)
+  if (row.link.status === 'available') await router.push(row.link.to)
+}
+</script>
+
+<template>
+  <section class="page notifications-page" aria-labelledby="page-title">
+    <div class="notifications-head">
+      <h1 id="page-title" class="page-title">알림</h1>
+      <button
+        v-if="auth.status === 'authenticated' && store.active.value"
+        type="button"
+        class="button button--secondary button--small"
+        :disabled="!canReadAll"
+        :aria-busy="readAllPending"
+        data-testid="read-all"
+        @click="store.markAllRead()"
+      >
+        {{ readAllPending ? '처리 중…' : '모두 읽음' }}
+      </button>
+    </div>
+
+    <p class="visually-hidden" role="status" aria-live="polite" data-testid="notification-feedback">{{ store.feedback.value }}</p>
+
+    <LoadingState v-if="auth.status === 'initializing'" message="로그인 상태를 확인하는 중입니다…" />
+
+    <div v-else-if="auth.status !== 'authenticated'" class="state" role="status" data-state="login-required">
+      <p class="state-title">로그인이 필요합니다</p>
+      <p class="state-message">로그인하면 내 알림을 확인할 수 있습니다.</p>
+      <div class="state-actions"><RouterLink to="/login" class="button">로그인으로 이동</RouterLink></div>
+    </div>
+
+    <template v-else>
+      <p v-if="unreadCount !== null" class="page-description" data-testid="unread-summary">
+        읽지 않은 알림 {{ unreadCount > 99 ? '99개 이상' : `${unreadCount}개` }}
+      </p>
+      <p v-if="store.readAllState.value.status === 'error'" class="form-error" role="alert" data-testid="read-all-error">
+        모두 읽음 처리에 실패했습니다. {{ describeApiError(store.readAllState.value.error).message }}
+      </p>
+
+      <AsyncContent
+        :status="store.listStatus.value"
+        :data="rows"
+        :error="store.listError.value"
+        loading-message="알림을 불러오는 중입니다…"
+        empty-title="아직 알림이 없습니다"
+        empty-description="팔로우·새 글·댓글·언급 알림이 여기에 표시됩니다."
+        @retry="store.retryList()"
+      >
+        <template #default="{ data }">
+          <ul class="notification-list" aria-label="알림 목록">
+            <li
+              v-for="row in data"
+              :key="row.item.notificationId"
+              class="notification-item"
+              :class="{ 'is-unread': !row.item.read }"
+              :data-notification-id="row.item.notificationId"
+            >
+              <span v-if="!row.item.read" class="unread-dot" aria-hidden="true"></span>
+              <div class="notification-body">
+                <p class="notification-meta">
+                  <span class="notification-type">{{ TYPE_LABELS[row.item.type] ?? '알림' }}</span>
+                  <time :datetime="row.item.createdAt">{{ formatNotificationTime(row.item.createdAt) }}</time>
+                  <span class="visually-hidden">{{ row.item.read ? '읽음' : '읽지 않음' }}</span>
+                </p>
+                <p class="notification-message">{{ row.item.message }}</p>
+
+                <p v-if="row.error" class="notification-note notification-note--error" role="alert">
+                  {{ row.error.message }}
+                </p>
+                <p v-else-if="row.link.status !== 'available'" class="notification-note">{{ row.link.message }}</p>
+
+                <div class="notification-actions">
+                  <button
+                    v-if="row.link.status === 'available'"
+                    type="button"
+                    class="button button--small"
+                    @click="openTarget(row)"
+                  >
+                    보기<span class="visually-hidden">: {{ row.item.message }}</span>
+                  </button>
+                  <button
+                    v-if="!row.item.read && row.error?.kind !== 'gone'"
+                    type="button"
+                    class="button button--secondary button--small"
+                    :disabled="row.pending"
+                    :aria-busy="row.pending"
+                    @click="store.markRead(row.item)"
+                  >
+                    {{ row.pending ? '처리 중…' : row.error ? '다시 읽음 표시' : '읽음 표시' }}
+                    <span class="visually-hidden">: {{ row.item.message }}</span>
+                  </button>
+                </div>
+              </div>
+            </li>
+          </ul>
+
+          <div class="notification-more">
+            <LoadingState v-if="store.moreStatus.value === 'loading'" message="알림을 더 불러오는 중입니다…" />
+            <ApiErrorState
+              v-else-if="moreErrorInfo"
+              :error="store.listError.value"
+              data-testid="more-error"
+              @retry="store.loadMore()"
+            />
+            <button
+              v-else-if="store.hasMore.value"
+              type="button"
+              class="button button--secondary"
+              data-testid="load-more"
+              @click="store.loadMore()"
+            >
+              알림 더 보기
+            </button>
+            <p v-else class="notification-end">모든 알림을 확인했습니다.</p>
+          </div>
+        </template>
+      </AsyncContent>
+    </template>
+  </section>
+</template>
+
+<style scoped>
+.notifications-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.notification-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.notification-item {
+  display: flex;
+  gap: 10px;
+  padding: 12px 14px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+.notification-item.is-unread {
+  border-color: var(--color-primary);
+}
+.unread-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 10px;
+  border-radius: 50%;
+  background: var(--color-primary);
+}
+.notification-body {
+  flex: 1;
+  min-width: 0;
+}
+.notification-body p {
+  margin: 0;
+}
+.notification-meta {
+  display: flex;
+  gap: 8px;
+  font-size: 0.85rem;
+  color: var(--color-muted);
+}
+.notification-type {
+  font-weight: 600;
+}
+.notification-message {
+  overflow-wrap: anywhere;
+}
+.notification-note {
+  margin-top: 4px !important;
+  font-size: 0.85rem;
+  color: var(--color-muted);
+}
+.notification-note--error {
+  color: var(--color-error);
+}
+.notification-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.notification-actions:empty {
+  display: none;
+}
+.notification-more {
+  margin-top: 16px;
+  text-align: center;
+}
+.notification-end {
+  color: var(--color-muted);
+  font-size: 0.9rem;
+}
+</style>

@@ -1,0 +1,466 @@
+// 개발 전용 인증 mock 서버 (SCRUM-23). Node 미들웨어로 Vite 개발 서버에만 연결한다.
+// - src/ 밖에 두어 브라우저 번들에 들어가지 않는다. vite.config.js가 `vite`(serve) + VITE_USE_MOCK=true에서만 등록한다.
+// - 세션은 개발 서버 프로세스 메모리에 있어 같은 브라우저의 여러 탭이 같은 mock 세션·HttpOnly 쿠키를 공유한다.
+// - 계정·토큰은 모두 임의 값이다. 실제 백엔드·Redis·외부 제공자를 호출하지 않는다.
+// - 이 mock은 명세의 응답 형태를 흉내 낼 뿐이며, 실제 백엔드(W07/W08) 동작을 검증한 것이 아니다.
+import { createHash, randomBytes } from 'node:crypto'
+
+export const AUTH_MOCK_MARKER = 'AGRIHUNGRY_DEV_MOCK_AUTH'
+export const CONTROL_PATH = '/__mock-auth'
+export const REFRESH_COOKIE = 'agrihungry_mock_refresh'
+
+/** 화면 확인용 가짜 계정 (실제 계정 아님) */
+export const MOCK_ACCOUNT = Object.freeze({
+  email: 'mock-farmer@example.test',
+  password: 'mock-pass-1234',
+  nickname: '목업농부',
+})
+/** 계정 전환 확인용 두 번째 가짜 계정 (SCRUM-50 알림 mock: 알림이 없는 계정) */
+export const MOCK_ACCOUNT_2 = Object.freeze({
+  email: 'mock-farmer2@example.test',
+  password: 'mock-pass-5678',
+  nickname: '목업농부둘',
+})
+/** A-1/A-2는 사용 가능이라고 답하지만 A-3에서 중복으로 거절되는 값 (가입 직전 다른 사람이 먼저 가입한 경우) */
+export const RACE_EMAIL = 'race@example.test'
+export const RACE_NICKNAME = '경합닉네임'
+/** A-1 응답을 늦게 돌려주는 값 (입력 변경 중 늦은 응답 확인용) */
+export const SLOW_EMAIL = 'slow@example.test'
+/** A-1이 429 TOO_MANY_REQUESTS를 돌려주는 값 */
+export const LIMITED_EMAIL = 'limit@example.test'
+
+const NICKNAME_PATTERN = /^[가-힣A-Za-z0-9]{2,12}$/
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+const PROBLEMS = {
+  INVALID_INPUT: [400, 'Bad Request', '요청 값이 올바르지 않습니다.'],
+  TERMS_REQUIRED: [400, 'Bad Request', '필수 약관 동의가 필요합니다.'],
+  AUTH_UNAUTHORIZED: [401, 'Unauthorized', '인증이 필요합니다.'],
+  AUTH_TOKEN_EXPIRED: [401, 'Unauthorized', '인증이 만료되었습니다.'],
+  AUTH_REFRESH_REUSED: [401, 'Unauthorized', '재사용된 refresh token입니다.'],
+  AUTH_INVALID_CREDENTIALS: [401, 'Unauthorized', '이메일 또는 비밀번호가 올바르지 않습니다.'],
+  AUTH_FORBIDDEN: [403, 'Forbidden', '허용되지 않은 요청입니다.'],
+  RESOURCE_NOT_FOUND: [404, 'Not Found', '요청한 리소스를 찾을 수 없습니다.'],
+  EMAIL_DUPLICATED: [409, 'Conflict', '이미 가입된 이메일입니다.'],
+  NICKNAME_DUPLICATED: [409, 'Conflict', '이미 사용 중인 닉네임입니다.'],
+  TOO_MANY_REQUESTS: [429, 'Too Many Requests', '요청이 너무 많습니다.'],
+  // detail에 내부 정보를 일부러 넣어 화면이 서버 원문을 노출하지 않는지 확인한다.
+  AUTH_STATE_UNAVAILABLE: [503, 'Service Unavailable', 'mock-internal: redis unavailable'],
+}
+
+export const CONTROL_ACTIONS = Object.freeze([
+  'expire-access', // 모든 access token을 만료 처리 → 보호 요청이 AUTH_TOKEN_EXPIRED
+  'refresh-503', // 다음 A-5: 회전 전 503 AUTH_STATE_UNAVAILABLE (problem+json)
+  'refresh-503-proxy', // 다음 A-5: 코드 없는 503 HTML (회전 여부 불명확으로 취급해야 함)
+  'refresh-timeout', // 다음 A-5: 회전은 끝내고 응답을 늦게 보냄 (FE 제한 시간 초과 → 응답 유실)
+  'refresh-slow', // 다음 A-5: 3초 늦게 처리 (두 탭 동시 만료 확인용)
+  'rotate-elsewhere', // 서버에서 refresh를 먼저 회전 → 브라우저 쿠키가 소비된 토큰이 됨 → 다음 A-5는 REUSED
+  'revoke-all', // 모든 세션 폐기 (다른 기기 탈퇴 등) → AUTH_UNAUTHORIZED
+  'logout-503', // 다음 A-6: 503 AUTH_STATE_UNAVAILABLE (폐기하지 않음)
+  'login-503', // 다음 A-4: 503 AUTH_STATE_UNAVAILABLE
+  'reset', // mock 상태 초기화
+])
+
+const hash = (value) => createHash('sha256').update(String(value)).digest('hex')
+const token = (prefix) => `${prefix}.${randomBytes(24).toString('base64url')}`
+const iso = (ms) => new Date(ms).toISOString().replace('Z', '+00:00')
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+function parseCookies(header) {
+  const out = {}
+  for (const part of String(header ?? '').split(';')) {
+    const i = part.indexOf('=')
+    if (i <= 0) continue
+    try {
+      out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim())
+    } catch {
+      // 잘못된 쿠키 값은 무시한다
+    }
+  }
+  return out
+}
+
+async function readJson(req) {
+  if (req.body !== undefined) return req.body
+  const chunks = []
+  for await (const chunk of req) chunks.push(chunk)
+  const text = Buffer.concat(chunks).toString('utf8')
+  if (!text) return undefined
+  try {
+    return JSON.parse(text)
+  } catch {
+    return Symbol.for('invalid-json')
+  }
+}
+
+/**
+ * @param {{ basePath?: string, accessTtlSec?: number, timeoutDelayMs?: number, slowDelayMs?: number,
+ *   availabilityDelayMs?: number, slowAvailabilityDelayMs?: number }} [options]
+ */
+export function createAuthMock(options = {}) {
+  const basePath = new URL(options.basePath ?? '/api/v1', 'http://mock.invalid').pathname.replace(/\/+$/, '')
+  const authPath = `${basePath}/auth`
+  const accessTtlSec = options.accessTtlSec ?? 1800
+  const timeoutDelayMs = options.timeoutDelayMs ?? 10_000
+  const slowDelayMs = options.slowDelayMs ?? 3000
+  const availabilityDelayMs = options.availabilityDelayMs ?? 300
+  const slowAvailabilityDelayMs = options.slowAvailabilityDelayMs ?? 2000
+
+  let state
+  function reset() {
+    state = {
+      users: new Map(),
+      nextMemberId: 100,
+      sessions: new Map(),
+      refreshIndex: new Map(), // hash(refresh) → sessionId (현재·소비된 토큰 모두)
+      accessTokens: new Map(), // access → { sessionId, expiresAt }
+      nextSessionNo: 1,
+      queue: { refresh: [], logout: [], login: [] },
+      counters: { login: 0, refresh: 0, logout: 0, me: 0 },
+      events: [],
+    }
+    addUser(MOCK_ACCOUNT)
+    addUser({ email: 'taken@example.test', password: randomBytes(12).toString('hex'), nickname: '중복닉네임' })
+    addUser(MOCK_ACCOUNT_2)
+  }
+  function addUser({ email, password, nickname }, { seeded = true } = {}) {
+    const user = {
+      memberId: state.nextMemberId++,
+      email,
+      nickname,
+      passwordHash: hash(password),
+      createdAt: Date.now(),
+      seeded,
+    }
+    state.users.set(email.toLowerCase(), user)
+    return user
+  }
+  reset()
+
+  const findByNickname = (nickname) => [...state.users.values()].find((u) => u.nickname === nickname)
+
+  function record(method, path, status, code = null) {
+    state.events.push({ at: iso(Date.now()), method, path, status, code })
+    if (state.events.length > 40) state.events.shift()
+  }
+
+  function send(res, status, body, headers = {}) {
+    res.statusCode = status
+    for (const [k, v] of Object.entries(headers)) res.setHeader(k, v)
+    if (body === undefined) return res.end()
+    res.setHeader('Content-Type', headers['Content-Type'] ?? 'application/json')
+    res.setHeader('Cache-Control', 'no-store')
+    res.end(JSON.stringify(body))
+  }
+  function problem(res, code, instance, extra = {}) {
+    const [status, title, detail] = PROBLEMS[code]
+    const body = { type: 'about:blank', title, status, detail, instance, code }
+    if (extra.errors) body.errors = extra.errors
+    send(res, status, body, { 'Content-Type': 'application/problem+json', ...(extra.headers ?? {}) })
+    return { status, code }
+  }
+
+  const cookieAttrs = `HttpOnly; SameSite=Lax; Path=${authPath}`
+  const setRefreshCookie = (value) => `${REFRESH_COOKIE}=${encodeURIComponent(value)}; ${cookieAttrs}; Max-Age=1209600`
+  const clearRefreshCookie = () => `${REFRESH_COOKIE}=; ${cookieAttrs}; Max-Age=0`
+
+  function issueAccess(sessionId) {
+    const access = token('mock-at')
+    state.accessTokens.set(access, { sessionId, expiresAt: Date.now() + accessTtlSec * 1000 })
+    return { accessToken: access, tokenType: 'Bearer', expiresIn: accessTtlSec }
+  }
+  function rotate(session) {
+    if (session.refreshHash) session.consumed.add(session.refreshHash)
+    const refresh = token('mock-rt')
+    session.refreshHash = hash(refresh)
+    state.refreshIndex.set(session.refreshHash, session.id)
+    return refresh
+  }
+  function revoke(session, reason) {
+    session.revoked = reason
+    for (const [access, info] of state.accessTokens) if (info.sessionId === session.id) state.accessTokens.delete(access)
+  }
+
+  function bearer(req) {
+    const m = /^Bearer\s+(.+)$/i.exec(req.headers.authorization ?? '')
+    return m ? m[1] : null
+  }
+
+  /** 쿠키로 인증하는 변경 요청: JSON 요청 규칙과 Origin 검사 (명세 §1 토큰 및 세션) */
+  function cookieRequestRejected(req) {
+    if (!/^application\/json\b/i.test(req.headers['content-type'] ?? '')) return 'INVALID_INPUT'
+    const origin = req.headers.origin
+    if (!origin) return null
+    try {
+      if (req.headers.host && new URL(origin).host !== req.headers.host) return 'AUTH_FORBIDDEN'
+    } catch {
+      return 'AUTH_FORBIDDEN' // "null" 등 해석할 수 없는 Origin
+    }
+    return null
+  }
+
+  async function handleRefresh(req, res, instance) {
+    state.counters.refresh += 1
+    const rejected = cookieRequestRejected(req)
+    if (rejected) return problem(res, rejected, instance)
+    const control = state.queue.refresh.shift()
+    if (control === 'refresh-503') return problem(res, 'AUTH_STATE_UNAVAILABLE', instance)
+    if (control === 'refresh-503-proxy') {
+      res.statusCode = 503
+      res.setHeader('Content-Type', 'text/html')
+      res.end('<html><body>503 Service Unavailable (mock proxy)</body></html>')
+      return { status: 503, code: null }
+    }
+    if (control === 'refresh-slow') await sleep(slowDelayMs)
+
+    const presented = parseCookies(req.headers.cookie)[REFRESH_COOKIE]
+    const sessionId = presented ? state.refreshIndex.get(hash(presented)) : undefined
+    const session = sessionId ? state.sessions.get(sessionId) : undefined
+    if (!session || session.revoked) {
+      return problem(res, 'AUTH_UNAUTHORIZED', instance, { headers: { 'Set-Cookie': clearRefreshCookie() } })
+    }
+    if (session.refreshHash !== hash(presented)) {
+      // 소비된 refresh 재사용: 같은 세션을 즉시 폐기 (유예 0)
+      revoke(session, 'refresh-reused')
+      return problem(res, 'AUTH_REFRESH_REUSED', instance, { headers: { 'Set-Cookie': clearRefreshCookie() } })
+    }
+    const refresh = rotate(session)
+    const body = issueAccess(session.id)
+    if (control === 'refresh-timeout') {
+      // 회전은 이미 끝났다. 응답이 FE 제한 시간 뒤에 도착하므로 FE는 새 쿠키·토큰을 받지 못한다.
+      await sleep(timeoutDelayMs)
+    }
+    if (res.destroyed || res.writableEnded) return { status: 'lost', code: null }
+    send(res, 200, body, { 'Set-Cookie': setRefreshCookie(refresh) })
+    return { status: 200, code: null }
+  }
+
+  async function handleLogin(req, res, instance) {
+    state.counters.login += 1
+    const body = await readJson(req)
+    if (state.queue.login.shift() === 'login-503') return problem(res, 'AUTH_STATE_UNAVAILABLE', instance)
+    if (!body || typeof body !== 'object' || typeof body.email !== 'string' || typeof body.password !== 'string') {
+      return problem(res, 'INVALID_INPUT', instance)
+    }
+    const user = state.users.get(body.email.trim().toLowerCase())
+    if (!user || user.passwordHash !== hash(body.password)) return problem(res, 'AUTH_INVALID_CREDENTIALS', instance)
+    const session = {
+      id: `S${state.nextSessionNo++}`,
+      memberId: user.memberId,
+      refreshHash: null,
+      consumed: new Set(),
+      revoked: null,
+    }
+    state.sessions.set(session.id, session)
+    const refresh = rotate(session)
+    send(res, 200, issueAccess(session.id), { 'Set-Cookie': setRefreshCookie(refresh) })
+    return { status: 200, code: null }
+  }
+
+  async function handleLogout(req, res, instance) {
+    state.counters.logout += 1
+    const rejected = cookieRequestRejected(req)
+    if (rejected) return problem(res, rejected, instance)
+    if (state.queue.logout.shift() === 'logout-503') return problem(res, 'AUTH_STATE_UNAVAILABLE', instance)
+    const access = bearer(req)
+    const accessInfo = access ? state.accessTokens.get(access) : undefined
+    // 엄격한 서버 변형: 만료된 access를 보내면 거절한다 (FE는 refresh 쿠키만으로 다시 보내야 한다).
+    if (accessInfo && accessInfo.expiresAt <= Date.now()) return problem(res, 'AUTH_TOKEN_EXPIRED', instance)
+    const fromAccess = accessInfo?.sessionId
+    const presented = parseCookies(req.headers.cookie)[REFRESH_COOKIE]
+    const fromCookie = presented ? state.refreshIndex.get(hash(presented)) : undefined
+    const session = state.sessions.get(fromAccess ?? fromCookie)
+    if (session && !session.revoked) revoke(session, 'logged-out')
+    // 이미 종료된 세션이어도 204와 쿠키 삭제
+    send(res, 204, undefined, { 'Set-Cookie': clearRefreshCookie() })
+    return { status: 204, code: null }
+  }
+
+  /**
+   * 보호 요청의 Bearer 확인 (M-1과 같은 규칙). 다른 개발 mock(알림 등)도 이 함수로 회원을 정한다.
+   * @returns {{ memberId: number } | { code: 'AUTH_UNAUTHORIZED' | 'AUTH_TOKEN_EXPIRED' }}
+   */
+  function authenticate(req) {
+    const access = bearer(req)
+    const info = access ? state.accessTokens.get(access) : undefined
+    const session = info ? state.sessions.get(info.sessionId) : undefined
+    if (!info || !session || session.revoked) return { code: 'AUTH_UNAUTHORIZED' }
+    if (info.expiresAt <= Date.now()) return { code: 'AUTH_TOKEN_EXPIRED' }
+    return { memberId: session.memberId }
+  }
+
+  function handleMe(req, res, instance) {
+    state.counters.me += 1
+    const auth = authenticate(req)
+    if (auth.code) return problem(res, auth.code, instance)
+    const session = { memberId: auth.memberId }
+    const user = [...state.users.values()].find((u) => u.memberId === session.memberId)
+    send(res, 200, {
+      memberId: user.memberId,
+      nickname: user.nickname,
+      bio: null,
+      profileImageUrl: null,
+      postCount: 0,
+      receivedLikeCount: 0,
+      followingCount: 0,
+      followerCount: 0,
+      email: user.email,
+      socialProviders: [],
+      hasPassword: true,
+      role: 'USER',
+      createdAt: iso(user.createdAt),
+    })
+    return { status: 200, code: null }
+  }
+
+  async function handleAvailability(kind, value, res, instance) {
+    if (kind === 'email') {
+      if (!value || !EMAIL_PATTERN.test(value)) {
+        return problem(res, 'INVALID_INPUT', instance, { errors: [{ field: 'email', message: '이메일 형식' }] })
+      }
+      if (value.toLowerCase() === LIMITED_EMAIL) return problem(res, 'TOO_MANY_REQUESTS', instance)
+      await sleep(value.toLowerCase() === SLOW_EMAIL ? slowAvailabilityDelayMs : availabilityDelayMs)
+      const taken = state.users.has(value.toLowerCase())
+      send(res, 200, { available: !taken, reason: taken ? 'DUPLICATED' : null })
+      return { status: 200, code: null }
+    }
+    if (!value || !NICKNAME_PATTERN.test(value)) {
+      return problem(res, 'INVALID_INPUT', instance, { errors: [{ field: 'nickname', message: '닉네임 형식' }] })
+    }
+    await sleep(availabilityDelayMs)
+    const taken = Boolean(findByNickname(value))
+    send(res, 200, { available: !taken, reason: taken ? 'DUPLICATED' : null })
+    return { status: 200, code: null }
+  }
+
+  async function handleSignup(req, res, instance) {
+    const body = await readJson(req)
+    if (!body || typeof body !== 'object') return problem(res, 'INVALID_INPUT', instance)
+    const { email, password, nickname, agreements } = body
+    const errors = []
+    if (typeof email !== 'string' || !EMAIL_PATTERN.test(email)) errors.push({ field: 'email', message: '이메일 형식' })
+    if (typeof nickname !== 'string' || !NICKNAME_PATTERN.test(nickname)) {
+      errors.push({ field: 'nickname', message: '닉네임 형식' })
+    }
+    if (typeof password !== 'string' || [...password].length < 10) {
+      errors.push({ field: 'password', message: '비밀번호 10자 이상' })
+    }
+    if (errors.length) return problem(res, 'INVALID_INPUT', instance, { errors })
+    if (!agreements || agreements.terms !== true || agreements.privacy !== true) {
+      return problem(res, 'TERMS_REQUIRED', instance)
+    }
+    if (state.users.has(email.toLowerCase()) || email.toLowerCase() === RACE_EMAIL) {
+      return problem(res, 'EMAIL_DUPLICATED', instance)
+    }
+    if (findByNickname(nickname) || nickname === RACE_NICKNAME) return problem(res, 'NICKNAME_DUPLICATED', instance)
+    await sleep(availabilityDelayMs)
+    const user = addUser({ email: email.trim(), password, nickname }, { seeded: false })
+    send(
+      res,
+      201,
+      { memberId: user.memberId, email: user.email, nickname: user.nickname, createdAt: iso(user.createdAt) },
+      { Location: `${basePath}/members/${user.memberId}` },
+    )
+    return { status: 201, code: null }
+  }
+
+  /** 화면 확인용 상태. 토큰·쿠키·비밀번호 값은 포함하지 않는다. */
+  function snapshot() {
+    return {
+      marker: AUTH_MOCK_MARKER,
+      sessions: [...state.sessions.values()].map((s) => ({
+        id: s.id,
+        active: !s.revoked,
+        endedBy: s.revoked,
+        rotations: s.consumed.size,
+      })),
+      counters: { ...state.counters },
+      queued: { ...state.queue },
+      events: state.events.slice(-15),
+      signedUpUsers: [...state.users.values()].filter((u) => !u.seeded).length,
+    }
+  }
+
+  function control(action) {
+    switch (action) {
+      case 'expire-access':
+        for (const info of state.accessTokens.values()) info.expiresAt = 0
+        break
+      case 'refresh-503':
+      case 'refresh-503-proxy':
+      case 'refresh-timeout':
+      case 'refresh-slow':
+        state.queue.refresh.push(action)
+        break
+      case 'logout-503':
+        state.queue.logout.push(action)
+        break
+      case 'login-503':
+        state.queue.login.push(action)
+        break
+      case 'rotate-elsewhere':
+        for (const s of state.sessions.values()) if (!s.revoked) rotate(s)
+        break
+      case 'revoke-all':
+        for (const s of state.sessions.values()) if (!s.revoked) revoke(s, 'revoked-by-server')
+        break
+      case 'reset':
+        reset()
+        break
+      default:
+        return false
+    }
+    return true
+  }
+
+  /** connect 스타일 미들웨어 */
+  async function handle(req, res, next) {
+    const url = new URL(req.url ?? '/', 'http://mock.invalid')
+    const { pathname } = url
+    const method = (req.method ?? 'GET').toUpperCase()
+
+    if (pathname === CONTROL_PATH || pathname.startsWith(`${CONTROL_PATH}/`)) {
+      if (method === 'GET' && pathname === `${CONTROL_PATH}/state`) return send(res, 200, snapshot())
+      if (method === 'POST' && pathname === `${CONTROL_PATH}/control`) {
+        // 다른 사이트의 단순 POST로 mock 상태를 바꾸지 못하게 JSON·같은 Origin만 허용한다.
+        const rejected = cookieRequestRejected(req)
+        if (rejected) return send(res, 403, { error: rejected })
+        const body = await readJson(req)
+        const ok = control(body?.action)
+        return send(res, ok ? 200 : 400, ok ? snapshot() : { error: 'unknown action', actions: CONTROL_ACTIONS })
+      }
+      return send(res, 404, { error: 'not found' })
+    }
+
+    if (!pathname.startsWith(`${basePath}/`)) return next?.()
+    const path = pathname.slice(basePath.length)
+    let result = null
+    try {
+      if (method === 'POST' && path === '/auth/login') result = await handleLogin(req, res, pathname)
+      else if (method === 'POST' && path === '/auth/refresh') result = await handleRefresh(req, res, pathname)
+      else if (method === 'POST' && path === '/auth/logout') result = await handleLogout(req, res, pathname)
+      else if (method === 'GET' && path === '/members/me') result = handleMe(req, res, pathname)
+      else if (method === 'GET' && path === '/members/email-availability') {
+        result = await handleAvailability('email', url.searchParams.get('email'), res, pathname)
+      } else if (method === 'GET' && path === '/members/nickname-availability') {
+        result = await handleAvailability('nickname', url.searchParams.get('nickname'), res, pathname)
+      } else if (method === 'POST' && path === '/members') result = await handleSignup(req, res, pathname)
+      else return next?.()
+    } finally {
+      // 요청 기록에는 경로와 상태만 남긴다 (query의 이메일·닉네임, 본문, 토큰은 남기지 않는다).
+      if (result) record(method, pathname, result.status, result.code)
+    }
+  }
+
+  return {
+    handle,
+    control,
+    snapshot,
+    reset,
+    authenticate,
+    /** 이메일로 mock 회원 ID를 찾는다 (다른 개발 mock의 시드 데이터용). 없으면 null */
+    memberIdOf: (email) => state.users.get(String(email).toLowerCase())?.memberId ?? null,
+    basePath,
+    marker: AUTH_MOCK_MARKER,
+  }
+}

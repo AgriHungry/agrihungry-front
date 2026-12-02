@@ -1,0 +1,146 @@
+import { createRouter, createWebHistory } from 'vue-router'
+/* global __AGRIHUNGRY_DEV_SERVER__ */
+import { mockEntryPath } from '@/config/env'
+import HomeView from '@/views/home/HomeView.vue'
+
+/**
+ * A–E 기능군의 대표 진입 라우트.
+ * 실제 기능은 후속 Task에서 각 view에 연결한다.
+ */
+const routes = [
+  // A. 가입/로그인
+  {
+    path: '/login',
+    name: 'login',
+    component: () => import('@/views/auth/LoginView.vue'),
+    meta: { title: '로그인', group: 'A' },
+  },
+  {
+    path: '/signup',
+    name: 'signup',
+    component: () => import('@/views/auth/SignupView.vue'),
+    meta: { title: '회원가입', group: 'A' },
+  },
+  // B. 홈/가격
+  {
+    path: '/',
+    name: 'home',
+    component: HomeView,
+    meta: { title: '홈', group: 'B' },
+  },
+  {
+    path: '/prices',
+    name: 'prices',
+    component: () => import('@/views/home/PricesView.vue'),
+    meta: { title: '가격', group: 'B' },
+  },
+  // C. 게시판
+  {
+    path: '/board',
+    name: 'board',
+    component: () => import('@/views/board/BoardView.vue'),
+    meta: { title: '게시판', group: 'C' },
+  },
+  // SCRUM-31: 상세(P-2)·작성(P-4)·수정(P-5). postId는 1 이상 정수만(그 외는 404 화면), 안전한 정수 범위 안.
+  {
+    path: '/board/new',
+    name: 'post-new',
+    component: () => import('@/views/board/PostFormView.vue'),
+    meta: { title: '글쓰기', group: 'C' },
+  },
+  {
+    path: '/board/posts/:postId([1-9]\\d{0,14})',
+    name: 'post-detail',
+    component: () => import('@/views/board/PostDetailView.vue'),
+    meta: { title: '게시글', group: 'C' },
+  },
+  {
+    path: '/board/posts/:postId([1-9]\\d{0,14})/edit',
+    name: 'post-edit',
+    component: () => import('@/views/board/PostFormView.vue'),
+    meta: { title: '글 수정', group: 'C' },
+  },
+  // D. 프로필
+  {
+    path: '/profile',
+    name: 'profile',
+    component: () => import('@/views/profile/ProfileView.vue'),
+    meta: { title: '프로필', group: 'D' },
+  },
+  // SCRUM-38: 공개 프로필(M-7). memberId는 1 이상 정수만.
+  {
+    path: '/members/:memberId([1-9]\\d{0,14})',
+    name: 'member-profile',
+    component: () => import('@/views/profile/MemberProfileView.vue'),
+    meta: { title: '회원 프로필', group: 'D' },
+  },
+  // E. 알림
+  {
+    path: '/notifications',
+    name: 'notifications',
+    component: () => import('@/views/notifications/NotificationsView.vue'),
+    meta: { title: '알림', group: 'E' },
+  },
+]
+
+// 개발 mock 진입점: `__AGRIHUNGRY_DEV_SERVER__`(vite.config.js define)가 빌드 시 false로 치환되므로
+// 아래 블록과 동적 import는 프로덕션 번들에서 제거된다.
+if (__AGRIHUNGRY_DEV_SERVER__ && mockEntryPath) {
+  routes.push({
+    path: mockEntryPath,
+    name: 'dev-mock-states',
+    component: () => import('@/views/dev/MockStatesView.vue'),
+    meta: { title: '[DEV] 상태 화면 확인', group: 'DEV' },
+  })
+  // SCRUM-60 API 계약 확인 화면 (개발 mock 서버 사용)
+  routes.push(
+    {
+      path: '/dev/api-pages',
+      name: 'dev-api-pages',
+      component: () => import('@/views/dev/ApiPagesView.vue'),
+      meta: { title: '[DEV] 번호 목록', group: 'DEV' },
+    },
+    {
+      path: '/dev/api-cursor',
+      name: 'dev-api-cursor',
+      component: () => import('@/views/dev/ApiCursorView.vue'),
+      meta: { title: '[DEV] 커서 목록', group: 'DEV' },
+    },
+    {
+      path: '/dev/api-errors',
+      name: 'dev-api-errors',
+      component: () => import('@/views/dev/ApiErrorsView.vue'),
+      meta: { title: '[DEV] API 오류 상태', group: 'DEV' },
+    },
+    // SCRUM-23 인증 세션 확인 (개발 서버 인증 mock 미들웨어 사용)
+    {
+      path: '/dev/auth',
+      name: 'dev-auth',
+      component: () => import('@/views/dev/AuthMockView.vue'),
+      meta: { title: '[DEV] 인증 세션', group: 'DEV' },
+    },
+  )
+}
+
+// 잘못된 경로 처리 (항상 마지막)
+routes.push({
+  path: '/:pathMatch(.*)*',
+  name: 'not-found',
+  component: () => import('@/views/NotFoundView.vue'),
+  meta: { title: '페이지를 찾을 수 없음' },
+})
+
+const router = createRouter({
+  history: createWebHistory(import.meta.env.BASE_URL),
+  routes,
+  scrollBehavior() {
+    return { top: 0 }
+  },
+})
+
+router.afterEach((to) => {
+  const title = to.meta.title
+  document.title = title ? `${title} | AgriHungry` : 'AgriHungry'
+})
+
+export default router

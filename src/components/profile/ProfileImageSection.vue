@@ -1,0 +1,195 @@
+<script setup>
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { RouterLink } from 'vue-router'
+import ApiErrorState from '@/components/common/ApiErrorState.vue'
+import { useAuthState } from '@/auth/appSession'
+import { waitForAuthSettled } from '@/features/posts/authReady'
+import { IMAGE_ACCEPT_ATTR, describeImageError, precheckImageFile } from '@/features/images/imageContract'
+import { loadProfileImageSource } from '@/features/profile/profileImageSource'
+
+/**
+ * D 프로필 이미지 교체(M-3)·삭제(M-4) (SCRUM-35). 내 프로필 화면(SCRUM-38)이 재사용하며 성공하면 changed를 알린다.
+ * - 고른 파일은 올리기 전 로컬 미리보기(object URL)로 보여 주고, 바꾸거나 화면을 떠나면 해제한다.
+ * - 크기·형식 사전 검사는 안내용, 최종 판단은 서버(400 INVALID_IMAGE·413 IMAGE_TOO_LARGE·503).
+ * - 실패해도 고른 파일과 현재 이미지는 그대로 둔다(다시 올리기 가능).
+ */
+const emit = defineEmits(['changed'])
+const auth = useAuthState()
+const source = shallowRef(null)
+const status = ref('idle') // idle | loading | ready | error
+const loadError = shallowRef(null)
+const currentUrl = ref(null)
+const nickname = ref('')
+
+const picked = shallowRef(null)
+const pickedPreview = ref(null)
+const pickError = ref('')
+const actionError = ref('')
+const actionApiError = shallowRef(null)
+const message = ref('')
+const busy = ref(false)
+const confirmingRemove = ref(false)
+
+const anonymous = computed(() => auth.value.status === 'anonymous')
+
+function setPicked(file) {
+  if (pickedPreview.value) URL.revokeObjectURL(pickedPreview.value)
+  picked.value = file
+  pickedPreview.value = file ? URL.createObjectURL(file) : null
+}
+
+async function load() {
+  if (!source.value || anonymous.value) return
+  status.value = 'loading'
+  loadError.value = null
+  try {
+    const me = await source.value.api.getMe()
+    currentUrl.value = me.profileImageUrl
+    nickname.value = me.nickname
+    status.value = 'ready'
+  } catch (err) {
+    loadError.value = err
+    status.value = 'error'
+  }
+}
+
+onMounted(async () => {
+  source.value = await loadProfileImageSource()
+  await waitForAuthSettled(auth)
+  load()
+})
+watch(
+  () => auth.value.status,
+  (next) => {
+    if (next === 'authenticated') load()
+    if (next === 'anonymous') setPicked(null)
+  },
+)
+onBeforeUnmount(() => setPicked(null))
+
+function onPick(event) {
+  const file = event.target.files?.[0] ?? null
+  event.target.value = ''
+  message.value = ''
+  actionError.value = ''
+  actionApiError.value = null
+  if (!file) return
+  pickError.value = precheckImageFile(file) ?? ''
+  setPicked(pickError.value ? null : file)
+}
+
+function applyError(err) {
+  const text = describeImageError(err)
+  // 이미지 오류가 아닌 인증·권한 등은 공통 화면으로
+  if (err?.code?.startsWith?.('IMAGE') || err?.code === 'INVALID_IMAGE' || err?.status === 413 || err?.kind === 'network') {
+    actionError.value = text
+  } else {
+    actionApiError.value = err
+  }
+}
+
+async function onUpload() {
+  if (!picked.value || busy.value) return
+  busy.value = true
+  actionError.value = ''
+  actionApiError.value = null
+  message.value = ''
+  try {
+    const result = await source.value.api.replace(picked.value)
+    currentUrl.value = result.profileImageUrl
+    setPicked(null)
+    message.value = '프로필 이미지를 바꿨습니다.'
+    emit('changed')
+  } catch (err) {
+    applyError(err)
+  } finally {
+    busy.value = false
+  }
+}
+
+async function onRemove() {
+  if (busy.value) return
+  busy.value = true
+  actionError.value = ''
+  actionApiError.value = null
+  message.value = ''
+  try {
+    await source.value.api.remove()
+    currentUrl.value = null
+    message.value = '프로필 이미지를 삭제했습니다.'
+    emit('changed')
+  } catch (err) {
+    applyError(err)
+  } finally {
+    busy.value = false
+    confirmingRemove.value = false
+  }
+}
+</script>
+
+<template>
+  <section class="panel" aria-labelledby="profile-image-title">
+    <h2 id="profile-image-title">프로필 이미지</h2>
+    <p v-if="source?.notice" class="notice">{{ source.notice }}</p>
+
+    <p v-if="anonymous">프로필 이미지를 바꾸려면 <RouterLink :to="{ name: 'login' }">로그인</RouterLink>해 주세요.</p>
+    <p v-else-if="status === 'idle' || status === 'loading'" class="muted" role="status">불러오는 중입니다…</p>
+    <ApiErrorState v-else-if="status === 'error'" :error="loadError" @retry="load" />
+
+    <div v-else class="form">
+      <div>
+        <img
+          v-if="currentUrl"
+          :src="currentUrl"
+          :alt="`${nickname} 프로필 이미지`"
+          width="96"
+          height="96"
+          style="object-fit: cover; border-radius: 50%"
+        />
+        <p v-else class="muted">등록된 프로필 이미지가 없습니다.</p>
+      </div>
+
+      <div class="field">
+        <label for="profile-image-input">새 이미지 고르기</label>
+        <input
+          id="profile-image-input"
+          class="input"
+          type="file"
+          :accept="IMAGE_ACCEPT_ATTR"
+          :disabled="busy"
+          :aria-invalid="pickError ? 'true' : undefined"
+          aria-describedby="profile-image-hint profile-image-msg"
+          @change="onPick"
+        />
+        <p id="profile-image-hint" class="field-hint">JPEG·PNG·WebP, 20MB(20,000,000바이트) 이하. 형식은 서버가 최종 확인합니다.</p>
+        <p id="profile-image-msg" class="field-message field-message--error">{{ pickError || actionError }}</p>
+      </div>
+
+      <div v-if="pickedPreview">
+        <p class="field-hint">올릴 이미지 미리보기</p>
+        <img :src="pickedPreview" alt="올릴 프로필 이미지 미리보기" width="96" height="96" style="object-fit: cover; border-radius: 50%" />
+      </div>
+
+      <div class="toolbar">
+        <button type="button" class="button" :disabled="!picked || busy" @click="onUpload">
+          {{ busy && picked ? '올리는 중…' : '이 이미지로 바꾸기' }}
+        </button>
+        <button v-if="picked" type="button" class="button button--secondary" :disabled="busy" @click="setPicked(null)">
+          선택 취소
+        </button>
+        <template v-if="currentUrl">
+          <button v-if="!confirmingRemove" type="button" class="button button--secondary" :disabled="busy" @click="confirmingRemove = true">
+            이미지 삭제
+          </button>
+          <template v-else>
+            <span>프로필 이미지를 삭제할까요?</span>
+            <button type="button" class="button" :disabled="busy" @click="onRemove">삭제</button>
+            <button type="button" class="button button--secondary" :disabled="busy" @click="confirmingRemove = false">취소</button>
+          </template>
+        </template>
+      </div>
+      <p v-if="message" class="field-hint" role="status">{{ message }}</p>
+      <ApiErrorState v-if="actionApiError" :error="actionApiError" :retryable="false" />
+    </div>
+  </section>
+</template>

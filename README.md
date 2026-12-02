@@ -1,0 +1,521 @@
+# agrihungry-front
+
+AgriHungry 프론트엔드 (Vue 3 + JavaScript, Vite, Vue Router).
+
+- SCRUM-17: 기능군(A–E) 진입 라우트, 잘못된 경로 처리, 공통 로딩·빈 상태·오류 화면, 개발용 mock 진입점, 최소 CI
+- SCRUM-60: 공통 HTTP 클라이언트, 페이지 번호·커서 목록 처리, 401/403/404/503 공통 상태 화면, 개발 전용 API mock 화면, 계약 회귀 테스트
+- SCRUM-23 (FE, mock 기준): 회원가입·로그인 화면, access token 메모리 보관, 공통 재발급·원 요청 1회 재전송, 탭 간 재발급·로그아웃 직렬화, 개발 전용 인증 mock
+- SCRUM-42: B1 홈·B2 가격 화면 (지역·품목·기간 선택, 최신 소매가, 기간 차트, 예측 없음 상태, 관련 글 2개) — 개발 mock 데이터 기준
+
+확정 디자인과 실제 백엔드 인증 연동(API·쿠키·Redis)은 포함하지 않습니다. 아래 [인증 (SCRUM-23)](#인증-scrum-23) 참고.
+
+## 요구 사항
+
+- Node.js 24 (`.nvmrc`), npm 10 이상
+- Windows PowerShell에서 실행 정책 때문에 `npm`이 막히면 `npm.cmd`를 사용합니다. (예: `npm.cmd ci`)
+
+## 빠른 시작
+
+```sh
+npm ci                     # package-lock.json 기준으로 설치
+cp .env.example .env       # PowerShell: Copy-Item .env.example .env
+npm run dev                # http://localhost:5173
+```
+
+| 스크립트 | 설명 |
+| --- | --- |
+| `npm run dev` | 개발 서버 (Vite) |
+| `npm run build` | 프로덕션 빌드 → `dist/` |
+| `npm run preview` | 빌드 결과물 미리보기 (http://localhost:4173) |
+| `npm test` | 계약 회귀 테스트 (Node 내장 `node --test`, 추가 의존성 없음). Windows: `npm.cmd test` |
+| `npm run check:build` | `dist/` 검사: mock 코드·경로 미포함, API 기본 경로 적용, 비밀값 패턴 없음. `-- --dist <dir>`로 다른 폴더 검사 |
+
+## 환경 변수
+
+`.env.example`을 복사해 `.env`를 만듭니다. `.env`/`.env.*`는 git에 올라가지 않습니다.
+`VITE_` 값은 브라우저 번들에 그대로 노출되므로 **토큰·키 같은 비밀값을 넣지 않습니다.**
+
+| 변수 | 기본값 | 설명 |
+| --- | --- | --- |
+| `VITE_API_BASE_URL` | `/api/v1` | 백엔드 HTTP 기본 경로 (API 명세 v2) |
+| `VITE_USE_MOCK` | `true` (예시) | 개발 mock 진입점 사용 여부. `.env`가 없으면 off |
+| `VITE_PRICE_API` | 비어 있음(꺼짐) | `live`이면 홈·가격 화면이 실제 가격·관련 글 API(I-0~I-4, P-1)를 호출 (SCRUM-47). 개발 서버에서 `VITE_USE_MOCK=true`이면 mock이 우선 |
+| `AGRIHUNGRY_DEV_API_PROXY_TARGET` | 비어 있음(꺼짐) | 개발 서버 전용 `/api` 프록시 대상 로컬 BE origin. `VITE_` 값이 아니라 번들에 들어가지 않음 (아래 "로컬 BE 연결") |
+
+mock 진입점(`/dev/mock-states`) 동작:
+
+| 실행 방식 | `VITE_USE_MOCK` | mock 진입점 |
+| --- | --- | --- |
+| `npm run dev` | `true` | 열림, 상단 메뉴에 `DEV 상태 확인` 표시 |
+| `npm run dev` | `false` 또는 미설정 | 404 화면 |
+| `npm run build` / `preview` | 값과 무관 | 404 화면, 코드 자체가 번들에서 제거됨 (`check:build`로 확인) |
+
+mock 진입점은 `import.meta.env.DEV`(NODE_ENV에 따라 바뀜)가 아니라 `vite.config.js`의 `command === 'serve'`에서 정한
+컴파일 타임 상수 `__AGRIHUNGRY_DEV_SERVER__`로만 열립니다. 따라서 `NODE_ENV=development`로 빌드해도 포함되지 않습니다.
+
+```powershell
+# 회귀 확인 (CI의 Build isolation 단계와 동일)
+$env:NODE_ENV='development'; $env:VITE_USE_MOCK='true'; npm.cmd run build; npm.cmd run check:build
+Remove-Item Env:NODE_ENV, Env:VITE_USE_MOCK
+```
+
+현재 적용된 값은 모든 화면 하단(footer)에 `API 기본 경로 / 모드 / mock on|off`로 표시됩니다.
+값을 바꾼 뒤에는 개발 서버를 재시작합니다. 셸 환경 변수가 `.env`보다 우선합니다.
+
+```sh
+VITE_USE_MOCK=false npm run dev                        # bash
+$env:VITE_USE_MOCK='false'; npm.cmd run dev            # PowerShell
+VITE_API_BASE_URL=/custom/api npm run build && VITE_API_BASE_URL=/custom/api npm run check:build
+```
+
+## 로컬 BE 연결 (개발 프록시, SCRUM-76, 선택)
+
+기본 `VITE_API_BASE_URL=/api/v1`은 상대 경로라 프록시가 없으면 개발 서버가 `/api/v1/...` 요청에 SPA HTML을 돌려줍니다
+(`httpClient`는 `ApiError` `kind: 'parse'`). 로컬 BE에 붙일 때만 `AGRIHUNGRY_DEV_API_PROXY_TARGET`을 켭니다. **기본은 꺼짐**입니다.
+
+```powershell
+# BE가 http://localhost:8080 에서 실행 중일 때 (mock은 반드시 끔)
+$env:VITE_USE_MOCK='false'; $env:AGRIHUNGRY_DEV_API_PROXY_TARGET='http://localhost:8080'; npm.cmd run dev
+Remove-Item Env:VITE_USE_MOCK, Env:AGRIHUNGRY_DEV_API_PROXY_TARGET
+```
+
+```sh
+VITE_USE_MOCK=false AGRIHUNGRY_DEV_API_PROXY_TARGET=http://localhost:8080 npm run dev   # bash
+```
+
+`.env.local`에 `VITE_USE_MOCK=false`와 `AGRIHUNGRY_DEV_API_PROXY_TARGET=http://localhost:8080`을 적어도 됩니다(git 제외 파일).
+시작 로그에 `[dev api proxy] /api/* -> http://localhost:8080`이 보이면 켜진 것입니다.
+
+| 항목 | 동작 |
+| --- | --- |
+| 전달 범위 | `/api`, `/api/...`, `/api?...`만 BE로 전달. `/`, `/prices`, `/apiary`, `/__mock-auth` 등은 Vite가 처리 |
+| 헤더 | `Host`는 FE origin 유지(`changeOrigin: false`), `X-Forwarded-Host/Proto/For` 추가. 요청 `Cookie`·`Origin`과 응답 `Set-Cookie`는 그대로 전달 → refresh 쿠키가 FE origin에 붙음, CORS 불필요 |
+| 허용 대상 | `http`/`https` + loopback(`localhost`, `127.0.0.0/8`, `[::1]`)의 origin만. 경로·query·fragment·계정 정보(`user:pw@`)가 있으면 개발 서버가 시작되지 않음. 오류 메시지에 입력 원문을 출력하지 않음 |
+| BE가 꺼져 있을 때 | `/api` 요청은 502 (SPA HTML로 숨지 않음) |
+| `VITE_USE_MOCK=true`와 함께 | **거부**: 개발 서버가 오류로 시작되지 않음. 인증 mock은 일부 `/api/v1` 경로만 응답하고 나머지를 다음 미들웨어로 넘기므로, 같이 켜면 mock 응답과 BE 응답이 섞임. mock 확인은 대상을 비우고, BE 확인은 mock을 끔 |
+| `VITE_API_BASE_URL` | 상대 경로이고 `/api` 아래일 때만 허용. 절대 URL(브라우저가 BE를 직접 호출)이나 `/custom/api`처럼 `/api` 밖이면 거부 |
+| `npm run build` / `preview` | 값을 읽지 않음. 프록시 없음, 대상 주소는 번들에 없음 (`check:build`가 확인) |
+
+다른 포트로 띄우면(예: 기존 5173을 그대로 두고 `-- --port 5174 --strictPort`) 그 포트가 브라우저 origin이므로
+BE의 `CORS_ALLOWED_ORIGINS`·Origin 검사 허용값·OAuth 콜백 등록값도 같은 포트로 맞춰야 합니다.
+스테이징·원격 BE는 이 프록시 대상이 아닙니다(리버스 프록시 구성, 루트 문서 SCRUM-76 §4).
+
+**현재 상태 (2026-12-01)**: BE `origin/dev` `7c86aba`에는 A-1~A-6(가입·로그인·refresh·로그아웃)과 Origin 검사·CORS·refresh 쿠키 설정이 있고,
+OAuth(A-7/A-8)와 M-1은 아직 없습니다. 이 프록시 경유로 로컬 HTTP(`localhost`, `Secure` 없음) 실제 BE와 가입·로그인·refresh·로그아웃·다중 탭 흐름을
+격리 환경에서 확인했습니다(SCRUM-23 브라우저 점검). HTTPS·`Secure` 쿠키·운영 도메인·배포 호스트에서는 확인하지 않았습니다(SCRUM-52/76, 15 D26·D28 미정).
+배포 환경에는 이 개발 프록시가 없으므로 `/api/v1` 상대 경로를 쓰려면 배포 호스트에서 같은 origin으로 BE에 전달하는 구성이 따로 필요합니다.
+
+## Vercel 배포 설정 (SCRUM-76, 실제 배포 미검증)
+
+`vercel.json`은 history 라우터의 직접 접근·새로고침용 SPA fallback 한 개만 둡니다. 도메인·BE 주소·Secrets·빌드 설정은 넣지 않습니다.
+근거: Vercel은 Vite SPA의 deep link가 기본으로 동작하지 않아 `rewrites`로 `/index.html`에 보내라고 안내하고
+([Vite on Vercel](https://vercel.com/docs/frameworks/frontend/vite)), rewrite보다 빌드 산출물 파일이 먼저 응답합니다
+("precedence is given to the filesystem prior to rewrites being applied", [vercel.json rewrites](https://vercel.com/docs/project-configuration/vercel-json#rewrites)).
+공식 예시(`/(.*)`)는 `/api/...`·없는 자산까지 `index.html` 200으로 돌려주므로 아래처럼 범위를 좁혔습니다.
+
+| 요청 | 처리 |
+| --- | --- |
+| 산출물에 있는 파일 (`/assets/*.js`, `/favicon.svg`) | 그 파일 |
+| `/`, `/login`, `/prices/`, `/apiary`, 라우터에 없는 `/nope` | `index.html` 200 → 라우터가 화면 또는 NotFound 화면을 그림 (없는 화면도 HTTP는 200) |
+| `/api`, `/api/...` | fallback 안 함 → 404 |
+| `/assets/...` 중 없는 파일, 마지막 경로 조각에 `.`이 있는 경로 (`/favicon.ico`, `/x.js`) | fallback 안 함 → 404 |
+
+새 화면 경로가 `/api`·`/assets/`로 시작하거나 마지막 조각에 `.`을 넣으면 fallback을 받지 못합니다. `npm run check:build`가
+라우터의 모든 정적 `path`, 위 404 경로, 산출물 파일을 이 규칙에 대입해 어긋나면 실패합니다(테스트: `tests/vercelSpaRouting.test.mjs`).
+
+**API 주소 (`VITE_API_BASE_URL`)**: 빌드 시 번들에 들어가는 값이라 Vercel 프로젝트의 Environment Variables(Production·Preview)에
+등록하고 값을 바꾸면 재배포해야 합니다(41-7). 별도 API 하위 도메인을 쓰면 `https://api.<확정 도메인>/api/v1` 형태의 절대 URL을 넣습니다(도메인 미확정).
+
+- **미설정이면** 기본 `/api/v1`(상대)로 FE 자신의 도메인에 요청합니다. 이 설정은 `/api`를 BE로 전달하지 않으므로(같은 origin 전달 규칙 없음)
+  응답은 Vercel 404이고, `httpClient`는 `ApiError` `kind: 'http'`, `status: 404`(Problem Details 아님)로 처리합니다. 화면은 열리지만
+  가입·로그인·refresh, `VITE_PRICE_API=live`의 가격 요청은 모두 실패합니다. Vercel 404 본문 형식은 확인하지 않았습니다.
+- **절대 URL이면** 브라우저가 BE를 교차 origin으로 호출합니다. BE `CORS_ALLOWED_ORIGINS`·Origin 검사에 FE origin이 정확히 있어야 하고,
+  refresh 쿠키(`SameSite=Lax`)는 FE와 API가 같은 사이트(같은 등록 도메인의 하위 도메인)일 때만 fetch에 붙습니다.
+  `*.vercel.app` Preview 주소와 커스텀 API 도메인은 다른 사이트라 Preview에서는 refresh가 동작하지 않으며, Preview URL은 배포마다 바뀌어
+  정확 일치 Origin 목록과도 맞지 않습니다(15 D26·D28, 41-7 미결).
+
+**확인하지 않은 것**: Vercel 프로젝트 연결 여부, Framework Preset·Build Command·Output Directory(`npm run build` → `dist/`를 가정),
+실제 Vercel의 rewrite·404 응답, 배포 주소·Preview 정책·API origin·TLS·DNS. 로컬 판정은 Vercel 공식 문서의 순서(파일 → rewrite → 404)와
+Vercel CLI 변환 라이브러리 `@vercel/routing-utils` 6.6.1이 이 `source`를 `^(?:<source>)$` 정규식으로 바꾸는 것을 저장소 밖에서 대조한 근사입니다.
+같은 라이브러리에서 `\.` 같은 백슬래시 이스케이프는 변환 중 사라져 의미가 바뀌므로 `source`에는 `[.]`처럼 이스케이프 없는 형태만 씁니다.
+배포 후 확인: `/login` 등 직접 접근 200 HTML, `/api/v1/...`가 HTML 200이 아닌지, `/assets/없는파일.js` 404.
+
+## 라우트
+
+| 기능군 | 경로 | 화면 |
+| --- | --- | --- |
+| A 가입/로그인 | `/login`, `/signup` | 로그인(A-4)·회원가입(A-1~A-3) 폼. 로그인 상태면 메뉴에 `로그아웃`(A-6) |
+| B 홈/가격 | `/`, `/prices` | B1 홈·B2 가격 (아래 "홈·가격 화면" 참고) |
+| C 게시판 | `/board`, `/board/posts/:postId`, `/board/new`, `/board/posts/:postId/edit` | 목록(P-1)·상세(P-2)·작성(P-4)·수정(P-5)·삭제(P-6). mock on이면 개발 mock, 그 외 실제 BE (아래 "게시판 화면" 참고) |
+| D 프로필 | `/profile`, `/members/:memberId` | 내 프로필·공개 프로필·팔로우 (아래 "프로필·팔로우 화면" 참고) |
+| E 알림 | `/notifications` | 임시 진입 화면 |
+| 잘못된 경로 | 그 외 모든 경로 | 404 화면 + 홈으로 이동 |
+| DEV | `/dev/mock-states`, `/dev/api-pages`, `/dev/api-cursor`, `/dev/api-errors` | 개발 mock 전용 (위 표 참고) |
+
+접근성: `Tab` 첫 이동 시 `본문 바로가기` 링크, 현재 메뉴 `aria-current="page"`, 화면 이동 시 본문으로 포커스 이동과
+`aria-live` 안내, 브라우저 탭 제목(`<화면> | AgriHungry`) 갱신.
+
+## 공통 상태 화면 확인 (mock)
+
+`npm run dev` + `VITE_USE_MOCK=true` 상태에서 확인합니다. 임시 데이터는 약 0.8초 지연 후 반환되며 실제 백엔드는 호출하지 않습니다.
+
+| URL | 기대 흐름 |
+| --- | --- |
+| `http://localhost:5173/dev/mock-states?scenario=success` | 로딩 → 가격 표 4행 |
+| `http://localhost:5173/dev/mock-states?scenario=empty` | 로딩 → 빈 상태 + `다시 불러오기` |
+| `http://localhost:5173/dev/mock-states?scenario=error` | 로딩 → 오류(포커스가 `다시 시도`로 이동) → 재시도해도 오류 (시도 횟수 증가) |
+| `http://localhost:5173/dev/mock-states?scenario=error-once` | 로딩 → 오류 → `다시 시도` → 로딩 → 가격 표 4행 |
+
+화면의 `현재 상태:` 값(`loading` / `success` / `empty` / `error`)으로 상태 전환을 확인할 수 있습니다.
+시나리오 칩을 누르거나 `현재 시나리오 다시 불러오기`로 반복 확인합니다.
+
+## API 계약 확인 (mock, SCRUM-60)
+
+`npm run dev` + `VITE_USE_MOCK=true`에서 확인합니다. 화면은 운영과 같은 `createHttpClient`를 쓰고 `fetch`만 개발 mock 서버
+(`src/mocks/api/mockApiServer.js`, 약 0.6초 지연)로 바꿉니다. 각 화면 아래 **요청 기록**에 실제로 보낸 URL과 응답 상태가 표시됩니다.
+요청 경로는 `VITE_API_BASE_URL`을 따릅니다 (예: `/review/api`로 실행하면 `GET /review/api/members/7/followers?...`).
+
+### 번호 목록 — `/dev/api-pages` (게시글 P-1 · 댓글 R-1)
+
+| URL / 조작 | 기대 결과 |
+| --- | --- |
+| `/dev/api-pages` | `GET …/posts?page=1&size=10` → 10건, totalElements 45, totalPages 5. `처음`·`이전` 비활성 |
+| `다음` / `마지막` / `이전` / `처음` | page 2 → 5(5건, `다음`·`마지막` 비활성) → 4 → 1. 비활성 버튼은 요청하지 않음 |
+| `/dev/api-pages?list=posts&page=99` | 200 + 빈 content → "이 페이지에는 항목이 없습니다"(마지막 5페이지 안내). `이전` → 5페이지 |
+| `페이지` 입력 + `이동` | 1 이상의 정수만 요청 (`99`처럼 범위 밖이어도 요청 → 빈 페이지). `2abc`·`2.9`·`1e2`·`0`은 요청하지 않고 안내 문구 표시 |
+| `/dev/api-pages?list=comments` | `GET …/posts/101/comments?page=1&size=5` → 5건, totalElements 7, totalPages 2 |
+| `/dev/api-pages?list=posts&scenario=empty` | totalElements 0 · totalPages 0 → 빈 상태, 이동 버튼 모두 비활성 |
+| `다음 요청 503` 후 이동 | 503 일시 장애 상태 → `다시 시도`로 같은 page 재요청 → 정상 |
+
+### 커서 목록 — `/dev/api-cursor` (알림 N-1 · 팔로워 M-11)
+
+| URL / 조작 | 기대 결과 |
+| --- | --- |
+| `/dev/api-cursor` | 첫 요청 `GET …/notifications?size=10` (**cursor 없음**) → 10건, nextCursor 문자열 |
+| `더 보기` | 요청 기록의 `cursor=` 값이 화면의 직전 nextCursor와 **문자 그대로 같음** → 20건 → 23건, nextCursor `null` |
+| 마지막 이후 | "마지막입니다 (nextCursor: null)" 표시, `더 보기` 없음, 추가 요청 없음 |
+| `빠르게 두 번 더 보기` | 요청 1건만 기록, 항목 중복 없음 |
+| `다음 요청 503` 후 `더 보기` | 기존 항목 유지 + 목록 아래 503 상태(포커스 `다시 시도`) → 재시도는 같은 cursor로 요청, 중복 없이 이어 붙음 |
+| `모두 읽음 (N-4, 204)` | `POST …/notifications/read-all → 204`, "반환값: null" 안내 후 첫 페이지 다시 조회(모두 읽음 표시) |
+| `/dev/api-cursor?list=followers&scenario=normal` | `GET …/members/7/followers?size=5` → 5 → 10 → 12건, 마지막 nextCursor `null` |
+| `?list=followers&scenario=single` / `?list=notifications&scenario=empty` | 한 번의 요청으로 끝(nextCursor `null`) / 빈 상태 |
+| 알림에서 `더 보기` 직후 `팔로워 12건` 탭 | 진행 중이던 알림 요청은 취소, 팔로워 목록에 알림이 섞이지 않음 |
+
+팔로잉(M-10)도 팔로워(M-11)와 같은 커서 목록으로 확정됐습니다(15 D14, 2026-12-02 팀 결정, 변경 가능). 같은 `useCursorList`를 재사용할 수 있게 두고 테스트에서 mock으로 확인합니다.
+
+### 공개 프로필 mock — M-7 · M-8 (SCRUM-58, 화면 없음·테스트로 확인)
+
+`mockApiServer.js`가 `GET …/members/{memberId}`(M-7 `PublicProfile`)와 `GET …/members/{memberId}/posts?page&size`(M-8 `Page<PostSummary>`)를
+응답합니다. 확인은 `tests/publicProfileContract.test.mjs`로 합니다. 실제 프로필 화면·디자인과 BE 연동은 포함하지 않습니다.
+
+| 항목 | mock 동작 |
+| --- | --- |
+| 회원 | 7 농부김씨(모든 mock 게시글 작성자), 5 초보농부(글·관계 없음 → 빈 목록), 100번대·200번대(회원 7의 팔로워·팔로잉), 9 탈퇴 회원 |
+| 통계 (D32) | M-1과 M-7이 같은 집계 함수 사용. 게시글 수·받은 좋아요 합 = M-8 목록, 팔로잉·팔로워 수 = M-10·M-11 목록 |
+| 응답 필드 | M-7은 `memberId,nickname,bio,profileImageUrl` + 네 통계 + `joinedAt`(YYYY-MM-DD) + `isMe,isFollowing`. 이메일·소셜·role 없음 |
+| M-8 | page 1부터, 기본 size 20·최대 100, 작성일·ID 내림차순. page 0·음수·size 범위 밖은 400 `INVALID_INPUT`, 범위 밖 page는 빈 `content` |
+| 404 | 미존재·탈퇴 회원의 M-7·M-8(및 M-10·M-11)은 `MEMBER_NOT_FOUND` |
+| viewer | 기본 게스트(`isMe`·`isFollowing` false). `createMockApiServer({ viewerMemberId })`·`server.setViewer(id \| null)`·`createDevApi({ viewerMemberId })`로만 바꿈. `Authorization` 헤더는 읽지 않음 — **실제 인증·권한 확인이 아님** |
+| 없는 경로 | 타인 좋아요 목록(`/members/{id}/liked-posts`)은 만들지 않음 → 404 `RESOURCE_NOT_FOUND` (M-9는 본인 전용) |
+
+M-10·M-11 목록 항목의 `isFollowing`·`isMe`도 모든 회원(회원 7 포함)에서 M-7과 같은 팔로우 관계·mock viewer로 계산합니다. 게스트는 둘 다 false,
+viewer 자신인 항목은 `isMe` true·`isFollowing` false입니다. 회원 7 목록의 순서·건수는 이전과 같습니다.
+
+mock 가정(명세 미확정): 본인 프로필의 `isFollowing`은 false, M-8에서 회원 404를 page/size 검증보다 먼저 판단. 팔로잉·팔로워 커서와 작성글·좋아요한 글 페이지 번호는 15 D14(2026-12-02 팀 결정)에 따르며, 이 mock이 정한 것이 아닙니다.
+
+### API 오류 상태 — `/dev/api-errors?case=…`
+
+| case | 응답 (problem+json) | 화면 |
+| --- | --- | --- |
+| `401` | 401 `AUTH_UNAUTHORIZED` | "로그인이 필요합니다" + `로그인으로 이동`, 재시도 없음. 세션(mock): 재로그인 필요 (실제 처리는 W09) |
+| `403` | 403 `AUTH_FORBIDDEN` | "권한이 없습니다" + `홈으로 이동`, 재시도 없음 |
+| `404` | 404 `POST_NOT_FOUND` (`GET …/posts/9999`) | "요청한 정보를 찾을 수 없습니다" — 주소는 그대로, 라우트 404 화면과 별개 |
+| `503` | 503 `AUTH_STATE_UNAVAILABLE` | "일시적으로 이용할 수 없습니다 … 로그인 상태는 그대로 유지됩니다" + `다시 시도`. 세션(mock): 유지 |
+| `503-once` | 첫 요청만 503 | `다시 시도` → 정상 응답 |
+| `network` / `html` | 연결 실패 / 비JSON 502 | "서버에 연결할 수 없습니다" / "문제가 발생했습니다", 모두 재시도 가능 |
+
+mock 503의 `detail`에는 일부러 내부 정보(`mock-internal: redis …`)를 넣었습니다. 화면에는 표시되지 않아야 합니다.
+라우트 404 비교: `/no-such-page` → 라우터 404 화면.
+
+## 홈·가격 화면 (SCRUM-42, mock)
+
+API 명세 v2 I-0~I-4·P-1 응답 모양(KAMIS 일별 **소매가**, `regionCode` 지역)에 맞춘 화면입니다. 실제 API 연결은 SCRUM-47(실측·관련 글),
+예측 연결은 SCRUM-48에서 합니다. 지역 코드·품목·단위·가격은 모두 바뀔 수 있는 **표본 값**이며 화면에도 mock 표본임을 표시합니다.
+
+| 실행 방식 | `/`, `/prices` |
+| --- | --- |
+| `npm run dev` + `VITE_USE_MOCK=true` | 개발 mock 가격 서버(`src/mocks/price/`)로 동작, 상단에 `[DEV] mock 시나리오` 선택 |
+| mock 꺼짐 + `VITE_PRICE_API=live` (SCRUM-47) | 앱 기본 API 클라이언트로 실제 API 호출. 응답의 `source`가 `KAMIS`, `priceType`이 `RETAIL`, `currency`가 `KRW`가 아니거나(없는 경우 포함) 목록·Page 모양이 다르면 '응답을 처리할 수 없습니다' 오류로 표시 (mock 데이터로 대체하지 않음) |
+| mock 꺼짐 + `VITE_PRICE_API` 비어 있음 (기본) / `npm run build`·`preview` 기본 | "가격 정보는 아직 연결되지 않았습니다" 안내만 표시, API 요청 없음. mock 모듈은 번들에서 제거 (`check:build`) |
+
+선택값은 주소에 남습니다 (`/prices?region=3211&item=1&period=3m`). 개발 시나리오는 `mock=` 값입니다.
+
+| `mock=` | 확인할 상태 |
+| --- | --- |
+| `normal` (기본) | 일요일 휴장 구간은 회색 띠, 선을 잇지 않음. 포항(3711)은 지원하지만 미수집 → 빈 상태. 강릉(3214)에는 양파가 없어 양파 선택 중 강릉으로 바꾸면 배추로 바뀌고 안내 표시 |
+| `missing` | 미거래·수집 실패·결측 섞임. 양파 최신 값 없음(결측), 무는 비교 가능한 이전 관측 없음 → "비교 불가" |
+| `empty` | 모든 지역 미수집 (baseDate·collectedAt null, prices []), 관련 글 없음 |
+| `error` / `error-once` | 가격 요청 실패 → `다시 시도` / 첫 요청만 실패 후 재시도 성공 |
+| `slow` | 요청마다 지연이 달라 빠르게 바꾸면 늦은 응답이 도착 → 마지막 선택만 표시 |
+| `prediction` | 예측 점선 (신뢰구간 없음). 그 외 시나리오는 "예측 정보 없음" |
+
+차트 아래에 요약 문장과 `일별 가격 표 보기`(상태 포함 원래 값)가 있습니다. 값이 없는 날은 0으로 그리지 않고 null로 둡니다.
+게시글 카드는 상세 화면이 아직 없어(SCRUM-31) 링크하지 않고 `/board`로만 연결합니다.
+
+실제 API 연결 확인 (SCRUM-47): BE 가격 API(SCRUM-41)·게시글 목록 API(SCRUM-30)가 로컬 BE에 준비된 뒤
+`VITE_USE_MOCK=false`, `VITE_PRICE_API=live`, `AGRIHUNGRY_DEV_API_PROXY_TARGET=http://localhost:8080`으로 `npm run dev`를 실행합니다.
+BE에 해당 경로가 없으면 각 영역에 404 오류 화면이 나옵니다. 예측(I-4)은 SCRUM-48 범위라 계약 검사를 하지 않습니다.
+
+## 게시판 화면 (SCRUM-31)
+
+BE `PostController`·`PostRequestParser`·`PostResponses`(P-1·P-2·P-4·P-5·P-6) 모양에 맞춘 화면입니다. 이미지 첨부·좋아요·댓글은 아래 "이미지·좋아요·댓글 (SCRUM-35)"에서 다룹니다. 조회수 증가는 범위 밖입니다.
+
+| 실행 방식 | 데이터 |
+| --- | --- |
+| `npm run dev` + `VITE_USE_MOCK=true` | 개발 mock (`src/mocks/post/`, 브라우저 메모리). 실제 BE를 부르지 않음 |
+| 그 외 (mock off 개발 서버, `build`·`preview`·배포) | 실제 BE: 앱 기본 `apiClient`(`VITE_API_BASE_URL` + 인증 래퍼). 알림(SCRUM-50)과 같은 방식. mock 모듈은 번들에서 제거(`check:build`) |
+
+실제 BE 확인 (로컬): `$env:VITE_USE_MOCK='false'; $env:AGRIHUNGRY_DEV_API_PROXY_TARGET='http://localhost:8080'; npm.cmd run dev` (위 "로컬 BE 연결").
+프록시 없이 mock만 끄면 `/api/v1/posts`가 SPA HTML로 와서 '응답을 처리할 수 없습니다'가 표시됩니다(가짜 데이터로 대체하지 않음).
+
+- 응답 검사: P-1 Page·PostSummary, P-2/P-4/P-5 PostDetail을 BE 레코드 필드·타입대로 확인(`postContract.js`). 다르면 kind `parse` 오류 화면.
+  P-6은 204. HTTP 상태 자체(P-4 201 등)는 공통 클라이언트가 노출하지 않으므로 본문만 검사합니다.
+- **품목 카탈로그(I-1 `GET /items`, SCRUM-41)는 선택 의존**입니다. BE `scrum-65` 기준으로 `/items` 컨트롤러가 없고, 게시글의 품목 이름은 BE 설정 카탈로그
+  (`app.community.items`)에서 P-1·P-2 응답으로 옵니다. I-1이 실패하면 품목 필터만 비활성(주소의 `itemId` 필터는 계속 적용), 작성은 품목 없이, 수정은 기존 품목 유지로 동작합니다.
+  I-1이 배포되면 그 `itemId`가 BE `app.community.items`와 같아야 합니다(다르면 작성·수정에서 404 `ITEM_NOT_FOUND` → 품목 필드 안내).
+
+| 항목 | 동작 |
+| --- | --- |
+| 목록 `/board` | 카테고리(전체/자유/병해충/작물)·품목(I-1 region 생략)·검색어(제목·본문)·정렬(최신/조회/좋아요). 값은 주소 query(`category`·`itemId`·`keyword`·`sort`·`page`, 기본값 생략)에 남고 바꾸면 page 1부터. 범위 밖 page는 빈 상태 + `마지막 페이지로 이동` |
+| 상세 `/board/posts/:id` | 목록 query를 이어받아 `목록으로`·이전 글(더 오래된 글)·다음 글(더 새로운 글)에 그대로 넘김. 이전/다음은 필터와 무관한 전체 순서이고 없으면 비활성. `isMine`이면 수정, `canDelete`면 삭제(확인 후 P-6 → 목록으로) |
+| 작성·수정 | 로그인 필수(비로그인은 '로그인이 필요합니다' + 로그인 이동). 수정은 `isMine`일 때만 폼을 열고, 저장은 바뀐 필드만 PATCH(품목 해제는 `itemId: null`). D09: CRLF·CR→LF, 코드포인트 기준 제목 1~100·본문 1~5000, 공백만 거부(앞뒤 공백은 유지) |
+| 오류 | 404 `POST_NOT_FOUND`·403 `AUTH_FORBIDDEN`·401·503은 공통 `ApiErrorState` 문구(서버 원문 미표시) + `게시판 목록으로`. 400 `errors[]`·404 `ITEM_NOT_FOUND`는 해당 필드에 정해진 문구. 실패해도 입력값 유지 |
+
+mock 구성: `src/mocks/post/postMockServer.js`(게시글 24건, fetch 대역) + `mockPostSource.js`. 앱과 같은 `createHttpClient` + `createAuthFetch(authSession)`을 쓰고
+전송만 mock으로 바꿉니다. 게시글 mock은 토큰을 해석하지 않고 Authorization을 개발 인증 mock의 `GET /members/me`에 물어 memberId·role을 얻습니다.
+SCRUM-60 `mockApiServer.js`(`/dev/api-pages`의 P-1·P-2)는 바꾸지 않았습니다. 작성·수정·삭제는 탭 메모리에만 남습니다(새로고침 시 초기화).
+
+| 확인 | 방법 |
+| --- | --- |
+| 본인 글 수정·삭제 | `mock-farmer@example.test` / `mock-pass-1234`로 로그인(memberId 100 목업농부) → 24·20번 등 목업농부 글 |
+| 타인 글 | 23번(농부김씨): 수정·삭제 버튼 없음. `/board/posts/23/edit` 직접 진입 → '권한이 없습니다' |
+| 없는 글 | `/board/posts/9999` → '요청한 정보를 찾을 수 없습니다' (라우트 404와 별개). `/board/posts/abc` → 라우트 404 |
+| 탈퇴 작성자·수정됨 | 21번 '탈퇴한 회원', 22번 '수정됨' |
+| 검색 | `tomato`(대소문자 무시, mock 가정) → 19번, `100%` → 18번(와일드카드 아님), `친환경`(본문만) → 23번 |
+| 만료 | `/dev/auth`에서 `access 만료시키기` 뒤 작성 → 공통 재발급 후 1회 재전송 |
+
+mock 가정(명세 미확정, 테스트로 고정하지 않음): 검색어 대소문자 무시, JSON `1.0`을 정수로 받음, 잘못된 JSON 본문과 인증 실패의 우선순위.
+
+## 이미지·좋아요·댓글 (SCRUM-35)
+
+BE `agrihungry-back-spring` SCRUM-32 소스(`PostImageController`·`PostImageService`·`ImageUploadValidator`·`ProfileController`·`PostLikeController`·
+`CommentController`·`CommentRequestParser`·`MemberSearchController`, `docs/db/post-image.md`)를 읽고 맞춘 화면입니다. 실제 R2·배포 BE로는 확인하지 않았습니다.
+데이터 소스는 게시판과 같습니다(mock on 개발 서버 = 탭 메모리 mock, 그 외 = 앱 `apiClient`). 프로필 이미지는 `src/features/profile/profileImageSource.js`가 같은 규칙으로 고릅니다.
+
+| 기능 | API | FE 동작 |
+| --- | --- | --- |
+| 게시글 이미지 임시 업로드 | P-3 `POST /post-images` multipart `file` | 고르면 바로 업로드. 선택 순서대로 자리를 먼저 만들고 동시에 올림(늦게 끝나도 자리 유지). 최대 5장(실패 항목 제외), 넘는 파일은 올리지 않고 안내 |
+| 미리보기 | `GET /post-images/{id}/preview` (Bearer) | 공통 클라이언트 `responseType: 'blob'` → `URL.createObjectURL`. 응답 `url`(API origin 절대 주소)이 아니라 `VITE_API_BASE_URL` + imageId로 요청해 인증 래퍼(재발급·1회 재전송)를 그대로 씀. 빼기·화면 종료 시 `revokeObjectURL` |
+| 취소 | P-9 `DELETE /post-images/{id}` | 업로드 완료 항목 빼기 → P-9. 404(만료·이미 취소)는 조용히 끝, 그 밖의 실패는 첨부에서 빼고 "24시간 뒤 자동 삭제" 안내. 업로드 중 빼기는 요청 중단. 저장하지 않고 화면을 떠나면 임시 업로드를 P-9로 취소(최선 노력) |
+| 첨부·재배치·해제 | P-4/P-5 `imageIds` | 화면 순서 = position. ↑/↓ 버튼으로 순서 변경. P-4는 첨부가 있을 때만, P-5는 id·순서가 바뀐 경우에만 보냄(빈 배열 = 모두 해제). 업로드 중·실패 항목이 있으면 저장을 막음. 404 `IMAGE_NOT_FOUND`(만료 등)는 이미지 칸 문구, 다른 입력은 유지 |
+| 첨부 이미지 표시 | P-2 `images[].url` (공개 `/content` 또는 레거시 공개 URL) | `<img src>` 그대로. `url`이 null(BE `public-base-url` 미설정)이면 자리만 표시 |
+| 프로필 이미지 | M-3 `PUT /members/me/profile-image`, M-4 `DELETE` | `/profile`의 이미지 영역(SCRUM-38 화면이 재사용). 고른 파일 로컬 미리보기 → 바꾸기, 삭제는 확인 후. 실패해도 고른 파일·현재 이미지 유지 |
+| 좋아요 | P-7 201 `{postId,isLiked,likeCount}`, P-8 204 | 상세에서 토글. P-8은 개수를 화면에서 1 줄임. 409 `ALREADY_LIKED`·404 `LIKE_NOT_FOUND`는 서버 상태에 맞춤. 비로그인은 로그인 링크 |
+| 댓글 | R-1 목록(page, 오름차순)·R-2 작성·R-3 삭제 | 삭제 댓글은 "삭제된 댓글입니다" 자리 유지. D09(LF, 1~500 코드포인트). 작성 뒤 마지막 페이지로. `canDelete`일 때만 삭제(확인 후). 실패해도 입력 유지 |
+| 언급 | M-14 `GET /members?nickname&size` (회원 전용) | `@접두어` 입력 중 250ms 뒤 검색 → 고르면 `@닉네임 ` 삽입. 본문에 `@닉네임`이 남은 회원만 `mentionMemberIds`로 보냄. 404 `MEMBER_NOT_FOUND`는 댓글 칸 문구 |
+| 공유 | BE API 없음 | 상세 주소(`/board/posts/{id}`, 목록 필터 제외)를 클립보드에 복사. 실패하면 주소를 보여 주고 직접 복사 |
+
+- 파일 규칙: JPEG·PNG·WebP, 장당 20,000,000바이트(같은 값 허용). FE 사전 검사(크기, 선언 형식이 비어 있지 않고 세 형식이 아닌 경우)는 안내용이며
+  최종 판단은 서버 시그니처 판정(400 `INVALID_IMAGE`)·크기(413 `IMAGE_TOO_LARGE`)입니다. 선언 형식이 비어 있는 파일은 서버에 맡깁니다.
+- multipart: `FormData`에 `file` 하나만 넣고 `Content-Type`을 지정하지 않습니다(`httpClient`가 FormData에는 붙이지 않음, boundary는 fetch가 정함). 테스트로 고정.
+- 오류 문구는 `describeImageError`·`describeCommentError`의 고정 문구만 쓰고 서버 `detail`은 표시하지 않습니다.
+- mock: 게시글 mock이 P-3·P-9·preview·content·imageIds·P-7·P-8·R-1~R-3·M-14를, `src/mocks/profile/`이 M-1(이미지 필드)·M-3·M-4를 흉내 냅니다.
+  첨부·프로필 이미지 주소는 탭 메모리 Blob의 object URL입니다(mock 가정, 실제 BE는 `/content`·공개 버킷 URL). 23번 글에 언급·삭제 자리·탈퇴 작성자 댓글이 있습니다.
+
+남은 일·의존성:
+
+- 로컬 BE 연동 검증 완료, 실제 R2 검증 대기: 로컬 BE에서 `POST_IMAGE_STORAGE=local`과 `POST_IMAGE_PUBLIC_BASE_URL`(프록시를 쓰면 FE origin, 예 `http://localhost:5173`)을 켜야 P-3이 503이 아닙니다.
+  `public-base-url`이 FE origin과 다르면 첨부 이미지 `<img>`는 교차 origin 요청(BE가 `Cross-Origin-Resource-Policy: cross-origin`을 붙임)이 됩니다.
+- 브라우저 탭 닫기·새로고침으로 떠나면 P-9를 보내지 않습니다(BE가 24시간 뒤 만료 처리). 업로드 응답 전에 취소한 파일도 서버에 남았다면 만료에 맡깁니다.
+- 끌어 놓기 재배치·이미지 확대 보기·업로드 진행률·EXIF 제거 없음. 디자인(SCRUM-38 등) 미반영 최소 배치.
+- 좋아요 취소(P-8) 뒤 개수는 다음 상세 조회 때 서버 값으로 맞춰집니다. 댓글 실시간 갱신 없음.
+- 언급 대상 범위(본인 제외 등)는 BE가 팀 확인 전이라 좁히지 않습니다. 공유는 주소 복사뿐(공유 API·OG 태그 없음).
+
+## 프로필·팔로우 화면 (SCRUM-38)
+
+BE `agrihungry-back-spring` origin/dev `424d449`의 `ProfileController`·`FollowController`·응답 DTO를 읽고 맞췄습니다. 실제 BE 연결로는 확인하지 않았습니다.
+데이터 소스는 `src/features/profile/profileSource.js`(mock on 개발 서버 = 탭 메모리 mock, 그 외 = 앱 `apiClient`)입니다.
+
+| 화면 | API | FE 동작 |
+| --- | --- | --- |
+| `/profile` (본인 전용) | M-1, M-2, M-3·M-4 | 비로그인은 로그인 안내만(API 호출 없음). 바뀐 필드만 PATCH, 비운 자기소개는 `null`. 409 `NICKNAME_DUPLICATED`는 닉네임 칸 |
+| `/members/:memberId` (공개) | M-7 (선택 인증) | 이메일 등 본인 전용 값 없음. 로그인 상태가 바뀌면 다시 조회. 404 `MEMBER_NOT_FOUND`는 공통 404 |
+| 작성글 / 좋아요한 글 | M-8 / M-9 `GET /members/me/liked-posts` | 둘 다 **페이지 번호**(`?tab=liked&page=2`). 좋아요한 글 탭은 `/profile`에만 |
+| 팔로워 / 팔로잉 | M-11 / M-10 | **커서** "더 보기" |
+| 팔로우 / 해제 | M-12 201 / M-13 204 | 409 `ALREADY_FOLLOWING`·404 `NOT_FOLLOWING`은 서버 상태에 맞춤. 성공 뒤 프로필 통계를 다시 조회 |
+
+미확정·남은 일: Jira 선행 SCRUM-23·36·37 인수 대기. 팔로잉·팔로워 커서(15 D14)와 자기소개 규칙(D13: 최대 255 유니코드 코드포인트, NUL·짝 없는 서로게이트 거부, 명시적 `null`은 삭제·필드 생략은 유지)은 2026-12-02 팀 결정(변경 가능)입니다.
+좋아요한 글 공개 설정은 없습니다. 사진 업로드의 실제 저장소 검증(W21 합동)은 남아 있습니다.
+
+## 재사용 구성 요소
+
+- `src/components/common/LoadingState.vue` / `EmptyState.vue` / `ErrorState.vue` — 공통 상태 화면
+- `src/components/common/AsyncContent.vue` — status에 따라 위 세 화면과 정상 slot을 전환
+- `src/composables/useAsyncData.js` — `status`, `data`, `error`, `run`, `retry` 제공
+- `src/config/env.js` — 공개 환경 변수 단일 진입점 (`env.apiBaseUrl`, `isMockEnabled`, `mockEntryPath`)
+- `src/api/httpClient.js` — `createHttpClient({ baseUrl, fetch, headers, credentials })`, `get/post/put/patch/delete`.
+  headers는 표준 HeadersInit(Headers·튜플·객체)이며 이름 대소문자와 무관하게 요청 > 클라이언트 기본 > 내장 Accept 순으로 덮어씀
+  (한 source 안의 중복 이름은 Headers 표준대로 ", "로 합쳐짐, 잘못된 이름은 TypeError로 거부).
+  JSON 직접 반환, 204·빈 본문은 `null`, 오류는 `ApiError`(HTTP status, problem+json `code`·`errors` 보존),
+  네트워크 오류는 `kind: 'network'`, 취소는 원래 `AbortError`. 상대·절대 기본 경로, `query`(null 생략·배열 반복), `signal` 지원
+- `src/api/client.js` — `VITE_API_BASE_URL` 기본 클라이언트 (`apiClient`). `fetch` 옵션으로 인증 래퍼(`src/auth/authFetch.js`) 연결.
+  fetch 구현이 `ApiError`를 던지면 network 오류로 감싸지 않고 그대로 전달 (그 외 동작은 기존과 같음)
+- `src/api/errorPresentation.js` — `describeApiError(error)`: 401/403/404/503 등 화면 분류·고정 문구·재시도 여부·세션 의미
+- `src/components/common/ApiErrorState.vue` — API 오류 공통 상태 화면 (`AsyncContent`가 `ApiError`를 받으면 자동 사용)
+- `src/api/pagination.js`, `src/composables/usePageList.js` — 1부터 시작하는 번호 목록 (처음/이전/다음/마지막, 범위 밖 빈 페이지).
+  응답 검증: page 1~2147483647 정수(BE Integer), size 1~100, totalElements·totalPages 0 이상 정수. 화면 종료 시 진행 중 요청 무효화
+- `src/composables/useCursorList.js` — 커서 목록 (첫 요청 cursor 생략, nextCursor 그대로 전달, null이면 중단, 중복 요청·목록 혼합 방지)
+
+```vue
+<script setup>
+import AsyncContent from '@/components/common/AsyncContent.vue'
+import { useAsyncData } from '@/composables/useAsyncData'
+const { status, data, error, retry } = useAsyncData(() => fetchSomething())
+</script>
+
+<template>
+  <AsyncContent :status="status" :data="data" :error="error" @retry="retry">
+    <template #default="{ data }">…</template>
+  </AsyncContent>
+</template>
+```
+
+## 테스트
+
+`npm test` (`tests/*.test.mjs`, Node 내장 테스트):
+
+- `httpClient` — 기본 경로·절대 경로·query 인코딩, JSON/204/빈 본문, problem+json status·code·errors 보존, 비JSON·잘못된 오류 본문, 네트워크 오류, AbortSignal
+- `errorPresentation` — mock problem+json으로 401/403/404/503 분류·재시도·세션 의미, 서버 detail 미노출
+- `pagination` — 처음/이전/다음/마지막, 범위 밖 빈 content, 빈 목록, 실패 후 재시도, 빠른 연속 이동
+- `cursorList` — 알림·팔로워 첫/다음/마지막/빈 목록, nextCursor 그대로 전달, 실패 페이지 재시도, 중복 조작, 목록 혼합 방지, 팔로잉 재사용
+- `priceSeries` — 내림차순→오름차순, 값 없음 null 유지(0 금지), 값 없음·빠진 날짜에서 선 끊기, 상태별 개수, 비교 불가
+- `priceExplorer` — 지역→카탈로그·개요→기간 가격·예측·관련 글, 사라진 품목 대체, 빠른 지역·기간 변경 시 늦은 응답 무시, 미수집·결측·오류 재시도·예측
+- `buildIsolation` — `NODE_ENV=development VITE_USE_MOCK=true` 빌드 + `check:build` 통과, 누출된 표식이 있으면 `check:build`가 실패하는지,
+  개발 프록시 대상을 설정한 빌드도 통과하고 대상 주소가 번들에 없는지(있으면 `check:build` 실패, 주소 원문 미출력)
+- `authSession` — 실제 `session.js`·`authFetch.js`·`httpClient.js`를 HTTP로 띄운 인증 mock + 브라우저 쿠키 저장소 대역 + Web Locks·BroadcastChannel 대역(두 탭)에 연결:
+  메모리 보관·HttpOnly 쿠키, A-5/A-6 credentials·JSON `{}`, 한 탭 Promise 공유, 동시 만료 1회 재발급·1회 재전송, 재전송 최대 1회,
+  FormData 재전송·스트림 미재전송, 대기 중 취소, 두 탭 동시 만료(잠금 있음/없음 대조), 갱신 중 로그아웃, 종료 뒤 늦은 응답, REUSED 전파,
+  Web Locks 미지원, 503 유지·재시도, 코드 없는 503·타임아웃 차단, 첫 로딩, 로그아웃 503·연결 실패
+- `authRefreshBarrier` — 같은 구성으로 회전 여부 불명확 뒤 origin 전체 차단: 잠금을 기다리던 탭(타임아웃·코드 없는 503, BroadcastChannel 유무),
+  이후 새 탭 첫 로딩 무요청, 안전한 503은 차단하지 않음, 로그인 성공으로만 해제, 늦은 `refresh-uncertain`·`session-started` 알림,
+  표식 읽기 실패와 저장소 없음(fail closed), 표식 쓰기 실패 시 A-5 전 차단(대기 탭·새 탭 무요청, 저장소 복구 후 로그인으로 복구),
+  성공한 재발급의 요청 중 표식 해제(두 탭 차례 재발급 유지), 쿠키 없는 첫 방문 401은 표식 없음, 요청 중 비정상 종료 뒤 새 탭 무요청,
+  표식 지우기 실패 시 이후 재발급 차단, 표식에 비밀 없음, 기본 `window.localStorage` 사용, Web Locks 요청 거부(SecurityError)
+- `postContract` — D09(줄바꿈 정규화·코드포인트 길이·공백만 거부·NUL/짝 없는 서로게이트), 목록 query 해석·왕복, P-4/P-5 본문(바뀐 필드만), 상세 형식 검사
+- `livePostSource` — 실제 BE 모드: P-1 query 이름·기본값 생략·공개 요청(Authorization 없음), P-2 Bearer, P-4 JSON 본문(imageIds 없음), P-5 바뀐 필드만, P-6 204,
+  ProblemDetail status·code·errors 보존, BE 레코드와 다른 응답·SPA HTML은 parse 오류, I-1 404여도 게시글 API 동작
+- `postMockContract` — 게시글 mock의 PostSummary·PostDetail 필드, page 1부터·범위 밖·400, 필터·검색·정렬(동률 처리), 이전/다음(전체 순서·끝 null),
+  비회원/작성자/ADMIN 권한 표시, 401·403·404·503, 작성 201·Location·LF 정규화, 수정 생략/해제, 삭제 후 재연결, 품목이 가격 mock I-1과 같음, 인증 래퍼 재발급 1회 재전송
+- `postImageLifecycle` (SCRUM-35) — FormData Content-Type 미지정·boundary, blob 응답·오류, 미리보기 Bearer·재발급 재전송, 사전 검사와 서버 판단(400·413·503),
+  선택 순서 유지·재배치, 최대 5장, object URL 생성·해제, P-9 취소(404 무시·실패 안내), 업로드 중 취소, 폼 종료 정리, 만료 미리보기 404,
+  P-4/P-5 imageIds(첨부·재배치·해제·만료·남의 이미지 404), 프로필 M-3·M-4(교체·삭제·400·413·503·응답 형식)
+- `postReactions` (SCRUM-35) — 좋아요 201/409/204/404·401, 댓글 목록(삭제 자리·언급·viewer별 권한)·작성(LF·언급 중복)·검증·삭제(403·관리자·404), M-14, 언급 삽입·전송 규칙, D09, 공유 주소
+- `signup` — 입력 검증, A-1/A-2 중복·늦은 응답 무시·입력 변경 무효화·429, A-3 중복·약관·검증 오류 분류
+- `authMockIsolation` — `vite.config.js`가 개발 서버 + mock on에서만 인증 mock을 연결하는지, 실제 Vite 개발 서버 mock on/off 응답
+- `devApiProxy` — 프록시 대상 검사(스킴·loopback·origin만·계정 정보 거부, 오류에 원문 없음), 기본 꺼짐, build·preview 제외, mock 동시 사용 거부,
+  실제 Vite 개발 서버(임의 포트) → 가짜 로컬 BE: JSON·`Set-Cookie`·`Cookie`·`Host`·`X-Forwarded-*` 전달, `/api` 밖 미전달, BE 꺼짐 502, 꺼짐 시 SPA HTML
+
+## 인증 (SCRUM-23)
+
+API 명세 v2 §1(A-1~A-6)과 "FE 재발급 기준안"을 **개발용 mock으로만** 구현·검증했습니다. 실제 백엔드(W07/W08)·쿠키·Redis 연동은 확인하지 않았고, Jira 완료 조건도 아닙니다.
+
+- `src/auth/session.js` — 세션 상태. access token은 모듈 클로저(메모리)에만 두고 상태·URL·브라우저 저장소·로그에 남기지 않습니다.
+  refresh는 HttpOnly 쿠키로만 오가며 JS가 읽지 않습니다(`credentials: 'include'`). A-5/A-6은 `Content-Type: application/json` + `{}`.
+- 첫 로딩에 공통 재발급(A-5) 1회. 쿠키가 없을 때의 401은 안내 없이 비로그인. 첫 로딩의 회전 여부 불명확은 "확인하지 못했습니다" 안내만(재로그인 강요 없음).
+- 로그인(A-4)도 잠금 안에서 실행해 다른 탭의 재발급과 쿠키 갱신이 엇갈리지 않게 하고, `session-started`(토큰 없음, 로그인 순번만)를 알립니다.
+  비로그인 탭은 새 쿠키로 세션을 가져오고, 이전 세션 토큰을 가진 탭은 그 로그인을 끝냅니다(다른 계정 상태를 이어 쓰지 않음).
+  그 로그인 뒤의 쿠키로 이미 세션을 얻은 탭은 늦게 도착한 알림을 무시합니다(localStorage `agrihungry-auth-login-seq`, 잠금 안에서만 증가하는 정수).
+- 만료 응답을 받은 요청의 토큰이 이미 지워졌다면(로그아웃·다른 탭 종료·이 탭 정보 지우기) 재발급하지 않습니다(세션 부활 방지).
+- `src/auth/authFetch.js` — `apiClient`의 fetch 래퍼. 401 `AUTH_TOKEN_EXPIRED`에서만 재발급 후 원 요청을 **한 번만** 다시 보냅니다.
+  401 `AUTH_UNAUTHORIZED`는 세션 종료. 로그인·재발급·로그아웃은 래퍼 없는 별도 클라이언트(`authClient`)라 재귀하지 않습니다.
+- 한 탭: 진행 중 재발급 Promise 공유. 여러 탭: Web Locks(`agrihungry-auth-session`)로 재발급·명시적 로그아웃 직렬화.
+  잠금을 얻은 뒤 세션 세대·토큰을 다시 확인하고, 세션이 끝난 뒤 도착한 응답은 버립니다(로그아웃을 되살리지 않음).
+- 세션 종료(로그아웃 성공, A-5의 `AUTH_UNAUTHORIZED`·`AUTH_REFRESH_REUSED`)는 `BroadcastChannel`(`agrihungry-auth`)로 다른 탭에 알립니다. 메시지에는 종류·사유만 있습니다.
+- Web Locks 미지원(예: `http://<LAN IP>`처럼 보안 컨텍스트가 아닌 주소)·잠금 요청 거부(SecurityError)·localStorage 접근 불가
+  → 첫 로딩은 안내 없이 비로그인, 로그인·로그아웃은 잠금 없이 가능, 만료 시 자동 재발급 없이 재로그인 안내. 거부된 탭은 잠금을 다시 요청하지 않습니다.
+- 재발급 503: problem+json `AUTH_STATE_UNAVAILABLE`이면 세션 유지 + 일시 장애 안내 + `다시 시도`. 이 응답은 회전을 시작하지 않았다는 **가정**(아래 팀 확인 대상)이며 차단 표식을 남기지 않습니다.
+  코드 없는 503(프록시)·타임아웃(8초)·연결 끊김·기타 응답은 회전 여부 불명확 → 같은 쿠키로 자동 재시도하지 않고 재로그인 안내.
+- 불명확 차단은 origin 전체에 적용됩니다. 모든 재발급은 잠금을 얻은 뒤 localStorage `agrihungry-auth-refresh-barrier`를 읽고, 값이 있으면 보내지 않습니다.
+  A-5를 보내기 **전에** 잠금 안에서 요청 중 표식(`{"v":1,"at":<ms>,"pending":true}`, 토큰·쿠키·계정·세션 식별자 없음)을 쓰고 다시 읽어 확인합니다.
+  쓰기가 확인되지 않으면(용량 초과 등) A-5를 보내지 않고 재로그인을 안내합니다(`storage-unavailable`, 쿠키는 소비되지 않음).
+  결과가 확정이면(성공, 401, 안전한 503 가정) 잠금을 놓기 전에 표식을 지우고, 타임아웃·연결 끊김·코드 없는 503·잘못된 200·응답 전 탭 종료 등 불명확이면
+  `{"v":1,"at":<ms>}`로 남깁니다(바꾸지 못해도 요청 중 표식이 남아 차단). 그래서 이미 잠금을 기다리던 탭, 새로 연 탭, 새로고침한 탭, 비정상 종료 뒤의 첫 로딩도
+  소비됐을 수 있는 쿠키를 보내지 않습니다(BroadcastChannel `refresh-uncertain` 알림은 열린 탭의 화면을 맞추는 보조 수단일 뿐).
+  남은 표식은 잠금 안에서 성공한 명시적 로그인(A-4)만 지웁니다. 실패한 로그인·로그아웃·시간 경과로는 지우지 않고, 읽을 수 없거나 형태가 다른 값,
+  지우기 실패도 차단으로 봅니다(fail closed). 늦게 도착한 `refresh-uncertain`은 표식이 없거나 요청 중 표식이면 무시합니다(그 뒤의 새 로그인을 끝내지 않음).
+- 로그아웃은 만료된 것으로 아는 access를 보내지 않고, `AUTH_TOKEN_EXPIRED`를 받으면 재발급(쿠키 회전) 없이 refresh 쿠키만으로 한 번 더 보냅니다
+  (mock은 만료 access를 거절하는 엄격한 변형으로 구현).
+- 로그아웃 503·연결 실패: 서버 폐기를 주장하지 않고 로그인 상태 유지 + `로그아웃 다시 시도`(A-6은 이미 끝난 세션에도 204) 또는 `이 탭에서만 로그인 정보 지우기`.
+- 회원가입: 이메일·닉네임은 blur/`중복 확인`에서 A-1/A-2 확인. 입력이 바뀌면 이전 결과·진행 중 요청을 무효화하고 늦은 응답은 버립니다.
+  제출 시 확인되지 않은 값은 다시 확인, 제출 중 입력·버튼 비활성(중복 제출 방지). A-3의 `EMAIL_DUPLICATED`·`NICKNAME_DUPLICATED`·`TERMS_REQUIRED`·`INVALID_INPUT`은
+  정해진 문구로 필드에 연결(서버 원문 미표시). 가입 성공 → `/login` 이동(완료 안내는 메모리로 전달, URL에 이메일 없음).
+- 소셜 로그인·비밀번호 재설정·탈퇴 화면은 W14 범위라 연결하지 않았습니다.
+
+### 인증 mock 확인 — `/dev/auth`
+
+`VITE_USE_MOCK=true npm run dev`(PowerShell: `$env:VITE_USE_MOCK='true'; npm.cmd run dev`)에서만 동작합니다.
+Vite 개발 서버 미들웨어(`mock-server/authMock.js`)가 `${VITE_API_BASE_URL}`의 `/auth/login|refresh|logout`, `/members`, `/members/email-availability`,
+`/members/nickname-availability`, `/members/me`와 조작 경로 `/__mock-auth/*`를 처리합니다. 세션은 개발 서버 메모리에 있어 같은 브라우저의 탭들이 공유하고,
+refresh는 `HttpOnly; SameSite=Lax; Path=/api/v1/auth` mock 쿠키입니다. 이 미들웨어는 `src/` 밖에 있어 번들에 들어가지 않고, mock off·`vite build`·`vite preview`에서는 연결되지 않습니다
+(VITE_API_BASE_URL이 절대 URL이면 요청이 개발 서버로 오지 않으므로 mock이 동작하지 않습니다).
+
+| 가짜 값 (mock 전용) | 용도 |
+| --- | --- |
+| `mock-farmer@example.test` / `mock-pass-1234` | 로그인 계정 |
+| `taken@example.test`, 닉네임 `중복닉네임` | A-1/A-2 중복 |
+| `race@example.test`, 닉네임 `경합닉네임` | 확인은 사용 가능, A-3에서 중복 (확인 직후 다른 가입) |
+| `slow@example.test` / `limit@example.test` | A-1 늦은 응답(2초) / 429 |
+
+`/dev/auth`의 버튼: access 만료시키기, 다음 재발급 3초 지연·503·코드 없는 503·응답 유실(서버는 회전, 응답은 10초 뒤), 서버에서 먼저 회전(→ REUSED),
+서버 세션 모두 폐기, 다음 로그아웃 503, 다음 로그인 503, 초기화. 화면에 mock 서버의 호출 수(refresh 등)·세션·요청 기록(경로·상태만)이 표시됩니다. 토큰·쿠키 값은 어디에도 표시하지 않습니다.
+조작 경로 `POST /__mock-auth/control`은 `Content-Type: application/json`과 같은 Origin 요청만 받습니다.
+
+두 탭 확인 예:
+1. 탭 A `/login`에서 가짜 계정으로 로그인 → 탭 B로 `/dev/auth` 열기(첫 로딩 재발급으로 로그인 상태).
+2. `다음 재발급 3초 지연` → `access 만료시키기` → 두 탭에서 `보호 요청 M-1 ×3 동시`: 6건 모두 200, refresh 호출 +2(탭마다 1회, 차례로), REUSED 없음.
+3. 탭 A `로그아웃` → 탭 B에 "다른 탭에서 로그인이 종료" 안내. `다음 로그아웃 503`을 먼저 누르면 A는 로그인 유지 + `로그아웃 다시 시도`.
+
+### 팀 확인 대상 (임의로 확정하지 않음)
+
+- 약관 필수·선택 최종 문구와 버전: 현재 안 `{terms, privacy, marketing}`(terms·privacy 필수 표시)만 보내고 버전 값은 없음
+- 비밀번호 조합·최대 길이(41-5 인코더 정책): FE는 10자 이상만 확인
+- "회전을 시작하지 않았음을 보장하는 503"의 식별 방법: 현재는 서버가 만든 problem+json `AUTH_STATE_UNAVAILABLE`을 그 보장으로 간주
+- A-6이 만료된 access + 유효 refresh 쿠키에서 204를 주는지(가안). FE는 `AUTH_TOKEN_EXPIRED`면 쿠키만으로 1회 재시도, 401 `AUTH_UNAUTHORIZED`/`AUTH_REFRESH_REUSED`는 종료, 그 외 401은 실패로 표시
+- 같은 브라우저에서 다른 탭이 새로 로그인했을 때 기존 탭 처리(현재: 이전 로그인 종료 안내)
+- 운영 도메인·쿠키 속성(Secure, Path), 허용 Origin
+- Web Locks 미지원·잠금 거부·localStorage 접근 불가 환경의 재로그인 안내(명세 초기안의 확장)
+- 회전 여부 불명확 표식을 localStorage에 두는 방식(비밀 아닌 값, 시간 만료 없음, 명시적 로그인으로만 해제)
+
+### 알려진 한계
+
+- 다른 탭의 로그아웃 알림보다 먼저 잠금을 얻은 탭은 삭제된 쿠키로 A-5를 보내 401을 받고 스스로 종료합니다(세션을 되살리지는 않음).
+- 불명확 표식은 FE origin 단위입니다. refresh 쿠키를 공유하는 다른 FE origin, 이 수정 전 빌드를 연 탭, 이 앱의 `login()`을 거치지 않고 쿠키를 바꾸는 흐름
+  (W14 소셜 로그인 `SUCCESS` 콜백 등)은 표식을 모릅니다. 소셜 콜백을 연결할 때 표식 해제 여부를 함께 정해야 합니다(그전까지는 표식이 남아 재로그인 필요 = fail closed).
+- 표식 쓰기가 안 되는 동안(용량 초과 등)은 자동 재발급이 없어 access 만료(30분)마다 다시 로그인해야 합니다. 표식 지우기가 실패하면 표식이 남아
+  이후 자동 재발급이 막힙니다(재로그인 필요). 요청 중 탭이 비정상 종료돼도 표식이 남아 다음 첫 로딩은 "확인하지 못했습니다" 안내 + 재로그인입니다.
+- Web Locks가 거부된 탭의 잠금 없는 로그인·로그아웃은 잠금을 쓰는 다른 탭의 재발급과 직렬화되지 않습니다. 잠금 없는 로그인은 표식을 지우지 않고
+  순번 없이 `session-started`를 보내므로 다른 탭은 이전 세션을 끝냅니다(fail closed).
+- access 만료 전 선제 재발급은 하지 않습니다(명세: `AUTH_TOKEN_EXPIRED`에서만 진입).
+- 실제 백엔드·브라우저 쿠키 정책(SameSite, Secure, CORS credentials)은 W07/W08 연동 시 확인해야 합니다.
+
+## CI
+
+`.github/workflows/frontend-ci.yml` — `dev`/`main` 대상 PR과 `dev` push에서 Node 24로
+`npm ci` → `npm test` → `npm run build` → `npm run check:build` → 같은 빌드·검사를 `NODE_ENV=development VITE_USE_MOCK=true`로
+한 번 더(빌드 격리 회귀 검사) 실행합니다. 배포는 하지 않으며, `check:build`는 `vercel.json` fallback 규칙을 산출물에 대입하는 로컬 판정만 합니다.
+
+## 범위 밖 (후속 작업)
+
+- SCRUM-23 실제 연동: 백엔드 A-1~A-6(W07/W08), 쿠키 속성·CORS, Redis 세션 동작 확인과 팀 확인 항목 반영 (W05 SCRUM-19·W06 SCRUM-20 승인 대기)
+- 소셜 가입·로그인, 비밀번호 재설정, 탈퇴 화면 (W14)
+- 기능군별 실제 API 목록 화면과 확정 디자인
