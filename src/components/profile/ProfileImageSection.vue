@@ -8,11 +8,12 @@ import { IMAGE_ACCEPT_ATTR, describeImageError, precheckImageFile } from '@/feat
 import { loadProfileImageSource } from '@/features/profile/profileImageSource'
 
 /**
- * D 프로필 이미지 교체(M-3)·삭제(M-4) (SCRUM-35). 프로필 화면 디자인(SCRUM-38)과 무관한 최소 영역이다.
+ * D 프로필 이미지 교체(M-3)·삭제(M-4) (SCRUM-35). 내 프로필 화면(SCRUM-38)이 재사용하며 성공하면 changed를 알린다.
  * - 고른 파일은 올리기 전 로컬 미리보기(object URL)로 보여 주고, 바꾸거나 화면을 떠나면 해제한다.
  * - 크기·형식 사전 검사는 안내용, 최종 판단은 서버(400 INVALID_IMAGE·413 IMAGE_TOO_LARGE·503).
  * - 실패해도 고른 파일과 현재 이미지는 그대로 둔다(다시 올리기 가능).
  */
+const emit = defineEmits(['changed'])
 const auth = useAuthState()
 const source = shallowRef(null)
 const status = ref('idle') // idle | loading | ready | error
@@ -98,6 +99,7 @@ async function onUpload() {
     currentUrl.value = result.profileImageUrl
     setPicked(null)
     message.value = '프로필 이미지를 바꿨습니다.'
+    emit('changed')
   } catch (err) {
     applyError(err)
   } finally {
@@ -115,6 +117,7 @@ async function onRemove() {
     await source.value.api.remove()
     currentUrl.value = null
     message.value = '프로필 이미지를 삭제했습니다.'
+    emit('changed')
   } catch (err) {
     applyError(err)
   } finally {

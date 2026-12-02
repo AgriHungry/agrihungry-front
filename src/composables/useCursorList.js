@@ -14,6 +14,8 @@ import { normalizeCursorResponse } from '../api/pagination.js'
  * - getKey가 있으면 이미 받은 항목과 같은 키는 다시 추가하지 않는다.
  * - refresh는 보이는 항목을 유지한 채 첫 페이지를 다시 받아 통째로 바꾼다(진행 중 요청은 취소·무시).
  *   실패하면 기존 항목·커서·상태를 그대로 두고 'error'로 끝난다.
+ * - remove는 목록에서 빠진 항목(예: 팔로우 해제)을 다시 받지 않고 지운다. 커서와 받은 페이지는 그대로다.
+ *   보이는 항목이 없어지면 다음 페이지를 받고, 다음 페이지도 없으면 'empty'가 된다.
  *
  * @param {(params: { cursor?: string, size: number, signal: AbortSignal }) => Promise<unknown>} fetchPage
  * @param {{ size?: number, getKey?: (item: any) => unknown, immediate?: boolean }} [options]
@@ -61,8 +63,11 @@ export function useCursorList(fetchPage, options = {}) {
         nextCursor.value = result.nextCursor
         loadedPages.value = isFirst ? 1 : loadedPages.value + 1
         error.value = null
-        if (isFirst) status.value = items.value.length === 0 ? 'empty' : 'success'
-        else moreStatus.value = 'idle'
+        if (!isFirst) moreStatus.value = 'idle'
+        // 다음 페이지는 remove로 비워진 목록이 끝까지 빈 경우에만 상태를 'empty'로 바꾼다.
+        if (isFirst || (items.value.length === 0 && result.nextCursor === null)) {
+          status.value = items.value.length === 0 ? 'empty' : 'success'
+        }
         return 'applied'
       } catch (err) {
         if (gen !== generation || isAbortError(err)) return 'stale'
@@ -118,6 +123,16 @@ export function useCursorList(fetchPage, options = {}) {
     return request(false)
   }
 
+  /** 조건에 맞는 항목을 지운다. */
+  function remove(predicate) {
+    const kept = items.value.filter((item) => !predicate(item))
+    if (kept.length === items.value.length) return
+    items.value = kept
+    if (kept.length > 0) return
+    if (nextCursor.value === null) status.value = 'empty'
+    else loadMore()
+  }
+
   /** 실패한 페이지를 같은 조건으로 다시 요청한다. */
   function retry() {
     return loadedPages.value === 0 ? reload() : loadMore()
@@ -147,6 +162,7 @@ export function useCursorList(fetchPage, options = {}) {
     reload,
     refresh,
     loadMore,
+    remove,
     retry,
   }
 }
