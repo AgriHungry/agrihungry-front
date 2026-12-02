@@ -56,7 +56,7 @@ export function createProfileApi(client) {
     async listFollowers(memberId, params) {
       return relationPage(`${memberPath(memberId)}/followers`, params)
     },
-    /** M-10 커서 (D14 가안) */
+    /** M-10 커서 (15 D14 확정) */
     async listFollowings(memberId, params) {
       return relationPage(`${memberPath(memberId)}/followings`, params)
     },
