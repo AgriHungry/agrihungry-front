@@ -35,6 +35,7 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const PROBLEMS = {
   INVALID_INPUT: [400, 'Bad Request', '요청 값이 올바르지 않습니다.'],
   TERMS_REQUIRED: [400, 'Bad Request', '필수 약관 동의가 필요합니다.'],
+  INVALID_CURRENT_PASSWORD: [400, 'Bad Request', '현재 비밀번호가 올바르지 않습니다.'],
   AUTH_UNAUTHORIZED: [401, 'Unauthorized', '인증이 필요합니다.'],
   AUTH_TOKEN_EXPIRED: [401, 'Unauthorized', '인증이 만료되었습니다.'],
   AUTH_REFRESH_REUSED: [401, 'Unauthorized', '재사용된 refresh token입니다.'],
@@ -46,6 +47,7 @@ const PROBLEMS = {
   TOO_MANY_REQUESTS: [429, 'Too Many Requests', '요청이 너무 많습니다.'],
   // detail에 내부 정보를 일부러 넣어 화면이 서버 원문을 노출하지 않는지 확인한다.
   AUTH_STATE_UNAVAILABLE: [503, 'Service Unavailable', 'mock-internal: redis unavailable'],
+  PASSWORD_CHANGE_OUTCOME_UNKNOWN: [503, 'Service Unavailable', 'mock-internal: commit outcome unknown'],
 }
 
 export const CONTROL_ACTIONS = Object.freeze([
@@ -58,6 +60,12 @@ export const CONTROL_ACTIONS = Object.freeze([
   'revoke-all', // 모든 세션 폐기 (다른 기기 탈퇴 등) → AUTH_UNAUTHORIZED
   'logout-503', // 다음 A-6: 503 AUTH_STATE_UNAVAILABLE (폐기하지 않음)
   'login-503', // 다음 A-4: 503 AUTH_STATE_UNAVAILABLE
+  'password-503', // 다음 M-5: 503 AUTH_STATE_UNAVAILABLE (변경 없음)
+  'password-reauth', // 다음 M-5: 변경 확정 + 200 재로그인 필요 (쿠키 삭제)
+  'password-unknown', // 다음 M-5: 503 PASSWORD_CHANGE_OUTCOME_UNKNOWN, 실제로는 변경 안 됨
+  'password-unknown-committed', // 다음 M-5: 503 PASSWORD_CHANGE_OUTCOME_UNKNOWN, 실제로는 변경됨 (쿠키 유지)
+  'password-lost', // 다음 M-5: 변경·쿠키 회전은 끝났지만 FE는 코드 없는 502만 받음 (응답 유실)
+  'password-slow', // 다음 M-5: 변경을 먼저 확정하고 3초 늦게 응답 (그동안 이전 access는 401)
   'reset', // mock 상태 초기화
 ])
 
@@ -115,8 +123,8 @@ export function createAuthMock(options = {}) {
       refreshIndex: new Map(), // hash(refresh) → sessionId (현재·소비된 토큰 모두)
       accessTokens: new Map(), // access → { sessionId, expiresAt }
       nextSessionNo: 1,
-      queue: { refresh: [], logout: [], login: [] },
-      counters: { login: 0, refresh: 0, logout: 0, me: 0 },
+      queue: { refresh: [], logout: [], login: [], password: [] },
+      counters: { login: 0, refresh: 0, logout: 0, me: 0, password: 0 },
       events: [],
     }
     addUser(MOCK_ACCOUNT)
@@ -176,9 +184,12 @@ export function createAuthMock(options = {}) {
     state.refreshIndex.set(session.refreshHash, session.id)
     return refresh
   }
+  function dropAccess(sessionId) {
+    for (const [access, info] of state.accessTokens) if (info.sessionId === sessionId) state.accessTokens.delete(access)
+  }
   function revoke(session, reason) {
     session.revoked = reason
-    for (const [access, info] of state.accessTokens) if (info.sessionId === session.id) state.accessTokens.delete(access)
+    dropAccess(session.id)
   }
 
   function bearer(req) {
@@ -254,6 +265,58 @@ export function createAuthMock(options = {}) {
     state.sessions.set(session.id, session)
     const refresh = rotate(session)
     send(res, 200, issueAccess(session.id), { 'Set-Cookie': setRefreshCookie(refresh) })
+    return { status: 200, code: null }
+  }
+
+  /**
+   * M-5 (BE 개발 기준의 응답 형태). 커밋하면 이전 access는 모두 무효이고 다른 기기 세션은 폐기한다. 현재 세션은 새 refresh로 승격한다.
+   * 입력 오류·503은 쿠키를 건드리지 않는다.
+   */
+  async function handlePasswordChange(req, res, instance) {
+    state.counters.password += 1
+    const body = await readJson(req)
+    const auth = authenticate(req)
+    if (auth.code) return problem(res, auth.code, instance)
+    const session = state.sessions.get(state.accessTokens.get(bearer(req)).sessionId)
+    const user = [...state.users.values()].find((u) => u.memberId === auth.memberId)
+    const { currentPassword, newPassword } = body && typeof body === 'object' ? body : {}
+    const errors = []
+    if (typeof currentPassword !== 'string' || !currentPassword) errors.push({ field: 'currentPassword', message: '필수' })
+    if (typeof newPassword !== 'string' || [...newPassword].length < 10 || Buffer.byteLength(newPassword) > 72) {
+      errors.push({ field: 'newPassword', message: '10자 이상 72바이트 이하' })
+    }
+    if (errors.length) return problem(res, 'INVALID_INPUT', instance, { errors })
+    const control = state.queue.password.shift()
+    if (control === 'password-503') return problem(res, 'AUTH_STATE_UNAVAILABLE', instance)
+    if (user.passwordHash !== hash(currentPassword)) return problem(res, 'INVALID_CURRENT_PASSWORD', instance)
+    if (control === 'password-unknown') return problem(res, 'PASSWORD_CHANGE_OUTCOME_UNKNOWN', instance)
+
+    // 커밋
+    user.passwordHash = hash(newPassword)
+    for (const other of state.sessions.values()) {
+      if (other.memberId === user.memberId && other !== session && !other.revoked) revoke(other, 'password-changed')
+    }
+    if (control === 'password-unknown-committed') {
+      revoke(session, 'password-changed') // 승격하지 않은 세션은 버전 불일치로 거절된다
+      return problem(res, 'PASSWORD_CHANGE_OUTCOME_UNKNOWN', instance)
+    }
+    if (control === 'password-reauth') {
+      revoke(session, 'password-changed')
+      send(res, 200, { passwordChanged: true, reauthenticationRequired: true }, { 'Set-Cookie': clearRefreshCookie() })
+      return { status: 200, code: null }
+    }
+    dropAccess(session.id)
+    const refresh = rotate(session)
+    const issued = issueAccess(session.id)
+    if (control === 'password-lost') {
+      res.statusCode = 502
+      res.setHeader('Content-Type', 'text/html')
+      res.end('<html><body>502 Bad Gateway (mock proxy)</body></html>')
+      return { status: 502, code: null }
+    }
+    if (control === 'password-slow') await sleep(slowDelayMs)
+    if (res.destroyed || res.writableEnded) return { status: 'lost', code: null }
+    send(res, 200, issued, { 'Set-Cookie': setRefreshCookie(refresh) })
     return { status: 200, code: null }
   }
 
@@ -398,6 +461,14 @@ export function createAuthMock(options = {}) {
       case 'login-503':
         state.queue.login.push(action)
         break
+      case 'password-503':
+      case 'password-reauth':
+      case 'password-unknown':
+      case 'password-unknown-committed':
+      case 'password-lost':
+      case 'password-slow':
+        state.queue.password.push(action)
+        break
       case 'rotate-elsewhere':
         for (const s of state.sessions.values()) if (!s.revoked) rotate(s)
         break
@@ -440,6 +511,7 @@ export function createAuthMock(options = {}) {
       else if (method === 'POST' && path === '/auth/refresh') result = await handleRefresh(req, res, pathname)
       else if (method === 'POST' && path === '/auth/logout') result = await handleLogout(req, res, pathname)
       else if (method === 'GET' && path === '/members/me') result = handleMe(req, res, pathname)
+      else if (method === 'PATCH' && path === '/members/me/password') result = await handlePasswordChange(req, res, pathname)
       else if (method === 'GET' && path === '/members/email-availability') {
         result = await handleAvailability('email', url.searchParams.get('email'), res, pathname)
       } else if (method === 'GET' && path === '/members/nickname-availability') {

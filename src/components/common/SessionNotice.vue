@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import { authSession, useAuthState } from '@/auth/appSession'
 
-/** 세션 상태 안내 (재발급 일시 장애, 재로그인 필요, 로그아웃 실패, 다른 탭 종료). 서버 원문은 표시하지 않는다. */
+/** 세션 상태 안내 (재발급 일시 장애, 재로그인 필요, 로그아웃 실패, 다른 탭 종료, 비밀번호 변경 결과). 서버 원문은 표시하지 않는다. */
 const auth = useAuthState()
 
 const REAUTH_TEXT = {
@@ -12,6 +12,14 @@ const REAUTH_TEXT = {
   'locks-unavailable': '이 브라우저에서는 로그인 유지를 지원하지 않습니다. 다시 로그인해 주세요.',
   'storage-unavailable': '이 브라우저 설정에서는 로그인 유지를 지원하지 않습니다. 다시 로그인해 주세요.',
   'uncertain-elsewhere': '로그인 상태를 확인하지 못해 보안을 위해 로그인 유지를 멈췄습니다. 다시 로그인해 주세요.',
+  'password-changed': '비밀번호가 변경되었습니다. 새 비밀번호로 다시 로그인해 주세요.',
+  'password-uncertain':
+    '비밀번호 변경 결과를 확인하지 못했습니다. 자동으로 다시 시도하지 않습니다. 새 비밀번호로 로그인해 확인하고, 안 되면 기존 비밀번호로 로그인해 주세요.',
+}
+
+const LOGOUT_FAILED_TEXT = {
+  uncertain: '로그아웃 처리 여부를 확인하지 못했습니다. 다시 시도해 주세요.',
+  unverifiable: '로그인 상태를 확인할 수 없어 로그아웃 요청을 보내지 않았습니다. 서버의 로그인 세션은 아직 유지됩니다.',
 }
 
 const view = computed(() => {
@@ -34,16 +42,35 @@ const view = computed(() => {
       return {
         tone: 'error',
         text:
-          notice.cause === 'uncertain'
-            ? '로그아웃 처리 여부를 확인하지 못했습니다. 다시 시도해 주세요.'
-            : '로그아웃하지 못했습니다. 서버의 로그인 세션은 아직 유지됩니다. 잠시 후 다시 시도해 주세요.',
+          LOGOUT_FAILED_TEXT[notice.cause] ??
+          '로그아웃하지 못했습니다. 서버의 로그인 세션은 아직 유지됩니다. 잠시 후 다시 시도해 주세요.',
         retry: '로그아웃 다시 시도',
         clearLocal: true,
       }
+    case 'password-outcome-unknown':
+      return {
+        tone: 'error',
+        text: '비밀번호 변경 결과를 확인할 수 없습니다. 자동으로 다시 시도하지 않습니다. 로그아웃한 뒤 새 비밀번호로 로그인해 확인해 주세요.',
+        retry: '로그아웃',
+      }
     case 'ended-elsewhere':
-      return { tone: 'info', text: '다른 탭에서 로그인이 종료되어 이 탭도 로그아웃되었습니다.', login: true }
+      return {
+        tone: 'info',
+        text:
+          notice.cause === 'password-changed'
+            ? '다른 탭에서 비밀번호를 변경해 이 탭도 로그아웃되었습니다. 새 비밀번호로 로그인해 주세요.'
+            : '다른 탭에서 로그인이 종료되어 이 탭도 로그아웃되었습니다.',
+        login: true,
+      }
     case 'replaced-elsewhere':
-      return { tone: 'info', text: '다른 탭에서 새로 로그인하여 이 탭의 이전 로그인을 종료했습니다.', login: true }
+      return {
+        tone: 'info',
+        text:
+          notice.cause === 'logout-not-sent'
+            ? '다른 탭에서 새로 로그인하여 이 탭의 이전 로그인을 종료했습니다. 새 로그인에 영향을 주지 않도록 로그아웃 요청은 보내지 않았으며, 이전 로그인의 서버 세션은 만료될 때까지 남아 있을 수 있습니다.'
+            : '다른 탭에서 새로 로그인하여 이 탭의 이전 로그인을 종료했습니다.',
+        login: true,
+      }
     case 'startup-unknown':
       return { tone: 'warn', text: '로그인 상태를 확인하지 못했습니다. 필요하면 다시 로그인해 주세요.', login: true }
     case 'logged-out':

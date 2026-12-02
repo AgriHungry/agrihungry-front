@@ -4,7 +4,7 @@ import { ApiError, isAbortError } from '../src/api/ApiError.js'
 import { createHttpClient } from '../src/api/httpClient.js'
 import { createAuthFetch } from '../src/auth/authFetch.js'
 import { createAuthSession, LOGIN_SEQ_KEY, REFRESH_BARRIER_KEY } from '../src/auth/session.js'
-import { MOCK_ACCOUNT, REFRESH_COOKIE } from '../mock-server/authMock.js'
+import { MOCK_ACCOUNT, MOCK_ACCOUNT_2, REFRESH_COOKIE } from '../mock-server/authMock.js'
 import { createBrowser, createChannelHub, createLockManager, createMemoryStorage, createTab, delay, flushChannelDeliveries, settleAuthHarness, startMockServer } from './helpers/authHarness.mjs'
 
 /**
@@ -317,6 +317,95 @@ describe('여러 탭: Web Locks 직렬화와 BroadcastChannel 종료 알림', ()
   })
 })
 
+describe('이전 로그인 토큰의 늦은 401 알림 (SCRUM-28)', () => {
+  /** 이 탭으로 오는 알림 전달만 붙잡는 채널: 401 응답이 새 로그인 알림보다 먼저 처리되는 순서를 만든다 */
+  function holdableChannel(channel) {
+    let held = null
+    return {
+      channel: {
+        postMessage: (message) => channel.postMessage(message),
+        addEventListener: (type, fn) => channel.addEventListener(type, (event) => (held ? held.push(() => fn(event)) : fn(event))),
+        close: () => channel.close(),
+      },
+      hold: () => (held = []),
+      release() {
+        const queued = held ?? []
+        held = null
+        for (const deliver of queued) deliver()
+      },
+    }
+  }
+
+  it('다시 로그인한 탭은 이전 세션 탭이 받은 401 때문에 로그아웃되지 않는다', async () => {
+    const browser = createBrowser(server.origin)
+    const hub = createChannelHub()
+    const locks = createLockManager()
+    const a = createTab(browser, { hub, locks })
+    const wire = holdableChannel(hub.create())
+    const b = createTab(browser, { locks, channel: wire.channel })
+    await a.session.login(credentials)
+    await flushChannelDeliveries()
+    await b.session.initialize()
+
+    server.control('revoke-all') // 이전 세션 무효 (비밀번호 변경 뒤 재로그인이 필요한 상황의 대역)
+    wire.hold()
+    await a.session.login(credentials)
+    const token = a.session.getAccessToken()
+    await flushChannelDeliveries()
+    // B는 아직 새 로그인 알림을 처리하지 않아 이전 토큰으로 요청한다
+    await assert.rejects(b.api.get('/members/me'), (e) => e.code === 'AUTH_UNAUTHORIZED')
+    assert.equal(b.session.getState().status, 'anonymous')
+    await flushChannelDeliveries()
+
+    assert.equal(a.session.getState().status, 'authenticated')
+    assert.equal(a.session.getAccessToken(), token)
+    assert.equal(a.session.getState().notice, null)
+    assert.equal((await a.api.get('/members/me')).email, MOCK_ACCOUNT.email)
+    assert.deepEqual(hub.sent.at(-1), { type: 'session-ended', reason: 'unauthorized', seq: 1 })
+
+    wire.release() // 늦은 새 로그인 알림: B는 새 쿠키로 세션을 가져온다
+    await delay(50)
+    assert.equal(b.session.getState().status, 'authenticated')
+    assert.equal(a.session.getState().status, 'authenticated')
+  })
+
+  it('같은 로그인의 세션이 폐기되면 한 탭의 401이 다른 탭도 끝낸다', async () => {
+    const { tabs } = await loggedInBrowser({ tabs: 2 })
+    const [a, b] = tabs
+    await flushChannelDeliveries()
+    server.control('revoke-all')
+    await assert.rejects(b.api.get('/members/me'), (e) => e.code === 'AUTH_UNAUTHORIZED')
+    await flushChannelDeliveries()
+    assert.equal(a.session.getState().status, 'anonymous')
+    assert.equal(a.session.getState().notice.kind, 'ended-elsewhere')
+  })
+
+  it('순번이 같거나 더 새롭거나 없는 종료 알림은 그대로 적용한다', async () => {
+    const hub = createChannelHub()
+    const browser = createBrowser(server.origin)
+    const tab = createTab(browser, { hub })
+    const other = hub.create()
+    const receive = async (message) => {
+      other.postMessage(message)
+      await flushChannelDeliveries()
+      return tab.session.getState().status
+    }
+    for (const message of [
+      { type: 'session-ended', reason: 'logged-out' },
+      { type: 'session-ended', reason: 'unauthorized' },
+      { type: 'session-ended', reason: 'unauthorized', seq: 'newest' },
+      { type: 'session-ended', reason: 'unauthorized', seq: 100 },
+    ]) {
+      await tab.session.login(credentials)
+      assert.equal(await receive(message), 'anonymous', JSON.stringify(message))
+    }
+    await tab.session.login(credentials)
+    const seq = Number(browser.storage.data.get(LOGIN_SEQ_KEY))
+    assert.equal(await receive({ type: 'session-ended', reason: 'unauthorized', seq: seq - 1 }), 'authenticated')
+    assert.equal(await receive({ type: 'session-ended', reason: 'unauthorized', seq }), 'anonymous')
+  })
+})
+
 describe('503과 회전 여부 불명확', () => {
   it('재발급 503 AUTH_STATE_UNAVAILABLE: 세션과 토큰을 유지하고 일시 장애로 알린 뒤 다시 시도할 수 있다', async () => {
     const { tabs } = await loggedInBrowser()
@@ -557,5 +646,132 @@ describe('코드 리뷰 후속 회귀', () => {
       body: '{"action":"revoke-all"}',
     })
     assert.equal(cross.status, 403)
+  })
+})
+
+describe('토큰을 가진 탭의 암묵적 재발급은 다른 로그인의 쿠키를 받지 않는다 (SCRUM-28)', () => {
+  const other = { email: MOCK_ACCOUNT_2.email, password: MOCK_ACCOUNT_2.password }
+  const changeInput = { currentPassword: MOCK_ACCOUNT.password, newPassword: 'synthetic-new-pass-9' }
+
+  /** A는 알림을 아직 받지 못한 탭(채널 없음). 알림은 시험이 원하는 때에 deliver로 넣는다 */
+  async function lateTab() {
+    const browser = createBrowser(server.origin)
+    const locks = createLockManager()
+    const hub = createChannelHub()
+    const a = createTab(browser, { locks, hub })
+    const b = createTab(browser, { locks })
+    await a.session.login(credentials)
+    const sender = hub.create()
+    const deliver = async (message) => {
+      sender.postMessage(message)
+      await flushChannelDeliveries()
+      await delay(30)
+    }
+    return { browser, locks, hub, a, b, deliver }
+  }
+
+  it('다른 탭의 새 계정 로그인 뒤 만료 응답: 재발급·원 요청 재전송 없이 이전 세션만 끝낸다', async () => {
+    const { browser, a, b, deliver } = await lateTab()
+    server.control('expire-access')
+    await b.session.login(other)
+    const cookie = browser.cookies.get(REFRESH_COOKIE).value
+    const { refresh, me } = server.counters()
+
+    await assert.rejects(a.api.get('/members/me'), (e) => e.code === 'AUTH_UNAUTHORIZED')
+
+    assert.equal(server.counters().refresh, refresh, '새 로그인의 쿠키를 보내지 않는다')
+    assert.equal(server.counters().me - me, 1, '원 요청을 다른 계정으로 다시 보내지 않는다')
+    assert.equal(a.session.getAccessToken(), null)
+    assert.deepEqual(a.session.getState().notice, { kind: 'replaced-elsewhere' })
+    assert.equal(browser.cookies.get(REFRESH_COOKIE).value, cookie)
+    assert.equal(browser.storage.data.get(REFRESH_BARRIER_KEY), undefined)
+
+    // 늦게 온 그 로그인 알림은 알림이 먼저였을 때와 같은 결과(이전 세션 종료, 새 계정 미채택)를 바꾸지 않는다
+    await deliver({ type: 'session-started', seq: 2 })
+    assert.equal(a.session.getAccessToken(), null)
+    assert.equal(server.counters().refresh, refresh)
+    assert.equal((await b.api.get('/members/me')).email, MOCK_ACCOUNT_2.email)
+
+    // 그보다 뒤의 로그인 알림은 비로그인 탭의 기존 동작대로 가져온다
+    await b.session.login(other)
+    await deliver({ type: 'session-started', seq: 3 })
+    assert.equal((await a.api.get('/members/me')).email, MOCK_ACCOUNT_2.email)
+  })
+
+  it('일시 장애 뒤의 다시 시도(토큰 보유)도 다른 로그인의 쿠키를 받지 않는다', async () => {
+    const { a, b } = await lateTab()
+    server.control('refresh-503')
+    assert.equal((await a.session.refresh()).outcome, 'unavailable')
+    await b.session.login(other)
+    const { refresh } = server.counters()
+    assert.equal((await a.session.refresh()).outcome, 'superseded')
+    assert.equal(server.counters().refresh, refresh)
+    assert.equal(a.session.getAccessToken(), null)
+  })
+
+  it('로그인 순번을 확인할 수 없으면 토큰을 가진 탭은 재발급하지 않는다', async () => {
+    const { browser, a } = await lateTab()
+    browser.storage.setItem(LOGIN_SEQ_KEY, 'broken')
+    const { refresh } = server.counters()
+    assert.equal((await a.session.refresh()).ok, false)
+    assert.equal(server.counters().refresh, refresh)
+    assert.deepEqual(a.session.getState().notice, { kind: 'reauth-required', cause: 'storage-unavailable' })
+  })
+
+  it('다른 탭의 비밀번호 변경(같은 로그인)만 있었으면 알림 전에도 재발급해 유지하고, 늦은 알림은 무시한다', async () => {
+    const { a, b, deliver } = await lateTab()
+    await b.session.initialize()
+    assert.equal((await b.session.changePassword(changeInput)).outcome, 'changed')
+    const again = { currentPassword: changeInput.newPassword, newPassword: 'synthetic-new-pass-10' }
+    assert.equal((await b.session.changePassword(again)).outcome, 'changed')
+
+    assert.equal((await a.session.refresh()).ok, true)
+    assert.equal((await a.api.get('/members/me')).email, MOCK_ACCOUNT.email)
+    const { refresh } = server.counters()
+    await deliver({ type: 'session-started', seq: 2, reason: 'password-changed' })
+    await deliver({ type: 'session-started', seq: 3, reason: 'password-changed' })
+    assert.equal(a.session.getState().status, 'authenticated')
+    assert.equal(server.counters().refresh, refresh)
+  })
+
+  it('비밀번호 변경 뒤에 새 로그인까지 있었으면 재발급하지 않는다', async () => {
+    const { a, b } = await lateTab()
+    await b.session.initialize()
+    await b.session.changePassword(changeInput)
+    await b.session.login(other)
+    const { refresh } = server.counters()
+    assert.equal((await a.session.refresh()).ok, false)
+    assert.equal(server.counters().refresh, refresh)
+    assert.equal(a.session.getAccessToken(), null)
+  })
+
+  it('먼저 시작한 암묵적 재발급이 잠금을 기다리는 동안 변경 알림이 와도 세션을 유지한다', async () => {
+    const browser = createBrowser(server.origin)
+    const locks = createLockManager()
+    const hub = createChannelHub()
+    const a = createTab(browser, { locks, hub })
+    const b = createTab(browser, { locks, hub })
+    await a.session.login(credentials)
+    await flushChannelDeliveries()
+    await b.session.initialize()
+    const changing = b.session.changePassword(changeInput)
+    const waiting = a.session.refresh()
+    assert.equal((await changing).outcome, 'changed')
+    assert.equal((await waiting).ok, true)
+    await flushChannelDeliveries()
+    assert.equal(a.session.getState().status, 'authenticated')
+    assert.equal(a.session.getState().notice, null)
+  })
+
+  it('이전 로그인의 토큰으로 보낸 요청의 늦은 만료 응답은 새 로그인의 토큰으로 다시 보내지 않는다', async () => {
+    const { a } = await lateTab()
+    const stale = a.session.getAccessToken()
+    await a.session.login(other)
+    assert.deepEqual(await a.session.refresh({ staleToken: stale }), { ok: false, outcome: 'superseded' })
+    assert.equal(server.counters().refresh, 0)
+
+    const current = a.session.getAccessToken()
+    await a.session.refresh()
+    assert.deepEqual(await a.session.refresh({ staleToken: current }), { ok: true, outcome: 'ok', reused: true })
   })
 })
