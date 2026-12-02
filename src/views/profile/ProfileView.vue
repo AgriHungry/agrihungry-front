@@ -1,15 +1,27 @@
 <script setup>
+import { onMounted, shallowRef } from 'vue'
 import { RouterLink } from 'vue-router'
-import FeaturePlaceholder from '@/components/common/FeaturePlaceholder.vue'
-import ProfileImageSection from '@/components/profile/ProfileImageSection.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
+import LoadingState from '@/components/common/LoadingState.vue'
+import MyProfilePanel from '@/components/profile/MyProfilePanel.vue'
+import { useAuthState } from '@/auth/appSession'
+import { loadProfileSource } from '@/features/profile/profileSource'
+
+/** D 내 프로필 (SCRUM-38). 본인 전용: 비로그인 상태에서는 프로필 API를 부르지 않는다. */
+const auth = useAuthState()
+const source = shallowRef(null)
+onMounted(async () => {
+  source.value = await loadProfileSource()
+})
 </script>
 
 <template>
-  <div>
-    <FeaturePlaceholder group="D" title="프로필" description="프로필 기능군의 진입 화면입니다.">
-      <p><RouterLink to="/notifications">알림으로 이동</RouterLink></p>
-    </FeaturePlaceholder>
-    <!-- SCRUM-35: 프로필 이미지 교체·삭제만. 프로필 화면 구성은 SCRUM-38 범위 -->
-    <ProfileImageSection />
-  </div>
+  <section class="profile-page" aria-label="내 프로필">
+    <p v-if="source?.notice" class="notice notice--sample">{{ source.notice }}</p>
+    <LoadingState v-if="!source || auth.status === 'initializing'" message="로그인 상태를 확인하는 중입니다…" />
+    <MyProfilePanel v-else-if="auth.status === 'authenticated'" :api="source.api" />
+    <EmptyState v-else title="로그인이 필요합니다" description="내 프로필은 로그인한 뒤 볼 수 있습니다.">
+      <RouterLink :to="{ name: 'login' }" class="button">로그인으로 이동</RouterLink>
+    </EmptyState>
+  </section>
 </template>

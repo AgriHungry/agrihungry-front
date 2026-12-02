@@ -67,6 +67,13 @@ const routes = [
     component: () => import('@/views/profile/ProfileView.vue'),
     meta: { title: '프로필', group: 'D' },
   },
+  // SCRUM-38: 공개 프로필(M-7). memberId는 1 이상 정수만.
+  {
+    path: '/members/:memberId([1-9]\\d{0,14})',
+    name: 'member-profile',
+    component: () => import('@/views/profile/MemberProfileView.vue'),
+    meta: { title: '회원 프로필', group: 'D' },
+  },
   // E. 알림
   {
     path: '/notifications',

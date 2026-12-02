@@ -147,7 +147,7 @@ Vercel CLI 변환 라이브러리 `@vercel/routing-utils` 6.6.1이 이 `source`�
 | A 가입/로그인 | `/login`, `/signup` | 로그인(A-4)·회원가입(A-1~A-3) 폼. 로그인 상태면 메뉴에 `로그아웃`(A-6) |
 | B 홈/가격 | `/`, `/prices` | B1 홈·B2 가격 (아래 "홈·가격 화면" 참고) |
 | C 게시판 | `/board`, `/board/posts/:postId`, `/board/new`, `/board/posts/:postId/edit` | 목록(P-1)·상세(P-2)·작성(P-4)·수정(P-5)·삭제(P-6). mock on이면 개발 mock, 그 외 실제 BE (아래 "게시판 화면" 참고) |
-| D 프로필 | `/profile` | 임시 진입 화면 + 프로필 이미지 교체·삭제(M-3·M-4, SCRUM-35) |
+| D 프로필 | `/profile`, `/members/:memberId` | 내 프로필·공개 프로필·팔로우 (아래 "프로필·팔로우 화면" 참고) |
 | E 알림 | `/notifications` | 임시 진입 화면 |
 | 잘못된 경로 | 그 외 모든 경로 | 404 화면 + 홈으로 이동 |
 | DEV | `/dev/mock-states`, `/dev/api-pages`, `/dev/api-cursor`, `/dev/api-errors` | 개발 mock 전용 (위 표 참고) |
@@ -319,7 +319,7 @@ BE `agrihungry-back-spring` SCRUM-32 소스(`PostImageController`·`PostImageSer
 | 취소 | P-9 `DELETE /post-images/{id}` | 업로드 완료 항목 빼기 → P-9. 404(만료·이미 취소)는 조용히 끝, 그 밖의 실패는 첨부에서 빼고 "24시간 뒤 자동 삭제" 안내. 업로드 중 빼기는 요청 중단. 저장하지 않고 화면을 떠나면 임시 업로드를 P-9로 취소(최선 노력) |
 | 첨부·재배치·해제 | P-4/P-5 `imageIds` | 화면 순서 = position. ↑/↓ 버튼으로 순서 변경. P-4는 첨부가 있을 때만, P-5는 id·순서가 바뀐 경우에만 보냄(빈 배열 = 모두 해제). 업로드 중·실패 항목이 있으면 저장을 막음. 404 `IMAGE_NOT_FOUND`(만료 등)는 이미지 칸 문구, 다른 입력은 유지 |
 | 첨부 이미지 표시 | P-2 `images[].url` (공개 `/content` 또는 레거시 공개 URL) | `<img src>` 그대로. `url`이 null(BE `public-base-url` 미설정)이면 자리만 표시 |
-| 프로필 이미지 | M-3 `PUT /members/me/profile-image`, M-4 `DELETE` | `/profile`에 최소 영역만 추가(SCRUM-38 화면 구성과 무관). 고른 파일 로컬 미리보기 → 바꾸기, 삭제는 확인 후. 실패해도 고른 파일·현재 이미지 유지 |
+| 프로필 이미지 | M-3 `PUT /members/me/profile-image`, M-4 `DELETE` | `/profile`의 이미지 영역(SCRUM-38 화면이 재사용). 고른 파일 로컬 미리보기 → 바꾸기, 삭제는 확인 후. 실패해도 고른 파일·현재 이미지 유지 |
 | 좋아요 | P-7 201 `{postId,isLiked,likeCount}`, P-8 204 | 상세에서 토글. P-8은 개수를 화면에서 1 줄임. 409 `ALREADY_LIKED`·404 `LIKE_NOT_FOUND`는 서버 상태에 맞춤. 비로그인은 로그인 링크 |
 | 댓글 | R-1 목록(page, 오름차순)·R-2 작성·R-3 삭제 | 삭제 댓글은 "삭제된 댓글입니다" 자리 유지. D09(LF, 1~500 코드포인트). 작성 뒤 마지막 페이지로. `canDelete`일 때만 삭제(확인 후). 실패해도 입력 유지 |
 | 언급 | M-14 `GET /members?nickname&size` (회원 전용) | `@접두어` 입력 중 250ms 뒤 검색 → 고르면 `@닉네임 ` 삽입. 본문에 `@닉네임`이 남은 회원만 `mentionMemberIds`로 보냄. 404 `MEMBER_NOT_FOUND`는 댓글 칸 문구 |
@@ -340,6 +340,22 @@ BE `agrihungry-back-spring` SCRUM-32 소스(`PostImageController`·`PostImageSer
 - 끌어 놓기 재배치·이미지 확대 보기·업로드 진행률·EXIF 제거 없음. 디자인(SCRUM-38 등) 미반영 최소 배치.
 - 좋아요 취소(P-8) 뒤 개수는 다음 상세 조회 때 서버 값으로 맞춰집니다. 댓글 실시간 갱신 없음.
 - 언급 대상 범위(본인 제외 등)는 BE가 팀 확인 전이라 좁히지 않습니다. 공유는 주소 복사뿐(공유 API·OG 태그 없음).
+
+## 프로필·팔로우 화면 (SCRUM-38)
+
+BE `agrihungry-back-spring` origin/dev `424d449`의 `ProfileController`·`FollowController`·응답 DTO를 읽고 맞췄습니다. 실제 BE 연결로는 확인하지 않았습니다.
+데이터 소스는 `src/features/profile/profileSource.js`(mock on 개발 서버 = 탭 메모리 mock, 그 외 = 앱 `apiClient`)입니다.
+
+| 화면 | API | FE 동작 |
+| --- | --- | --- |
+| `/profile` (본인 전용) | M-1, M-2, M-3·M-4 | 비로그인은 로그인 안내만(API 호출 없음). 바뀐 필드만 PATCH, 비운 자기소개는 `null`. 409 `NICKNAME_DUPLICATED`는 닉네임 칸 |
+| `/members/:memberId` (공개) | M-7 (선택 인증) | 이메일 등 본인 전용 값 없음. 로그인 상태가 바뀌면 다시 조회. 404 `MEMBER_NOT_FOUND`는 공통 404 |
+| 작성글 / 좋아요한 글 | M-8 / M-9 `GET /members/me/liked-posts` | 둘 다 **페이지 번호**(`?tab=liked&page=2`). 좋아요한 글 탭은 `/profile`에만 |
+| 팔로워 / 팔로잉 | M-11 / M-10 | **커서** "더 보기" |
+| 팔로우 / 해제 | M-12 201 / M-13 204 | 409 `ALREADY_FOLLOWING`·404 `NOT_FOLLOWING`은 서버 상태에 맞춤. 성공 뒤 프로필 통계를 다시 조회 |
+
+미확정·남은 일: Jira 선행 SCRUM-23·36·37 인수 대기. 팔로잉 커서(15 D14)와 자기소개 규칙(D13, 현재 255자)은 BE 가안입니다.
+좋아요한 글 공개 설정은 없습니다. 사진 업로드의 실제 저장소 검증(W21 합동)은 남아 있습니다.
 
 ## 재사용 구성 요소
 

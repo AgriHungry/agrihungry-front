@@ -193,7 +193,10 @@ async function onDelete() {
           </p>
           <h1 id="post-title" class="page-title">{{ p.title }}</h1>
           <p class="post-card__meta">
-            <span>{{ p.author.withdrawn ? '탈퇴한 회원' : p.author.nickname }}</span>
+            <span v-if="p.author.withdrawn || !p.author.memberId">탈퇴한 회원</span>
+            <RouterLink v-else :to="{ name: 'member-profile', params: { memberId: p.author.memberId } }">
+              {{ p.author.nickname }}
+            </RouterLink>
             <span>{{ formatPostDateTime(p.createdAt) }}</span>
             <span v-if="p.edited">수정됨 {{ formatPostDateTime(p.updatedAt) }}</span>
           </p>

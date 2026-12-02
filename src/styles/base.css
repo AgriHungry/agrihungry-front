@@ -910,3 +910,81 @@ a {
 .post-textarea {
   resize: vertical;
 }
+
+/* D 프로필·팔로우 (SCRUM-38, 확정 디자인 전 최소 배치) */
+.profile-page,
+.profile-tabs {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.profile-head {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.profile-head__text,
+.member-row__text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.profile-head__text p,
+.member-row__text p {
+  margin: 0;
+}
+.profile-bio {
+  white-space: pre-wrap;
+}
+.avatar {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.avatar--small {
+  width: 40px;
+  height: 40px;
+}
+.avatar--empty {
+  background: var(--color-border);
+  font-weight: 700;
+}
+.profile-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+}
+.profile-stats dt {
+  font-size: 0.8125rem;
+  color: var(--color-muted);
+}
+.profile-stats dd {
+  margin: 0;
+  font-weight: 700;
+}
+.member-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.member-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+.button[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: wait;
+}
