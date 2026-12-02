@@ -201,7 +201,7 @@ Vercel CLI 변환 라이브러리 `@vercel/routing-utils` 6.6.1이 이 `source`�
 | `?list=followers&scenario=single` / `?list=notifications&scenario=empty` | 한 번의 요청으로 끝(nextCursor `null`) / 빈 상태 |
 | 알림에서 `더 보기` 직후 `팔로워 12건` 탭 | 진행 중이던 알림 요청은 취소, 팔로워 목록에 알림이 섞이지 않음 |
 
-팔로잉(M-10)은 API 명세에서 커서 적용이 가안이므로 같은 `useCursorList`를 재사용할 수 있게만 두고 테스트에서 mock으로 확인합니다.
+팔로잉(M-10)도 팔로워(M-11)와 같은 커서 목록으로 확정됐습니다(15 D14, 2026-12-02 팀 결정, 변경 가능). 같은 `useCursorList`를 재사용할 수 있게 두고 테스트에서 mock으로 확인합니다.
 
 ### 공개 프로필 mock — M-7 · M-8 (SCRUM-58, 화면 없음·테스트로 확인)
 
@@ -221,7 +221,7 @@ Vercel CLI 변환 라이브러리 `@vercel/routing-utils` 6.6.1이 이 `source`�
 M-10·M-11 목록 항목의 `isFollowing`·`isMe`도 모든 회원(회원 7 포함)에서 M-7과 같은 팔로우 관계·mock viewer로 계산합니다. 게스트는 둘 다 false,
 viewer 자신인 항목은 `isMe` true·`isFollowing` false입니다. 회원 7 목록의 순서·건수는 이전과 같습니다.
 
-mock 가정(명세 미확정): 본인 프로필의 `isFollowing`은 false, M-8에서 회원 404를 page/size 검증보다 먼저 판단. D14는 미결정이며 이 mock이 결정하지 않습니다.
+mock 가정(명세 미확정): 본인 프로필의 `isFollowing`은 false, M-8에서 회원 404를 page/size 검증보다 먼저 판단. 팔로잉·팔로워 커서와 작성글·좋아요한 글 페이지 번호는 15 D14(2026-12-02 팀 결정)에 따르며, 이 mock이 정한 것이 아닙니다.
 
 ### API 오류 상태 — `/dev/api-errors?case=…`
 
@@ -354,7 +354,7 @@ BE `agrihungry-back-spring` origin/dev `424d449`의 `ProfileController`·`Follow
 | 팔로워 / 팔로잉 | M-11 / M-10 | **커서** "더 보기" |
 | 팔로우 / 해제 | M-12 201 / M-13 204 | 409 `ALREADY_FOLLOWING`·404 `NOT_FOLLOWING`은 서버 상태에 맞춤. 성공 뒤 프로필 통계를 다시 조회 |
 
-미확정·남은 일: Jira 선행 SCRUM-23·36·37 인수 대기. 팔로잉 커서(15 D14)와 자기소개 규칙(D13, 현재 255자)은 BE 가안입니다.
+미확정·남은 일: Jira 선행 SCRUM-23·36·37 인수 대기. 팔로잉·팔로워 커서(15 D14)와 자기소개 규칙(D13: 최대 255 유니코드 코드포인트, NUL·짝 없는 서로게이트 거부, 명시적 `null`은 삭제·필드 생략은 유지)은 2026-12-02 팀 결정(변경 가능)입니다. API v2 문구 정리는 문서 쪽 확인이 남아 있습니다.
 좋아요한 글 공개 설정은 없습니다. 사진 업로드의 실제 저장소 검증(W21 합동)은 남아 있습니다.
 
 ## 재사용 구성 요소
@@ -519,4 +519,4 @@ refresh는 `HttpOnly; SameSite=Lax; Path=/api/v1/auth` mock 쿠키입니다. 이
 - SCRUM-23 실제 연동: 백엔드 A-1~A-6(W07/W08), 쿠키 속성·CORS, Redis 세션 동작 확인과 팀 확인 항목 반영 (W05 SCRUM-19·W06 SCRUM-20 승인 대기)
 - 소셜 가입·로그인, 비밀번호 재설정, 탈퇴 화면 (W14)
 - 기능군별 실제 API 목록 화면과 확정 디자인
-- 팔로잉(M-10) 커서 적용 확정 (API 명세 가안)
+- API v2의 팔로잉(M-10) 커서 가안 표기 정리 (15 D14는 2026-12-02 확정, 문서 쪽 확인)
