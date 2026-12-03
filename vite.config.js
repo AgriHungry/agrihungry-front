@@ -9,6 +9,7 @@ import {
   resolveDevApiProxy,
 } from './dev-server/devApiProxy.js'
 import { resolveSignupDocuments, signupDocumentsProblemMessage } from './src/auth/signupDocuments.js'
+import { kstDate } from './src/legal/signupDocumentBundle.js'
 
 export default defineConfig(({ command, mode, isPreview }) => {
   const isDevServer = command === 'serve' && !isPreview
@@ -18,8 +19,10 @@ export default defineConfig(({ command, mode, isPreview }) => {
   const useMock = String(viteEnv.VITE_USE_MOCK ?? '').trim().toLowerCase() === 'true'
   const apiBaseUrl = viteEnv.VITE_API_BASE_URL || '/api/v1'
 
-  // 가입 문서 설정 (SCRUM-21): 불완전하거나 위험한 URL이면 빌드를 실패시킨다. 개발 서버는 경고하고 화면에서 가입을 막는다.
-  const signupDocuments = resolveSignupDocuments(viteEnv)
+  // 가입 문서 설정 (SCRUM-21): 불완전하거나 허용되지 않는 설정(초안·시행일 전 문서 포함)이면 빌드를 실패시킨다.
+  // 개발 서버는 경고하고 화면에서 가입을 막는다. 시행일 도래는 빌드(개발 서버 시작) 날짜로 판단하고 화면도 같은 날짜를 쓴다.
+  const buildDate = kstDate()
+  const signupDocuments = resolveSignupDocuments(viteEnv, undefined, buildDate)
   if (signupDocuments.status === 'invalid') {
     if (command === 'build') throw new Error(signupDocumentsProblemMessage(signupDocuments))
     if (isDevServer) console.warn(signupDocumentsProblemMessage(signupDocuments))
@@ -50,6 +53,7 @@ export default defineConfig(({ command, mode, isPreview }) => {
       // import.meta.env.DEV는 NODE_ENV로 바뀔 수 있으므로(NODE_ENV=development vite build),
       // 개발 전용 코드(mock 진입점)는 이 값으로만 분기한다. vite build / vite preview에서는 항상 false.
       __AGRIHUNGRY_DEV_SERVER__: JSON.stringify(isDevServer),
+      __AGRIHUNGRY_BUILD_DATE__: JSON.stringify(buildDate),
     },
     resolve: {
       alias: {

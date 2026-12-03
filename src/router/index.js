@@ -1,7 +1,11 @@
 import { createRouter, createWebHistory } from 'vue-router'
 /* global __AGRIHUNGRY_DEV_SERVER__ */
 import { mockEntryPath } from '@/config/env'
+import { SIGNUP_DOCUMENT_BUNDLE, isDraftBundle } from '@/legal/signupDocumentBundle'
 import HomeView from '@/views/home/HomeView.vue'
+
+// 승인·시행일이 없는 가입 문서는 탭 제목에도 초안임을 남긴다
+const legalTitleSuffix = isDraftBundle(SIGNUP_DOCUMENT_BUNDLE) ? ' (시행 전 초안)' : ''
 
 /**
  * A–E 기능군의 대표 진입 라우트.
@@ -20,6 +24,20 @@ const routes = [
     name: 'signup',
     component: () => import('@/views/auth/SignupView.vue'),
     meta: { title: '회원가입', group: 'A' },
+  },
+  // SCRUM-21: 가입 문서 v1 (로그인 불필요). 버전마다 경로를 새로 만들고 시행한 원문은 바꾸지 않는다.
+  // 초안도 이 경로로 누구나 열 수 있다. 가입 화면은 설정 전에는 연결하지 않는다 (docs/signup-document-consent.md).
+  {
+    path: '/legal/v1/terms',
+    name: 'legal-terms',
+    component: () => import('@/views/legal/LegalDocumentView.vue'),
+    meta: { title: `서비스 이용약관${legalTitleSuffix}`, group: 'A', document: 'terms' },
+  },
+  {
+    path: '/legal/v1/privacy',
+    name: 'legal-privacy',
+    component: () => import('@/views/legal/LegalDocumentView.vue'),
+    meta: { title: `개인정보 처리방침${legalTitleSuffix}`, group: 'A', document: 'privacy' },
   },
   // B. 홈/가격
   {
