@@ -18,7 +18,7 @@ import { env } from '@/config/env'
 
 /**
  * A2 회원가입 (A-1 이메일 확인, A-2 닉네임 확인, A-3 가입 → A1 로그인 이동).
- * 약관 문구·버전, 비밀번호 조합 규칙은 팀 확인 전이므로 현재 안만 표시한다.
+ * 비밀번호 조합 규칙은 팀 확인 전이므로 현재 안만 표시한다.
  * 문서 링크와 버전은 빌드 설정이 모두 갖춰졌을 때만 연결한다 (SCRUM-21, docs/signup-document-consent.md).
  */
 const router = useRouter()
@@ -275,7 +275,7 @@ const describedBy = (id, message) => (message ? id : undefined)
           <p v-if="documents.status === 'ready'" class="field-hint">
             문서를 확인한 뒤 동의해 주세요. 문서 버전: {{ documents.version }}
           </p>
-          <p v-else-if="documents.status === 'off'" class="field-hint">약관 최종 문구와 버전은 팀 확인 중입니다.</p>
+          <p v-else-if="documents.status === 'off'" class="field-hint">가입 문서는 아직 이 화면에 연결되지 않았습니다.</p>
           <label class="check">
             <input
               v-model="form.terms"

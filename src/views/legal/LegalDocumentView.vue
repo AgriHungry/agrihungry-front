@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
-import { SIGNUP_DOCUMENT_BUNDLE, isDraftBundle } from '@/legal/signupDocumentBundle'
+import { env } from '@/config/env'
 import { SIGNUP_DOCUMENT_CONTENT } from '@/legal/signupDocumentContent'
 
 /** 가입 문서 원문 화면 (SCRUM-21). 어떤 문서인지는 라우트 meta.document('terms' | 'privacy')가 정한다. 로그인 없이 열린다. */
@@ -9,18 +9,15 @@ const route = useRoute()
 const kind = computed(() => (route.meta.document === 'privacy' ? 'privacy' : 'terms'))
 const content = computed(() => SIGNUP_DOCUMENT_CONTENT[kind.value])
 const other = computed(() => (kind.value === 'terms' ? 'privacy' : 'terms'))
-const { version, effectiveDate, paths } = SIGNUP_DOCUMENT_BUNDLE
-const draft = isDraftBundle(SIGNUP_DOCUMENT_BUNDLE)
-const draftSuffix = draft ? ' (시행 전 초안)' : ''
+const { version, effectiveDate, inForce, paths } = env.signupBundle
+const pendingSuffix = inForce ? '' : ' (시행 전)'
 </script>
 
 <template>
   <article class="page legal-page" aria-labelledby="page-title">
-    <h1 id="page-title" class="page-title">{{ content.title }}{{ draftSuffix }}</h1>
-    <p class="page-eyebrow">문서 버전 {{ version }} · 시행일 {{ draft ? '미정' : effectiveDate }}</p>
-    <p v-if="draft" class="notice">
-      시행 전 초안입니다. 확정·시행된 문서가 아니며 회원가입에서 동의를 받는 대상도 아닙니다. 내용은 바뀔 수 있습니다.
-    </p>
+    <h1 id="page-title" class="page-title">{{ content.title }}{{ pendingSuffix }}</h1>
+    <p class="page-eyebrow">문서 버전 {{ version }} · 시행일 {{ effectiveDate ?? '미정' }}</p>
+    <p v-if="!inForce" class="notice">아직 시행 전인 문서입니다. 회원가입에서 동의를 받는 대상이 아닙니다.</p>
     <p>{{ content.summary }}</p>
 
     <section v-for="section in content.sections" :key="section.heading">
@@ -47,7 +44,7 @@ const draftSuffix = draft ? ' (시행 전 초안)' : ''
     </section>
 
     <p class="form-footer">
-      <RouterLink :to="paths[other]">{{ SIGNUP_DOCUMENT_CONTENT[other].title }}{{ draftSuffix }} 보기</RouterLink>
+      <RouterLink :to="paths[other]">{{ SIGNUP_DOCUMENT_CONTENT[other].title }}{{ pendingSuffix }} 보기</RouterLink>
     </p>
   </article>
 </template>
