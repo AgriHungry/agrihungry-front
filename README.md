@@ -314,21 +314,22 @@ mock 가정(명세 미확정, 테스트로 고정하지 않음): 검색어 대�
 ## 이미지·좋아요·댓글 (SCRUM-35)
 
 BE `agrihungry-back-spring` SCRUM-32 소스(`PostImageController`·`PostImageService`·`ImageUploadValidator`·`ProfileController`·`PostLikeController`·
-`CommentController`·`CommentRequestParser`·`MemberSearchController`, `docs/db/post-image.md`)를 읽고 맞춘 화면입니다. 실제 R2·배포 BE로는 확인하지 않았습니다.
+`CommentController`·`CommentRequestParser`·`MemberSearchController`, `docs/db/post-image.md`)를 읽고 맞춘 화면입니다.
+2026-12-03에 BE `5207747`(PR #38 병합) 소스와 API 명세 v2를 다시 대조했습니다. 이 BE 커밋·실제 R2·배포 BE에 이 화면을 연결해 확인하지는 않았습니다.
 데이터 소스는 게시판과 같습니다(mock on 개발 서버 = 탭 메모리 mock, 그 외 = 앱 `apiClient`). 프로필 이미지는 `src/features/profile/profileImageSource.js`가 같은 규칙으로 고릅니다.
 
 | 기능 | API | FE 동작 |
 | --- | --- | --- |
 | 게시글 이미지 임시 업로드 | P-3 `POST /post-images` multipart `file` | 고르면 바로 업로드. 선택 순서대로 자리를 먼저 만들고 동시에 올림(늦게 끝나도 자리 유지). 최대 5장(실패 항목 제외), 넘는 파일은 올리지 않고 안내 |
 | 미리보기 | `GET /post-images/{id}/preview` (Bearer) | 공통 클라이언트 `responseType: 'blob'` → `URL.createObjectURL`. 응답 `url`(API origin 절대 주소)이 아니라 `VITE_API_BASE_URL` + imageId로 요청해 인증 래퍼(재발급·1회 재전송)를 그대로 씀. 빼기·화면 종료 시 `revokeObjectURL` |
-| 취소 | P-9 `DELETE /post-images/{id}` | 업로드 완료 항목 빼기 → P-9. 404(만료·이미 취소)는 조용히 끝, 그 밖의 실패는 첨부에서 빼고 "24시간 뒤 자동 삭제" 안내. 업로드 중 빼기는 요청 중단. 저장하지 않고 화면을 떠나면 임시 업로드를 P-9로 취소(최선 노력) |
+| 취소 | P-9 `DELETE /post-images/{id}` | 업로드 완료 항목 빼기 → P-9. 404(만료·이미 취소)는 조용히 끝, 그 밖의 실패는 첨부에서 빼고 "24시간 뒤 자동 삭제" 안내. 업로드 중 빼기는 요청 중단. 저장하지 않고 화면을 떠나면 임시 업로드를 P-9로 취소(최선 노력). 저장 응답 전에 떠나면 저장이 실패한 경우에만 취소 |
 | 첨부·재배치·해제 | P-4/P-5 `imageIds` | 화면 순서 = position. ↑/↓ 버튼으로 순서 변경. P-4는 첨부가 있을 때만, P-5는 id·순서가 바뀐 경우에만 보냄(빈 배열 = 모두 해제). 업로드 중·실패 항목이 있으면 저장을 막음. 404 `IMAGE_NOT_FOUND`(만료 등)는 이미지 칸 문구, 다른 입력은 유지 |
 | 첨부 이미지 표시 | P-2 `images[].url` (공개 `/content` 또는 레거시 공개 URL) | `<img src>` 그대로. `url`이 null(BE `public-base-url` 미설정)이면 자리만 표시 |
 | 프로필 이미지 | M-3 `PUT /members/me/profile-image`, M-4 `DELETE` | `/profile`의 이미지 영역(SCRUM-38 화면이 재사용). 고른 파일 로컬 미리보기 → 바꾸기, 삭제는 확인 후. 실패해도 고른 파일·현재 이미지 유지 |
-| 좋아요 | P-7 201 `{postId,isLiked,likeCount}`, P-8 204 | 상세에서 토글. P-8은 개수를 화면에서 1 줄임. 409 `ALREADY_LIKED`·404 `LIKE_NOT_FOUND`는 서버 상태에 맞춤. 비로그인은 로그인 링크 |
+| 좋아요 | P-7 201 `{postId,isLiked,likeCount}`, P-8 204 | 상세에서 토글. 응답 전에 다른 글로 이동하거나 다시 조회하면 새 화면은 바로 누를 수 있고, 이전 요청의 늦은 응답은 반영하지 않음. P-8은 개수를 화면에서 1 줄임. 409 `ALREADY_LIKED`·404 `LIKE_NOT_FOUND`는 서버 상태에 맞춤. 비로그인은 로그인 링크 |
 | 댓글 | R-1 목록(page, 오름차순)·R-2 작성·R-3 삭제 | 삭제 댓글은 "삭제된 댓글입니다" 자리 유지. D09(LF, 1~500 코드포인트). 작성 뒤 마지막 페이지로. `canDelete`일 때만 삭제(확인 후). 실패해도 입력 유지 |
-| 언급 | M-14 `GET /members?nickname&size` (회원 전용) | `@접두어` 입력 중 250ms 뒤 검색 → 고르면 `@닉네임 ` 삽입. 본문에 `@닉네임`이 남은 회원만 `mentionMemberIds`로 보냄. 404 `MEMBER_NOT_FOUND`는 댓글 칸 문구 |
-| 공유 | BE API 없음 | 상세 주소(`/board/posts/{id}`, 목록 필터 제외)를 클립보드에 복사. 실패하면 주소를 보여 주고 직접 복사 |
+| 언급 | M-14 `GET /members?nickname&size` (회원 전용) | `@접두어` 입력 중(한글 조합 중 포함) 250ms 뒤 검색 → 고르면 검색한 `@접두어` 자리에 `@닉네임 ` 삽입. 본문에 `@닉네임` 토큰이 남은 회원만 `mentionMemberIds`로 보냄(뒤에 공백·문장부호·조사·`님`/`씨`는 허용, `@김`→`@김치`처럼 다른 글자가 이어지면 제외, 겹치면 긴 닉네임. 선택 안 한 닉네임이 조사와 같은 글자로 이어지는 경우(`@김이`)는 조사로 봄). 404 `MEMBER_NOT_FOUND`는 댓글 칸 문구 |
+| 공유 | BE API 없음 (API 명세 v2: URL 복사와 기기 공유) | 상세 주소(`/board/posts/{id}`, 목록 필터 제외)를 클립보드에 복사. 실패하면 주소를 보여 주고 직접 복사. Web Share API가 있는 브라우저에는 `기기로 공유` 버튼(닫으면 아무 안내 없음, 실패하면 주소 복사로 전환) |
 
 - 파일 규칙: JPEG·PNG·WebP, 장당 20,000,000바이트(같은 값 허용). FE 사전 검사(크기, 선언 형식이 비어 있지 않고 세 형식이 아닌 경우)는 안내용이며
   최종 판단은 서버 시그니처 판정(400 `INVALID_IMAGE`)·크기(413 `IMAGE_TOO_LARGE`)입니다. 선언 형식이 비어 있는 파일은 서버에 맡깁니다.
@@ -339,12 +340,12 @@ BE `agrihungry-back-spring` SCRUM-32 소스(`PostImageController`·`PostImageSer
 
 남은 일·의존성:
 
-- 로컬 BE 연동 검증 완료, 실제 R2 검증 대기: 로컬 BE에서 `POST_IMAGE_STORAGE=local`과 `POST_IMAGE_PUBLIC_BASE_URL`(프록시를 쓰면 FE origin, 예 `http://localhost:5173`)을 켜야 P-3이 503이 아닙니다.
+- 로컬 BE(`424d449`)·로컬 저장소 연동은 PR #19 때 확인(SCRUM-35 댓글 기록). 이후 BE·FE 변경분의 실제 BE·R2·브라우저 연동은 대기: 로컬 BE에서 `POST_IMAGE_STORAGE=local`과 `POST_IMAGE_PUBLIC_BASE_URL`(프록시를 쓰면 FE origin, 예 `http://localhost:5173`)을 켜야 P-3이 503이 아닙니다.
   `public-base-url`이 FE origin과 다르면 첨부 이미지 `<img>`는 교차 origin 요청(BE가 `Cross-Origin-Resource-Policy: cross-origin`을 붙임)이 됩니다.
 - 브라우저 탭 닫기·새로고침으로 떠나면 P-9를 보내지 않습니다(BE가 24시간 뒤 만료 처리). 업로드 응답 전에 취소한 파일도 서버에 남았다면 만료에 맡깁니다.
 - 끌어 놓기 재배치·이미지 확대 보기·업로드 진행률·EXIF 제거 없음. 디자인(SCRUM-38 등) 미반영 최소 배치.
 - 좋아요 취소(P-8) 뒤 개수는 다음 상세 조회 때 서버 값으로 맞춰집니다. 댓글 실시간 갱신 없음.
-- 언급 대상 범위(본인 제외 등)는 BE가 팀 확인 전이라 좁히지 않습니다. 공유는 주소 복사뿐(공유 API·OG 태그 없음).
+- 언급 대상 범위(본인 제외 등)는 BE가 팀 확인 전이라 좁히지 않습니다. 공유 API·OG 태그는 없습니다. 실제 모바일 기기의 공유 창은 확인하지 않았습니다.
 
 ## 프로필·팔로우 화면 (SCRUM-38)
 
@@ -425,6 +426,7 @@ const { status, data, error, retry } = useAsyncData(() => fetchSomething())
   선택 순서 유지·재배치, 최대 5장, object URL 생성·해제, P-9 취소(404 무시·실패 안내), 업로드 중 취소, 폼 종료 정리, 만료 미리보기 404,
   P-4/P-5 imageIds(첨부·재배치·해제·만료·남의 이미지 404), 프로필 M-3·M-4(교체·삭제·400·413·503·응답 형식)
 - `postReactions` (SCRUM-35) — 좋아요 201/409/204/404·401, 댓글 목록(삭제 자리·언급·viewer별 권한)·작성(LF·언급 중복)·검증·삭제(403·관리자·404), M-14, 언급 삽입·전송 규칙, D09, 공유 주소
+- `reactionActions` (SCRUM-35) — 좋아요 결과 반영(댓글 수 유지·409/404)·요청 세대(글 이동 뒤 독립 조작·늦은 응답·오류 무시), 언급 토큰 경계(겹치는 한글 닉네임·조사), 기기 공유(닫기·실패 구분), 언급 삽입 위치, 저장 중 폼 종료 때의 P-9 지연
 - `signup` — 입력 검증, A-1/A-2 중복·늦은 응답 무시·입력 변경 무효화·429, A-3 중복·약관·검증 오류 분류
 - `signupDocuments` (SCRUM-21) — 가입 문서 설정 off/ready/invalid, 위험한 URL·버전 형식 거부, `documentVersion` 포함·제외, `TERMS_VERSION_MISMATCH`, 화면 SSR 초기 렌더링, 빌드 성공·실패
 - `authPasswordChange` (SCRUM-28) — M-5: 새 토큰 반영·현재 기기 유지·다른 탭의 새 토큰, credentials·Bearer·비밀번호/토큰 비노출, 재로그인 필요 200, 400·503 두 종류(자동 재시도 없음),

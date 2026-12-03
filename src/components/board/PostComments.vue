@@ -7,9 +7,9 @@ import { codePointLength, formatPostDateTime, normalizeNewlines } from '@/featur
 import {
   COMMENT_CONTENT_MAX,
   COMMENT_PAGE_SIZE,
-  applyMention,
   buildCommentBody,
   describeCommentError,
+  insertMention,
   mentionQueryAt,
   validateCommentContent,
 } from '@/features/posts/reactionContract'
@@ -91,7 +91,8 @@ function closeMentions() {
 function onInput() {
   contentError.value = ''
   const el = textarea.value
-  const query = el ? mentionQueryAt(content.value, el.selectionStart ?? content.value.length) : null
+  // v-model은 한글 등 IME 조합 중에는 갱신되지 않으므로 입력칸의 현재 값으로 찾는다.
+  const query = el ? mentionQueryAt(el.value, el.selectionStart ?? el.value.length) : null
   if (!query) return closeMentions()
   mentionQuery.value = query
   clearTimeout(mentionTimer)
@@ -117,10 +118,10 @@ async function searchMentions(prefix) {
 
 async function pickMention(member) {
   const el = textarea.value
-  const caret = el?.selectionStart ?? content.value.length
   const query = mentionQuery.value
   if (!query) return
-  const next = applyMention(content.value, query, caret, member.nickname)
+  const next = insertMention(el?.value ?? content.value, query, member.nickname)
+  if (!next) return closeMentions()
   content.value = next.text
   if (!selectedMentions.value.some((m) => m.memberId === member.memberId)) {
     selectedMentions.value = [...selectedMentions.value, { memberId: member.memberId, nickname: member.nickname }]
