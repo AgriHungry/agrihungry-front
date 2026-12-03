@@ -8,11 +8,10 @@ import ApiErrorState from '@/components/common/ApiErrorState.vue'
 import { isApiError } from '@/api/ApiError'
 import {
   PRICE_PERIODS,
-  describeSource,
   formatChange,
-  formatCollectedAt,
   formatDate,
   formatPrice,
+  formatSourceLine,
   isPriceValue,
   statusLabel,
   toChartPoints,
@@ -42,7 +41,7 @@ const ex = usePriceExplorer(props.source.api, {
 })
 
 watch(
-  () => [ex.regionCode.value, ex.itemId.value, ex.period.value],
+  () => [ex.regionCode.value, ex.selectionItemId.value, ex.period.value],
   ([region, itemId, period]) => region && emit('selection', { region, itemId, period }),
 )
 
@@ -70,17 +69,8 @@ const itemLabel = (item) =>
   [item.name, item.kind !== item.name ? item.kind : null, item.grade, item.unit].filter(Boolean).join(' · ')
 const pricesLink = computed(() => ({
   path: '/prices',
-  query: { region: ex.regionCode.value ?? undefined, item: ex.itemId.value ?? undefined },
+  query: { region: ex.regionCode.value ?? undefined, item: ex.selectionItemId.value ?? undefined },
 }))
-
-function sourceLine(meta) {
-  if (!meta) return ''
-  const parts = [`출처: ${describeSource(meta)}`]
-  parts.push(meta.currency === 'KRW' ? '단위: 원(KRW)' : `통화: ${meta.currency ?? '미상'}`)
-  const collected = formatCollectedAt(meta.collectedAt)
-  parts.push(collected ? `수집 ${collected}` : '아직 수집된 값 없음')
-  return parts.join(' · ')
-}
 </script>
 
 <template>
@@ -159,7 +149,7 @@ function sourceLine(meta) {
           <template #default>
             <p class="price-source">
               <template v-if="latest?.baseDate">기준일 {{ formatDate(latest.baseDate) }} · </template>
-              {{ sourceLine(latest) }}
+              {{ formatSourceLine(latest) }}
             </p>
             <p v-if="!latestRows.length" class="state-message" role="status">
               이 지역은 아직 수집된 가격이 없습니다.
@@ -231,7 +221,7 @@ function sourceLine(meta) {
             </p>
             <PriceChart :points="points" :predictions="predictions" :currency="currency" :unit="unit" :label="chartLabel" />
             <p class="price-source">
-              {{ formatDate(data.request.from) }} ~ {{ formatDate(data.request.to) }} · {{ sourceLine(data) }}
+              {{ formatDate(data.request.from) }} ~ {{ formatDate(data.request.to) }} · {{ formatSourceLine(data) }}
             </p>
             <PriceTable :points="points" :predictions="predictions" :currency="currency" :caption="`${chartLabel} 일별 값`" />
           </template>
@@ -258,11 +248,18 @@ function sourceLine(meta) {
         v-if="variant === 'prices' && ex.overview.status === 'success' && ex.itemId.value !== null"
         :title="`#${ex.selectedItem.value?.name ?? ''} 관련 글`"
         :state="ex.posts"
+        :link-detail="source.kind === 'live'"
         @retry="ex.retryPosts"
       />
     </template>
 
     <!-- 홈 최근 글은 지역·품목과 무관하다 (P-1 size=2) -->
-    <PostPreviewCards v-if="variant === 'home'" title="커뮤니티 최근 글" :state="ex.posts" @retry="ex.retryPosts" />
+    <PostPreviewCards
+      v-if="variant === 'home'"
+      title="커뮤니티 최근 글"
+      :state="ex.posts"
+      :link-detail="source.kind === 'live'"
+      @retry="ex.retryPosts"
+    />
   </div>
 </template>

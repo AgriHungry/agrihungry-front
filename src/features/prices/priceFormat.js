@@ -223,3 +223,17 @@ export function describeSource({ source, priceType } = {}) {
   const kind = priceType === 'RETAIL' ? '일별 소매가격' : priceType ? `${priceType} 가격` : '가격'
   return `${source || '출처 미상'} ${kind}`
 }
+
+/**
+ * I-2·I-3 응답의 출처·통화·수집 시각 한 줄.
+ * collectedAt null은 '수집 시각을 모름'일 수 있으므로(값은 있음), 자료가 전혀 없을 때만 '수집된 값 없음'이라 한다.
+ */
+export function formatSourceLine(meta) {
+  if (!meta) return ''
+  const parts = [`출처: ${describeSource(meta)}`]
+  parts.push(meta.currency === 'KRW' ? '단위: 원(KRW)' : `통화: ${meta.currency ?? '미상'}`)
+  const collected = formatCollectedAt(meta.collectedAt)
+  const hasValues = Boolean(meta.baseDate || meta.latest || meta.items?.length || meta.prices?.length)
+  parts.push(collected ? `수집 ${collected}` : hasValues ? '수집 시각 정보 없음' : '아직 수집된 값 없음')
+  return parts.join(' · ')
+}
