@@ -37,16 +37,37 @@ export function validateCommentContent(raw) {
   return null
 }
 
+// `@닉네임` 바로 뒤에 올 수 있는 것: 닉네임 문자(한글 완성형·영문·숫자)가 아닌 것(공백·문장부호·끝),
+// 또는 호칭(님·씨·들)과 조사만 붙고 거기서 끝나는 경우. 그 밖의 글자가 이어지면 다른 닉네임으로 본다(`@김` ≠ `@김치`).
+const JOSA =
+  '에게서|한테서|에게|한테|께서|께|에서|에|으로|로|이랑|랑|하고|부터|까지|처럼|보다|마저|조차|이에요|예요|입니다|이야|은|는|이|가|을|를|의|도|만|와|과|야|아'
+const MENTION_TAIL = new RegExp(`^(?:님|씨)?들?(?:${JOSA}){0,3}(?![가-힣A-Za-z0-9])`)
+
+/** 본문에 토큰으로 남아 있는 닉네임. 한 `@` 자리에 여러 후보가 맞으면 가장 긴 닉네임 하나만 인정한다. */
+function mentionedNicknames(text, nicknames) {
+  const found = new Set()
+  const longestFirst = [...nicknames].sort((a, b) => b.length - a.length)
+  for (let at = text.indexOf('@'); at !== -1; at = text.indexOf('@', at + 1)) {
+    const match = longestFirst.find(
+      (name) => text.startsWith(name, at + 1) && MENTION_TAIL.test(text.slice(at + 1 + name.length)),
+    )
+    if (match) found.add(match)
+  }
+  return found
+}
+
 /**
- * R-2 본문. 선택한 언급 중 본문에 `@닉네임`이 아직 남아 있는 회원만 보낸다(중복 제거, 처음 순서 유지).
+ * R-2 본문. 선택한 언급 중 본문에 `@닉네임` 토큰이 아직 남아 있는 회원만 보낸다(중복 제거, 처음 순서 유지).
+ * 뒤에 조사·호칭이 붙은 것은 남은 것으로 본다. 닉네임 뒤 글자가 조사와 같으면(`@김` → `@김이`) 구분할 수 없어 조사로 본다.
  * @param {string} content
  * @param {{ memberId: number, nickname: string }[]} selected
  */
 export function buildCommentBody(content, selected = []) {
   const text = normalizeNewlines(content)
+  const present = mentionedNicknames(text, selected.map((m) => m.nickname))
   const ids = []
   for (const m of selected) {
-    if (!ids.includes(m.memberId) && text.includes(`@${m.nickname}`)) ids.push(m.memberId)
+    if (!ids.includes(m.memberId) && present.has(m.nickname)) ids.push(m.memberId)
   }
   const body = { content: text }
   if (ids.length) body.mentionMemberIds = ids
@@ -72,6 +93,16 @@ export function applyMention(text, query, caret, nickname) {
   const tail = text.slice(caret)
   const inserted = `@${nickname} `
   return { text: head + inserted + tail, caret: head.length + inserted.length }
+}
+
+/**
+ * 후보를 골랐을 때 삽입. 클릭 시점의 커서가 아니라 검색한 `@접두어` 자리를 바꾼다
+ * (목록이 열린 채 커서를 옮겨도 본문이 겹치거나 지워지지 않게). 그 자리가 이미 바뀌었으면 null.
+ */
+export function insertMention(text, query, nickname) {
+  const end = query.start + 1 + query.prefix.length
+  if (text.slice(query.start, end) !== `@${query.prefix}`) return null
+  return applyMention(text, query, end, nickname)
 }
 
 function invalid(message) {

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, shallowReactive, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { isAbortError } from '@/api/ApiError'
 import ApiErrorState from '@/components/common/ApiErrorState.vue'
@@ -9,6 +9,7 @@ import { useAuthState } from '@/auth/appSession'
 import { waitForAuthSettled } from '@/features/posts/authReady'
 import PostComments from '@/components/board/PostComments.vue'
 import { CATEGORY_LABELS, formatPostDateTime, pickListQuery } from '@/features/posts/postContract'
+import { createLikeController, shareToDevice } from '@/features/posts/reactionActions'
 import { postShareUrl } from '@/features/posts/reactionContract'
 import { loadPostSource, setPostFlash, takePostFlash } from '@/features/posts/postSource'
 
@@ -16,7 +17,7 @@ import { loadPostSource, setPostFlash, takePostFlash } from '@/features/posts/po
  * C 게시글 상세 (P-2, 선택 인증). 이전 글 = 더 오래된 글, 다음 글 = 더 새로운 글 (없으면 비활성).
  * 목록 필터 query를 그대로 받아 목록 복귀·이전/다음 이동·수정 화면에 넘긴다.
  * 수정 링크는 isMine, 삭제 버튼은 canDelete일 때만 보인다. 최종 권한은 서버가 판단한다(403 AUTH_FORBIDDEN 표시).
- * SCRUM-35: 첨부 이미지(공개 /content 주소), 좋아요 P-7·P-8, 댓글 R-1~R-3(PostComments), 공유(주소 복사, BE API 없음).
+ * SCRUM-35: 첨부 이미지(공개 /content 주소), 좋아요 P-7·P-8, 댓글 R-1~R-3(PostComments), 공유(주소 복사·기기 공유, BE API 없음).
  */
 const route = useRoute()
 const router = useRouter()
@@ -35,8 +36,17 @@ const error = shallowRef(null)
 const flash = ref(takePostFlash())
 let controller = null
 
+// 좋아요 (P-7·P-8). P-8은 204라 개수는 화면에서 1 줄인다(다음 조회 때 서버 값으로 맞춰짐).
+const likes = createLikeController({
+  state: shallowReactive({ pending: false, message: '', error: null }),
+  getPost: () => post.value,
+  setPost: (next) => (post.value = next),
+})
+const isAuthenticated = computed(() => auth.value.status === 'authenticated')
+
 async function load() {
   if (!source.value) return
+  likes.reset() // 이전 화면에서 보낸 좋아요의 늦은 응답은 새로 읽는 화면에 반영하지 않는다
   controller?.abort()
   controller = new AbortController()
   const { signal } = controller
@@ -71,44 +81,13 @@ watch(postId, () => {
   if (route.name !== 'post-detail') return
   confirming.value = false
   deleteError.value = null
-  likeError.value = null
   shareMessage.value = ''
+  shareFallback.value = false
   load()
 })
 
-// 좋아요 (P-7·P-8). P-8은 204라 개수는 화면에서 1 줄인다(다음 조회 때 서버 값으로 맞춰짐).
-const liking = ref(false)
-const likeError = shallowRef(null)
-const likeMessage = ref('')
-const isAuthenticated = computed(() => auth.value.status === 'authenticated')
-
-async function toggleLike() {
-  const current = post.value
-  if (!current || liking.value) return
-  liking.value = true
-  likeError.value = null
-  likeMessage.value = ''
-  try {
-    if (current.isLiked) {
-      await source.value.api.unlike(current.postId)
-      post.value = { ...current, isLiked: false, likeCount: Math.max(0, current.likeCount - 1) }
-      likeMessage.value = '좋아요를 취소했습니다.'
-    } else {
-      const result = await source.value.api.like(current.postId)
-      post.value = { ...current, isLiked: true, likeCount: result.likeCount }
-      likeMessage.value = '좋아요를 눌렀습니다.'
-    }
-  } catch (err) {
-    // 다른 탭 등에서 이미 바뀐 상태: 서버 상태에 맞춘다(개수는 다음 조회 때 맞춰짐).
-    if (err?.code === 'ALREADY_LIKED') post.value = { ...current, isLiked: true }
-    else if (err?.code === 'LIKE_NOT_FOUND') post.value = { ...current, isLiked: false }
-    else likeError.value = err
-  } finally {
-    liking.value = false
-  }
-}
-
-// 공유: 목록 필터 없이 상세 주소만 복사한다. 클립보드를 쓸 수 없으면 주소를 보여 주고 직접 복사하게 한다.
+// 공유: 목록 필터 없이 상세 주소만 쓴다. 클립보드를 쓸 수 없으면 주소를 보여 주고 직접 복사하게 한다.
+// 기기 공유(Web Share API)는 지원하는 브라우저에서만 버튼을 보이고, 실패하면 주소 복사로 넘어간다.
 const shareMessage = ref('')
 const shareUrl = computed(() => (post.value ? postShareUrl(window.location.origin, post.value.postId) : ''))
 const shareFallback = ref(false)
@@ -121,6 +100,15 @@ async function copyShareLink() {
     shareFallback.value = true
     shareMessage.value = '주소를 자동으로 복사하지 못했습니다. 아래 주소를 직접 복사해 주세요.'
   }
+}
+
+const canDeviceShare = typeof navigator.share === 'function'
+async function shareWithDevice() {
+  const target = post.value
+  shareMessage.value = ''
+  shareFallback.value = false
+  const result = await shareToDevice((data) => navigator.share(data), { title: target.title, url: shareUrl.value })
+  if (result === 'failed' && target.postId === postId.value) await copyShareLink()
 }
 
 /** 댓글 작성·삭제 뒤 글의 댓글 수를 맞춘다 */
@@ -217,8 +205,8 @@ async function onDelete() {
               class="button"
               :class="{ 'button--secondary': !p.isLiked }"
               :aria-pressed="p.isLiked ? 'true' : 'false'"
-              :disabled="liking"
-              @click="toggleLike"
+              :disabled="likes.state.pending"
+              @click="likes.toggle(source.api)"
             >
               {{ p.isLiked ? '♥ 좋아요 취소' : '♡ 좋아요' }} ({{ p.likeCount }})
             </button>
@@ -226,8 +214,11 @@ async function onDelete() {
               로그인하고 좋아요
             </RouterLink>
             <button type="button" class="button button--secondary" @click="copyShareLink">공유 (주소 복사)</button>
+            <button v-if="canDeviceShare" type="button" class="button button--secondary" @click="shareWithDevice">
+              기기로 공유
+            </button>
           </div>
-          <p class="visually-hidden" role="status">{{ likeMessage }}</p>
+          <p class="visually-hidden" role="status">{{ likes.state.message }}</p>
           <p v-if="shareMessage" class="field-hint" role="status">{{ shareMessage }}</p>
           <input
             v-if="shareFallback"
@@ -238,8 +229,8 @@ async function onDelete() {
             aria-label="공유할 글 주소"
             @focus="$event.target.select()"
           />
-          <div v-if="likeError" class="post-action-error">
-            <ApiErrorState :error="likeError" :retryable="false" />
+          <div v-if="likes.state.error" class="post-action-error">
+            <ApiErrorState :error="likes.state.error" :retryable="false" />
           </div>
 
           <div v-if="p.isMine || p.canDelete" class="toolbar post-actions">
