@@ -4,8 +4,8 @@
  *
  * 세 값은 빌드 시점에 같은 번들에 들어가므로, 보여 주는 링크와 보내는 버전이 한 배포로 묶인다.
  * 설정에는 어떤 URL·버전의 기본값도 없다. vite.config.js(빌드 검사)와 src/config/env.js(화면)가 같은 판정을 쓴다.
- * 저장소에 함께 배포하는 문서(src/legal/)를 설정에 쓰려면 원문이 승인되었고, 시행일(VITE_SIGNUP_EFFECTIVE_DATE)이
- * 설정되어 그날이 되었으며, 버전·경로가 맞아야 한다. 다른 주소의 문서는 승인·시행 여부를 FE가 확인할 수 없다.
+ * 저장소에 함께 배포하는 문서(src/legal/)를 설정에 쓰려면 시행일(VITE_SIGNUP_EFFECTIVE_DATE)이 설정되어
+ * 그날이 되었으며, 버전·경로가 맞아야 한다. 다른 주소의 문서는 시행 여부를 FE가 확인할 수 없다.
  * 시행일 값이 틀리면 세 값이 비어 있어도 invalid다.
  *
  *   - off     : 셋 다 비어 있음. 링크를 보여 주지 않고 버전도 보내지 않는다(설정 전 동작).
@@ -47,13 +47,11 @@ const RULES = {
   privacyUrl: { read: publicDocumentUrl, reason: '공개 도메인의 절대 https URL(계정 정보 없음)이 아님' },
 }
 
-/** 저장소 문서를 가리키는 설정의 어긋남: 승인 전, 시행일 미설정·시행일 전, 버전과 다른 문서 경로, 뒤바뀐 링크 */
+/** 저장소 문서를 가리키는 설정의 어긋남: 시행일 미설정·시행일 전, 버전과 다른 문서 경로, 뒤바뀐 링크 */
 function bundledDocumentProblems(documents, bundle) {
   const bundledVersion = documents.version === bundle.version
   const problems = []
-  if (bundledVersion && !bundle.approved) {
-    problems.push(`${SIGNUP_DOCUMENT_ENV.version}: 저장소의 ${bundle.version} 문서는 승인 전 초안임`)
-  } else if (bundledVersion && bundle.effectiveDate === null) {
+  if (bundledVersion && bundle.effectiveDate === null) {
     problems.push(`${EFFECTIVE_DATE_ENV}: 비어 있음 (저장소의 ${bundle.version} 문서는 시행일을 정해야 켤 수 있음)`)
   } else if (bundledVersion && !bundle.inForce) {
     problems.push(`${EFFECTIVE_DATE_ENV}: 저장소의 ${bundle.version} 문서는 시행일 전임`)

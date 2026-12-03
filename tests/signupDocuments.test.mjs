@@ -192,11 +192,11 @@ const bundledSettings = (version, termsPath, privacyPath, effectiveDate = '') =>
   VITE_SIGNUP_PRIVACY_URL: `https://app.example.test${privacyPath}`,
   VITE_SIGNUP_EFFECTIVE_DATE: effectiveDate,
 })
-const { version: BUNDLE_VERSION, paths: BUNDLE_PATHS, approvedOn: APPROVED_ON } = SIGNUP_DOCUMENT_BUNDLE
+const { version: BUNDLE_VERSION, paths: BUNDLE_PATHS, preparedOn: PREPARED_ON } = SIGNUP_DOCUMENT_BUNDLE
 const bundled = (effectiveDate) => bundledSettings(BUNDLE_VERSION, BUNDLE_PATHS.terms, BUNDLE_PATHS.privacy, effectiveDate)
 
 describe('저장소의 가입 문서', () => {
-  const approved = { ...SIGNUP_DOCUMENT_BUNDLE, approvedOn: '2000-06-01' } // 아래 날짜는 모두 테스트 전용
+  const prepared = { ...SIGNUP_DOCUMENT_BUNDLE, preparedOn: '2000-06-01' } // 아래 날짜는 모두 테스트 전용
   const TODAY = '2000-06-15'
   const rejects = (settings, bundle, pattern) => {
     const result = resolveSignupDocuments(settings, bundle, TODAY)
@@ -204,37 +204,37 @@ describe('저장소의 가입 문서', () => {
     assert.match(result.problems.join(), pattern)
   }
 
-  it('v1의 원문 승인일은 2026-12-04이고 시행일은 저장소에 적지 않는다', () => {
+  it('v1은 원문 작성일만 두고 승인일·시행일은 저장소에 적지 않는다', () => {
     assert.equal(BUNDLE_VERSION, 'v1')
-    assert.equal(APPROVED_ON, '2026-12-04')
-    assert.ok(!('effectiveDate' in SIGNUP_DOCUMENT_BUNDLE))
+    assert.equal(PREPARED_ON, '2026-12-04')
+    assert.deepEqual(Object.keys(SIGNUP_DOCUMENT_BUNDLE), ['version', 'preparedOn', 'paths'])
     assert.deepEqual(resolveSignupDocuments({}), { status: 'off' })
   })
 
-  it('승인되고 설정한 시행일이 되면 저장소 버전·경로로 켤 수 있다', () => {
-    assert.equal(resolveSignupDocuments(bundled(TODAY), approved, TODAY).status, 'ready')
-    assert.equal(resolveSignupDocuments(bundled(approved.approvedOn), approved, TODAY).status, 'ready')
+  it('설정한 시행일이 되면 저장소 버전·경로로 켤 수 있다', () => {
+    assert.equal(resolveSignupDocuments(bundled(TODAY), prepared, TODAY).status, 'ready')
+    assert.equal(resolveSignupDocuments(bundled(prepared.preparedOn), prepared, TODAY).status, 'ready')
   })
 
   it('시행일을 설정하지 않았거나 시행일 전이면 켤 수 없다 (한국 날짜 기준)', () => {
-    rejects(bundled(''), approved, /VITE_SIGNUP_EFFECTIVE_DATE: 비어 있음/)
-    rejects(bundled('2000-06-16'), approved, /VITE_SIGNUP_EFFECTIVE_DATE: .*시행일 전/)
+    rejects(bundled(''), prepared, /VITE_SIGNUP_EFFECTIVE_DATE: 비어 있음/)
+    rejects(bundled('2000-06-16'), prepared, /VITE_SIGNUP_EFFECTIVE_DATE: .*시행일 전/)
     assert.equal(kstDate(Date.parse('2000-06-15T14:59:59Z')), '2000-06-15')
     assert.equal(kstDate(Date.parse('2000-06-15T15:00:00Z')), '2000-06-16')
   })
 
-  it('승인일이 없는 문서는 켤 수 없다', () => {
-    for (const approvedOn of [null, '승인', '2000-02-30']) {
-      rejects(bundled(''), { ...approved, approvedOn }, /VITE_SIGNUP_DOCUMENT_VERSION: .*승인 전 초안/)
+  it('원문 작성일이 올바르지 않으면 어떤 시행일로도 켤 수 없다', () => {
+    for (const preparedOn of [null, '작성', '2000-02-30']) {
+      rejects(bundled(TODAY), { ...prepared, preparedOn }, /VITE_SIGNUP_EFFECTIVE_DATE: .*작성일/)
     }
   })
 
-  it('실제 날짜가 아니거나 승인일보다 앞선 시행일은 버리고, 가입 설정이 비어 있어도 invalid', () => {
+  it('실제 날짜가 아니거나 원문 작성일보다 앞선 시행일은 버리고, 가입 설정이 비어 있어도 invalid', () => {
     for (const value of ['2000-05-31', '2000-02-30', '2000-13-01', '2000/06/15', '미정', '20000615']) {
       const source = { [EFFECTIVE_DATE_ENV]: value }
-      rejects(source, approved, /VITE_SIGNUP_EFFECTIVE_DATE: /)
-      rejects(bundled(value), approved, /VITE_SIGNUP_EFFECTIVE_DATE: /)
-      const scheduled = scheduleBundle(source, approved, TODAY)
+      rejects(source, prepared, /VITE_SIGNUP_EFFECTIVE_DATE: /)
+      rejects(bundled(value), prepared, /VITE_SIGNUP_EFFECTIVE_DATE: /)
+      const scheduled = scheduleBundle(source, prepared, TODAY)
       assert.equal(scheduled.effectiveDate, null, value)
       assert.equal(scheduled.inForce, false, value)
     }
@@ -242,10 +242,10 @@ describe('저장소의 가입 문서', () => {
 
   it('가입 설정 없이 시행일만 넣는 문서 공개 단계는 off', () => {
     for (const date of [TODAY, '2000-06-16']) {
-      assert.deepEqual(resolveSignupDocuments({ [EFFECTIVE_DATE_ENV]: date }, approved, TODAY), { status: 'off' })
+      assert.deepEqual(resolveSignupDocuments({ [EFFECTIVE_DATE_ENV]: date }, prepared, TODAY), { status: 'off' })
     }
-    assert.equal(scheduleBundle({ [EFFECTIVE_DATE_ENV]: TODAY }, approved, TODAY).inForce, true)
-    assert.equal(scheduleBundle({ [EFFECTIVE_DATE_ENV]: '2000-06-16' }, approved, TODAY).inForce, false)
+    assert.equal(scheduleBundle({ [EFFECTIVE_DATE_ENV]: TODAY }, prepared, TODAY).inForce, true)
+    assert.equal(scheduleBundle({ [EFFECTIVE_DATE_ENV]: '2000-06-16' }, prepared, TODAY).inForce, false)
   })
 
   it('시행 중이어도 뒤바뀐 링크, 다른 버전, 다른 주소의 문서와 섞이면 거부한다', () => {
@@ -254,8 +254,12 @@ describe('저장소의 가입 문서', () => {
       bundledSettings('test-only.2', BUNDLE_PATHS.terms, BUNDLE_PATHS.privacy, TODAY),
       bundledSettings(BUNDLE_VERSION, '/terms', BUNDLE_PATHS.privacy, TODAY),
     ]) {
-      assert.equal(resolveSignupDocuments(mixed, approved, TODAY).status, 'invalid', JSON.stringify(mixed))
+      assert.equal(resolveSignupDocuments(mixed, prepared, TODAY).status, 'invalid', JSON.stringify(mixed))
     }
+  })
+
+  it('가입자에게 보이는 원문은 서비스를 포트폴리오로 소개하거나 원문 승인을 주장하지 않는다', () => {
+    assert.doesNotMatch(JSON.stringify(SIGNUP_DOCUMENT_CONTENT), /포트폴리오|portfolio|승인/i)
   })
 
   it('원문은 수탁·국외 이전 미확인과 보유·파기 절차 미검증을 밝힌다', () => {
@@ -269,7 +273,7 @@ describe('저장소의 가입 문서', () => {
     const privacy = JSON.stringify(SIGNUP_DOCUMENT_CONTENT.privacy)
     const terms = JSON.stringify(SIGNUP_DOCUMENT_CONTENT.terms)
     assert.match(privacy, /마케팅 수신 동의를 받지 않습니다/)
-    assert.match(privacy, /30일 이내 보관을 운영 목표로 합니다\. 30일이 지나면 자동으로 삭제하는 설정은 아직 확인하지 못했/)
+    assert.match(privacy, /30일 이내 보관을 운영 목표로 합니다\. 30일이 지났다고 자동으로 삭제하는 설정은 없어/)
     assert.match(terms, /아직 회원 탈퇴 기능이 없습니다/)
     assert.match(terms, /재설정\(이메일 발송\) 기능은 현재 제공하지 않습니다/)
     assert.doesNotMatch(privacy + terms, /초안/)
@@ -352,8 +356,8 @@ describe('시행일에 따른 가입 문서 화면 (SSR 초기 렌더링)', () =
     assert.ok(isDisabled(tagWith(html, 'fieldset', 'agreements')))
   })
 
-  it('승인일 이후의 시행일을 넣으면 저장소 문서 링크와 v1을 보여 준다', async () => {
-    const html = await renderSignup(bundled(APPROVED_ON))
+  it('원문 작성일 이후의 시행일을 넣으면 저장소 문서 링크와 v1을 보여 준다', async () => {
+    const html = await renderSignup(bundled(PREPARED_ON))
     for (const path of Object.values(BUNDLE_PATHS)) {
       assert.ok(tagWith(html, 'a', `href="https://app.example.test${path}"`), path)
     }
@@ -364,20 +368,22 @@ describe('시행일에 따른 가입 문서 화면 (SSR 초기 렌더링)', () =
   const renderDocument = (kind, effectiveDate) =>
     renderView('/src/views/legal/LegalDocumentView.vue', { ...EMPTY, [EFFECTIVE_DATE_ENV]: effectiveDate }, { document: kind })
 
-  it('시행일이 없으면 승인일과 함께 시행 전 문서로 보여 준다', async () => {
+  it('시행일이 없으면 시행 전 문서로 보여 준다', async () => {
     for (const kind of ['terms', 'privacy']) {
       const html = await renderDocument(kind, '')
       assert.ok(html.includes(`${SIGNUP_DOCUMENT_CONTENT[kind].title} (시행 전)</h1>`), kind)
-      assert.ok(html.includes(`승인일 ${APPROVED_ON} · 시행일 미정`), kind)
+      assert.ok(html.includes('문서 버전 v1 · 시행일 미정'), kind)
+      assert.doesNotMatch(html, /승인/)
       assert.match(html, /회원가입에서 동의를 받는 대상이 아닙니다/)
     }
   })
 
-  it('시행일이 되면 버전·승인일·시행일만 보여 주고, 미래의 시행일은 시행 전이다', async () => {
+  it('시행일이 되면 버전·시행일만 보여 주고, 미래의 시행일은 시행 전이다', async () => {
     for (const kind of ['terms', 'privacy']) {
-      const html = await renderDocument(kind, APPROVED_ON)
+      const html = await renderDocument(kind, PREPARED_ON)
       assert.ok(html.includes(`${SIGNUP_DOCUMENT_CONTENT[kind].title}</h1>`), kind)
-      assert.ok(html.includes(`문서 버전 v1 · 승인일 ${APPROVED_ON} · 시행일 ${APPROVED_ON}`), kind)
+      assert.ok(html.includes(`문서 버전 v1 · 시행일 ${PREPARED_ON}`), kind)
+      assert.doesNotMatch(html, /승인/)
       assert.doesNotMatch(html, /시행 전/)
     }
     const future = await renderDocument('terms', '9999-01-01')
@@ -417,7 +423,7 @@ describe('빌드 설정 검사', () => {
     assert.equal(result.code, 0, result.output)
   })
 
-  it('시행일 없이 저장소 버전을 켜거나 시행일이 승인일보다 앞서면 빌드가 실패한다', () => {
+  it('시행일 없이 저장소 버전을 켜거나 시행일이 원문 작성일보다 앞서면 빌드가 실패한다', () => {
     for (const [name, vars] of [
       ['unscheduled', bundled('')],
       ['backdated', { ...EMPTY, [EFFECTIVE_DATE_ENV]: '2026-12-03' }],
@@ -428,11 +434,11 @@ describe('빌드 설정 검사', () => {
     }
   })
 
-  it('승인일 이후 시행일과 저장소 문서 설정은 빌드되고 시행일·버전이 번들에 들어간다', () => {
-    const result = build('bundled', bundled(APPROVED_ON))
+  it('원문 작성일 이후 시행일과 저장소 문서 설정은 빌드되고 시행일·버전이 번들에 들어간다', () => {
+    const result = build('bundled', bundled(PREPARED_ON))
     assert.equal(result.code, 0, result.output)
     const bundle = bundleOf(result.outDir)
-    for (const value of Object.values(bundled(APPROVED_ON))) assert.ok(bundle.includes(value), value)
+    for (const value of Object.values(bundled(PREPARED_ON))) assert.ok(bundle.includes(value), value)
   })
 
   it('위험한 URL은 빌드가 실패한다', () => {

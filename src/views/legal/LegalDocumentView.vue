@@ -9,14 +9,14 @@ const route = useRoute()
 const kind = computed(() => (route.meta.document === 'privacy' ? 'privacy' : 'terms'))
 const content = computed(() => SIGNUP_DOCUMENT_CONTENT[kind.value])
 const other = computed(() => (kind.value === 'terms' ? 'privacy' : 'terms'))
-const { version, approvedOn, effectiveDate, inForce, paths } = env.signupBundle
+const { version, effectiveDate, inForce, paths } = env.signupBundle
 const pendingSuffix = inForce ? '' : ' (시행 전)'
 </script>
 
 <template>
   <article class="page legal-page" aria-labelledby="page-title">
     <h1 id="page-title" class="page-title">{{ content.title }}{{ pendingSuffix }}</h1>
-    <p class="page-eyebrow">문서 버전 {{ version }} · 승인일 {{ approvedOn }} · 시행일 {{ effectiveDate ?? '미정' }}</p>
+    <p class="page-eyebrow">문서 버전 {{ version }} · 시행일 {{ effectiveDate ?? '미정' }}</p>
     <p v-if="!inForce" class="notice">아직 시행 전인 문서입니다. 회원가입에서 동의를 받는 대상이 아닙니다.</p>
     <p>{{ content.summary }}</p>
 

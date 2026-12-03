@@ -41,7 +41,7 @@ export const env = Object.freeze({
    * 'invalid'는 vite build에서 실패하므로 개발 서버에서만 화면에 나타난다.
    */
   signupDocuments: resolveSignupDocuments(signupDocumentSettings, undefined, __AGRIHUNGRY_BUILD_DATE__),
-  /** 저장소 가입 문서의 버전·승인일·시행일(VITE_SIGNUP_EFFECTIVE_DATE)·시행 여부. 문서 화면이 쓴다. */
+  /** 저장소 가입 문서의 버전·시행일(VITE_SIGNUP_EFFECTIVE_DATE)·시행 여부. 문서 화면이 쓴다. */
   signupBundle: scheduleBundle(signupDocumentSettings, undefined, __AGRIHUNGRY_BUILD_DATE__),
   /** 개발 서버 여부. 빌드 결과물에서는 항상 false */
   isDevServer: IS_DEV_SERVER,
