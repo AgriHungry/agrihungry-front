@@ -21,6 +21,19 @@ const routes = [
     component: () => import('@/views/auth/SignupView.vue'),
     meta: { title: '회원가입', group: 'A' },
   },
+  // SCRUM-21: 가입 문서 v1 (로그인 불필요). 버전마다 경로를 새로 만들고 시행한 원문은 바꾸지 않는다.
+  {
+    path: '/legal/v1/terms',
+    name: 'legal-terms',
+    component: () => import('@/views/legal/LegalDocumentView.vue'),
+    meta: { title: '서비스 이용약관', group: 'A', document: 'terms' },
+  },
+  {
+    path: '/legal/v1/privacy',
+    name: 'legal-privacy',
+    component: () => import('@/views/legal/LegalDocumentView.vue'),
+    meta: { title: '개인정보 처리방침', group: 'A', document: 'privacy' },
+  },
   // B. 홈/가격
   {
     path: '/',

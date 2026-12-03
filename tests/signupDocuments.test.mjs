@@ -9,6 +9,8 @@ import { createServer } from 'vite'
 import { createHttpClient } from '../src/api/httpClient.js'
 import { SIGNUP_DOCUMENTS_OUTDATED_MESSAGE, signupAgreements, signupErrorsFrom } from '../src/auth/signup.js'
 import { SIGNUP_DOCUMENT_ENV, resolveSignupDocuments, signupDocumentsProblemMessage } from '../src/auth/signupDocuments.js'
+import { SIGNUP_DOCUMENT_BUNDLE, isDraftBundle } from '../src/legal/signupDocumentBundle.js'
+import { SIGNUP_DOCUMENT_CONTENT } from '../src/legal/signupDocumentContent.js'
 import { createBrowser, settleAuthHarness, startMockServer } from './helpers/authHarness.mjs'
 
 /**
@@ -179,6 +181,50 @@ function withEnv(vars) {
   }
 }
 
+const BUNDLE_IS_DRAFT = isDraftBundle(SIGNUP_DOCUMENT_BUNDLE)
+const bundledSettings = (version, termsPath, privacyPath) => ({
+  VITE_SIGNUP_DOCUMENT_VERSION: version,
+  VITE_SIGNUP_TERMS_URL: `https://app.example.test${termsPath}`,
+  VITE_SIGNUP_PRIVACY_URL: `https://app.example.test${privacyPath}`,
+})
+
+describe('저장소의 가입 문서', () => {
+  const { version, paths } = SIGNUP_DOCUMENT_BUNDLE
+  const effective = { ...SIGNUP_DOCUMENT_BUNDLE, effectiveDate: '2099-01-01' } // 테스트 전용 날짜
+  const draft = { ...SIGNUP_DOCUMENT_BUNDLE, effectiveDate: null }
+
+  it('시행일은 비어 있거나 YYYY-MM-DD이고, 시행일이 있으면 저장소 버전·경로로 켤 수 있다', () => {
+    const { effectiveDate } = SIGNUP_DOCUMENT_BUNDLE
+    assert.ok(effectiveDate === null || !BUNDLE_IS_DRAFT, `effectiveDate: ${effectiveDate}`)
+    assert.equal(resolveSignupDocuments(bundledSettings(version, paths.terms, paths.privacy), effective).status, 'ready')
+  })
+
+  it('초안(시행일 없음·형식 아님) 버전은 켤 수 없다', () => {
+    for (const bundle of [draft, { ...draft, effectiveDate: '미정' }]) {
+      const result = resolveSignupDocuments(bundledSettings(version, paths.terms, paths.privacy), bundle)
+      assert.equal(result.status, 'invalid')
+      assert.match(result.problems.join(), /VITE_SIGNUP_DOCUMENT_VERSION: .*초안/)
+    }
+  })
+
+  it('시행일이 있어도 뒤바뀐 링크, 다른 버전, 다른 주소의 문서와 섞이면 거부한다', () => {
+    for (const settings of [
+      bundledSettings(version, paths.privacy, paths.terms),
+      bundledSettings('test-only.2', paths.terms, paths.privacy),
+      bundledSettings(version, '/terms', paths.privacy),
+    ]) {
+      assert.equal(resolveSignupDocuments(settings, effective).status, 'invalid', JSON.stringify(settings))
+    }
+  })
+
+  it('마케팅 미발송과 30일 목표를 구현된 자동 삭제로 쓰지 않는다', () => {
+    const privacy = JSON.stringify(SIGNUP_DOCUMENT_CONTENT.privacy)
+    assert.match(privacy, /마케팅 수신 동의를 받지 않습니다/)
+    assert.match(privacy, /30일 이내 보관을 운영 목표로 합니다\. 30일이 지나면 자동으로 삭제하는 설정은 아직 확인하지 못했/)
+    assert.match(JSON.stringify(SIGNUP_DOCUMENT_CONTENT.terms), /아직 회원 탈퇴 기능이 없습니다/)
+  })
+})
+
 /** SignupView.vue를 주어진 빌드 설정으로 Vite SSR 렌더링한다 (초기 화면만. 클릭·제출은 확인하지 않는다). */
 async function renderSignup(vars) {
   const restore = withEnv(vars)
@@ -213,10 +259,17 @@ const tagWith = (html, tag, marker) => (html.match(new RegExp(`<${tag}\\b[^>]*>`
 const isDisabled = (tag) => /\sdisabled(?=[\s=>])/.test(tag)
 
 describe('회원가입 화면 (SSR 초기 렌더링)', () => {
-  it('off: 기존 안내를 유지하고 문서 링크·버전이 없다', async () => {
+  it('off: 저장소 문서를 연결하고 버전이 기록되지 않음을 알린다', async () => {
     const html = await renderSignup(EMPTY)
-    assert.match(html, /약관 최종 문구와 버전은 팀 확인 중입니다\./)
-    assert.doesNotMatch(html, /agreement-link|문서 버전|target="_blank"/)
+    assert.equal(html.includes('아래 문서는 시행 전 초안입니다.'), BUNDLE_IS_DRAFT)
+    assert.match(html, /가입 기록에 문서 버전은 남지 않습니다\./)
+    for (const path of Object.values(SIGNUP_DOCUMENT_BUNDLE.paths)) {
+      const link = tagWith(html, 'a', `href="${path}"`)
+      assert.ok(link, path)
+      assert.match(link, /target="_blank"/)
+    }
+    assert.equal(html.includes('서비스 이용약관 초안 보기'), BUNDLE_IS_DRAFT)
+    assert.doesNotMatch(html, /문서 버전: /)
     assert.ok(!isDisabled(tagWith(html, 'button', 'type="submit"')))
     assert.ok(!isDisabled(tagWith(html, 'fieldset', 'agreements')))
   })
@@ -230,7 +283,7 @@ describe('회원가입 화면 (SSR 초기 렌더링)', () => {
       assert.match(link, /rel="noopener noreferrer"/)
     }
     assert.ok(html.includes(`문서 버전: ${VERSION}`))
-    assert.doesNotMatch(html, /약관 최종 문구와 버전/)
+    assert.doesNotMatch(html, /초안|\/legal\/v1/)
     assert.ok(!isDisabled(tagWith(html, 'button', 'type="submit"')))
   })
 
@@ -267,6 +320,13 @@ describe('빌드 설정 검사', () => {
     assert.notEqual(result.code, 0)
     assert.match(result.output, /\[signup documents\]/)
     assert.match(result.output, /VITE_SIGNUP_PRIVACY_URL: 비어 있음/)
+  })
+
+  it('시행 전 초안 버전을 켜면 빌드가 실패한다', { skip: !BUNDLE_IS_DRAFT }, () => {
+    const { version, paths } = SIGNUP_DOCUMENT_BUNDLE
+    const result = build('draft', bundledSettings(version, paths.terms, paths.privacy))
+    assert.notEqual(result.code, 0)
+    assert.match(result.output, /초안/)
   })
 
   it('위험한 URL은 빌드가 실패한다', () => {

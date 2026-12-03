@@ -40,7 +40,7 @@ npm run dev                # http://localhost:5173
 | `VITE_API_BASE_URL` | `/api/v1` | 백엔드 HTTP 기본 경로 (API 명세 v2) |
 | `VITE_USE_MOCK` | `true` (예시) | 개발 mock 진입점 사용 여부. `.env`가 없으면 off |
 | `VITE_PRICE_API` | 비어 있음(꺼짐) | `live`이면 홈·가격 화면이 실제 가격·관련 글 API(I-0~I-4, P-1)를 호출 (SCRUM-47). 개발 서버에서 `VITE_USE_MOCK=true`이면 mock이 우선 |
-| `VITE_SIGNUP_DOCUMENT_VERSION`, `VITE_SIGNUP_TERMS_URL`, `VITE_SIGNUP_PRIVACY_URL` | 비어 있음(꺼짐) | 가입 문서 링크·버전 (SCRUM-21). 셋 다 설정해야 켜지고 일부·위험한 URL은 빌드 실패. 원문 승인 전에는 설정하지 않음. [가입 문서 동의 연결](docs/signup-document-consent.md) |
+| `VITE_SIGNUP_DOCUMENT_VERSION`, `VITE_SIGNUP_TERMS_URL`, `VITE_SIGNUP_PRIVACY_URL` | 비어 있음(꺼짐) | 가입 문서 버전 기록 연결 (SCRUM-21). 셋 다 설정해야 켜지고 일부·위험한 URL, 시행일 없는 저장소 문서는 빌드 실패. 원문 승인 전에는 설정하지 않음. [가입 문서 동의 연결](docs/signup-document-consent.md) |
 | `AGRIHUNGRY_DEV_API_PROXY_TARGET` | 비어 있음(꺼짐) | 개발 서버 전용 `/api` 프록시 대상 로컬 BE origin. `VITE_` 값이 아니라 번들에 들어가지 않음 (아래 "로컬 BE 연결") |
 
 mock 진입점(`/dev/mock-states`) 동작:
@@ -477,7 +477,8 @@ API 명세 v2 §1(A-1~A-6)과 "FE 재발급 기준안"을 **개발용 mock으로
   제출 시 확인되지 않은 값은 다시 확인, 제출 중 입력·버튼 비활성(중복 제출 방지). A-3의 `EMAIL_DUPLICATED`·`NICKNAME_DUPLICATED`·`TERMS_REQUIRED`·`INVALID_INPUT`은
   정해진 문구로 필드에 연결(서버 원문 미표시). 가입 성공 → `/login` 이동(완료 안내는 메모리로 전달, URL에 이메일 없음).
   MVP는 마케팅을 발송하지 않으므로(D02) 수신 동의 입력이 없고 A-3 `agreements.marketing`은 항상 false입니다.
-  문서 링크와 `agreements.documentVersion`은 세 빌드 변수를 모두 설정했을 때만 연결하며 기본은 꺼짐입니다. `TERMS_VERSION_MISMATCH`는
+  가입 화면은 저장소의 문서(`/legal/v1/terms`, `/legal/v1/privacy`, 현재 시행 전 초안)를 연결합니다. `agreements.documentVersion`은
+  세 빌드 변수를 모두 설정했을 때만 보내며 기본은 꺼짐입니다. `TERMS_VERSION_MISMATCH`는
   새로고침 안내 + 동의 해제 + 제출 차단입니다(자동 재전송 없음). [가입 문서 동의 연결](docs/signup-document-consent.md)
 - 소셜 로그인·비밀번호 재설정·탈퇴 화면은 W14 범위라 연결하지 않았습니다.
 

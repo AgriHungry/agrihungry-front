@@ -8,7 +8,7 @@ import { isAbortError, isApiError } from '../api/ApiError.js'
  *   - 닉네임: 한글 완성형·영문·숫자 2~12자
  *   - 비밀번호: 10자 이상. "영문·한글·기호 조합"의 필수 문자 조합과 최대 길이는 팀 확인 대상이라
  *     FE는 길이만 막고 조합 규칙은 서버 검증(INVALID_INPUT) 결과를 따른다.
- *   - 약관: { terms, privacy, marketing }. 필수·선택 최종 문구·버전·시행일은 팀 확인 대상.
+ *   - 약관: { terms, privacy, marketing }. 문서 v1(src/legal/)은 시행 전 초안이며 승인·시행일은 정해지지 않았다.
  *     현재 안(terms·privacy 필수)을 표시한다. 문서 버전(documentVersion)은 가입 문서 설정이 모두 갖춰졌을 때만
  *     보낸다(signupDocuments.js). 기본은 설정이 없어 보내지 않는다.
  *     MVP는 마케팅을 발송하지 않아(D02) 수신 동의를 받지 않고 marketing은 항상 false로 보낸다.

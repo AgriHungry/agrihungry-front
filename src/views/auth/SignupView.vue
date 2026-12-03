@@ -15,15 +15,29 @@ import {
   validatePassword,
 } from '@/auth/signup'
 import { env } from '@/config/env'
+import { SIGNUP_DOCUMENT_BUNDLE, isDraftBundle } from '@/legal/signupDocumentBundle'
 
 /**
  * A2 회원가입 (A-1 이메일 확인, A-2 닉네임 확인, A-3 가입 → A1 로그인 이동).
- * 약관 문구·버전, 비밀번호 조합 규칙은 팀 확인 전이므로 현재 안만 표시한다.
- * 문서 링크와 버전은 빌드 설정이 모두 갖춰졌을 때만 연결한다 (SCRUM-21, docs/signup-document-consent.md).
+ * 비밀번호 조합 규칙은 팀 확인 전이므로 현재 안만 표시한다.
+ * 문서 버전 연결(링크·documentVersion)은 빌드 설정이 모두 갖춰졌을 때만 한다. 설정이 없으면 저장소의 문서를 연결하되
+ * 버전은 보내지 않는다 (SCRUM-21, docs/signup-document-consent.md).
  */
 const router = useRouter()
 const documents = env.signupDocuments
 const documentsInvalid = documents.status === 'invalid'
+const bundledDraft = isDraftBundle(SIGNUP_DOCUMENT_BUNDLE)
+// 'off'는 저장소 문서를, 'ready'는 설정한 공개 주소를 연결한다. 'invalid'는 링크를 보여 주지 않는다.
+const documentLinks =
+  documents.status === 'ready'
+    ? { terms: documents.termsUrl, privacy: documents.privacyUrl, suffix: '' }
+    : documents.status === 'off'
+      ? {
+          terms: router.resolve(SIGNUP_DOCUMENT_BUNDLE.paths.terms).href,
+          privacy: router.resolve(SIGNUP_DOCUMENT_BUNDLE.paths.privacy).href,
+          suffix: bundledDraft ? ' 초안' : '',
+        }
+      : null
 
 const form = reactive({ email: '', nickname: '', password: '', terms: false, privacy: false })
 const touched = reactive({ email: false, nickname: false, password: false, agreements: false })
@@ -275,7 +289,10 @@ const describedBy = (id, message) => (message ? id : undefined)
           <p v-if="documents.status === 'ready'" class="field-hint">
             문서를 확인한 뒤 동의해 주세요. 문서 버전: {{ documents.version }}
           </p>
-          <p v-else-if="documents.status === 'off'" class="field-hint">약관 최종 문구와 버전은 팀 확인 중입니다.</p>
+          <p v-else-if="documents.status === 'off'" class="field-hint">
+            {{ bundledDraft ? '아래 문서는 시행 전 초안입니다.' : '아래 문서를 확인한 뒤 동의해 주세요.' }}
+            가입 기록에 문서 버전은 남지 않습니다.
+          </p>
           <label class="check">
             <input
               v-model="form.terms"
@@ -288,12 +305,12 @@ const describedBy = (id, message) => (message ? id : undefined)
             서비스 이용약관 (필수)
           </label>
           <a
-            v-if="documents.status === 'ready'"
+            v-if="documentLinks"
             class="agreement-link"
-            :href="documents.termsUrl"
+            :href="documentLinks.terms"
             target="_blank"
             rel="noopener noreferrer"
-            >서비스 이용약관 보기 (새 창)</a
+            >서비스 이용약관{{ documentLinks.suffix }} 보기 (새 창)</a
           >
           <label class="check">
             <input
@@ -307,12 +324,12 @@ const describedBy = (id, message) => (message ? id : undefined)
             개인정보 수집·이용 (필수)
           </label>
           <a
-            v-if="documents.status === 'ready'"
+            v-if="documentLinks"
             class="agreement-link"
-            :href="documents.privacyUrl"
+            :href="documentLinks.privacy"
             target="_blank"
             rel="noopener noreferrer"
-            >개인정보 처리방침 보기 (새 창)</a
+            >개인정보 처리방침{{ documentLinks.suffix }} 보기 (새 창)</a
           >
           <p v-if="agreementsMessage" id="signup-agreements-msg" class="field-message field-message--error">
             {{ agreementsMessage }}
