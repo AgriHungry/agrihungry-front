@@ -39,6 +39,15 @@ body {
   min-height: 100vh;
 }
 
+/* 모바일 주소창에 따라 바뀌는 보이는 높이(dvh)를 쓰고, 미지원 브라우저는 위의 100vh를 쓴다 (SCRUM-76).
+ * 같은 규칙 안에 두 번 선언하면 빌드 CSS 압축이 100vh를 지우므로 @supports로 나눈다. */
+@supports (min-height: 100dvh) {
+  body,
+  #app {
+    min-height: 100dvh;
+  }
+}
+
 a {
   color: var(--color-primary);
 }
@@ -987,4 +996,44 @@ a {
 .button[aria-disabled='true'] {
   opacity: 0.45;
   cursor: wait;
+}
+
+/* 모바일·터치 사용성 (SCRUM-76): 주요 메뉴와 버튼·칩·입력·선택 상자의 터치 영역을 44px로 맞춘다.
+ * 좁은 화면이거나 주 입력이 터치일 때만 적용하므로 PC(마우스, 넓은 화면) 모습은 그대로다.
+ * 헤더는 위아래 여백을 줄여, 터치 영역이 커져도 세로 공간(첫 화면)을 더 쓰지 않게 한다. */
+@media (max-width: 640px), (pointer: coarse) {
+  .header-inner {
+    gap: 0 16px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+  .brand,
+  .nav-link,
+  .button,
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+  }
+  .brand {
+    justify-content: flex-start;
+  }
+  .nav-link {
+    min-width: 44px;
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+  .period-chip {
+    min-height: 44px;
+  }
+  .input,
+  .price-controls .field .input {
+    min-height: 44px;
+  }
+  /* iOS Safari는 글자가 16px보다 작은 입력에 초점이 가면 화면을 확대한다.
+   * 게시판 필터는 라벨의 작은 글씨를 물려받으므로 입력만 16px로 되돌린다. */
+  .board-filters__row .input {
+    font-size: 1rem;
+  }
 }

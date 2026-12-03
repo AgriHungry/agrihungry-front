@@ -5,6 +5,7 @@ import { createHttpClient } from '../src/api/httpClient.js'
 import {
   createAvailabilityCheck,
   loginErrorMessage,
+  signupAgreements,
   signupErrorsFrom,
   validateAgreements,
   validateEmail,
@@ -47,6 +48,12 @@ describe('입력 검증 (명세 v2 §0 현재 기준)', () => {
     assert.equal(validateEmail(' farmer@example.com '), null)
     assert.ok(validateAgreements({ terms: true, privacy: false, marketing: true }))
     assert.equal(validateAgreements({ terms: true, privacy: true, marketing: false }), null)
+  })
+  it('가입 agreements의 marketing은 폼에 어떤 값이 남아 있어도 false (D02 MVP 미발송)', () => {
+    for (const marketing of [true, 'on', null, undefined]) {
+      assert.deepEqual(signupAgreements({ terms: true, privacy: true, marketing }), { terms: true, privacy: true, marketing: false })
+    }
+    assert.deepEqual(signupAgreements({ terms: true, privacy: false }), { terms: true, privacy: false, marketing: false })
   })
 })
 

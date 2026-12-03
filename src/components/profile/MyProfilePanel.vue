@@ -46,6 +46,10 @@ function onImageChanged() {
             공개 프로필 보기
           </RouterLink>
           · <RouterLink :to="{ name: 'notifications' }">알림으로 이동</RouterLink>
+          <!-- 비밀번호가 없는 소셜 전용 계정에는 보이지 않는다 (M-5 PASSWORD_NOT_SET) -->
+          <template v-if="profile.hasPassword !== false">
+            · <RouterLink :to="{ name: 'profile-password' }">비밀번호 변경</RouterLink>
+          </template>
         </p>
       </ProfileSummary>
       <ApiErrorState v-if="refreshError" :error="refreshError" @retry="me.refresh" />

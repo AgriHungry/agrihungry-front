@@ -59,7 +59,7 @@ $env:NODE_ENV='development'; $env:VITE_USE_MOCK='true'; npm.cmd run build; npm.c
 Remove-Item Env:NODE_ENV, Env:VITE_USE_MOCK
 ```
 
-현재 적용된 값은 모든 화면 하단(footer)에 `API 기본 경로 / 모드 / mock on|off`로 표시됩니다.
+현재 적용된 값은 개발 서버(`npm run dev`)에서만 모든 화면 하단(footer)에 `API 기본 경로 / 모드 / mock on|off`로 표시됩니다. 빌드 결과물(`build`/`preview`)에서는 footer 자체를 그리지 않습니다.
 값을 바꾼 뒤에는 개발 서버를 재시작합니다. 셸 환경 변수가 `.env`보다 우선합니다.
 
 ```sh
@@ -421,6 +421,8 @@ const { status, data, error, retry } = useAsyncData(() => fetchSomething())
   P-4/P-5 imageIds(첨부·재배치·해제·만료·남의 이미지 404), 프로필 M-3·M-4(교체·삭제·400·413·503·응답 형식)
 - `postReactions` (SCRUM-35) — 좋아요 201/409/204/404·401, 댓글 목록(삭제 자리·언급·viewer별 권한)·작성(LF·언급 중복)·검증·삭제(403·관리자·404), M-14, 언급 삽입·전송 규칙, D09, 공유 주소
 - `signup` — 입력 검증, A-1/A-2 중복·늦은 응답 무시·입력 변경 무효화·429, A-3 중복·약관·검증 오류 분류
+- `authPasswordChange` (SCRUM-28) — M-5: 새 토큰 반영·현재 기기 유지·다른 탭의 새 토큰, credentials·Bearer·비밀번호/토큰 비노출, 재로그인 필요 200, 400·503 두 종류(자동 재시도 없음),
+  응답 유실·타임아웃, 만료 뒤 1회 재전송, 변경 도중의 늦은 401(같은 탭·다른 탭), 로그아웃·정보 지우기 뒤 늦은 응답, 이전 로그인·잠금 없음이면 무요청, 입력 검사와 안내 문구
 - `authMockIsolation` — `vite.config.js`가 개발 서버 + mock on에서만 인증 mock을 연결하는지, 실제 Vite 개발 서버 mock on/off 응답
 - `devApiProxy` — 프록시 대상 검사(스킴·loopback·origin만·계정 정보 거부, 오류에 원문 없음), 기본 꺼짐, build·preview 제외, mock 동시 사용 거부,
   실제 Vite 개발 서버(임의 포트) → 가짜 로컬 BE: JSON·`Set-Cookie`·`Cookie`·`Host`·`X-Forwarded-*` 전달, `/api` 밖 미전달, BE 꺼짐 502, 꺼짐 시 SPA HTML
@@ -440,7 +442,14 @@ API 명세 v2 §1(A-1~A-6)과 "FE 재발급 기준안"을 **개발용 mock으로
   401 `AUTH_UNAUTHORIZED`는 세션 종료. 로그인·재발급·로그아웃은 래퍼 없는 별도 클라이언트(`authClient`)라 재귀하지 않습니다.
 - 한 탭: 진행 중 재발급 Promise 공유. 여러 탭: Web Locks(`agrihungry-auth-session`)로 재발급·명시적 로그아웃 직렬화.
   잠금을 얻은 뒤 세션 세대·토큰을 다시 확인하고, 세션이 끝난 뒤 도착한 응답은 버립니다(로그아웃을 되살리지 않음).
-- 세션 종료(로그아웃 성공, A-5의 `AUTH_UNAUTHORIZED`·`AUTH_REFRESH_REUSED`)는 `BroadcastChannel`(`agrihungry-auth`)로 다른 탭에 알립니다. 메시지에는 종류·사유만 있습니다.
+- 토큰을 가진 탭의 재발급(만료 응답·`다시 시도`)은 쿠키가 같은 로그인의 것일 때만 보냅니다(로그인 순번이 같거나 그 사이 비밀번호 변경만 있었음,
+  `agrihungry-auth-password-chain`에 정수만 기록). 다른 로그인이 있었으면 알림 전이라도 요청 없이 이전 세션을 끝냅니다. 지금 쿠키의 세션을
+  가져오는 것은 토큰이 없는 탭(첫 로딩·로그인 알림 등)뿐이며, 이전 로그인으로 보낸 요청은 새 로그인의 토큰으로 다시 보내지 않습니다.
+- 명시적 로그아웃(A-6)도 같은 대조를 합니다(SCRUM-28). 누른 로그인과 지금 쿠키의 로그인이 다르면 **보내지 않고** 이 탭의 이전 로그인만
+  끝냅니다(`로그아웃했습니다` 표시·다른 탭 알림 없음, 이전 로그인의 서버 세션은 만료까지 남을 수 있음). 순번을 읽을 수 없으면 로그인 상태를
+  유지하고 보내지 않았음을 알립니다. 실패한 로그아웃의 `다시 시도`에도 같은 대조를 적용합니다.
+- 세션 종료(로그아웃 성공, A-5의 `AUTH_UNAUTHORIZED`·`AUTH_REFRESH_REUSED`, 보호 요청의 `AUTH_UNAUTHORIZED`)는 `BroadcastChannel`(`agrihungry-auth`)로 다른 탭에 알립니다. 메시지에는 종류·사유(보호 요청의 401은 로그인 순번도)만 있습니다.
+  보호 요청의 401 알림은 그보다 **뒤의 로그인**으로 세션을 얻은 탭에는 적용하지 않습니다(SCRUM-28, 이전 세션 탭의 늦은 401). 순번이 같거나 모르면 종료합니다.
 - Web Locks 미지원(예: `http://<LAN IP>`처럼 보안 컨텍스트가 아닌 주소)·잠금 요청 거부(SecurityError)·localStorage 접근 불가
   → 첫 로딩은 안내 없이 비로그인, 로그인·로그아웃은 잠금 없이 가능, 만료 시 자동 재발급 없이 재로그인 안내. 거부된 탭은 잠금을 다시 요청하지 않습니다.
 - 재발급 503: problem+json `AUTH_STATE_UNAVAILABLE`이면 세션 유지 + 일시 장애 안내 + `다시 시도`. 이 응답은 회전을 시작하지 않았다는 **가정**(아래 팀 확인 대상)이며 차단 표식을 남기지 않습니다.
@@ -459,13 +468,33 @@ API 명세 v2 §1(A-1~A-6)과 "FE 재발급 기준안"을 **개발용 mock으로
 - 회원가입: 이메일·닉네임은 blur/`중복 확인`에서 A-1/A-2 확인. 입력이 바뀌면 이전 결과·진행 중 요청을 무효화하고 늦은 응답은 버립니다.
   제출 시 확인되지 않은 값은 다시 확인, 제출 중 입력·버튼 비활성(중복 제출 방지). A-3의 `EMAIL_DUPLICATED`·`NICKNAME_DUPLICATED`·`TERMS_REQUIRED`·`INVALID_INPUT`은
   정해진 문구로 필드에 연결(서버 원문 미표시). 가입 성공 → `/login` 이동(완료 안내는 메모리로 전달, URL에 이메일 없음).
+  MVP는 마케팅을 발송하지 않으므로(D02) 수신 동의 입력이 없고 A-3 `agreements.marketing`은 항상 false입니다.
 - 소셜 로그인·비밀번호 재설정·탈퇴 화면은 W14 범위라 연결하지 않았습니다.
+
+### 비밀번호 변경 (M-5, SCRUM-28) — `/profile/password`
+
+내 프로필의 `비밀번호 변경`(비밀번호가 없는 계정에는 숨김). `PATCH /members/me/password` + Bearer + `{currentPassword, newPassword}`, `credentials: 'include'`.
+새 비밀번호는 10자(코드포인트) 이상·UTF-8 72바이트 이하(D03)를 화면에서도 확인합니다. 비밀번호는 화면 입력과 요청 본문에만 있고 결과가 정해지거나 화면을 벗어나면 지웁니다.
+
+| 응답 | 처리 |
+| --- | --- |
+| 200 `{accessToken, tokenType, expiresIn}` | 잠금 안에서 새 토큰 반영 + 로그인 순번 증가, 이 기기 로그인 유지. 다른 탭은 새 쿠키로 새 토큰을 받음 |
+| 200 `{passwordChanged: true, reauthenticationRequired: true}` | 모든 탭 종료, 로그인 화면 + "새 비밀번호로 다시 로그인" |
+| 503 `PASSWORD_CHANGE_OUTCOME_UNKNOWN` | 세션·쿠키 유지, 자동 재시도 없음, 로그아웃 후 새 비밀번호 확인 안내. 이후 401이면 같은 취지의 안내로 종료 |
+| 503 `AUTH_STATE_UNAVAILABLE`, 400, 429 | 변경 없음, 세션 유지, 폼에 안내 |
+| 401 `AUTH_TOKEN_EXPIRED` / `AUTH_UNAUTHORIZED` | 공통 재발급 뒤 1회만 다시 보냄 / 세션 종료 |
+| 타임아웃(15초)·연결 끊김·코드 없는 5xx·형태가 다른 2xx | 쿠키 회전 여부 불명 → 불명확 표식 + 세션 종료, 새 비밀번호 → 기존 비밀번호 순으로 확인 안내 |
+
+- 재발급·로그인·로그아웃과 같은 Web Locks 안에서 보냅니다. Web Locks·localStorage를 쓸 수 없으면 **보내지 않습니다**. 보내기 전에 로그인 순번이 이 탭의 로그인과 같은지 확인합니다.
+- 서버는 커밋 즉시 이전 access를 거절하므로, 응답을 기다리는 동안 그 토큰의 401(같은 탭의 다른 요청, 같은 로그인의 다른 탭 알림)은 보류합니다. 새 토큰을 받으면 버리고, 받지 못하면 적용합니다.
+  명시 로그아웃 알림은 보류하지 않으며, 세션이 끝난 뒤 도착한 M-5 응답은 반영하지 않습니다.
+- 탭 알림은 `session-started`(`reason: 'password-changed'`, 순번)이며 토큰·비밀번호는 없습니다. 바로 이전 순번의 세션을 가진 탭(또는 그 변경 도중 401로 잃은 탭)만 따라오고, 로그아웃·정보 지우기한 탭은 되살리지 않습니다.
 
 ### 인증 mock 확인 — `/dev/auth`
 
 `VITE_USE_MOCK=true npm run dev`(PowerShell: `$env:VITE_USE_MOCK='true'; npm.cmd run dev`)에서만 동작합니다.
 Vite 개발 서버 미들웨어(`mock-server/authMock.js`)가 `${VITE_API_BASE_URL}`의 `/auth/login|refresh|logout`, `/members`, `/members/email-availability`,
-`/members/nickname-availability`, `/members/me`와 조작 경로 `/__mock-auth/*`를 처리합니다. 세션은 개발 서버 메모리에 있어 같은 브라우저의 탭들이 공유하고,
+`/members/nickname-availability`, `/members/me`, `/members/me/password`와 조작 경로 `/__mock-auth/*`를 처리합니다. 세션은 개발 서버 메모리에 있어 같은 브라우저의 탭들이 공유하고,
 refresh는 `HttpOnly; SameSite=Lax; Path=/api/v1/auth` mock 쿠키입니다. 이 미들웨어는 `src/` 밖에 있어 번들에 들어가지 않고, mock off·`vite build`·`vite preview`에서는 연결되지 않습니다
 (VITE_API_BASE_URL이 절대 URL이면 요청이 개발 서버로 오지 않으므로 mock이 동작하지 않습니다).
 
@@ -477,7 +506,8 @@ refresh는 `HttpOnly; SameSite=Lax; Path=/api/v1/auth` mock 쿠키입니다. 이
 | `slow@example.test` / `limit@example.test` | A-1 늦은 응답(2초) / 429 |
 
 `/dev/auth`의 버튼: access 만료시키기, 다음 재발급 3초 지연·503·코드 없는 503·응답 유실(서버는 회전, 응답은 10초 뒤), 서버에서 먼저 회전(→ REUSED),
-서버 세션 모두 폐기, 다음 로그아웃 503, 다음 로그인 503, 초기화. 화면에 mock 서버의 호출 수(refresh 등)·세션·요청 기록(경로·상태만)이 표시됩니다. 토큰·쿠키 값은 어디에도 표시하지 않습니다.
+서버 세션 모두 폐기, 다음 로그아웃 503, 다음 로그인 503,
+다음 비밀번호 변경의 3초 지연·재로그인 필요·503·결과 불명(미반영/반영됨)·응답 유실, 초기화. 화면에 mock 서버의 호출 수(refresh 등)·세션·요청 기록(경로·상태만)이 표시됩니다. 토큰·쿠키 값은 어디에도 표시하지 않습니다.
 조작 경로 `POST /__mock-auth/control`은 `Content-Type: application/json`과 같은 Origin 요청만 받습니다.
 
 두 탭 확인 예:
@@ -487,8 +517,8 @@ refresh는 `HttpOnly; SameSite=Lax; Path=/api/v1/auth` mock 쿠키입니다. 이
 
 ### 팀 확인 대상 (임의로 확정하지 않음)
 
-- 약관 필수·선택 최종 문구와 버전: 현재 안 `{terms, privacy, marketing}`(terms·privacy 필수 표시)만 보내고 버전 값은 없음
-- 비밀번호 조합·최대 길이(41-5 인코더 정책): FE는 10자 이상만 확인
+- 약관 필수·선택 최종 문구와 버전: 현재 안 `{terms, privacy, marketing}`(terms·privacy 필수 표시, marketing은 항상 false)만 보내고 버전 값은 없음
+- 비밀번호 조합·최대 길이(41-5 인코더 정책): 회원가입 화면은 10자 이상만 확인 (M-5 화면은 D03의 72바이트 상한도 확인)
 - "회전을 시작하지 않았음을 보장하는 503"의 식별 방법: 현재는 서버가 만든 problem+json `AUTH_STATE_UNAVAILABLE`을 그 보장으로 간주
 - A-6이 만료된 access + 유효 refresh 쿠키에서 204를 주는지(가안). FE는 `AUTH_TOKEN_EXPIRED`면 쿠키만으로 1회 재시도, 401 `AUTH_UNAUTHORIZED`/`AUTH_REFRESH_REUSED`는 종료, 그 외 401은 실패로 표시
 - 같은 브라우저에서 다른 탭이 새로 로그인했을 때 기존 탭 처리(현재: 이전 로그인 종료 안내)
@@ -506,7 +536,14 @@ refresh는 `HttpOnly; SameSite=Lax; Path=/api/v1/auth` mock 쿠키입니다. 이
 - Web Locks가 거부된 탭의 잠금 없는 로그인·로그아웃은 잠금을 쓰는 다른 탭의 재발급과 직렬화되지 않습니다. 잠금 없는 로그인은 표식을 지우지 않고
   순번 없이 `session-started`를 보내므로 다른 탭은 이전 세션을 끝냅니다(fail closed).
 - access 만료 전 선제 재발급은 하지 않습니다(명세: `AUTH_TOKEN_EXPIRED`에서만 진입).
-- 실제 백엔드·브라우저 쿠키 정책(SameSite, Secure, CORS credentials)은 W07/W08 연동 시 확인해야 합니다.
+- 실제 백엔드·브라우저 쿠키 정책(SameSite, Secure, CORS credentials)은 W07/W08 연동 시 확인해야 합니다. M-5도 mock으로만 확인했습니다.
+- 다른 탭의 새 로그인 알림이 도착하기 전의 이전 세션 탭은 재발급·M-5·명시적 로그아웃을 보내지 않습니다(SCRUM-28). 다만 아래는 막지 않습니다.
+  - 순번 없이 로그인한 탭(Web Locks 없음·거부, localStorage 불가)의 로그아웃은 대조할 근거가 없어 기존대로 보냅니다(잠금을 기다리는 사이
+    세션이 끝난 경우는 제외). 이때 access가 유효하지 않으면 BE는 공유 쿠키의 세션을 폐기합니다.
+  - 개발용 mock의 A-6은 access와 쿠키의 세션이 달라도 BE처럼 400을 주지 않고 access의 세션을 폐기하며 쿠키를 지웁니다.
+  - 로그인 순번은 잠금 안에서 성공한 로그인에서만 올라갑니다. 잠금이 거부된 탭의 로그인이나, 쿠키는 적용됐지만 FE가 응답을 읽지 못한 로그인은 알아낼 수 없습니다.
+- M-5의 서버 커밋과 세션 승격 사이에 실행된 로그아웃(A-6)은 폐기 없이 204일 수 있습니다(BE 기재). FE는 같은 origin에서만 둘을 직렬화합니다.
+- M-5 알림을 모르는 이전 빌드의 탭은 이를 새 로그인으로 보고 자기 세션을 끝냅니다.
 
 ## CI
 
