@@ -35,6 +35,9 @@ export function usePriceExplorer(api, options = {}) {
   const itemId = ref(null)
   const period = ref(PRICE_PERIODS.some((p) => p.id === initialPeriod) ? initialPeriod : DEFAULT_PERIOD)
   const itemNotice = ref('')
+  // 아직 지역 카탈로그에서 확인하지 못한 품목: 주소로 들어온 품목, 또는 품목이 없는 지역을 지나온 직전 선택.
+  // 첫 개요 요청이 실패하거나 그 전에 지역을 바꿔도 잃지 않는다. 품목이 정해지면 비운다.
+  const pendingItemId = ref(initialItemId)
   let lastItemName = null // 지역이 바뀌어 카탈로그가 교체돼도 안내 문구에 쓸 직전 품목 이름
 
   const tasks = {
@@ -47,6 +50,8 @@ export function usePriceExplorer(api, options = {}) {
 
   const catalog = computed(() => overview.data?.items ?? [])
   const selectedItem = computed(() => catalog.value.find((i) => i.itemId === itemId.value) ?? null)
+  /** 주소·링크에 남길 품목 (확정된 품목이 없으면 확인을 기다리는 품목) */
+  const selectionItemId = computed(() => itemId.value ?? pendingItemId.value)
   const selectedRegion = computed(() => (regions.data ?? []).find((r) => r.regionCode === regionCode.value) ?? null)
   const range = computed(() => periodRange(period.value, today))
 
@@ -67,14 +72,14 @@ export function usePriceExplorer(api, options = {}) {
       // 다시 불러올 때는 현재 선택을, 처음에는 주소(initial)의 값을 우선한다.
       const has = (code) => valid.some((r) => r.regionCode === code)
       const preferred = has(regionCode.value) ? regionCode.value : has(initialRegion) ? initialRegion : valid[0].regionCode
-      selectRegion(preferred, { preferredItemId: itemId.value ?? initialItemId })
+      selectRegion(preferred)
     } catch (error) {
       if (task.isCurrent()) fail(regions, error)
     }
   }
 
   /** 지역 변경: 카탈로그·개요 → 품목 결정 → 기간 가격·예측·관련 글 */
-  async function selectRegion(code, { preferredItemId } = {}) {
+  async function selectRegion(code) {
     if (!(regions.data ?? []).some((r) => r.regionCode === code)) return
     regionCode.value = code
     itemNotice.value = ''
@@ -93,8 +98,8 @@ export function usePriceExplorer(api, options = {}) {
       if (!task.isCurrent()) return
       const previousItemId = itemId.value
       const previousName = lastItemName
-      // 기본값은 응답 도착 시점의 현재 품목 (호출 시점 값을 붙잡지 않는다)
-      const preferred = preferredItemId !== undefined ? preferredItemId : previousItemId
+      // 응답 도착 시점의 선택을 기준으로 한다 (호출 시점 값을 붙잡지 않는다)
+      const preferred = previousItemId ?? pendingItemId.value
       const list = Array.isArray(items) ? items.filter((i) => i && Number.isInteger(i.itemId)) : []
       settle(overview, { items: list, latest: latest ?? null }, list.length === 0)
 
@@ -108,6 +113,7 @@ export function usePriceExplorer(api, options = {}) {
         }
       }
       itemId.value = next?.itemId ?? null
+      pendingItemId.value = next ? null : preferred
       lastItemName = next?.name ?? lastItemName
       if (itemId.value === null) {
         resetSelectionSections()
@@ -225,6 +231,7 @@ export function usePriceExplorer(api, options = {}) {
     posts,
     regionCode,
     itemId,
+    selectionItemId,
     period,
     itemNotice,
     catalog,

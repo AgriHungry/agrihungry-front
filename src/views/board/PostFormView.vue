@@ -30,6 +30,7 @@ import { loadPostSource, setPostFlash } from '@/features/posts/postSource'
  * 서버 오류 원문은 표시하지 않고 정해진 문구만 쓴다.
  * 이미지(SCRUM-35): 고르면 바로 임시 업로드(P-3) → 미리보기(Bearer, Blob) → 저장 때 imageIds(화면 순서)로 첨부.
  * 업로드 중에는 저장을 막는다. 저장하지 않고 화면을 떠나면 임시 업로드를 취소(P-9, 최선 노력)하고 object URL을 해제한다.
+ * 저장 응답 전에 떠나면 취소는 저장이 실패한 경우에만 하고, 늦은 성공이 화면을 다시 옮기지 않는다.
  */
 const route = useRoute()
 const router = useRouter()
@@ -195,15 +196,19 @@ async function onSubmit() {
     }
   }
   submitting.value = true
+  const finishSave = att?.beginSave()
   try {
     const result = isEdit.value
       ? await source.value.api.update(postId.value, body)
       : await source.value.api.create(buildCreateBody(form, imageIds))
     saved = true // 첨부가 확정됨: 화면을 떠나도 임시 업로드를 취소하지 않는다
-    att?.markSaved()
+    finishSave?.(true)
+    if (unmounted) return // 응답 전에 다른 화면으로 갔으면 끌어오지 않는다
     setPostFlash(isEdit.value ? '게시글을 수정했습니다.' : '게시글을 등록했습니다.')
     await router.replace({ name: 'post-detail', params: { postId: result.postId }, query: listQuery.value })
   } catch (err) {
+    if (!saved) finishSave?.(false)
+    if (unmounted) return
     applyServerError(err)
     await focusFirstError()
   } finally {

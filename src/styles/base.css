@@ -453,6 +453,35 @@ a {
   border-radius: var(--radius);
   background: var(--color-surface);
 }
+.agreement-link {
+  margin-left: 28px;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.legal-page h2 {
+  margin: 24px 0 8px;
+  font-size: 1.1rem;
+}
+.legal-page {
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+.legal-table {
+  overflow-x: auto;
+}
+.legal-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+.legal-table th,
+.legal-table td {
+  padding: 6px 8px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  text-align: left;
+  vertical-align: top;
+}
 .agreements.is-invalid {
   border-color: var(--color-error);
 }

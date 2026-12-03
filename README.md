@@ -40,6 +40,8 @@ npm run dev                # http://localhost:5173
 | `VITE_API_BASE_URL` | `/api/v1` | 백엔드 HTTP 기본 경로 (API 명세 v2) |
 | `VITE_USE_MOCK` | `true` (예시) | 개발 mock 진입점 사용 여부. `.env`가 없으면 off |
 | `VITE_PRICE_API` | 비어 있음(꺼짐) | `live`이면 홈·가격 화면이 실제 가격·관련 글 API(I-0~I-4, P-1)를 호출 (SCRUM-47). 개발 서버에서 `VITE_USE_MOCK=true`이면 mock이 우선 |
+| `VITE_SIGNUP_EFFECTIVE_DATE` | 비어 있음(시행 전) | 가입 문서 v1을 공개 배포한 KST 날짜 (SCRUM-21). 잘못된 값·원문 작성일 이전은 빌드 실패 |
+| `VITE_SIGNUP_DOCUMENT_VERSION`, `VITE_SIGNUP_TERMS_URL`, `VITE_SIGNUP_PRIVACY_URL` | 비어 있음(꺼짐) | 가입 문서 버전 기록 연결 (SCRUM-21). 셋 다 설정해야 켜지고 일부·위험한 URL, 시행일이 없거나 시행일 전인 저장소 문서는 빌드 실패. BE 확인·설정 뒤에만 설정. [가입 문서 동의 연결](docs/signup-document-consent.md) |
 | `AGRIHUNGRY_DEV_API_PROXY_TARGET` | 비어 있음(꺼짐) | 개발 서버 전용 `/api` 프록시 대상 로컬 BE origin. `VITE_` 값이 아니라 번들에 들어가지 않음 (아래 "로컬 BE 연결") |
 
 mock 진입점(`/dev/mock-states`) 동작:
@@ -242,6 +244,10 @@ mock 503의 `detail`에는 일부러 내부 정보(`mock-internal: redis …`)�
 API 명세 v2 I-0~I-4·P-1 응답 모양(KAMIS 일별 **소매가**, `regionCode` 지역)에 맞춘 화면입니다. 실제 API 연결은 SCRUM-47(실측·관련 글),
 예측 연결은 SCRUM-48에서 합니다. 지역 코드·품목·단위·가격은 모두 바뀔 수 있는 **표본 값**이며 화면에도 mock 표본임을 표시합니다.
 
+- 관련 글 카드(2개): 실제 API(`live`)에서는 제목이 글 상세(`/board/posts/{postId}`)로 연결됩니다. 가격 mock의 표본 글은 게시판 mock에 없어 연결하지 않습니다.
+- `collectedAt`이 `null`이어도 값이 있으면 "수집 시각 정보 없음", 자료가 전혀 없을 때만 "아직 수집된 값 없음"으로 표시합니다.
+- 주소의 품목(`item=`)은 첫 가격 개요 요청이 실패하거나 그 전에 지역을 바꿔도 유지합니다.
+
 | 실행 방식 | `/`, `/prices` |
 | --- | --- |
 | `npm run dev` + `VITE_USE_MOCK=true` | 개발 mock 가격 서버(`src/mocks/price/`)로 동작, 상단에 `[DEV] mock 시나리오` 선택 |
@@ -309,21 +315,22 @@ mock 가정(명세 미확정, 테스트로 고정하지 않음): 검색어 대�
 ## 이미지·좋아요·댓글 (SCRUM-35)
 
 BE `agrihungry-back-spring` SCRUM-32 소스(`PostImageController`·`PostImageService`·`ImageUploadValidator`·`ProfileController`·`PostLikeController`·
-`CommentController`·`CommentRequestParser`·`MemberSearchController`, `docs/db/post-image.md`)를 읽고 맞춘 화면입니다. 실제 R2·배포 BE로는 확인하지 않았습니다.
+`CommentController`·`CommentRequestParser`·`MemberSearchController`, `docs/db/post-image.md`)를 읽고 맞춘 화면입니다.
+2026-12-03에 BE `5207747`(PR #38 병합) 소스와 API 명세 v2를 다시 대조했습니다. 이 BE 커밋·실제 R2·배포 BE에 이 화면을 연결해 확인하지는 않았습니다.
 데이터 소스는 게시판과 같습니다(mock on 개발 서버 = 탭 메모리 mock, 그 외 = 앱 `apiClient`). 프로필 이미지는 `src/features/profile/profileImageSource.js`가 같은 규칙으로 고릅니다.
 
 | 기능 | API | FE 동작 |
 | --- | --- | --- |
 | 게시글 이미지 임시 업로드 | P-3 `POST /post-images` multipart `file` | 고르면 바로 업로드. 선택 순서대로 자리를 먼저 만들고 동시에 올림(늦게 끝나도 자리 유지). 최대 5장(실패 항목 제외), 넘는 파일은 올리지 않고 안내 |
 | 미리보기 | `GET /post-images/{id}/preview` (Bearer) | 공통 클라이언트 `responseType: 'blob'` → `URL.createObjectURL`. 응답 `url`(API origin 절대 주소)이 아니라 `VITE_API_BASE_URL` + imageId로 요청해 인증 래퍼(재발급·1회 재전송)를 그대로 씀. 빼기·화면 종료 시 `revokeObjectURL` |
-| 취소 | P-9 `DELETE /post-images/{id}` | 업로드 완료 항목 빼기 → P-9. 404(만료·이미 취소)는 조용히 끝, 그 밖의 실패는 첨부에서 빼고 "24시간 뒤 자동 삭제" 안내. 업로드 중 빼기는 요청 중단. 저장하지 않고 화면을 떠나면 임시 업로드를 P-9로 취소(최선 노력) |
+| 취소 | P-9 `DELETE /post-images/{id}` | 업로드 완료 항목 빼기 → P-9. 404(만료·이미 취소)는 조용히 끝, 그 밖의 실패는 첨부에서 빼고 "24시간 뒤 자동 삭제" 안내. 업로드 중 빼기는 요청 중단. 저장하지 않고 화면을 떠나면 임시 업로드를 P-9로 취소(최선 노력). 저장 응답 전에 떠나면 저장이 실패한 경우에만 취소 |
 | 첨부·재배치·해제 | P-4/P-5 `imageIds` | 화면 순서 = position. ↑/↓ 버튼으로 순서 변경. P-4는 첨부가 있을 때만, P-5는 id·순서가 바뀐 경우에만 보냄(빈 배열 = 모두 해제). 업로드 중·실패 항목이 있으면 저장을 막음. 404 `IMAGE_NOT_FOUND`(만료 등)는 이미지 칸 문구, 다른 입력은 유지 |
 | 첨부 이미지 표시 | P-2 `images[].url` (공개 `/content` 또는 레거시 공개 URL) | `<img src>` 그대로. `url`이 null(BE `public-base-url` 미설정)이면 자리만 표시 |
 | 프로필 이미지 | M-3 `PUT /members/me/profile-image`, M-4 `DELETE` | `/profile`의 이미지 영역(SCRUM-38 화면이 재사용). 고른 파일 로컬 미리보기 → 바꾸기, 삭제는 확인 후. 실패해도 고른 파일·현재 이미지 유지 |
-| 좋아요 | P-7 201 `{postId,isLiked,likeCount}`, P-8 204 | 상세에서 토글. P-8은 개수를 화면에서 1 줄임. 409 `ALREADY_LIKED`·404 `LIKE_NOT_FOUND`는 서버 상태에 맞춤. 비로그인은 로그인 링크 |
+| 좋아요 | P-7 201 `{postId,isLiked,likeCount}`, P-8 204 | 상세에서 토글. 응답 전에 다른 글로 이동하거나 다시 조회하면 새 화면은 바로 누를 수 있고, 이전 요청의 늦은 응답은 반영하지 않음. P-8은 개수를 화면에서 1 줄임. 409 `ALREADY_LIKED`·404 `LIKE_NOT_FOUND`는 서버 상태에 맞춤. 비로그인은 로그인 링크 |
 | 댓글 | R-1 목록(page, 오름차순)·R-2 작성·R-3 삭제 | 삭제 댓글은 "삭제된 댓글입니다" 자리 유지. D09(LF, 1~500 코드포인트). 작성 뒤 마지막 페이지로. `canDelete`일 때만 삭제(확인 후). 실패해도 입력 유지 |
-| 언급 | M-14 `GET /members?nickname&size` (회원 전용) | `@접두어` 입력 중 250ms 뒤 검색 → 고르면 `@닉네임 ` 삽입. 본문에 `@닉네임`이 남은 회원만 `mentionMemberIds`로 보냄. 404 `MEMBER_NOT_FOUND`는 댓글 칸 문구 |
-| 공유 | BE API 없음 | 상세 주소(`/board/posts/{id}`, 목록 필터 제외)를 클립보드에 복사. 실패하면 주소를 보여 주고 직접 복사 |
+| 언급 | M-14 `GET /members?nickname&size` (회원 전용) | `@접두어` 입력 중(한글 조합 중 포함) 250ms 뒤 검색 → 고르면 검색한 `@접두어` 자리에 `@닉네임 ` 삽입. 본문에 `@닉네임` 토큰이 남은 회원만 `mentionMemberIds`로 보냄(뒤에 공백·문장부호·조사·`님`/`씨`는 허용, `@김`→`@김치`처럼 다른 글자가 이어지면 제외, 겹치면 긴 닉네임. 선택 안 한 닉네임이 조사와 같은 글자로 이어지는 경우(`@김이`)는 조사로 봄). 404 `MEMBER_NOT_FOUND`는 댓글 칸 문구 |
+| 공유 | BE API 없음 (API 명세 v2: URL 복사와 기기 공유) | 상세 주소(`/board/posts/{id}`, 목록 필터 제외)를 클립보드에 복사. 실패하면 주소를 보여 주고 직접 복사. Web Share API가 있는 브라우저에는 `기기로 공유` 버튼(닫으면 아무 안내 없음, 실패하면 주소 복사로 전환) |
 
 - 파일 규칙: JPEG·PNG·WebP, 장당 20,000,000바이트(같은 값 허용). FE 사전 검사(크기, 선언 형식이 비어 있지 않고 세 형식이 아닌 경우)는 안내용이며
   최종 판단은 서버 시그니처 판정(400 `INVALID_IMAGE`)·크기(413 `IMAGE_TOO_LARGE`)입니다. 선언 형식이 비어 있는 파일은 서버에 맡깁니다.
@@ -334,12 +341,12 @@ BE `agrihungry-back-spring` SCRUM-32 소스(`PostImageController`·`PostImageSer
 
 남은 일·의존성:
 
-- 로컬 BE 연동 검증 완료, 실제 R2 검증 대기: 로컬 BE에서 `POST_IMAGE_STORAGE=local`과 `POST_IMAGE_PUBLIC_BASE_URL`(프록시를 쓰면 FE origin, 예 `http://localhost:5173`)을 켜야 P-3이 503이 아닙니다.
+- 로컬 BE(`424d449`)·로컬 저장소 연동은 PR #19 때 확인(SCRUM-35 댓글 기록). 이후 BE·FE 변경분의 실제 BE·R2·브라우저 연동은 대기: 로컬 BE에서 `POST_IMAGE_STORAGE=local`과 `POST_IMAGE_PUBLIC_BASE_URL`(프록시를 쓰면 FE origin, 예 `http://localhost:5173`)을 켜야 P-3이 503이 아닙니다.
   `public-base-url`이 FE origin과 다르면 첨부 이미지 `<img>`는 교차 origin 요청(BE가 `Cross-Origin-Resource-Policy: cross-origin`을 붙임)이 됩니다.
 - 브라우저 탭 닫기·새로고침으로 떠나면 P-9를 보내지 않습니다(BE가 24시간 뒤 만료 처리). 업로드 응답 전에 취소한 파일도 서버에 남았다면 만료에 맡깁니다.
 - 끌어 놓기 재배치·이미지 확대 보기·업로드 진행률·EXIF 제거 없음. 디자인(SCRUM-38 등) 미반영 최소 배치.
 - 좋아요 취소(P-8) 뒤 개수는 다음 상세 조회 때 서버 값으로 맞춰집니다. 댓글 실시간 갱신 없음.
-- 언급 대상 범위(본인 제외 등)는 BE가 팀 확인 전이라 좁히지 않습니다. 공유는 주소 복사뿐(공유 API·OG 태그 없음).
+- 언급 대상 범위(본인 제외 등)는 BE가 팀 확인 전이라 좁히지 않습니다. 공유 API·OG 태그는 없습니다. 실제 모바일 기기의 공유 창은 확인하지 않았습니다.
 
 ## 프로필·팔로우 화면 (SCRUM-38)
 
@@ -420,7 +427,9 @@ const { status, data, error, retry } = useAsyncData(() => fetchSomething())
   선택 순서 유지·재배치, 최대 5장, object URL 생성·해제, P-9 취소(404 무시·실패 안내), 업로드 중 취소, 폼 종료 정리, 만료 미리보기 404,
   P-4/P-5 imageIds(첨부·재배치·해제·만료·남의 이미지 404), 프로필 M-3·M-4(교체·삭제·400·413·503·응답 형식)
 - `postReactions` (SCRUM-35) — 좋아요 201/409/204/404·401, 댓글 목록(삭제 자리·언급·viewer별 권한)·작성(LF·언급 중복)·검증·삭제(403·관리자·404), M-14, 언급 삽입·전송 규칙, D09, 공유 주소
+- `reactionActions` (SCRUM-35) — 좋아요 결과 반영(댓글 수 유지·409/404)·요청 세대(글 이동 뒤 독립 조작·늦은 응답·오류 무시), 언급 토큰 경계(겹치는 한글 닉네임·조사), 기기 공유(닫기·실패 구분), 언급 삽입 위치, 저장 중 폼 종료 때의 P-9 지연
 - `signup` — 입력 검증, A-1/A-2 중복·늦은 응답 무시·입력 변경 무효화·429, A-3 중복·약관·검증 오류 분류
+- `signupDocuments` (SCRUM-21) — 가입 문서 설정 off/ready/invalid, 위험한 URL·버전 형식·작성일·시행일 검사, `documentVersion` 포함·제외, `TERMS_VERSION_MISMATCH`, 가입·문서 화면 SSR 초기 렌더링, 빌드 성공·실패
 - `authPasswordChange` (SCRUM-28) — M-5: 새 토큰 반영·현재 기기 유지·다른 탭의 새 토큰, credentials·Bearer·비밀번호/토큰 비노출, 재로그인 필요 200, 400·503 두 종류(자동 재시도 없음),
   응답 유실·타임아웃, 만료 뒤 1회 재전송, 변경 도중의 늦은 401(같은 탭·다른 탭), 로그아웃·정보 지우기 뒤 늦은 응답, 이전 로그인·잠금 없음이면 무요청, 입력 검사와 안내 문구
 - `authMockIsolation` — `vite.config.js`가 개발 서버 + mock on에서만 인증 mock을 연결하는지, 실제 Vite 개발 서버 mock on/off 응답
@@ -469,6 +478,10 @@ API 명세 v2 §1(A-1~A-6)과 "FE 재발급 기준안"을 **개발용 mock으로
   제출 시 확인되지 않은 값은 다시 확인, 제출 중 입력·버튼 비활성(중복 제출 방지). A-3의 `EMAIL_DUPLICATED`·`NICKNAME_DUPLICATED`·`TERMS_REQUIRED`·`INVALID_INPUT`은
   정해진 문구로 필드에 연결(서버 원문 미표시). 가입 성공 → `/login` 이동(완료 안내는 메모리로 전달, URL에 이메일 없음).
   MVP는 마케팅을 발송하지 않으므로(D02) 수신 동의 입력이 없고 A-3 `agreements.marketing`은 항상 false입니다.
+  문서 링크와 `agreements.documentVersion`은 세 빌드 변수를 모두 올바르게 설정했을 때만 연결하며 기본은 꺼짐입니다(꺼져 있어도 가입 가능).
+  저장소의 문서 v1(`/legal/v1/terms`, `/legal/v1/privacy`)은 2026-12-04에 작성했고, 시행일은 공개 배포 때 `VITE_SIGNUP_EFFECTIVE_DATE`로 정합니다.
+  `TERMS_VERSION_MISMATCH`는
+  새로고침 안내 + 동의 해제 + 제출 차단입니다(자동 재전송 없음). [가입 문서 동의 연결](docs/signup-document-consent.md)
 - 소셜 로그인·비밀번호 재설정·탈퇴 화면은 W14 범위라 연결하지 않았습니다.
 
 ### 비밀번호 변경 (M-5, SCRUM-28) — `/profile/password`
@@ -517,7 +530,7 @@ refresh는 `HttpOnly; SameSite=Lax; Path=/api/v1/auth` mock 쿠키입니다. 이
 
 ### 팀 확인 대상 (임의로 확정하지 않음)
 
-- 약관 필수·선택 최종 문구와 버전: 현재 안 `{terms, privacy, marketing}`(terms·privacy 필수 표시, marketing은 항상 false)만 보내고 버전 값은 없음
+- 가입 문서: v1 원문은 2026-12-04 작성(원문을 직접 검토·승인한 기록은 없음). 공개 배포·시행일·가입 화면 연결·운영 저장 대조는 남아 있고, 처리 위탁·국외 이전·파기 절차 등은 미확인 ([릴리스 순서](docs/signup-document-consent.md#릴리스-순서-이-변경에서는-실행하지-않음))
 - 비밀번호 조합·최대 길이(41-5 인코더 정책): 회원가입 화면은 10자 이상만 확인 (M-5 화면은 D03의 72바이트 상한도 확인)
 - "회전을 시작하지 않았음을 보장하는 503"의 식별 방법: 현재는 서버가 만든 problem+json `AUTH_STATE_UNAVAILABLE`을 그 보장으로 간주
 - A-6이 만료된 access + 유효 refresh 쿠키에서 204를 주는지(가안). FE는 `AUTH_TOKEN_EXPIRED`면 쿠키만으로 1회 재시도, 401 `AUTH_UNAUTHORIZED`/`AUTH_REFRESH_REUSED`는 종료, 그 외 401은 실패로 표시

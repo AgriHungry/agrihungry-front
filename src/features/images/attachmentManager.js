@@ -9,6 +9,8 @@
  *   항목 제거·폼 종료 때 URL.revokeObjectURL로 해제한다. 기존 첨부(P-2 images[].url)는 공개 주소라 그대로 쓴다.
  * - 취소(P-9): 업로드 완료된 임시 이미지를 빼면 화면에서 바로 지우고 서버에 취소를 보낸다. 실패해도 첨부에는 들어가지 않고
  *   서버가 24시간 뒤 만료 처리하므로 막지 않고 안내만 남긴다. 기존 첨부를 빼는 것은 저장(P-5 imageIds) 때 반영된다.
+ * - 저장(P-4/P-5) 중에 폼이 닫히면 임시 업로드 취소를 저장 결과까지 미룬다. 먼저 취소하면 진행 중인 저장이
+ *   IMAGE_NOT_FOUND로 롤백될 수 있다. 저장에 실패한 경우에만 취소한다.
  * - 업로드 중에 빼면 요청을 취소한다. 서버가 이미 저장했다면 응답을 받을 수 없어 24시간 뒤 만료에 맡긴다.
  *
  * state는 Vue reactive 객체 또는 일반 객체({ items: [], notice: null }). 항상 state를 통해 바꾸므로 반응성이 유지된다.
@@ -40,6 +42,9 @@ export function createAttachmentManager(options) {
   /** key → { upload?: AbortController, preview?: AbortController, objectUrl?: string } (화면에 노출하지 않는 자원) */
   const resources = new Map()
   let disposed = false
+  let saving = false
+  /** 저장 중에 폼이 닫혀 취소를 미룬 임시 imageId */
+  let deferred = []
 
   const find = (key) => state.items.find((i) => i.key === key) ?? null
   const counted = () => state.items.filter((i) => i.status !== 'failed').length
@@ -214,18 +219,39 @@ export function createAttachmentManager(options) {
     for (const item of state.items) if (item.status === 'uploaded') item.status = 'attached'
   }
 
+  const cancelQuietly = (ids) => {
+    for (const id of ids) api.cancel(id).catch(() => {})
+  }
+
+  /**
+   * 저장 요청 시작. 돌려준 함수를 결과가 나오면 한 번 부른다(true = 저장 성공).
+   * @returns {(saved: boolean) => void}
+   */
+  function beginSave() {
+    saving = true
+    return (saved) => {
+      saving = false
+      if (saved) markSaved()
+      else cancelQuietly(deferred)
+      deferred = []
+    }
+  }
+
   /**
    * 폼 종료: 진행 중 요청 취소, object URL 해제. cancelTemporaries면 저장하지 않은 임시 업로드를 P-9로 취소(최선 노력).
+   * 저장 중이면 취소는 beginSave()의 결과 처리로 미룬다.
    */
   function dispose({ cancelTemporaries = true } = {}) {
     if (disposed) return
     disposed = true
     const temporaries = state.items.filter((i) => i.status === 'uploaded').map((i) => i.imageId)
     for (const key of [...resources.keys()]) release(key)
-    if (cancelTemporaries) for (const id of temporaries) api.cancel(id).catch(() => {})
+    if (!cancelTemporaries) return
+    if (saving) deferred = temporaries
+    else cancelQuietly(temporaries)
   }
 
-  return { state, add, remove, move, dismissFailed, setExisting, imageIds, isBusy, hasFailed, remaining, markSaved, dispose }
+  return { state, add, remove, move, dismissFailed, setExisting, imageIds, isBusy, hasFailed, remaining, markSaved, beginSave, dispose }
 }
 
 /** 두 imageIds 배열이 같은 순서·같은 값인지 */

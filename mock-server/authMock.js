@@ -35,6 +35,7 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const PROBLEMS = {
   INVALID_INPUT: [400, 'Bad Request', '요청 값이 올바르지 않습니다.'],
   TERMS_REQUIRED: [400, 'Bad Request', '필수 약관 동의가 필요합니다.'],
+  TERMS_VERSION_MISMATCH: [400, 'Bad Request', '가입 문서 버전을 확인할 수 없습니다.'],
   INVALID_CURRENT_PASSWORD: [400, 'Bad Request', '현재 비밀번호가 올바르지 않습니다.'],
   AUTH_UNAUTHORIZED: [401, 'Unauthorized', '인증이 필요합니다.'],
   AUTH_TOKEN_EXPIRED: [401, 'Unauthorized', '인증이 만료되었습니다.'],
@@ -103,7 +104,9 @@ async function readJson(req) {
 
 /**
  * @param {{ basePath?: string, accessTtlSec?: number, timeoutDelayMs?: number, slowDelayMs?: number,
- *   availabilityDelayMs?: number, slowAvailabilityDelayMs?: number }} [options]
+ *   availabilityDelayMs?: number, slowAvailabilityDelayMs?: number,
+ *   signupDocumentVersion?: string, signupDocumentVersionRequired?: boolean }} [options]
+ *   signupDocument*는 BE의 가입 문서 버전 설정을 흉내 낸다. 기본은 BE 기본값과 같이 승인 버전 없음·필수 아님.
  */
 export function createAuthMock(options = {}) {
   const basePath = new URL(options.basePath ?? '/api/v1', 'http://mock.invalid').pathname.replace(/\/+$/, '')
@@ -411,6 +414,11 @@ export function createAuthMock(options = {}) {
     if (errors.length) return problem(res, 'INVALID_INPUT', instance, { errors })
     if (!agreements || agreements.terms !== true || agreements.privacy !== true) {
       return problem(res, 'TERMS_REQUIRED', instance)
+    }
+    const version = agreements.documentVersion ?? null
+    if (version !== null && typeof version !== 'string') return problem(res, 'INVALID_INPUT', instance)
+    if (version === null ? options.signupDocumentVersionRequired : version !== options.signupDocumentVersion) {
+      return problem(res, 'TERMS_VERSION_MISMATCH', instance)
     }
     if (state.users.has(email.toLowerCase()) || email.toLowerCase() === RACE_EMAIL) {
       return problem(res, 'EMAIL_DUPLICATED', instance)
