@@ -12,8 +12,11 @@ import {
   validateNickname,
   validatePassword,
 } from '../src/auth/signup.js'
+import { resolveSignupDocuments } from '../src/auth/signupDocuments.js'
 import { MOCK_ACCOUNT, RACE_EMAIL, RACE_NICKNAME, SLOW_EMAIL } from '../mock-server/authMock.js'
 import { createBrowser, delay, settleAuthHarness, startMockServer } from './helpers/authHarness.mjs'
+
+const OFF = resolveSignupDocuments({})
 
 /** SCRUM-23 가입 입력 검증·A-1/A-2 확인 경합·A-3 오류 분류. 응답은 개발용 인증 mock(HTTP). */
 let server
@@ -51,9 +54,9 @@ describe('입력 검증 (명세 v2 §0 현재 기준)', () => {
   })
   it('가입 agreements의 marketing은 폼에 어떤 값이 남아 있어도 false (D02 MVP 미발송)', () => {
     for (const marketing of [true, 'on', null, undefined]) {
-      assert.deepEqual(signupAgreements({ terms: true, privacy: true, marketing }), { terms: true, privacy: true, marketing: false })
+      assert.deepEqual(signupAgreements({ terms: true, privacy: true, marketing }, OFF), { terms: true, privacy: true, marketing: false })
     }
-    assert.deepEqual(signupAgreements({ terms: true, privacy: false }), { terms: true, privacy: false, marketing: false })
+    assert.deepEqual(signupAgreements({ terms: true, privacy: false }, OFF), { terms: true, privacy: false, marketing: false })
   })
 })
 

@@ -453,6 +453,11 @@ a {
   border-radius: var(--radius);
   background: var(--color-surface);
 }
+.agreement-link {
+  margin-left: 28px;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
 .agreements.is-invalid {
   border-color: var(--color-error);
 }

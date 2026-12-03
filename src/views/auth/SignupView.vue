@@ -5,6 +5,7 @@ import { isApiError } from '@/api/ApiError'
 import { checkEmailAvailability, checkNicknameAvailability, setAuthFlash, signup } from '@/auth/appSession'
 import {
   PASSWORD_MIN_LENGTH,
+  SIGNUP_DOCUMENTS_UNAVAILABLE_MESSAGE,
   createAvailabilityCheck,
   signupAgreements,
   signupErrorsFrom,
@@ -13,18 +14,26 @@ import {
   validateNickname,
   validatePassword,
 } from '@/auth/signup'
+import { env } from '@/config/env'
 
 /**
  * A2 회원가입 (A-1 이메일 확인, A-2 닉네임 확인, A-3 가입 → A1 로그인 이동).
  * 약관 문구·버전, 비밀번호 조합 규칙은 팀 확인 전이므로 현재 안만 표시한다.
+ * 문서 링크와 버전은 빌드 설정이 모두 갖춰졌을 때만 연결한다 (SCRUM-21, docs/signup-document-consent.md).
  */
 const router = useRouter()
+const documents = env.signupDocuments
+const documentsInvalid = documents.status === 'invalid'
 
 const form = reactive({ email: '', nickname: '', password: '', terms: false, privacy: false })
 const touched = reactive({ email: false, nickname: false, password: false, agreements: false })
 const serverErrors = reactive({ email: '', nickname: '', password: '', agreements: '' })
-const formError = ref('')
+const formError = ref(documentsInvalid ? SIGNUP_DOCUMENTS_UNAVAILABLE_MESSAGE : '')
 const submitting = ref(false)
+// 서버가 이 화면의 문서 버전을 거절한 상태. 새로고침해 문서를 다시 확인하기 전에는 제출하지 않는다.
+const documentsOutdated = ref(false)
+const signupBlocked = computed(() => documentsInvalid || documentsOutdated.value)
+const reloadPage = () => window.location.reload()
 const errorSummaryRef = ref(null)
 
 const emailState = shallowRef({ status: 'idle' })
@@ -125,7 +134,7 @@ async function focusFirstError() {
 }
 
 async function onSubmit() {
-  if (submitting.value) return // 중복 제출 방지
+  if (submitting.value || signupBlocked.value) return // 중복 제출·가입 불가 상태 방지
   formError.value = ''
   Object.assign(touched, { email: true, nickname: true, password: true, agreements: true })
   if (Object.values(errors.value).some(Boolean)) return focusFirstError()
@@ -135,7 +144,7 @@ async function onSubmit() {
     email: normalizedEmail.value,
     nickname: form.nickname,
     password: form.password,
-    agreements: signupAgreements(form),
+    agreements: signupAgreements(form, documents),
   }
   try {
     // 확인하지 않았거나 입력이 바뀐 값은 제출 전에 다시 확인한다.
@@ -156,6 +165,12 @@ async function onSubmit() {
       }
       if (item.field) serverErrors[item.field] = item.message
       else formError.value = item.message
+      if (item.code === 'TERMS_VERSION_MISMATCH') {
+        // 거절된 버전에 한 동의는 남기지 않는다
+        documentsOutdated.value = true
+        Object.assign(form, { terms: false, privacy: false })
+        touched.agreements = false
+      }
     }
     focusFirstError()
   } finally {
@@ -172,6 +187,7 @@ const describedBy = (id, message) => (message ? id : undefined)
 
     <form class="form" novalidate :aria-busy="submitting" @submit.prevent="onSubmit">
       <p v-if="formError" ref="errorSummaryRef" class="form-error" role="alert" tabindex="-1">{{ formError }}</p>
+      <button v-if="documentsOutdated" class="button button--secondary" type="button" @click="reloadPage">새로고침</button>
 
       <fieldset class="form-fields" :disabled="submitting">
         <div class="field">
@@ -254,9 +270,12 @@ const describedBy = (id, message) => (message ? id : undefined)
           </p>
         </div>
 
-        <fieldset class="agreements" :class="{ 'is-invalid': agreementsMessage }">
+        <fieldset class="agreements" :class="{ 'is-invalid': agreementsMessage }" :disabled="signupBlocked">
           <legend>약관 동의</legend>
-          <p class="field-hint">약관 최종 문구와 버전은 팀 확인 중입니다.</p>
+          <p v-if="documents.status === 'ready'" class="field-hint">
+            문서를 확인한 뒤 동의해 주세요. 문서 버전: {{ documents.version }}
+          </p>
+          <p v-else-if="documents.status === 'off'" class="field-hint">약관 최종 문구와 버전은 팀 확인 중입니다.</p>
           <label class="check">
             <input
               v-model="form.terms"
@@ -268,6 +287,14 @@ const describedBy = (id, message) => (message ? id : undefined)
             />
             서비스 이용약관 (필수)
           </label>
+          <a
+            v-if="documents.status === 'ready'"
+            class="agreement-link"
+            :href="documents.termsUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+            >서비스 이용약관 보기 (새 창)</a
+          >
           <label class="check">
             <input
               v-model="form.privacy"
@@ -279,13 +306,21 @@ const describedBy = (id, message) => (message ? id : undefined)
             />
             개인정보 수집·이용 (필수)
           </label>
+          <a
+            v-if="documents.status === 'ready'"
+            class="agreement-link"
+            :href="documents.privacyUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+            >개인정보 처리방침 보기 (새 창)</a
+          >
           <p v-if="agreementsMessage" id="signup-agreements-msg" class="field-message field-message--error">
             {{ agreementsMessage }}
           </p>
         </fieldset>
       </fieldset>
 
-      <button class="button button--block" type="submit" :disabled="submitting">
+      <button class="button button--block" type="submit" :disabled="submitting || signupBlocked">
         {{ submitting ? '가입 중…' : '가입하기' }}
       </button>
     </form>
