@@ -243,6 +243,10 @@ mock 503의 `detail`에는 일부러 내부 정보(`mock-internal: redis …`)�
 API 명세 v2 I-0~I-4·P-1 응답 모양(KAMIS 일별 **소매가**, `regionCode` 지역)에 맞춘 화면입니다. 실제 API 연결은 SCRUM-47(실측·관련 글),
 예측 연결은 SCRUM-48에서 합니다. 지역 코드·품목·단위·가격은 모두 바뀔 수 있는 **표본 값**이며 화면에도 mock 표본임을 표시합니다.
 
+- 관련 글 카드(2개): 실제 API(`live`)에서는 제목이 글 상세(`/board/posts/{postId}`)로 연결됩니다. 가격 mock의 표본 글은 게시판 mock에 없어 연결하지 않습니다.
+- `collectedAt`이 `null`이어도 값이 있으면 "수집 시각 정보 없음", 자료가 전혀 없을 때만 "아직 수집된 값 없음"으로 표시합니다.
+- 주소의 품목(`item=`)은 첫 가격 개요 요청이 실패하거나 그 전에 지역을 바꿔도 유지합니다.
+
 | 실행 방식 | `/`, `/prices` |
 | --- | --- |
 | `npm run dev` + `VITE_USE_MOCK=true` | 개발 mock 가격 서버(`src/mocks/price/`)로 동작, 상단에 `[DEV] mock 시나리오` 선택 |

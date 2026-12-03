@@ -192,6 +192,87 @@ describe('usePriceExplorer', () => {
     assert.equal(ex.posts.data.length, 2)
     scope.stop()
   })
+
+  // 회귀 (SCRUM-47): 첫 품목 결정 전에 개요가 실패하면 주소의 품목이 사라지고 첫 품목이 조용히 선택됐다.
+  it('주소의 품목은 첫 개요 요청이 실패해도 유지되고, 다시 시도하면 그 품목의 가격·관련 글을 불러온다', async () => {
+    const { server, ex, scope } = setup({ scenario: 'error-once', initial: { initialItemId: 3 } })
+    ex.start()
+    await settled(ex)
+    assert.equal(ex.overview.status, 'error')
+    assert.equal(ex.itemId.value, null) // 확인되지 않은 품목을 선택한 것으로 보지 않는다
+    assert.equal(ex.selectionItemId.value, 3) // 주소에는 남긴다
+    assert.ok(!server.log.some((e) => e.path.endsWith('/prices') || e.path.endsWith('/posts')))
+    ex.retryOverview()
+    await settled(ex)
+    assert.equal(ex.itemId.value, 3)
+    assert.equal(ex.selectionItemId.value, 3)
+    assert.ok(server.log.filter((e) => e.path.endsWith('/prices')).every((e) => e.query.itemId === '3'))
+    assert.ok(server.log.filter((e) => e.path.endsWith('/posts')).every((e) => e.query.itemId === '3'))
+    scope.stop()
+  })
+
+  it('주소의 품목은 첫 개요가 오기 전에 지역을 바꿔도 새 지역에서 유지된다', async () => {
+    const delayFor = (path, q) => (q.get('region') === '3211' ? 60 : 3)
+    const { ex, scope } = setup({ delayFor, initial: { initialItemId: 3 } })
+    ex.start()
+    await tick(15) // 지역 목록은 도착, 춘천 개요는 아직
+    assert.equal(ex.overview.status, 'loading')
+    assert.equal(ex.selectionItemId.value, 3)
+    ex.selectRegion('3511') // 전주: 양파(3) 있음, 첫 품목은 배추(1)
+    await settled(ex)
+    await tick(90)
+    assert.equal(ex.regionCode.value, '3511')
+    assert.equal(ex.itemId.value, 3)
+    assert.equal(ex.series.data.item.itemId, 3)
+    assert.equal(ex.itemNotice.value, '')
+    scope.stop()
+  })
+
+  it('품목이 없는 지역을 거쳐 돌아오면 고르던 품목으로 복귀한다', async () => {
+    const emptyCatalog = { 3214: true }
+    const base = createPriceMockServer({ baseDate: BASE_DATE })
+    const fetch = (url, init) => {
+      const u = new URL(String(url), 'http://mock.invalid')
+      if (u.pathname.endsWith('/items') && emptyCatalog[u.searchParams.get('region')]) {
+        return Promise.resolve(new Response('[]', { status: 200, headers: { 'Content-Type': 'application/json' } }))
+      }
+      return base.fetch(url, init)
+    }
+    const scope = effectScope()
+    const api = createPriceApi(createHttpClient({ fetch }))
+    const ex = scope.run(() => usePriceExplorer(api, { today: TODAY, immediate: false, initialItemId: 3 }))
+    ex.start()
+    await settled(ex)
+    assert.equal(ex.itemId.value, 3)
+    ex.selectRegion('3214')
+    await settled(ex)
+    assert.equal(ex.overview.status, 'empty')
+    assert.equal(ex.itemId.value, null)
+    assert.equal(ex.selectionItemId.value, 3)
+    assert.equal(ex.series.status, 'idle')
+    assert.equal(ex.posts.status, 'idle')
+    ex.selectRegion('3211')
+    await settled(ex)
+    assert.equal(ex.itemId.value, 3)
+    assert.equal(ex.posts.data[0].item.itemId, 3)
+    scope.stop()
+  })
+
+  it('빠른 품목 변경: 늦게 도착한 이전 품목의 기간 가격·관련 글은 버린다', async () => {
+    const delayFor = (path, q) => (q.get('itemId') === '2' ? 80 : 5)
+    const { ex, scope } = setup({ delayFor })
+    ex.start()
+    await settled(ex)
+    ex.selectItem(2) // 느림
+    await tick(10)
+    ex.selectItem(3)
+    await settled(ex)
+    await tick(120)
+    assert.equal(ex.itemId.value, 3)
+    assert.equal(ex.series.data.item.itemId, 3)
+    assert.ok(ex.posts.data.every((p) => p.item.itemId === 3))
+    scope.stop()
+  })
 })
 
 describe('가격 mock 기본 기준일', () => {
