@@ -11,13 +11,16 @@ const content = computed(() => SIGNUP_DOCUMENT_CONTENT[kind.value])
 const other = computed(() => (kind.value === 'terms' ? 'privacy' : 'terms'))
 const { version, effectiveDate, paths } = SIGNUP_DOCUMENT_BUNDLE
 const draft = isDraftBundle(SIGNUP_DOCUMENT_BUNDLE)
+const draftSuffix = draft ? ' (시행 전 초안)' : ''
 </script>
 
 <template>
   <article class="page legal-page" aria-labelledby="page-title">
-    <h1 id="page-title" class="page-title">{{ content.title }}</h1>
+    <h1 id="page-title" class="page-title">{{ content.title }}{{ draftSuffix }}</h1>
     <p class="page-eyebrow">문서 버전 {{ version }} · 시행일 {{ draft ? '미정' : effectiveDate }}</p>
-    <p v-if="draft" class="notice">시행 전 초안입니다. 아직 확정·시행된 문서가 아니며 내용이 바뀔 수 있습니다.</p>
+    <p v-if="draft" class="notice">
+      시행 전 초안입니다. 확정·시행된 문서가 아니며 회원가입에서 동의를 받는 대상도 아닙니다. 내용은 바뀔 수 있습니다.
+    </p>
     <p>{{ content.summary }}</p>
 
     <section v-for="section in content.sections" :key="section.heading">
@@ -44,7 +47,7 @@ const draft = isDraftBundle(SIGNUP_DOCUMENT_BUNDLE)
     </section>
 
     <p class="form-footer">
-      <RouterLink :to="paths[other]">{{ SIGNUP_DOCUMENT_CONTENT[other].title }} 보기</RouterLink>
+      <RouterLink :to="paths[other]">{{ SIGNUP_DOCUMENT_CONTENT[other].title }}{{ draftSuffix }} 보기</RouterLink>
     </p>
   </article>
 </template>
