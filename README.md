@@ -40,7 +40,8 @@ npm run dev                # http://localhost:5173
 | `VITE_API_BASE_URL` | `/api/v1` | 백엔드 HTTP 기본 경로 (API 명세 v2) |
 | `VITE_USE_MOCK` | `true` (예시) | 개발 mock 진입점 사용 여부. `.env`가 없으면 off |
 | `VITE_PRICE_API` | 비어 있음(꺼짐) | `live`이면 홈·가격 화면이 실제 가격·관련 글 API(I-0~I-4, P-1)를 호출 (SCRUM-47). 개발 서버에서 `VITE_USE_MOCK=true`이면 mock이 우선 |
-| `VITE_SIGNUP_DOCUMENT_VERSION`, `VITE_SIGNUP_TERMS_URL`, `VITE_SIGNUP_PRIVACY_URL` | 비어 있음(꺼짐) | 가입 문서 버전 기록 연결 (SCRUM-21). 셋 다 설정해야 켜지고 일부·위험한 URL, 초안(승인일·시행일 없음)·시행일 전의 저장소 문서는 빌드 실패. 원문 승인 전에는 설정하지 않음. [가입 문서 동의 연결](docs/signup-document-consent.md) |
+| `VITE_SIGNUP_EFFECTIVE_DATE` | 비어 있음(시행 전) | 가입 문서 v1을 공개 배포한 KST 날짜 (SCRUM-21). 잘못된 값·승인일 이전은 빌드 실패 |
+| `VITE_SIGNUP_DOCUMENT_VERSION`, `VITE_SIGNUP_TERMS_URL`, `VITE_SIGNUP_PRIVACY_URL` | 비어 있음(꺼짐) | 가입 문서 버전 기록 연결 (SCRUM-21). 셋 다 설정해야 켜지고 일부·위험한 URL, 시행일이 없거나 시행일 전인 저장소 문서는 빌드 실패. BE 확인·설정 뒤에만 설정. [가입 문서 동의 연결](docs/signup-document-consent.md) |
 | `AGRIHUNGRY_DEV_API_PROXY_TARGET` | 비어 있음(꺼짐) | 개발 서버 전용 `/api` 프록시 대상 로컬 BE origin. `VITE_` 값이 아니라 번들에 들어가지 않음 (아래 "로컬 BE 연결") |
 
 mock 진입점(`/dev/mock-states`) 동작:
@@ -428,7 +429,7 @@ const { status, data, error, retry } = useAsyncData(() => fetchSomething())
 - `postReactions` (SCRUM-35) — 좋아요 201/409/204/404·401, 댓글 목록(삭제 자리·언급·viewer별 권한)·작성(LF·언급 중복)·검증·삭제(403·관리자·404), M-14, 언급 삽입·전송 규칙, D09, 공유 주소
 - `reactionActions` (SCRUM-35) — 좋아요 결과 반영(댓글 수 유지·409/404)·요청 세대(글 이동 뒤 독립 조작·늦은 응답·오류 무시), 언급 토큰 경계(겹치는 한글 닉네임·조사), 기기 공유(닫기·실패 구분), 언급 삽입 위치, 저장 중 폼 종료 때의 P-9 지연
 - `signup` — 입력 검증, A-1/A-2 중복·늦은 응답 무시·입력 변경 무효화·429, A-3 중복·약관·검증 오류 분류
-- `signupDocuments` (SCRUM-21) — 가입 문서 설정 off/ready/invalid, 위험한 URL·버전 형식·초안·시행일 전 거부, `documentVersion` 포함·제외, `TERMS_VERSION_MISMATCH`, 가입·문서 화면 SSR 초기 렌더링, 빌드 성공·실패
+- `signupDocuments` (SCRUM-21) — 가입 문서 설정 off/ready/invalid, 위험한 URL·버전 형식·승인일·시행일 검사, `documentVersion` 포함·제외, `TERMS_VERSION_MISMATCH`, 가입·문서 화면 SSR 초기 렌더링, 빌드 성공·실패
 - `authPasswordChange` (SCRUM-28) — M-5: 새 토큰 반영·현재 기기 유지·다른 탭의 새 토큰, credentials·Bearer·비밀번호/토큰 비노출, 재로그인 필요 200, 400·503 두 종류(자동 재시도 없음),
   응답 유실·타임아웃, 만료 뒤 1회 재전송, 변경 도중의 늦은 401(같은 탭·다른 탭), 로그아웃·정보 지우기 뒤 늦은 응답, 이전 로그인·잠금 없음이면 무요청, 입력 검사와 안내 문구
 - `authMockIsolation` — `vite.config.js`가 개발 서버 + mock on에서만 인증 mock을 연결하는지, 실제 Vite 개발 서버 mock on/off 응답
@@ -478,7 +479,7 @@ API 명세 v2 §1(A-1~A-6)과 "FE 재발급 기준안"을 **개발용 mock으로
   정해진 문구로 필드에 연결(서버 원문 미표시). 가입 성공 → `/login` 이동(완료 안내는 메모리로 전달, URL에 이메일 없음).
   MVP는 마케팅을 발송하지 않으므로(D02) 수신 동의 입력이 없고 A-3 `agreements.marketing`은 항상 false입니다.
   문서 링크와 `agreements.documentVersion`은 세 빌드 변수를 모두 올바르게 설정했을 때만 연결하며 기본은 꺼짐입니다(꺼져 있어도 가입 가능).
-  저장소의 문서(`/legal/v1/terms`, `/legal/v1/privacy`)는 현재 시행 전 초안이라 가입 화면에 연결하지 않지만, 배포하면 주소로는 열립니다.
+  저장소의 문서 v1(`/legal/v1/terms`, `/legal/v1/privacy`)은 2026-12-04에 승인됐고, 시행일은 공개 배포 때 `VITE_SIGNUP_EFFECTIVE_DATE`로 정합니다.
   `TERMS_VERSION_MISMATCH`는
   새로고침 안내 + 동의 해제 + 제출 차단입니다(자동 재전송 없음). [가입 문서 동의 연결](docs/signup-document-consent.md)
 - 소셜 로그인·비밀번호 재설정·탈퇴 화면은 W14 범위라 연결하지 않았습니다.
@@ -529,7 +530,7 @@ refresh는 `HttpOnly; SameSite=Lax; Path=/api/v1/auth` mock 쿠키입니다. 이
 
 ### 팀 확인 대상 (임의로 확정하지 않음)
 
-- 약관 필수·선택 최종 문구, 공개 URL, 문서 버전·시행일: 원문은 시행 전 초안이며 승인일·시행일 미기록. 기본 설정은 `{terms, privacy, marketing}`(terms·privacy 필수 표시, marketing은 항상 false)만 보내고 버전 값은 없음 ([활성화 선행조건](docs/signup-document-consent.md#운영-활성화-선행조건))
+- 가입 문서: v1 원문은 2026-12-04 승인. 공개 배포·시행일·가입 화면 연결·운영 저장 대조는 남아 있고, 처리 위탁·국외 이전·파기 절차 등은 미확인 ([릴리스 순서](docs/signup-document-consent.md#릴리스-순서-이-변경에서는-실행하지-않음))
 - 비밀번호 조합·최대 길이(41-5 인코더 정책): 회원가입 화면은 10자 이상만 확인 (M-5 화면은 D03의 72바이트 상한도 확인)
 - "회전을 시작하지 않았음을 보장하는 503"의 식별 방법: 현재는 서버가 만든 problem+json `AUTH_STATE_UNAVAILABLE`을 그 보장으로 간주
 - A-6이 만료된 access + 유효 refresh 쿠키에서 204를 주는지(가안). FE는 `AUTH_TOKEN_EXPIRED`면 쿠키만으로 1회 재시도, 401 `AUTH_UNAUTHORIZED`/`AUTH_REFRESH_REUSED`는 종료, 그 외 401은 실패로 표시

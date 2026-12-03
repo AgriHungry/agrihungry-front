@@ -4,8 +4,16 @@
  */
 /* global __AGRIHUNGRY_DEV_SERVER__, __AGRIHUNGRY_BUILD_DATE__ */
 import { resolveSignupDocuments } from '../auth/signupDocuments.js'
+import { scheduleBundle } from '../legal/signupDocumentBundle.js'
 
 const DEFAULT_API_BASE_URL = '/api/v1'
+
+const signupDocumentSettings = {
+  VITE_SIGNUP_DOCUMENT_VERSION: import.meta.env.VITE_SIGNUP_DOCUMENT_VERSION,
+  VITE_SIGNUP_TERMS_URL: import.meta.env.VITE_SIGNUP_TERMS_URL,
+  VITE_SIGNUP_PRIVACY_URL: import.meta.env.VITE_SIGNUP_PRIVACY_URL,
+  VITE_SIGNUP_EFFECTIVE_DATE: import.meta.env.VITE_SIGNUP_EFFECTIVE_DATE,
+}
 
 /**
  * 개발 서버(npm run dev) 여부. vite.config.js의 define으로 `command === 'serve'`에서만 true.
@@ -32,15 +40,9 @@ export const env = Object.freeze({
    * 가입 문서 링크·버전 설정 (SCRUM-21). status 'off'(기본) | 'ready' | 'invalid'. signupDocuments.js 참고.
    * 'invalid'는 vite build에서 실패하므로 개발 서버에서만 화면에 나타난다.
    */
-  signupDocuments: resolveSignupDocuments(
-    {
-      VITE_SIGNUP_DOCUMENT_VERSION: import.meta.env.VITE_SIGNUP_DOCUMENT_VERSION,
-      VITE_SIGNUP_TERMS_URL: import.meta.env.VITE_SIGNUP_TERMS_URL,
-      VITE_SIGNUP_PRIVACY_URL: import.meta.env.VITE_SIGNUP_PRIVACY_URL,
-    },
-    undefined,
-    __AGRIHUNGRY_BUILD_DATE__,
-  ),
+  signupDocuments: resolveSignupDocuments(signupDocumentSettings, undefined, __AGRIHUNGRY_BUILD_DATE__),
+  /** 저장소 가입 문서의 버전·승인일·시행일(VITE_SIGNUP_EFFECTIVE_DATE)·시행 여부. 문서 화면이 쓴다. */
+  signupBundle: scheduleBundle(signupDocumentSettings, undefined, __AGRIHUNGRY_BUILD_DATE__),
   /** 개발 서버 여부. 빌드 결과물에서는 항상 false */
   isDevServer: IS_DEV_SERVER,
   mode: import.meta.env.MODE,
