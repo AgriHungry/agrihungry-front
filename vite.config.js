@@ -8,6 +8,7 @@ import {
   devApiProxyPlugin,
   resolveDevApiProxy,
 } from './dev-server/devApiProxy.js'
+import { resolveSignupDocuments, signupDocumentsProblemMessage } from './src/auth/signupDocuments.js'
 
 export default defineConfig(({ command, mode, isPreview }) => {
   const isDevServer = command === 'serve' && !isPreview
@@ -16,6 +17,13 @@ export default defineConfig(({ command, mode, isPreview }) => {
   const viteEnv = loadEnv(mode, root, 'VITE_')
   const useMock = String(viteEnv.VITE_USE_MOCK ?? '').trim().toLowerCase() === 'true'
   const apiBaseUrl = viteEnv.VITE_API_BASE_URL || '/api/v1'
+
+  // 가입 문서 설정 (SCRUM-21): 불완전하거나 위험한 URL이면 빌드를 실패시킨다. 개발 서버는 경고하고 화면에서 가입을 막는다.
+  const signupDocuments = resolveSignupDocuments(viteEnv)
+  if (signupDocuments.status === 'invalid') {
+    if (command === 'build') throw new Error(signupDocumentsProblemMessage(signupDocuments))
+    if (isDevServer) console.warn(signupDocumentsProblemMessage(signupDocuments))
+  }
 
   // 개발 전용 /api 프록시 (SCRUM-76): 개발 서버 + AGRIHUNGRY_DEV_API_PROXY_TARGET 설정 시에만. 기본 꺼짐.
   // VITE_ 접두사가 아니므로 대상 주소는 브라우저 번들에 들어가지 않는다. build·preview에서는 읽지 않는다.

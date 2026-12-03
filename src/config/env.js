@@ -3,6 +3,8 @@
  * Vite는 VITE_ 접두사 값만 번들에 넣으므로 비밀값을 여기에 두지 않는다.
  */
 /* global __AGRIHUNGRY_DEV_SERVER__ */
+import { resolveSignupDocuments } from '../auth/signupDocuments.js'
+
 const DEFAULT_API_BASE_URL = '/api/v1'
 
 /**
@@ -26,6 +28,15 @@ export const env = Object.freeze({
    * 개발 서버에서 VITE_USE_MOCK=true이면 mock이 우선한다.
    */
   priceApiLive: String(import.meta.env.VITE_PRICE_API ?? '').trim().toLowerCase() === 'live',
+  /**
+   * 가입 문서 링크·버전 설정 (SCRUM-21). status 'off'(기본) | 'ready' | 'invalid'. signupDocuments.js 참고.
+   * 'invalid'는 vite build에서 실패하므로 개발 서버에서만 화면에 나타난다.
+   */
+  signupDocuments: resolveSignupDocuments({
+    VITE_SIGNUP_DOCUMENT_VERSION: import.meta.env.VITE_SIGNUP_DOCUMENT_VERSION,
+    VITE_SIGNUP_TERMS_URL: import.meta.env.VITE_SIGNUP_TERMS_URL,
+    VITE_SIGNUP_PRIVACY_URL: import.meta.env.VITE_SIGNUP_PRIVACY_URL,
+  }),
   /** 개발 서버 여부. 빌드 결과물에서는 항상 false */
   isDevServer: IS_DEV_SERVER,
   mode: import.meta.env.MODE,

@@ -8,12 +8,16 @@ import { isAbortError, isApiError } from '../api/ApiError.js'
  *   - 닉네임: 한글 완성형·영문·숫자 2~12자
  *   - 비밀번호: 10자 이상. "영문·한글·기호 조합"의 필수 문자 조합과 최대 길이는 팀 확인 대상이라
  *     FE는 길이만 막고 조합 규칙은 서버 검증(INVALID_INPUT) 결과를 따른다.
- *   - 약관: { terms, privacy, marketing }. 필수·선택 최종 문구와 버전은 팀 확인 대상.
- *     현재 안(terms·privacy 필수)을 표시만 하며 버전 값은 보내지 않는다.
+ *   - 약관: { terms, privacy, marketing }. 필수·선택 최종 문구·버전·시행일은 팀 확인 대상.
+ *     현재 안(terms·privacy 필수)을 표시한다. 문서 버전(documentVersion)은 가입 문서 설정이 모두 갖춰졌을 때만
+ *     보낸다(signupDocuments.js). 기본은 설정이 없어 보내지 않는다.
  *     MVP는 마케팅을 발송하지 않아(D02) 수신 동의를 받지 않고 marketing은 항상 false로 보낸다.
  */
 export const NICKNAME_PATTERN = /^[가-힣A-Za-z0-9]{2,12}$/
 export const PASSWORD_MIN_LENGTH = 10
+export const SIGNUP_DOCUMENTS_OUTDATED_MESSAGE =
+  '가입 문서 버전을 확인할 수 없어 가입하지 못했습니다. 새로고침한 뒤 문서를 다시 확인하고 동의해 주세요. 입력한 내용은 지워집니다.'
+export const SIGNUP_DOCUMENTS_UNAVAILABLE_MESSAGE = '가입 문서 설정에 문제가 있어 지금은 가입할 수 없습니다.'
 // 브라우저 type=email과 같은 수준의 형식 검사. 최종 판정은 서버.
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -43,9 +47,16 @@ export function validateAgreements(agreements) {
   return null
 }
 
-/** A-3 agreements 본문. marketing은 폼 값과 관계없이 false다. */
-export function signupAgreements({ terms, privacy }) {
-  return { terms, privacy, marketing: false }
+/**
+ * A-3 agreements 본문. marketing은 폼 값과 관계없이 false다.
+ * documents는 resolveSignupDocuments() 결과다. 'ready'면 화면에 보여 준 것과 같은 설정의 버전을 넣고, 'off'면 필드를 넣지 않는다.
+ * 그 외(불완전 설정·누락)는 버전 없는 가입으로 바꾸지 않고 예외를 던진다.
+ */
+export function signupAgreements({ terms, privacy }, documents) {
+  const agreements = { terms, privacy, marketing: false }
+  if (documents?.status === 'off') return agreements
+  if (documents?.status === 'ready') return { ...agreements, documentVersion: documents.version }
+  throw new Error('signup documents are not configured')
 }
 
 /**
@@ -142,6 +153,9 @@ export function signupErrorsFrom(error) {
       return [{ field: 'nickname', message: '이미 사용 중인 닉네임입니다.', code: error.code }]
     case 'TERMS_REQUIRED':
       return [{ field: 'agreements', message: '필수 약관에 동의해 주세요.', code: error.code }]
+    case 'TERMS_VERSION_MISMATCH':
+      // 이 화면의 버전으로는 가입할 수 없다. 필드 오류가 아니라 폼 전체 안내이며, 버전을 바꿔 다시 보내지 않는다.
+      return [{ field: null, message: SIGNUP_DOCUMENTS_OUTDATED_MESSAGE, code: error.code }]
     case 'INVALID_INPUT': {
       const known = { email: '이메일을 확인해 주세요.', nickname: '닉네임을 확인해 주세요.', password: '비밀번호 조건을 확인해 주세요.' }
       const fields = [...new Set(error.errors.map((e) => e.field))].filter((f) => f in known)
