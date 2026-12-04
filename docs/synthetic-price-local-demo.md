@@ -51,7 +51,7 @@ npm.cmd ci
 $env:VITE_USE_MOCK='false'; $env:VITE_PRICE_API='live'
 $env:AGRIHUNGRY_DEV_API_PROXY_TARGET='http://127.0.0.1:18080'
 $env:AGRIHUNGRY_DEV_SYNTHETIC_PRICE='true'
-npm.cmd run dev          # http://localhost:5173/prices
+npm.cmd run dev -- --strictPort   # http://localhost:5173/prices (창 1의 배너가 나온 뒤에 접속)
 # 끝낸 뒤
 Remove-Item Env:VITE_USE_MOCK, Env:VITE_PRICE_API, Env:AGRIHUNGRY_DEV_API_PROXY_TARGET, Env:AGRIHUNGRY_DEV_SYNTHETIC_PRICE
 ```
@@ -60,8 +60,37 @@ Remove-Item Env:VITE_USE_MOCK, Env:VITE_PRICE_API, Env:AGRIHUNGRY_DEV_API_PROXY_
 
 - 합성 자료의 날짜는 2026-11-02 ~ 11-05로 고정입니다. 화면의 조회 기간은 오늘 기준이라, 날짜가 지나면 짧은 기간부터 기간 가격이 비어 보입니다(필요하면 3개월·6개월·1년 선택).
 - 이 BE에는 I-4(예측)가 없어 "예측 정보를 확인하지 못했습니다"가 나옵니다.
-- BE의 기본 허용 Origin은 `http://localhost:5173`입니다. 다른 포트로 FE를 띄우면 첫 로딩의 재발급이 403이 되어
-  "로그인 상태를 확인하지 못했습니다" 안내가 나옵니다(가격 조회에는 영향 없음). 바꾸려면 BE 창의 `CORS_ALLOWED_ORIGINS`를 FE origin으로 둡니다.
+
+### 5173 포트를 쓸 수 없을 때
+
+이 시연 서버는 Spring `test` 프로필로 뜨며, BE `application-test.yml`이 허용 Origin을 `http://localhost:5173`(과 시험용 주소)으로
+정해 둡니다. 그래서 **`CORS_ALLOWED_ORIGINS`는 이 서버에 적용되지 않습니다.** 설정 파일보다 우선하는 `APP_CORS_ALLOWED_ORIGINS`를
+BE를 띄우기 **전에** 창 1에 둡니다. 목록을 통째로 바꾸므로 그 실행에서 5173은 허용되지 않습니다. 5173을 쓰는 프로세스는 종료하지 않아도 됩니다.
+
+```powershell
+# 창 1 (BE 실행 전)
+$env:APP_CORS_ALLOWED_ORIGINS='http://localhost:5277'
+# 창 2 (위 환경 변수를 넣은 뒤)
+npm.cmd run dev -- --port 5277 --strictPort
+# 끝낸 뒤 창 1
+Remove-Item Env:APP_CORS_ALLOWED_ORIGINS
+```
+
+같은 FE 폴더에서 개발 서버를 이미 하나 띄운 상태라면 Vite가 두 번째 실행을 거부합니다(`--bypass-lock`을 덧붙이면 실행됩니다).
+
+### "로그인 상태를 확인하지 못했습니다" 안내가 계속될 때
+
+정상이면 첫 로딩의 재발급(`POST /api/v1/auth/refresh`)은 로그인 쿠키가 없어 401이고 안내가 없습니다.
+허용되지 않은 Origin(403), BE가 아직 뜨지 않음(프록시 502), 응답 전에 새로고침한 경우처럼 결과가 불명확하면 FE는 그 origin의
+localStorage에 `agrihungry-auth-refresh-barrier`를 남기고, 로그인에 성공하기 전까지 재발급을 다시 보내지 않습니다
+(SCRUM-23의 의도한 보호 동작). **BE 설정을 고치거나 BE를 띄운 뒤 새로고침해도 안내는 남습니다.** 가격 조회에는 영향이 없습니다.
+
+원인을 고친 뒤, 이 로컬 시연 origin의 개발자 도구 콘솔에서 아래를 실행하고 새로고침합니다(또는 새 시크릿 창으로 접속).
+보호 표식을 지우는 것이므로 로컬 개발 origin에서만 합니다.
+
+```js
+localStorage.removeItem('agrihungry-auth-refresh-barrier')
+```
 
 ## 계약과의 충돌
 
@@ -86,5 +115,19 @@ Remove-Item Env:VITE_USE_MOCK, Env:VITE_PRICE_API, Env:AGRIHUNGRY_DEV_API_PROXY_
 
 실행 뒤 FE·BE 프로세스와 이 실행의 컨테이너가 없어진 것을 확인했습니다.
 
-**확인하지 않은 것**: 실제 KAMIS 표본 서버(KAMIS 호출 0), 포트 5173 조합, 모바일 화면 폭, 로그인·게시글 작성 흐름,
+### 후속 확인 (같은 날, `85054de`를 별도 세션에서 검토)
+
+BE `c8d9fa0`를 새 임시 폴더에 받아 합성 서버(18080)를 띄웠고, 화면은 임시 빈 프로필의 헤드리스 Chrome으로 확인했습니다.
+
+| 확인 | 결과 |
+| --- | --- |
+| BE 기본 설정 + FE 5173 합성 모드, `/prices` 첫 방문·새로고침, `/`, 다른 지역·품목·1년 | 재발급 401, 인증 안내·차단 표식 없음. 합성 안내·표시가 보이고 계약 오류 없음. 지역에 없는 품목은 바꿨다는 안내. 요청 호스트는 `localhost:5173`뿐 |
+| 같은 서버, Orca 내장 브라우저 첫 방문 | 문서가 두 번 로드되며 첫 재발급이 끊겨 "로그인 상태를 확인하지 못했습니다"가 남음. 표식을 지운 뒤 3회는 401·안내 없음. 같은 이중 로드는 헤드리스 Chrome에서는 없었음 |
+| BE 기본 설정 + FE 5277 | 재발급 403과 안내. 다음 로드는 재발급을 보내지 않고 안내 유지 |
+| BE를 내린 상태에서 FE 5173 접속 | 재발급 502와 표식. BE를 다시 띄운 뒤에도 안내 유지 |
+| BE에 `CORS_ALLOWED_ORIGINS=http://localhost:5277` | 적용되지 않음 (5277 빈 프로필도 403) |
+| BE에 `APP_CORS_ALLOWED_ORIGINS=http://localhost:5277` | 5277 빈 프로필 401·안내 없음, 5173은 403. 403을 겪은 프로필은 표식 삭제 뒤 401·안내 없음 |
+| 합성 설정만 뺀 FE(5277) | "응답을 처리할 수 없습니다", 가격 값 없음 |
+
+**확인하지 않은 것**: 실제 KAMIS 표본 서버(KAMIS 호출 0), 모바일 화면 폭, 로그인·게시글 작성 흐름,
 실제 BE에 붙인 `vite preview`·배포(번들 검사로만 확인), GitHub CI(푸시하지 않음), BE 테스트.
