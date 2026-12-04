@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, describe, it } from 'node:test'
@@ -62,6 +62,46 @@ describe('build isolation', () => {
     const check = run([checkBuild, '--dist', outDir], liveEnv)
     assert.equal(check.code, 0, check.output)
     assert.match(check.output, /\[check:build\] PASS/)
+  })
+
+  const synthetic = {
+    AGRIHUNGRY_DEV_SYNTHETIC_PRICE: 'true',
+    AGRIHUNGRY_DEV_API_PROXY_TARGET: 'http://127.0.0.1:18937',
+    VITE_PRICE_API: 'live',
+    VITE_USE_MOCK: 'false',
+  }
+  for (const [name, env] of [
+    ['합성 설정 하나만', { AGRIHUNGRY_DEV_SYNTHETIC_PRICE: 'true' }],
+    ['합성 설정 전부(production)', synthetic],
+    ['합성 설정 전부 + NODE_ENV=development', { ...synthetic, NODE_ENV: 'development' }],
+  ]) {
+    it(`SCRUM-77: ${name}으로 빌드해도 합성 가격 코드·문구가 번들에 없다`, () => {
+      const outDir = join(work, `synthetic-build-${Object.keys(env).length}`)
+      const build = run([viteBin, 'build', '--outDir', outDir, '--emptyOutDir', '--logLevel', 'error'], env)
+      assert.equal(build.code, 0, build.output)
+      const check = run([checkBuild, '--dist', outDir], env)
+      assert.equal(check.code, 0, check.output)
+      const assets = join(outDir, 'assets')
+      const scripts = readdirSync(assets).filter((f) => f.endsWith('.js'))
+      const bundle = scripts.map((f) => readFileSync(join(assets, f), 'utf8')).join(';')
+      assert.doesNotMatch(bundle, /SYNTHETIC|합성 시험|합성 가격/)
+      assert.ok(!scripts.some((f) => /synthetic/i.test(f)), '합성 소스 청크가 없다')
+      // 실제 API 계약(KAMIS)은 live 빌드에 그대로 남는다
+      if (env.VITE_PRICE_API === 'live') assert.match(bundle, /KAMIS/)
+    })
+  }
+
+  it('SCRUM-77: check:build는 합성 가격 소스가 번들에 있으면 실패한다', () => {
+    const fake = join(work, 'synthetic-leaky-dist')
+    mkdirSync(join(fake, 'assets'), { recursive: true })
+    writeFileSync(join(fake, 'index.html'), '<!doctype html><script src="/assets/a.js"></script>')
+    // 실제 합성 소스 파일을 그대로 넣어 검사 표식이 소스와 어긋나지 않았는지 확인한다.
+    const module = readFileSync(join(root, 'src', 'features', 'prices', 'syntheticPriceSource.js'), 'utf8')
+    writeFileSync(join(fake, 'assets', 'a.js'), `const base="/api/v1";${module}`)
+    const check = run([checkBuild, '--dist', fake])
+    assert.equal(check.code, 1, check.output)
+    assert.match(check.output, /합성 가격 출처를 받는 코드/)
+    assert.match(check.output, /합성 가격 시연 화면 문구/)
   })
 
   it('check:build는 개발 프록시 대상 주소가 번들에 있으면 실패한다', () => {

@@ -8,6 +8,7 @@ import {
   devApiProxyPlugin,
   resolveDevApiProxy,
 } from './dev-server/devApiProxy.js'
+import { DEV_SYNTHETIC_PRICE_ENV, devSyntheticPricePlugin, resolveDevSyntheticPrice } from './dev-server/devSyntheticPrice.js'
 import { resolveSignupDocuments, signupDocumentsProblemMessage } from './src/auth/signupDocuments.js'
 import { kstDate } from './src/legal/signupDocumentBundle.js'
 
@@ -39,12 +40,25 @@ export default defineConfig(({ command, mode, isPreview }) => {
       })
     : null
 
+  // 개발 전용 합성 가격 시연 (SCRUM-77): 개발 서버 + AGRIHUNGRY_DEV_SYNTHETIC_PRICE=true + live + 로컬 프록시일 때만. 기본 꺼짐.
+  // build·preview에서는 읽지 않고 항상 false.
+  const devSyntheticPrice = isDevServer
+    ? resolveDevSyntheticPrice({
+        isDevServer,
+        raw: loadEnv(mode, root, DEV_API_PROXY_ENV_PREFIX)[DEV_SYNTHETIC_PRICE_ENV],
+        useMock,
+        priceApi: viteEnv.VITE_PRICE_API,
+        hasLocalProxy: devApiProxy !== null,
+      })
+    : false
+
   return {
     plugins: [
       vue(),
       // 개발 전용 인증 mock (SCRUM-23): 개발 서버 + VITE_USE_MOCK=true에서만 연결. 빌드·preview에는 없음.
       ...(isDevServer && useMock ? [authMockPlugin({ basePath: apiBaseUrl })] : []),
       ...(devApiProxy ? [devApiProxyPlugin(devApiProxy)] : []),
+      ...(devSyntheticPrice ? [devSyntheticPricePlugin()] : []),
     ],
     // server.proxy만 설정한다. preview.proxy는 server.proxy를 물려받으므로 preview(isDevServer=false)에서는 비어 있다.
     ...(devApiProxy ? { server: { proxy: devApiProxy.proxy } } : {}),
@@ -54,6 +68,8 @@ export default defineConfig(({ command, mode, isPreview }) => {
       // 개발 전용 코드(mock 진입점)는 이 값으로만 분기한다. vite build / vite preview에서는 항상 false.
       __AGRIHUNGRY_DEV_SERVER__: JSON.stringify(isDevServer),
       __AGRIHUNGRY_BUILD_DATE__: JSON.stringify(buildDate),
+      // 개발 서버의 합성 가격 시연 모드에서만 true. vite build 결과물에서는 항상 false라 합성 소스 모듈이 제거된다.
+      __AGRIHUNGRY_DEV_SYNTHETIC_PRICE__: JSON.stringify(devSyntheticPrice),
     },
     resolve: {
       alias: {
