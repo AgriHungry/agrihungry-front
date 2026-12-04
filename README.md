@@ -40,6 +40,7 @@ npm run dev                # http://localhost:5173
 | `VITE_API_BASE_URL` | `/api/v1` | 백엔드 HTTP 기본 경로 (API 명세 v2) |
 | `VITE_USE_MOCK` | `true` (예시) | 개발 mock 진입점 사용 여부. `.env`가 없으면 off |
 | `VITE_PRICE_API` | 비어 있음(꺼짐) | `live`이면 홈·가격 화면이 실제 가격·관련 글 API(I-0~I-4, P-1)를 호출 (SCRUM-47). 개발 서버에서 `VITE_USE_MOCK=true`이면 mock이 우선 |
+| `VITE_NOTIFICATION_STREAM` | 비어 있음(켜짐) | 알림 SSE(N-5, SCRUM-74). `off`면 연결하지 않고 미읽음 수 폴링만. 개발 서버에서 `VITE_USE_MOCK=true`이면 연결하지 않음. [알림 SSE](docs/scrum74-notification-sse.md) |
 | `VITE_SIGNUP_EFFECTIVE_DATE` | 비어 있음(시행 전) | 가입 문서 v1을 공개 배포한 KST 날짜 (SCRUM-21). 잘못된 값·원문 작성일 이전은 빌드 실패 |
 | `VITE_SIGNUP_DOCUMENT_VERSION`, `VITE_SIGNUP_TERMS_URL`, `VITE_SIGNUP_PRIVACY_URL` | 비어 있음(꺼짐) | 가입 문서 버전 기록 연결 (SCRUM-21). 셋 다 설정해야 켜지고 일부·위험한 URL, 시행일이 없거나 시행일 전인 저장소 문서는 빌드 실패. BE 확인·설정 뒤에만 설정. [가입 문서 동의 연결](docs/signup-document-consent.md) |
 | `AGRIHUNGRY_DEV_API_PROXY_TARGET` | 비어 있음(꺼짐) | 개발 서버 전용 `/api` 프록시 대상 로컬 BE origin. `VITE_` 값이 아니라 번들에 들어가지 않음 (아래 "로컬 BE 연결") |

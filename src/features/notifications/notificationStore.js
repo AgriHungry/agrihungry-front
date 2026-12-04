@@ -30,9 +30,16 @@ export const UNREAD_POLL_INTERVAL_MS = 60_000
  *     서버가 미읽음으로 돌려준 새 항목은 미읽음으로 남는다.
  * - 읽음은 되돌리지 않는다(명세에 읽지 않음 되돌리기 없음). 단건 읽음 성공·전체 읽음으로 확정한 항목은 늦게 도착한
  *   목록 응답이 "읽지 않음"으로 보내도 읽음으로 덮어쓴다.
- * - 읽음 처리 뒤에는 N-2를 다시 조회한다(명세 §6). SSE(N-5)는 W37 범위로 연결하지 않는다.
+ * - 읽음 처리 뒤에는 N-2를 다시 조회한다(명세 §6).
  *
- * 미읽음 수 폴링 (SSE 연동 전 대체, SCRUM-51 준비)
+ * 실시간 신호 (N-5 SSE, SCRUM-74. createStream이 있을 때만)
+ * - 로그인 상태가 되면 연결하고, 세션 경계(reset)·dispose에서 연결과 재연결 타이머를 정리한다.
+ * - 신호는 "다시 조회하라"는 뜻뿐이다: N-2를 다시 부르고, 알림 화면의 목록이 첫 페이지뿐이면 N-1 첫 페이지도 다시 받는다.
+ *   '더 보기'로 더 받았거나 받는 중인 목록은 접히지 않게 두며 화면에 다시 들어오면 새로 받는다.
+ * - 연결돼 있는 동안 폴링을 끄고 끊기면 다시 켠다. 연결 중에 N-2가 실패하면 신호가 다시 오지 않을 수 있어 성공할 때까지는 폴링 주기로 다시 부른다.
+ * - 인증 실패로 멈춘 스트림은 access token이 새로 바뀐 때(state.expiresAt 변경)에만 다시 시작한다.
+ *
+ * 미읽음 수 폴링 (SSE를 쓰지 않거나 연결되지 않은 동안의 대체)
  * - 로그인 상태(active)에서만 N-2를 주기적으로 다시 부른다. setInterval이 아니라 매 N-2 시작·완료 때 타이머 하나를 다시 건다.
  *   그래서 읽음 직후 등 다른 경로로 N-2를 부르면 다음 폴링이 그만큼 뒤로 밀린다.
  * - 타이머가 울렸을 때 N-2가 아직 진행 중이면 새 요청을 보내지 않고(중첩·취소 없음) 다음 주기로 넘긴다.
@@ -40,14 +47,17 @@ export const UNREAD_POLL_INTERVAL_MS = 60_000
  *   그 세션 경계(reset)에서 타이머를 지운다. 계정 교체·dispose도 같다.
  * - 폴링은 목록·읽음 표시·안내 문구를 건드리지 않는다(N-2만 호출).
  * - 탭마다 store가 하나라서 로그인된 탭 수만큼 요청이 생긴다. docs/notification-unread-polling.md 참고.
- * - setUnreadPolling(false)로 멈추고 true로 다시 켠다. 향후 SSE 연결 성공 시 끄고 장애 시 켜는 경계로 둔다.
+ * - setUnreadPolling(false)로 멈추고 true로 다시 켠다. SSE 연결 성공 시 끄고 끊기면 켠다. 이미 켜져 있으면 예약을 미루지 않는다.
  *
  * @param {{ api: ReturnType<typeof import('./notificationApi.js').createNotificationApi>,
  *   session: { getState: () => { status: string, busy: string|null }, subscribe: (fn: Function) => Function },
  *   pageSize?: number,
  *   unreadPollMs?: number | null,
- *   timers?: { setTimeout: typeof setTimeout, clearTimeout: typeof clearTimeout } }} options
+ *   timers?: { setTimeout: typeof setTimeout, clearTimeout: typeof clearTimeout },
+ *   createStream?: ((handlers: { onSignal: () => void, onConnectionChange: (connected: boolean) => void, onHalt: () => void }) =>
+ *     { start: () => void, stop: () => void }) | null }} options
  *   unreadPollMs: 0·null이면 폴링하지 않는다. timers는 테스트용 주입.
+ *   createStream: notificationStream.js의 연결 관리자를 만든다. 없으면 폴링만 한다.
  */
 export function createNotificationStore({
   api,
@@ -55,6 +65,7 @@ export function createNotificationStore({
   pageSize = 20,
   unreadPollMs = UNREAD_POLL_INTERVAL_MS,
   timers = globalThis,
+  createStream = null,
 }) {
   const active = ref(false)
   let sessionSeq = 0
@@ -67,6 +78,8 @@ export function createNotificationStore({
   let pollTimer = null
   let pollingEnabled = true
   const pollMs = Number.isFinite(unreadPollMs) && unreadPollMs > 0 ? unreadPollMs : 0
+  /** 인증 실패로 스트림이 멈췄을 때의 state.expiresAt. 멈추지 않았으면 undefined */
+  let streamHaltedAt
 
   const list = shallowRef(null)
   let listScope = null
@@ -117,16 +130,21 @@ export function createNotificationStore({
     pollTimer = null
   }
 
+  /** 폴링이 켜져 있거나, 꺼져 있어도(SSE 연결 중) 마지막 N-2가 실패해 값을 다시 받아야 하는지 */
+  function pollWanted() {
+    return active.value && (pollingEnabled || unread.value.status === 'error')
+  }
+
   /** 다음 폴링을 지금부터 한 주기 뒤로 다시 건다(타이머는 항상 하나). */
   function schedulePoll() {
     clearPoll()
-    if (!active.value || !pollingEnabled || !pollMs) return
+    if (!pollWanted() || !pollMs) return
     pollTimer = timers.setTimeout(onPollTick, pollMs)
   }
 
   function onPollTick() {
     pollTimer = null
-    if (!active.value || !pollingEnabled) return
+    if (!pollWanted()) return
     // 이전 N-2가 아직 응답하지 않았으면 겹쳐 보내거나 취소하지 않고 다음 주기로 넘긴다.
     if (unreadInflight) schedulePoll()
     else refreshUnread()
@@ -134,6 +152,9 @@ export function createNotificationStore({
 
   /** 세션 경계: 모든 상태를 비우고 진행 중 요청을 취소한다. */
   function reset() {
+    // 연결을 먼저 끊는다. 연결돼 있었다면 여기서 폴링 설정이 켜짐으로 돌아온 뒤 아래에서 타이머가 지워진다.
+    stream?.stop()
+    streamHaltedAt = undefined
     sessionSeq += 1
     sessionController.abort()
     sessionController = new AbortController()
@@ -155,13 +176,36 @@ export function createNotificationStore({
 
   function onSessionState(state) {
     const nowActive = state.status === 'authenticated' && state.busy !== 'logging-in'
-    if (nowActive === active.value) return
+    if (nowActive === active.value) {
+      if (nowActive && streamHaltedAt !== undefined && state.expiresAt !== streamHaltedAt) {
+        streamHaltedAt = undefined
+        stream.start()
+      }
+      return
+    }
     reset()
     active.value = nowActive
     if (nowActive) {
       refreshUnread()
       if (listWanted) createList()
+      stream?.start()
     }
+  }
+
+  /** N-5 신호: 값은 신호가 아니라 N-2·N-1 응답에서만 가져온다. */
+  function onStreamSignal() {
+    if (!active.value) return
+    refreshUnread()
+    const current = list.value
+    if (current && current.loadedPages.value <= 1 && current.moreStatus.value !== 'loading') current.refresh()
+  }
+
+  function setUnreadPolling(enabled) {
+    const next = Boolean(enabled)
+    const changed = next !== pollingEnabled
+    pollingEnabled = next
+    if (!pollWanted()) clearPoll()
+    else if (!unreadInflight && (changed || pollTimer === null)) schedulePoll()
   }
 
   /** N-2. 로그인 상태에서만 호출한다. */
@@ -175,22 +219,21 @@ export function createNotificationStore({
     unreadInflight = true
     if (unread.value.count === null) unread.value = { status: 'loading', count: null, error: null }
     schedulePoll()
-    const settled = () => {
+    const settled = (next) => {
       unreadInflight = false
+      if (next) unread.value = next
       schedulePoll()
     }
     return api.unreadCount({ signal: sessionSignal(controller.signal) }).then(
       (count) => {
         if (!isCurrent(seq) || mySeq !== unreadSeq) return
-        settled()
-        unread.value = { status: 'ready', count, error: null }
+        settled({ status: 'ready', count, error: null })
       },
       (error) => {
         if (!isCurrent(seq) || mySeq !== unreadSeq) return
-        settled()
-        if (isAbortError(error)) return
+        if (isAbortError(error)) return settled()
         // 일시 오류에서는 마지막으로 확인한 수를 유지하고 오류만 기록한다. 폴링은 같은 간격으로 계속한다.
-        unread.value = { status: 'error', count: unread.value.count, error }
+        settled({ status: 'error', count: unread.value.count, error })
       },
     )
   }
@@ -339,6 +382,15 @@ export function createNotificationStore({
     return run
   }
 
+  const stream =
+    createStream?.({
+      onSignal: onStreamSignal,
+      onConnectionChange: (connected) => setUnreadPolling(!connected),
+      onHalt: () => {
+        streamHaltedAt = session.getState().expiresAt
+      },
+    }) ?? null
+
   const unsubscribe = session.subscribe(onSessionState)
   onSessionState(session.getState())
 
@@ -360,11 +412,7 @@ export function createNotificationStore({
     hasUnreadLoaded: computed(() => items.value.some((item) => !item.read)),
     refreshUnread,
     /** N-2 폴링 켜기/끄기(기본 켬). 켤 때는 즉시 요청하지 않고 한 주기 뒤부터 시작한다. */
-    setUnreadPolling(enabled) {
-      pollingEnabled = Boolean(enabled)
-      if (!pollingEnabled) clearPoll()
-      else if (!unreadInflight) schedulePoll()
-    },
+    setUnreadPolling,
     openList,
     closeList,
     markRead,
@@ -372,6 +420,7 @@ export function createNotificationStore({
     isPending: (id) => pendingIds.value.has(id),
     dispose() {
       unsubscribe?.()
+      stream?.stop()
       reset()
       active.value = false
       pollingEnabled = false

@@ -37,6 +37,11 @@ export const env = Object.freeze({
    */
   priceApiLive: String(import.meta.env.VITE_PRICE_API ?? '').trim().toLowerCase() === 'live',
   /**
+   * 알림 SSE(N-5) 사용 여부 (SCRUM-74). 기본 켬, VITE_NOTIFICATION_STREAM=off이면 연결하지 않고 폴링만 한다.
+   * 개발 서버의 mock 모드에서는 값과 무관하게 연결하지 않는다.
+   */
+  notificationStreamEnabled: String(import.meta.env.VITE_NOTIFICATION_STREAM ?? '').trim().toLowerCase() !== 'off',
+  /**
    * 가입 문서 링크·버전 설정 (SCRUM-21). status 'off'(기본) | 'ready' | 'invalid'. signupDocuments.js 참고.
    * 'invalid'는 vite build에서 실패하므로 개발 서버에서만 화면에 나타난다.
    */
