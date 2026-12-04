@@ -164,6 +164,31 @@ describe('A-5 재발급 401의 분류 (알아볼 수 있는 서버 401만 세션
   }
 })
 
+// BE PR #45(3fb6d15): 회전 명령 전 실패만 AUTH_STATE_UNAVAILABLE, 회전 명령 이후의 Redis 실패는 AUTH_REFRESH_OUTCOME_UNKNOWN이다.
+// 후자는 서버가 만든 problem+json 503이어도 회전이 적용됐을 수 있으므로 세션 유지·다시 시도 대상이 아니다.
+describe('A-5 재발급 503의 분류 (회전 전 장애만 세션 유지)', () => {
+  const url = '/api/v1/auth/refresh'
+  it('problem+json AUTH_STATE_UNAVAILABLE → unavailable (세션 유지)', () => {
+    assert.deepEqual(
+      classifyRefreshFailure(new ApiError({ kind: 'http', status: 503, problem: true, code: 'AUTH_STATE_UNAVAILABLE', url })),
+      { outcome: 'unavailable', cause: 'unavailable' },
+    )
+  })
+
+  for (const [label, init] of [
+    ['회전 이후 결과 불명 (AUTH_REFRESH_OUTCOME_UNKNOWN)', { problem: true, code: 'AUTH_REFRESH_OUTCOME_UNKNOWN' }],
+    ['problem이 아닌데 code만 있음', { problem: false, code: 'AUTH_STATE_UNAVAILABLE' }],
+    ['code 없는 503 (프록시)', { problem: false }],
+  ]) {
+    it(`${label} → uncertain (회전 여부 불명확)`, () => {
+      assert.deepEqual(classifyRefreshFailure(new ApiError({ kind: 'http', status: 503, url, ...init })), {
+        outcome: 'uncertain',
+        cause: 'unavailable-unknown',
+      })
+    })
+  }
+})
+
 describe('A-5의 code 없는·잘못된 401 → 차단 표식 유지, 재로그인 전까지 자동 재발급 없음', () => {
   for (const [label, refreshResponse] of [
     ['problem+json에 code 없음', codelessProblem401],
