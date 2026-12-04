@@ -392,10 +392,17 @@ export function createAuthSession(options) {
     return null
   }
 
+  /** 토큰은 없지만 일시 장애 안내('로그인 상태 유지'·'다시 시도')로 쿠키의 세션 복원을 기다리는 중 (첫 로딩 503 등) */
+  function awaitingRestore() {
+    return accessToken === null && state.notice?.kind === 'refresh-unavailable'
+  }
+
   function onChannelMessage(event) {
     const message = event?.data
     if (!message) return
     const hadSession = accessToken !== null || state.status === 'authenticated'
+    // 세션이 있거나 복원을 기다리는 탭에는 다른 탭의 종료·불명확 결과가 지금 안내를 바꾼다.
+    const affected = hadSession || awaitingRestore()
     if (message.type === 'session-ended') {
       // 이전 로그인의 토큰이 거절됐다는 알림은 그보다 뒤의 로그인으로 얻은 세션을 끝내지 않는다(다른 탭의 늦은 401).
       // 순번을 모르거나 같으면 끝낸다. 로그아웃·재발급 종료 알림에는 순번이 없다.
@@ -410,7 +417,7 @@ export function createAuthSession(options) {
         return
       }
       endSession({
-        notice: hadSession ? { kind: 'ended-elsewhere', cause: String(message.reason ?? 'ended') } : state.notice,
+        notice: affected ? { kind: 'ended-elsewhere', cause: String(message.reason ?? 'ended') } : state.notice,
       })
     } else if (message.type === 'refresh-uncertain') {
       // 다른 탭의 재발급 결과가 불명확했다. 이 알림은 늦게 올 수 있으므로 표식을 다시 읽어,
@@ -418,7 +425,7 @@ export function createAuthSession(options) {
       // 실제 차단은 잠금 안의 확인이 담당한다.
       const current = barrier.read()
       if (current === 'clear' || current === 'pending') return
-      if (hadSession) endSession({ notice: { kind: 'reauth-required', cause: 'uncertain-elsewhere' } })
+      if (affected) endSession({ notice: { kind: 'reauth-required', cause: 'uncertain-elsewhere' } })
     } else if (message.type === 'session-started') {
       // 다른 탭의 새 로그인으로 쿠키가 바뀌었다. 이전 세션 토큰·화면 상태를 이어 쓰지 않는다.
       // 단, 이 탭의 세션이 이미 그 로그인(또는 그 뒤)의 쿠키로 얻은 것이면 늦게 온 알림이므로 무시한다.
@@ -583,11 +590,14 @@ export function createAuthSession(options) {
     // 응답을 기다리는 사이 세션이 끝났거나 새로 로그인했다면 늦은 결과로 상태를 되살리지 않는다.
     if (gen !== generation) return { ok: false, outcome: 'superseded' }
     if (!failure) {
+      // 토큰 없이 쿠키의 세션을 가져온 탭: 로그아웃·종료 때의 안내는 더 이상 맞지 않는다.
+      // 토큰을 가진 탭의 재발급은 '로그아웃 다시 시도' 같은 안내를 남긴다.
+      const restored = accessToken === null
       storeToken(token)
       sessionSeq = seqAtSend
       lostSeq = null
       passwordUnknown = false // 재발급이 됐다면 인증 버전은 그대로다
-      if (state.notice?.kind === 'refresh-unavailable') setState({ notice: null })
+      if (restored || state.notice?.kind === 'refresh-unavailable') setState({ notice: null })
       return { ok: true, outcome: 'ok' }
     }
     return applyFailure(failure)
@@ -599,8 +609,8 @@ export function createAuthSession(options) {
       endSession({ notice: { kind: 'startup-unknown', cause } })
     } else if (accessToken !== null || state.status === 'authenticated') {
       endSession({ notice: { kind: 'reauth-required', cause } })
-    } else if (!state.notice) {
-      // 비로그인 탭(다른 탭 로그인 알림으로 시도한 경우 등): 새 세션을 가져올 수 없으니 재로그인을 안내한다.
+    } else if (!state.notice || awaitingRestore()) {
+      // 비로그인 탭(다른 탭 로그인 알림이나 '다시 시도'로 시도한 경우 등): 새 세션을 가져올 수 없으니 재로그인을 안내한다.
       setState({ notice: { kind: 'reauth-required', cause } })
     }
     return { ok: false, outcome, cause }
