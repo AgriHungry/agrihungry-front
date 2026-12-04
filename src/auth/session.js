@@ -1,6 +1,20 @@
 import { isAbortError, isApiError } from '../api/ApiError.js'
 
 /**
+ * 화면용: 토큰이 없는 탭의 재발급이 일시 장애(503 AUTH_STATE_UNAVAILABLE)로 끝나 로그인 여부를 확인하지 못한 상태인지.
+ * 이 탭은 인증된 것이 아니며(status는 'authenticated'가 아님) 서버 세션이 남아 있는지도 모른다.
+ * 화면은 '로그인이 필요합니다' 대신 '로그인 상태를 확인하지 못했습니다 + 다시 시도'로 안내한다.
+ * @param {{ status?: string, notice?: { kind?: string, session?: string } | null } | null | undefined} state getState() 결과
+ */
+export function isLoginUnconfirmed(state) {
+  return (
+    state?.status !== 'authenticated' &&
+    state?.notice?.kind === 'refresh-unavailable' &&
+    state.notice.session === 'unconfirmed'
+  )
+}
+
+/**
  * 인증 세션 (API 명세 v2 §1 A-4·A-5·A-6, §2 M-5, FE 재발급 기준안).
  *
  * - access token은 이 모듈의 클로저 변수에만 둔다. 상태(getState)·로그·브라우저 저장소·URL에는 넣지 않는다.
@@ -303,7 +317,7 @@ export function createAuthSession(options) {
   let state = Object.freeze({
     status: 'initializing', // 'initializing' | 'anonymous' | 'authenticated'
     busy: null, // null | 'refreshing' | 'logging-out' | 'logging-in' | 'changing-password'
-    notice: null, // null | { kind, cause?, retry? }
+    notice: null, // null | { kind, cause?, retry?, session? } (session: refresh-unavailable에서 'held' | 'unconfirmed')
     expiresAt: null, // access 만료 예정 시각(ms). 표시용
   })
   const listeners = new Set()
@@ -639,10 +653,11 @@ export function createAuthSession(options) {
         reason: cause,
       })
     } else if (outcome === 'unavailable') {
-      // 세션(메모리 토큰)을 유지하고 일시 장애만 알린다.
+      // 세션(메모리 토큰)을 유지하고 일시 장애만 알린다. 토큰이 없는 탭(첫 로딩·복원 대기)은 유지할 세션이 없고
+      // 쿠키의 세션이 있는지도 모르므로 'unconfirmed'로 구분한다: 화면은 로그인 유지가 아니라 '확인하지 못함 + 다시 시도'로 안내한다.
       setState({
         status: state.status === 'initializing' ? 'anonymous' : state.status,
-        notice: { kind: 'refresh-unavailable', cause, retry: 'refresh' },
+        notice: { kind: 'refresh-unavailable', cause, retry: 'refresh', session: accessToken !== null ? 'held' : 'unconfirmed' },
       })
     } else {
       // 첫 로딩에서는 로그인한 적 없는 방문자일 수도 있으므로 "다시 로그인" 대신 확인 실패만 알린다.

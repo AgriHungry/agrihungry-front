@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, afterEach, before, beforeEach, describe, it } from 'node:test'
 import { MOCK_ACCOUNT } from '../mock-server/authMock.js'
+import { isLoginUnconfirmed } from '../src/auth/session.js'
 import { createBrowser, createChannelHub, createLockManager, createTab, delay, flushChannelDeliveries, settleAuthHarness, startMockServer } from './helpers/authHarness.mjs'
 
 /**
@@ -108,7 +109,9 @@ describe('첫 로딩 503의 "다시 시도" 안내 (로그인 유지 안내)', (
     server.control('refresh-503')
     await b.session.initialize()
     assert.equal(b.session.getState().status, 'anonymous')
-    assert.equal(b.session.getState().notice.kind, 'refresh-unavailable')
+    assert.deepEqual(b.session.getState().notice, { kind: 'refresh-unavailable', cause: 'unavailable', retry: 'refresh', session: 'unconfirmed' })
+    assert.equal(b.session.getAccessToken(), null)
+    assert.equal(isLoginUnconfirmed(b.session.getState()), true)
     return { ...opened, a, b }
   }
 
@@ -117,6 +120,19 @@ describe('첫 로딩 503의 "다시 시도" 안내 (로그인 유지 안내)', (
     assert.equal((await b.session.refresh()).ok, true)
     assert.equal(b.session.getState().status, 'authenticated')
     assert.equal(b.session.getState().notice, null)
+    assert.equal(isLoginUnconfirmed(b.session.getState()), false)
+  })
+
+  it('다시 시도가 또 503이면 토큰 없이 확인 실패 안내를 유지한다 (인증된 것으로 바꾸지 않음)', async () => {
+    const { b } = await startupUnavailable()
+    server.control('refresh-503')
+    const result = await b.session.refresh()
+    assert.equal(result.outcome, 'unavailable')
+    assert.equal(b.session.getState().status, 'anonymous')
+    assert.equal(b.session.getAccessToken(), null)
+    assert.equal(b.session.getState().notice.session, 'unconfirmed')
+    assert.equal((await b.session.refresh()).ok, true, '복구 뒤 다시 시도는 쿠키의 세션을 복원한다')
+    assert.equal(b.session.getState().status, 'authenticated')
   })
 
   it('다른 탭이 로그아웃하면 "로그인 상태는 유지" 안내 대신 종료를 알린다', async () => {
@@ -124,6 +140,7 @@ describe('첫 로딩 503의 "다시 시도" 안내 (로그인 유지 안내)', (
     await a.session.logout()
     await settleTabs(a, b)
     assert.deepEqual(b.session.getState().notice, { kind: 'ended-elsewhere', cause: 'logged-out' })
+    assert.equal(isLoginUnconfirmed(b.session.getState()), false)
   })
 
   it('다른 탭의 재발급 결과가 불명확하면 요청 없이 재로그인을 안내한다', async () => {
@@ -132,6 +149,7 @@ describe('첫 로딩 503의 "다시 시도" 안내 (로그인 유지 안내)', (
     await a.session.refresh()
     await settleTabs(a, b)
     assert.deepEqual(b.session.getState().notice, { kind: 'reauth-required', cause: 'uncertain-elsewhere' })
+    assert.equal(isLoginUnconfirmed(b.session.getState()), false)
   })
 
   it('불명확 알림을 받지 못해도 다시 시도는 반응 없이 남지 않고 요청 없이 재로그인을 안내한다', async () => {

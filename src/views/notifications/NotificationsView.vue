@@ -2,6 +2,8 @@
 import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { useAuthState } from '@/auth/appSession'
+import { isLoginUnconfirmed } from '@/auth/session'
+import LoginUnconfirmedState from '@/components/common/LoginUnconfirmedState.vue'
 import AsyncContent from '@/components/common/AsyncContent.vue'
 import LoadingState from '@/components/common/LoadingState.vue'
 import ApiErrorState from '@/components/common/ApiErrorState.vue'
@@ -69,6 +71,8 @@ async function openTarget(row) {
     <p class="visually-hidden" role="status" aria-live="polite" data-testid="notification-feedback">{{ store.feedback.value }}</p>
 
     <LoadingState v-if="auth.status === 'initializing'" message="로그인 상태를 확인하는 중입니다…" />
+
+    <LoginUnconfirmedState v-else-if="isLoginUnconfirmed(auth)" />
 
     <div v-else-if="auth.status !== 'authenticated'" class="state" role="status" data-state="login-required">
       <p class="state-title">로그인이 필요합니다</p>

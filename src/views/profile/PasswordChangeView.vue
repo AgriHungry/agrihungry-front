@@ -4,6 +4,8 @@ import { RouterLink, useRouter } from 'vue-router'
 import EmptyState from '@/components/common/EmptyState.vue'
 import LoadingState from '@/components/common/LoadingState.vue'
 import { authSession, useAuthState } from '@/auth/appSession'
+import { isLoginUnconfirmed } from '@/auth/session'
+import LoginUnconfirmedState from '@/components/common/LoginUnconfirmedState.vue'
 import { describePasswordResult, PASSWORD_MAX_BYTES, validatePasswordChange } from '@/auth/passwordChange'
 import { PASSWORD_MIN_LENGTH } from '@/auth/signup'
 
@@ -96,6 +98,7 @@ async function onSubmit() {
     <h1 id="page-title" class="page-title">비밀번호 변경</h1>
 
     <LoadingState v-if="auth.status === 'initializing'" message="로그인 상태를 확인하는 중입니다…" />
+    <LoginUnconfirmedState v-else-if="isLoginUnconfirmed(auth)" />
     <EmptyState
       v-else-if="auth.status !== 'authenticated'"
       title="로그인이 필요합니다"
