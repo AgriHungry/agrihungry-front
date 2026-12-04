@@ -112,7 +112,38 @@ HTTPS·운영 env의 Redis 제한 시간·Firefox·Safari는 이 결과로 주�
 [합성] 근거: `N` 첫 로딩 503 묶음(503 → `unconfirmed`·토큰 없음, 다시 시도 또 503 → 그대로 비로그인·`unconfirmed`, 복구 뒤 다시 시도 → 복원·안내 해제,
 다른 탭 로그아웃 → `ended-elsewhere`, 다른 탭 불명확 → 요청 없이 `reauth-required`, 알림을 못 받아도 `다시 시도`는 요청 없이 차단),
 `S` 토큰을 가진 탭의 503 → `held`·토큰 유지, `tests/sessionNoticeView.test.mjs`(문구에 '유지' 단정 없음, `isLoginUnconfirmed` 경계).
-화면 컴포넌트의 렌더링 자동 테스트와 수정 뒤 실제 브라우저 확인은 없다.
+이 단락을 쓴 시점(`41222bb`)에는 화면 컴포넌트의 렌더링 자동 테스트와 수정 뒤 브라우저 확인이 없었다. 아래 "첫 로딩 503 화면 검증"에서 둘 다 했다(실제 BE·Redis는 아님).
+
+## 첫 로딩 503 화면 검증 (`41222bb` 검토, 2026-12-04 KST, 브라우저 12:29–12:34)
+
+503은 모두 **개발용 인증 mock(테스트 대역)** 이 낸 것이다. 실제 BE·Redis 중단·HTTPS가 아니며, 회전 이후 장애(`AUTH_REFRESH_OUTCOME_UNKNOWN`)와 운영 HTTPS는 이 검증으로 주장하지 않는다.
+
+**[합성] 화면 렌더링 테스트** `tests/loginUnconfirmedRender.test.mjs`(5개): 실제 `App.vue`·`SessionNotice`·`NotificationsView`·`PasswordChangeView`를 Vite SSR로 렌더링하고,
+`@/auth/appSession` 자리(`tests/helpers/testAppSession.js`)에 실제 `session.js` 탭을 인증 mock(HTTP)에 연결해 꽂는다. 다시 시도는 버튼과 같은 `authSession.refresh()`를 직접 부른다.
+
+- 첫 로딩 503: 알림·비밀번호 변경 화면에 공통 안내 "서버 문제로 로그인 상태를 확인하지 못했습니다…"와 본문 `login-unconfirmed`, `다시 시도` 두 개·`로그인으로 이동`. "로그인이 필요합니다"·"그대로 유지"·변경 양식 없음, 머리글 `로그인`·`회원가입`(로그아웃 없음).
+- 다시 시도 또 503 → 같은 화면. 복구 뒤 다시 시도 → 안내 해제, 변경 양식, 머리글 `로그아웃`.
+- 다른 탭 로그아웃 → "다른 탭에서 로그인이 종료되어…" + `login-required`. 다른 탭 불명확(503 HTML) → "…로그인 유지를 멈췄습니다. 다시 로그인해 주세요." + 로그인 필요.
+- 토큰을 가진 탭의 503(만료 뒤 재발급 503) → "이 탭의 로그인은 그대로 두었습니다" 안내, 확인 실패 상태 아님, 변경 양식·머리글 `로그아웃` 유지.
+- 변이 확인: `session.js`에서 `session`을 항상 `'held'`로 바꾸면 5개 중 2개가 실패했다(되돌림).
+- `ProfileView`는 `onMounted`에서 소스를 읽기 전까지 로딩만 그려 SSR로는 확인하지 않았다(아래 브라우저 확인으로 대신).
+
+**[격리 브라우저] mock 개발 서버**: 이 worktree의 `VITE_USE_MOCK=true vite --port 5397 --strictPort --host 127.0.0.1`(로컬 HTTP) + Orca 내장 브라우저 탭 둘(같은 쿠키 저장소), mock 합성 계정.
+503·만료·제한 시간 초과는 `/__mock-auth/control`(`refresh-503`, `expire-access`, `refresh-timeout`)로 주입했다. 확인 뒤 서버를 끄고 탭을 닫았다.
+
+| 상황 | 화면 (탭 본문 텍스트·`data-state`로 확인) | mock 기록 |
+| --- | --- | --- |
+| 로그인 뒤 `/notifications` 새로고침, 첫 재발급 503 | 머리글 `로그인`·`회원가입`, unconfirmed 안내 + `다시 시도`·`닫기`, 본문 "로그인 상태를 확인하지 못했습니다" + `다시 시도`·`로그인으로 이동`(`login-unconfirmed`). "로그인이 필요합니다" 없음 | A-5 503 `AUTH_STATE_UNAVAILABLE` 1회, 알림 API 요청 없음 |
+| 같은 탭에서 앱 내 이동: `/profile`, `/profile/password` | 두 화면 모두 같은 안내 + `login-unconfirmed`. 프로필 내용·변경 양식 없음 | 추가 요청 없음(`me` 0) |
+| 다시 시도, 서버는 여전히 503 | 같은 화면 유지 | A-5 503 1회 |
+| 다른 탭을 열어 복원(200) | 탭 1은 요청 없이 안내 유지 | A-5 200 1회(탭 2) |
+| 탭 1 다시 시도(복구) | 안내 해제, 머리글 `로그아웃`, 내 프로필 표시 | A-5 200, `REUSED` 없음 |
+| 탭 1 첫 로딩 503 상태에서 탭 2 로그아웃 | 탭 1 "다른 탭에서 로그인이 종료되어 이 탭도 로그아웃되었습니다." + 로그인 필요 | A-6 1회 |
+| 탭 1 첫 로딩 503 상태에서 탭 2 재발급 제한 시간 초과(응답 유실) | 탭 1 "로그인 상태를 확인하지 못해 보안을 위해 로그인 유지를 멈췄습니다. 다시 로그인해 주세요." + 로그인 필요 | 탭 1은 재발급을 보내지 않음 |
+| 기존 인증 탭: access 만료 → 프로필 진입 → 재발급 503 | 머리글 `로그아웃` 유지, "…이 탭의 로그인은 그대로 두었습니다…" 안내, 본문은 공통 오류 "…로그인 상태는 그대로 유지됩니다" + `다시 시도` | `me` 401 → A-5 503 |
+| 그 탭의 안내 `다시 시도`(복구) | 안내 해제. 본문 오류는 남고 본문 `다시 시도`로 프로필이 열린다(수정 범위 밖의 기존 동작) | A-5 200 |
+
+결함은 찾지 못해 코드는 고치지 않았다.
 
 ## 선행 W07(SCRUM-21) 근거의 시점과 범위
 
@@ -140,6 +171,8 @@ W07 근거는 가입 계약의 것이며 SCRUM-23의 세션 동작(여러 탭, �
 | `NODE_ENV=development VITE_USE_MOCK=true npm run build` → `npm run check:build` | 통과 |
 
 첫 로딩 503 안내 수정 뒤(Windows, Node 26.13.1): `node --test --test-concurrency=1` 642 통과·실패 0, `npm run build` → `npm run check:build` 통과(25 files).
+첫 로딩 503 화면 검증 뒤(같은 환경): `node --test --test-concurrency=1 "tests/**/*.test.mjs"` 647 통과·실패 0, PowerShell에서 `npm run build` → `npm run check:build` 통과(25 files).
+Git Bash에서는 `npm run build`가 출력 없이 종료 코드 1을 냈으나 같은 셸의 `npx vite build`는 통과해 셸 환경 문제로 보고 따로 다루지 않았다.
 기본 병렬 `npm test`는 641 통과·1 실패였다: 빌드를 실행하는 테스트 둘이 동시에 돌아 Vite의 "Found another Vite build process" 잠금으로 실패한다.
 수정 전 `9c40ffa` 사본에서도 다른 빌드 테스트가 같은 이유로 실패해(636/637) 이 수정과 무관한 기존 경합이며, 이번에는 고치지 않았다.
 
@@ -150,7 +183,7 @@ W07 근거는 가입 계약의 것이며 SCRUM-23의 세션 동작(여러 탭, �
 ## 남은 조건
 
 - 배포 HTTPS에서 만료 후 재전송, 두 탭 동시 만료, 503 유지, 타임아웃 재로그인, 다중 탭 로그아웃 확인 (Secure 쿠키, 운영 access 30분 포함).
-- BE `3fb6d15`(2초 제한)의 실제 jar·Redis 중단·브라우저 확인은 로컬 HTTP에서 했다(위 "격리 실제 BE + Redis 중단 브라우저 확인"). 남은 것: 회전 이후 장애(중계 주입), 수정한 첫 로딩 503 안내("첫 로딩 503 안내 수정")의 실제 BE·브라우저 재확인, 운영 env의 제한 시간 값.
+- BE `3fb6d15`(2초 제한)의 실제 jar·Redis 중단·브라우저 확인은 로컬 HTTP에서 했다(위 "격리 실제 BE + Redis 중단 브라우저 확인"). 남은 것: 회전 이후 장애(중계 주입), 수정한 첫 로딩 503 안내의 실제 BE·Redis 중단 재확인(mock 개발 서버 + 브라우저 확인은 "첫 로딩 503 화면 검증"), 운영 env의 제한 시간 값.
 - 다중 탭 안내 수정과 이 문서의 첫 판은 FE PR #34(head `e312629`)로 2026-12-04 10:35 KST `dev`에 병합됐다(병합 커밋 `60da7d6`). PR CI `build`와 병합 뒤 `dev` push의 Frontend CI(run 47244806744)가 통과했고, PR에 승인 리뷰 기록은 없다. `main`(`0f6e565`)에는 아직 없다.
 - PR #34 뒤의 커밋 `7aac4f9`는 `tests/codelessUnauthorized.test.mjs`에 재발급 503 분류 테스트 4개를 더했다(problem+json `AUTH_STATE_UNAVAILABLE`만 세션 유지, `AUTH_REFRESH_OUTCOME_UNKNOWN`·problem이 아닌 code·code 없는 503은 회전 여부 불명확). 같은 커밋은 위 "재검증 시도"에 실제 BE·Redis 중단·브라우저 재검증을 시작하지 않은 사실을 기록했다. 이 커밋과 이후 문서 정정의 푸시·병합·CI 결과는 이 문서가 아니라 git·PR 기록으로 확인한다.
 - 팀 확인: `AUTH_STATE_UNAVAILABLE`을 "회전 전" 보장으로 보는 것. BE `58fdcb9` 코드는 조회 실패와 회전 명령 뒤 실패(`AUTH_REFRESH_OUTCOME_UNKNOWN`)를 나눈다.
