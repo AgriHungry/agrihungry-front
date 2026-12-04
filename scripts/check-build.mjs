@@ -69,6 +69,10 @@ const forbidden = [
   // SCRUM-76 개발 전용 /api 프록시 (개발 서버 설정만, 번들에는 없어야 함)
   { pattern: 'AGRIHUNGRY_DEV_API_PROXY_TARGET', reason: '개발 프록시 설정 이름이 번들에 포함됨' },
   { pattern: '[dev api proxy]', reason: '개발 프록시 코드가 번들에 포함됨' },
+  // SCRUM-77 개발 서버 전용 합성 가격 시연 (설정 이름·합성 출처 값·화면 문구)
+  { pattern: 'AGRIHUNGRY_DEV_SYNTHETIC_PRICE', reason: '합성 가격 시연 설정 이름이 번들에 포함됨' },
+  { pattern: 'SYNTHETIC', reason: '합성 가격 출처를 받는 코드가 번들에 포함됨' },
+  { pattern: '합성 시험', reason: '합성 가격 시연 화면 문구가 번들에 포함됨' },
 ]
 for (const { pattern, reason } of forbidden) {
   if (bundle.includes(pattern)) failures.push(`${reason}: "${pattern}"`)

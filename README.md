@@ -40,9 +40,11 @@ npm run dev                # http://localhost:5173
 | `VITE_API_BASE_URL` | `/api/v1` | 백엔드 HTTP 기본 경로 (API 명세 v2) |
 | `VITE_USE_MOCK` | `true` (예시) | 개발 mock 진입점 사용 여부. `.env`가 없으면 off |
 | `VITE_PRICE_API` | 비어 있음(꺼짐) | `live`이면 홈·가격 화면이 실제 가격·관련 글 API(I-0~I-4, P-1)를 호출 (SCRUM-47). 개발 서버에서 `VITE_USE_MOCK=true`이면 mock이 우선 |
+| `VITE_NOTIFICATION_STREAM` | 비어 있음(켜짐) | 알림 SSE(N-5, SCRUM-74). `off`면 연결하지 않고 미읽음 수 폴링만. 개발 서버에서 `VITE_USE_MOCK=true`이면 연결하지 않음. [알림 SSE](docs/scrum74-notification-sse.md) |
 | `VITE_SIGNUP_EFFECTIVE_DATE` | 비어 있음(시행 전) | 가입 문서 v1을 공개 배포한 KST 날짜 (SCRUM-21). 잘못된 값·원문 작성일 이전은 빌드 실패 |
 | `VITE_SIGNUP_DOCUMENT_VERSION`, `VITE_SIGNUP_TERMS_URL`, `VITE_SIGNUP_PRIVACY_URL` | 비어 있음(꺼짐) | 가입 문서 버전 기록 연결 (SCRUM-21). 셋 다 설정해야 켜지고 일부·위험한 URL, 시행일이 없거나 시행일 전인 저장소 문서는 빌드 실패. BE 확인·설정 뒤에만 설정. [가입 문서 동의 연결](docs/signup-document-consent.md) |
 | `AGRIHUNGRY_DEV_API_PROXY_TARGET` | 비어 있음(꺼짐) | 개발 서버 전용 `/api` 프록시 대상 로컬 BE origin. `VITE_` 값이 아니라 번들에 들어가지 않음 (아래 "로컬 BE 연결") |
+| `AGRIHUNGRY_DEV_SYNTHETIC_PRICE` | 비어 있음(꺼짐) | 개발 서버 전용 합성 가격 시연(SCRUM-77). `true`는 `VITE_PRICE_API=live`·mock off·로컬 프록시와 함께만 허용. `build`·`preview`는 읽지 않음. [합성 가격의 로컬 시연](docs/synthetic-price-local-demo.md) |
 
 mock 진입점(`/dev/mock-states`) 동작:
 
@@ -272,6 +274,9 @@ API 명세 v2 I-0~I-4·P-1 응답 모양(KAMIS 일별 **소매가**, `regionCode
 `VITE_USE_MOCK=false`, `VITE_PRICE_API=live`, `AGRIHUNGRY_DEV_API_PROXY_TARGET=http://localhost:8080`으로 `npm run dev`를 실행합니다.
 BE에 해당 경로가 없으면 각 영역에 404 오류 화면이 나옵니다. 예측(I-4)은 SCRUM-48 범위라 계약 검사를 하지 않습니다.
 
+BE의 일회용 합성 가격 서버(`source=SYNTHETIC`)는 위 live 모드에서 거부됩니다. 로컬 개발 서버에서 합성 표시와 함께 보려면
+[합성 가격의 로컬 시연](docs/synthetic-price-local-demo.md)(SCRUM-77)을 따릅니다.
+
 ## 게시판 화면 (SCRUM-31)
 
 BE `PostController`·`PostRequestParser`·`PostResponses`(P-1·P-2·P-4·P-5·P-6) 모양에 맞춘 화면입니다. 이미지 첨부·좋아요·댓글은 아래 "이미지·좋아요·댓글 (SCRUM-35)"에서 다룹니다. 조회수 증가는 범위 밖입니다.
@@ -438,11 +443,14 @@ const { status, data, error, retry } = useAsyncData(() => fetchSomething())
 
 ## 인증 (SCRUM-23)
 
-API 명세 v2 §1(A-1~A-6)과 "FE 재발급 기준안"을 **개발용 mock으로만** 구현·검증했습니다. 실제 백엔드(W07/W08)·쿠키·Redis 연동은 확인하지 않았고, Jira 완료 조건도 아닙니다.
+API 명세 v2 §1(A-1~A-6)과 "FE 재발급 기준안"을 구현했습니다. 자동 테스트는 개발용 mock과 브라우저 대역을 씁니다. 실제 백엔드·쿠키·Redis 확인의 범위
+(격리 로컬 HTTP, 배포 HTTPS)와 남은 조건은 [SCRUM-23 인증 인수 근거](docs/scrum23-auth-acceptance.md)에 구분해 적었습니다. 이 문서는 Jira 완료 판정이 아닙니다.
 
 - `src/auth/session.js` — 세션 상태. access token은 모듈 클로저(메모리)에만 두고 상태·URL·브라우저 저장소·로그에 남기지 않습니다.
   refresh는 HttpOnly 쿠키로만 오가며 JS가 읽지 않습니다(`credentials: 'include'`). A-5/A-6은 `Content-Type: application/json` + `{}`.
 - 첫 로딩에 공통 재발급(A-5) 1회. 쿠키가 없을 때의 401은 안내 없이 비로그인. 첫 로딩의 회전 여부 불명확은 "확인하지 못했습니다" 안내만(재로그인 강요 없음).
+- 세션 안내는 탭의 실제 상태를 따릅니다. 토큰 없이 쿠키의 세션을 다시 얻은 탭은 이전 로그아웃·종료 안내를 지웁니다. 첫 로딩이 503이라 `다시 시도`를
+  기다리는 탭은 다른 탭의 종료·불명확 알림이 오면 그 안내로 바꾸고, 표식 때문에 요청할 수 없으면 `다시 시도`가 재로그인 안내를 보여줍니다.
 - 로그인(A-4)도 잠금 안에서 실행해 다른 탭의 재발급과 쿠키 갱신이 엇갈리지 않게 하고, `session-started`(토큰 없음, 로그인 순번만)를 알립니다.
   비로그인 탭은 새 쿠키로 세션을 가져오고, 이전 세션 토큰을 가진 탭은 그 로그인을 끝냅니다(다른 계정 상태를 이어 쓰지 않음).
   그 로그인 뒤의 쿠키로 이미 세션을 얻은 탭은 늦게 도착한 알림을 무시합니다(localStorage `agrihungry-auth-login-seq`, 잠금 안에서만 증가하는 정수).
@@ -533,6 +541,8 @@ refresh는 `HttpOnly; SameSite=Lax; Path=/api/v1/auth` mock 쿠키입니다. 이
 - 가입 문서: v1 원문은 2026-12-04 작성(원문을 직접 검토·승인한 기록은 없음). 공개 배포·시행일·가입 화면 연결·운영 저장 대조는 남아 있고, 처리 위탁·국외 이전·파기 절차 등은 미확인 ([릴리스 순서](docs/signup-document-consent.md#릴리스-순서-이-변경에서는-실행하지-않음))
 - 비밀번호 조합·최대 길이(41-5 인코더 정책): 회원가입 화면은 10자 이상만 확인 (M-5 화면은 D03의 72바이트 상한도 확인)
 - "회전을 시작하지 않았음을 보장하는 503"의 식별 방법: 현재는 서버가 만든 problem+json `AUTH_STATE_UNAVAILABLE`을 그 보장으로 간주
+  (BE dev `58fdcb9` 코드는 조회 실패를 이 코드로, 회전 명령 뒤의 실패를 `AUTH_REFRESH_OUTCOME_UNKNOWN`으로 나눕니다. 팀 확정 기록은 아닙니다)
+- BE의 Redis 명령 제한 시간: 격리 BE에서 Redis를 멈추면 재발급 503은 약 60초 뒤에 옵니다. FE 제한 시간(8초)이 먼저 지나 재로그인 안내가 됩니다
 - A-6이 만료된 access + 유효 refresh 쿠키에서 204를 주는지(가안). FE는 `AUTH_TOKEN_EXPIRED`면 쿠키만으로 1회 재시도, 401 `AUTH_UNAUTHORIZED`/`AUTH_REFRESH_REUSED`는 종료, 그 외 401은 실패로 표시
 - 같은 브라우저에서 다른 탭이 새로 로그인했을 때 기존 탭 처리(현재: 이전 로그인 종료 안내)
 - 운영 도메인·쿠키 속성(Secure, Path), 허용 Origin
@@ -549,7 +559,7 @@ refresh는 `HttpOnly; SameSite=Lax; Path=/api/v1/auth` mock 쿠키입니다. 이
 - Web Locks가 거부된 탭의 잠금 없는 로그인·로그아웃은 잠금을 쓰는 다른 탭의 재발급과 직렬화되지 않습니다. 잠금 없는 로그인은 표식을 지우지 않고
   순번 없이 `session-started`를 보내므로 다른 탭은 이전 세션을 끝냅니다(fail closed).
 - access 만료 전 선제 재발급은 하지 않습니다(명세: `AUTH_TOKEN_EXPIRED`에서만 진입).
-- 실제 백엔드·브라우저 쿠키 정책(SameSite, Secure, CORS credentials)은 W07/W08 연동 시 확인해야 합니다. M-5도 mock으로만 확인했습니다.
+- 배포 HTTPS에서는 가입·로그인·새로고침 재발급·로그아웃만 확인 기록이 있습니다. 여러 탭, 만료 후 재전송, 503, 타임아웃은 배포 환경에서 확인하지 않았습니다.
 - 다른 탭의 새 로그인 알림이 도착하기 전의 이전 세션 탭은 재발급·M-5·명시적 로그아웃을 보내지 않습니다(SCRUM-28). 다만 아래는 막지 않습니다.
   - 순번 없이 로그인한 탭(Web Locks 없음·거부, localStorage 불가)의 로그아웃은 대조할 근거가 없어 기존대로 보냅니다(잠금을 기다리는 사이
     세션이 끝난 경우는 제외). 이때 access가 유효하지 않으면 BE는 공유 쿠키의 세션을 폐기합니다.
@@ -566,6 +576,6 @@ refresh는 `HttpOnly; SameSite=Lax; Path=/api/v1/auth` mock 쿠키입니다. 이
 
 ## 범위 밖 (후속 작업)
 
-- SCRUM-23 실제 연동: 백엔드 A-1~A-6(W07/W08), 쿠키 속성·CORS, Redis 세션 동작 확인과 팀 확인 항목 반영 (W05 SCRUM-19·W06 SCRUM-20 승인 대기)
+- SCRUM-23 남은 인수: 배포 HTTPS의 실패·다중 탭 경로, 팀 확인 항목 ([인증 인수 근거](docs/scrum23-auth-acceptance.md#남은-조건))
 - 소셜 가입·로그인, 비밀번호 재설정, 탈퇴 화면 (W14)
 - 기능군별 실제 API 목록 화면과 확정 디자인

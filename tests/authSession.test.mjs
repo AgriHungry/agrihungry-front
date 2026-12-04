@@ -3,7 +3,7 @@ import { after, afterEach, before, beforeEach, describe, it } from 'node:test'
 import { ApiError, isAbortError } from '../src/api/ApiError.js'
 import { createHttpClient } from '../src/api/httpClient.js'
 import { createAuthFetch } from '../src/auth/authFetch.js'
-import { createAuthSession, LOGIN_SEQ_KEY, REFRESH_BARRIER_KEY } from '../src/auth/session.js'
+import { createAuthSession, isLoginUnconfirmed, LOGIN_SEQ_KEY, REFRESH_BARRIER_KEY } from '../src/auth/session.js'
 import { MOCK_ACCOUNT, MOCK_ACCOUNT_2, REFRESH_COOKIE } from '../mock-server/authMock.js'
 import { createBrowser, createChannelHub, createLockManager, createMemoryStorage, createTab, delay, flushChannelDeliveries, settleAuthHarness, startMockServer } from './helpers/authHarness.mjs'
 
@@ -185,6 +185,36 @@ describe('AUTH_TOKEN_EXPIRED 재발급과 원 요청 재전송', () => {
     assert.equal(server.counters().refresh, before)
     assert.equal(tabs[0].session.getState().status, 'anonymous')
     assert.equal(tabs[0].session.getAccessToken(), null)
+  })
+
+  it('재발급 뒤의 재전송이 401 AUTH_UNAUTHORIZED면 더 반복하지 않고 두 탭의 세션을 끝낸다', async () => {
+    const browser = createBrowser(server.origin)
+    const hub = createChannelHub()
+    const locks = createLockManager()
+    // 재발급이 성공한 직후, 재전송이 도착하기 전에 서버 세션이 폐기된 경우를 만든다
+    let revokeAfterRefresh = false
+    const fetchThenRevoke = async (input, init) => {
+      const response = await browser.fetch(input, init)
+      if (revokeAfterRefresh && String(input).endsWith('/auth/refresh')) server.control('revoke-all')
+      return response
+    }
+    const a = createTab({ ...browser, fetch: fetchThenRevoke }, { hub, locks })
+    const b = createTab(browser, { hub, locks })
+    await a.session.login(credentials)
+    await flushChannelDeliveries()
+    await b.session.initialize()
+    server.control('expire-access')
+    revokeAfterRefresh = true
+    const before = server.counters()
+    await assert.rejects(a.api.get('/members/me'), (e) => e.status === 401 && e.code === 'AUTH_UNAUTHORIZED')
+    await flushChannelDeliveries()
+    const after = server.counters()
+    assert.equal(after.refresh - before.refresh, 1)
+    assert.equal(after.me - before.me, 2) // 첫 시도 + 재전송 한 번
+    assert.equal(a.session.getState().status, 'anonymous')
+    assert.equal(a.session.getState().notice.cause, 'unauthorized')
+    assert.equal(b.session.getState().status, 'anonymous')
+    assert.equal(b.session.getState().notice.kind, 'ended-elsewhere')
   })
 
   it('토큰이 없으면 Authorization 없이 그대로 보내고, 호출자가 준 Authorization은 바꾸지 않는다', async () => {
@@ -416,7 +446,8 @@ describe('503과 회전 여부 불명확', () => {
     await assert.rejects(a.api.get('/members/me'), (e) => e.status === 503 && e.code === 'AUTH_STATE_UNAVAILABLE')
     assert.equal(a.session.getState().status, 'authenticated')
     assert.equal(a.session.getAccessToken(), token)
-    assert.deepEqual(a.session.getState().notice, { kind: 'refresh-unavailable', cause: 'unavailable', retry: 'refresh' })
+    assert.deepEqual(a.session.getState().notice, { kind: 'refresh-unavailable', cause: 'unavailable', retry: 'refresh', session: 'held' })
+    assert.equal(isLoginUnconfirmed(a.session.getState()), false, '토큰을 가진 탭은 확인 실패 화면으로 바꾸지 않는다')
     assert.equal((await a.api.get('/members/me')).email, MOCK_ACCOUNT.email)
     assert.equal(a.session.getState().notice, null)
   })

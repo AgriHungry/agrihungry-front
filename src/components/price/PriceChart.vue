@@ -26,6 +26,8 @@ const props = defineProps({
   currency: { type: String, default: 'KRW' },
   unit: { type: String, default: '' },
   label: { type: String, required: true },
+  /** 범례·툴팁의 관측 값 이름 */
+  observedLabel: { type: String, default: '실측' },
 })
 
 const summaryId = useId()
@@ -183,12 +185,12 @@ const hover = computed(() => {
       <p v-else class="price-chart__none">기간 안에 가격이 있는 날이 없어 선을 그릴 수 없습니다.</p>
       <div v-if="hover" class="price-chart__tooltip" :style="{ left: hover.left }" aria-hidden="true">
         <strong>{{ formatShortDate(hover.date) }}</strong>
-        <span v-if="hover.actual">실측 {{ hover.actual }}</span>
+        <span v-if="hover.actual">{{ observedLabel }} {{ hover.actual }}</span>
         <span v-if="hover.predicted">예측 {{ hover.predicted }}</span>
       </div>
     </div>
     <ul class="price-chart__legend" aria-hidden="true">
-      <li><span class="swatch swatch--line"></span>실측 ({{ unit }})</li>
+      <li><span class="swatch swatch--line"></span>{{ observedLabel }} ({{ unit }})</li>
       <li v-if="predictionPoints.length"><span class="swatch swatch--prediction"></span>예측</li>
       <li v-if="missingBands.length"><span class="swatch swatch--missing"></span>값 없음 (휴장·미거래·수집 실패·결측)</li>
     </ul>

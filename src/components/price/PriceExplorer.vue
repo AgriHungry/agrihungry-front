@@ -7,11 +7,11 @@ import ErrorState from '@/components/common/ErrorState.vue'
 import ApiErrorState from '@/components/common/ApiErrorState.vue'
 import { isApiError } from '@/api/ApiError'
 import {
+  DEFAULT_PRICE_WORDING,
   PRICE_PERIODS,
   formatChange,
   formatDate,
   formatPrice,
-  formatSourceLine,
   isPriceValue,
   statusLabel,
   toChartPoints,
@@ -33,6 +33,10 @@ const props = defineProps({
 const emit = defineEmits(['selection'])
 
 const ids = { region: useId(), item: useId(), period: useId() }
+// 값 이름·출처 표기. 합성 시연 소스(SCRUM-77)만 바꾼다. source가 바뀌면 key로 다시 만들어진다.
+const wording = props.source.wording ?? DEFAULT_PRICE_WORDING
+// 개발 mock의 표본 글만 상세 화면이 없다. 나머지 소스의 글은 BE에서 온다.
+const linkPostDetail = props.source.kind !== 'mock'
 const ex = usePriceExplorer(props.source.api, {
   initialRegion: props.initial.region ?? null,
   initialItemId: props.initial.itemId ?? null,
@@ -62,7 +66,7 @@ const predictions = computed(() =>
 )
 const unit = computed(() => currentSeries.value?.unit ?? ex.selectedItem.value?.unit ?? '')
 const chartLabel = computed(
-  () => `${regionName.value} ${ex.selectedItem.value?.name ?? ''} 소매가 (원/${unit.value})`,
+  () => `${regionName.value} ${ex.selectedItem.value?.name ?? ''} ${wording.price} (원/${unit.value})`,
 )
 const seriesLatest = computed(() => currentSeries.value?.latest ?? null)
 const itemLabel = (item) =>
@@ -134,7 +138,7 @@ const pricesLink = computed(() => ({
       <!-- 최신 가격 (I-2) -->
       <section class="price-section" aria-labelledby="latest-title">
         <div class="price-section__head">
-          <h2 id="latest-title" class="section-title">{{ regionName }} 최신 소매가</h2>
+          <h2 id="latest-title" class="section-title">{{ regionName }} 최신 {{ wording.price }}</h2>
           <RouterLink v-if="variant === 'home'" :to="pricesLink">가격 자세히 보기</RouterLink>
         </div>
         <AsyncContent
@@ -149,7 +153,7 @@ const pricesLink = computed(() => ({
           <template #default>
             <p class="price-source">
               <template v-if="latest?.baseDate">기준일 {{ formatDate(latest.baseDate) }} · </template>
-              {{ formatSourceLine(latest) }}
+              {{ wording.sourceLine(latest) }}
             </p>
             <p v-if="!latestRows.length" class="state-message" role="status">
               이 지역은 아직 수집된 가격이 없습니다.
@@ -167,7 +171,10 @@ const pricesLink = computed(() => ({
                     {{ row.item.name }} <small class="muted">{{ row.unit }}</small>
                   </span>
                   <span class="latest-row__price">
-                    <template v-if="isPriceValue(row.price)">{{ formatPrice(row.price, latest.currency) }}</template>
+                    <template v-if="isPriceValue(row.price)">
+                      <span v-if="wording.badge" class="status-badge">{{ wording.badge }}</span>
+                      {{ formatPrice(row.price, latest.currency) }}
+                    </template>
                     <span v-else class="status-badge">{{ statusLabel(row.status) }} · 값 없음</span>
                   </span>
                   <span
@@ -213,15 +220,23 @@ const pricesLink = computed(() => ({
         >
           <template #default="{ data }">
             <p v-if="variant === 'prices'" class="price-summary">
-              <span class="price-summary__label">최근 실측 ({{ formatDate(seriesLatest?.date) }})</span>
+              <span class="price-summary__label">최근 {{ wording.observed }} ({{ formatDate(seriesLatest?.date) }})</span>
+              <span v-if="wording.badge" class="status-badge">{{ wording.badge }}</span>
               <strong class="price-summary__value">
                 {{ isPriceValue(seriesLatest?.price) ? formatPrice(seriesLatest.price, currency) : `값 없음 · ${statusLabel(seriesLatest?.status)}` }}
               </strong>
               <span class="muted">/ {{ unit }} · {{ formatChange(seriesLatest?.changeAmount, seriesLatest?.changeRate, currency).text }}</span>
             </p>
-            <PriceChart :points="points" :predictions="predictions" :currency="currency" :unit="unit" :label="chartLabel" />
+            <PriceChart
+              :points="points"
+              :predictions="predictions"
+              :currency="currency"
+              :unit="unit"
+              :label="chartLabel"
+              :observed-label="wording.observed"
+            />
             <p class="price-source">
-              {{ formatDate(data.request.from) }} ~ {{ formatDate(data.request.to) }} · {{ formatSourceLine(data) }}
+              {{ formatDate(data.request.from) }} ~ {{ formatDate(data.request.to) }} · {{ wording.sourceLine(data) }}
             </p>
             <PriceTable :points="points" :predictions="predictions" :currency="currency" :caption="`${chartLabel} 일별 값`" />
           </template>
@@ -248,7 +263,7 @@ const pricesLink = computed(() => ({
         v-if="variant === 'prices' && ex.overview.status === 'success' && ex.itemId.value !== null"
         :title="`#${ex.selectedItem.value?.name ?? ''} 관련 글`"
         :state="ex.posts"
-        :link-detail="source.kind === 'live'"
+        :link-detail="linkPostDetail"
         @retry="ex.retryPosts"
       />
     </template>
@@ -258,7 +273,7 @@ const pricesLink = computed(() => ({
       v-if="variant === 'home'"
       title="커뮤니티 최근 글"
       :state="ex.posts"
-      :link-detail="source.kind === 'live'"
+      :link-detail="linkPostDetail"
       @retry="ex.retryPosts"
     />
   </div>
