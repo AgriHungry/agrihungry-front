@@ -1,0 +1,512 @@
+import assert from 'node:assert/strict'
+import { after, before, describe, it } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { createServer } from 'vite'
+import { effectScope } from 'vue'
+import { ApiError } from '../src/api/ApiError.js'
+import { createHttpClient } from '../src/api/httpClient.js'
+import { describePrediction, isPredictionUnavailable } from '../src/features/prices/predictionView.js'
+import { createPriceApi } from '../src/features/prices/priceApi.js'
+import { createPriceContractChecks, priceContractChecks, withPriceContract } from '../src/features/prices/priceContract.js'
+import { toChartPoints } from '../src/features/prices/priceFormat.js'
+import { usePriceExplorer } from '../src/features/prices/usePriceExplorer.js'
+import { createPriceMockServer } from '../src/mocks/price/priceMockServer.js'
+
+/**
+ * SCRUM-48: 예측(I-4) 계약 검사·상태 구분·조회 범위·차트와 표. 값은 전부 합성이며 실제 KAMIS 측정값·ML 산출물이 아니다.
+ * 응답 모양은 BE docs/price/price-read-api.md 8.2를 손으로 옮긴 것이고 실제 BE는 호출하지 않는다.
+ */
+
+const TODAY = '2026-11-29'
+const BASE_DATE = '2026-11-28'
+
+/** BE 8.2 응답 예(합성 값) */
+const response = (patch = {}) => ({
+  item: { itemId: 1, name: '합성배추' },
+  region: '9001',
+  unit: '1포기',
+  source: 'KAMIS',
+  priceType: 'RETAIL',
+  currency: 'KRW',
+  available: true,
+  baseDate: '2026-11-20',
+  generatedAt: '2026-11-20T09:30:00+09:00',
+  modelVersion: 'v1',
+  interval: 'DAY',
+  predictions: [{ date: '2026-11-21', price: 3900, lowerBound: null, upperBound: null }],
+  ...patch,
+})
+const noBatch = () =>
+  response({ available: false, baseDate: null, generatedAt: null, modelVersion: null, interval: null, predictions: [] })
+const outOfRange = () => response({ available: false, predictions: [] })
+const point = (date, price = 1000) => ({ date, price, lowerBound: null, upperBound: null })
+
+describe('I-4 계약 검사', () => {
+  const check = (body) => priceContractChecks.getPredictions(body)
+  const rejects = (body, label) =>
+    assert.throws(
+      () => check(body),
+      (e) => e instanceof ApiError && e.kind === 'parse' && e.code === 'CONTRACT_MISMATCH' && e.detail === null,
+      label,
+    )
+  const without = (key) => {
+    const body = response()
+    delete body[key]
+    return body
+  }
+
+  it('BE 8.2의 세 모양(예측 있음·배치 없음·기간에 점 없음)은 그대로 통과한다', () => {
+    for (const body of [response(), noBatch(), outOfRange()]) assert.equal(check(body), body)
+  })
+
+  it('배치 필드 generatedAt·modelVersion·interval은 null을 허용하고, 연속하지 않는 점·0원·소수 초 시각도 통과한다', () => {
+    const body = response({
+      generatedAt: null,
+      modelVersion: null,
+      interval: null,
+      predictions: [point('2026-11-21', 0), point('2026-12-18')],
+    })
+    assert.equal(check(body), body)
+    assert.ok(check(response({ generatedAt: '2026-11-20T09:30:00.123456+09:00' })))
+  })
+
+  it('lowerBound·upperBound에 값이 와도 거부하지 않는다 (그리지 않음은 차트 테스트)', () => {
+    assert.ok(check(response({ predictions: [{ date: '2026-11-21', price: 10, lowerBound: 1, upperBound: 99 }] })))
+  })
+
+  it('source·priceType·currency는 I-3과 같게 검사하고, 합성 계약은 SYNTHETIC만 받는다', () => {
+    for (const patch of [{ source: 'SYNTHETIC' }, { source: undefined }, { priceType: 'WHOLESALE' }, { currency: 'USD' }]) {
+      rejects(response(patch), JSON.stringify(patch))
+    }
+    const synthetic = createPriceContractChecks('SYNTHETIC')
+    assert.ok(synthetic.getPredictions(response({ source: 'SYNTHETIC' })))
+    assert.throws(() => synthetic.getPredictions(response()), (e) => e.code === 'CONTRACT_MISMATCH')
+  })
+
+  it('필수 필드가 없거나 타입이 다르면 거부한다', () => {
+    rejects(null)
+    rejects([])
+    for (const key of ['item', 'region', 'unit', 'available', 'predictions', 'baseDate', 'generatedAt', 'modelVersion', 'interval']) {
+      rejects(without(key), `missing ${key}`)
+    }
+    for (const patch of [
+      { item: { itemId: '1', name: '합성' } },
+      { item: { itemId: 1 } },
+      { region: 9001 },
+      { unit: '' },
+      { available: 'true' },
+      { predictions: null },
+      { baseDate: '2026/11/20' },
+      { baseDate: '2026-02-30' },
+      { generatedAt: 'yesterday' },
+      { modelVersion: 3 },
+      { interval: '' },
+    ]) {
+      rejects(response(patch), JSON.stringify(patch))
+    }
+  })
+
+  it('점의 날짜·가격이 잘못되면 거부한다', () => {
+    for (const bad of [
+      null,
+      { price: 1 },
+      point('2026-13-01'),
+      point('20261121'),
+      { date: '2026-11-21' },
+      point('2026-11-21', null),
+      point('2026-11-21', '3900'),
+      point('2026-11-21', 3900.5),
+      point('2026-11-21', -1),
+      point('2026-11-21', Number.NaN),
+    ]) {
+      rejects(response({ predictions: [bad] }), JSON.stringify(bad))
+    }
+  })
+
+  it('중복 날짜, available과 점의 불일치, 기준일 없는 예측은 계약 위반이다', () => {
+    rejects(response({ predictions: [point('2026-11-21', 1), point('2026-11-21', 2)] }), 'duplicate')
+    rejects(response({ predictions: [] }), 'available without points')
+    rejects(response({ available: false }), 'unavailable with points')
+    rejects(response({ baseDate: null }), 'available without baseDate')
+  })
+})
+
+const section = (status, data = null, error = null) => ({ status, data, error })
+const SERIES = { unit: '1포기', currency: 'KRW' }
+const context = { series: SERIES, seriesStatus: 'success', today: TODAY }
+const request = { from: '2026-09-01', to: '2027-11-29' }
+const httpError = (status, code) => new ApiError({ kind: 'http', status, code, detail: 'server-internal-detail' })
+const noInternalWords = (view) => assert.doesNotMatch(`${view.title} ${view.message}`, /게이트|배치|라벨|server-internal|PRICE_API/)
+
+describe('예측 상태 구분', () => {
+  it('예측 있음: 기준일·대상 기간·모델을 알리고 점을 날짜순으로 넘긴다', () => {
+    const data = { ...response({ predictions: [point('2026-12-18', 2), point('2026-11-21', 1)] }), request }
+    const view = describePrediction(section('success', data), context)
+    assert.equal(view.kind, 'available')
+    assert.equal(view.retryable, false)
+    assert.match(view.message, /기준일 2026\.11\.20/)
+    assert.match(view.message, /예측 대상 2026\.11\.21 ~ 2026\.12\.18 \(2건\)/)
+    assert.match(view.message, /모델 v1/)
+    assert.match(view.message, /오늘까지의 날짜에 대한 예측 1건/)
+    assert.deepEqual(view.points, [{ date: '2026-11-21', price: 1 }, { date: '2026-12-18', price: 2 }])
+    noInternalWords(view)
+  })
+
+  it('모델 버전이 null이면 미상, 지난 대상일이 없으면 그 안내를 뺀다', () => {
+    const data = response({ modelVersion: null, predictions: [point('2026-12-18')] })
+    const view = describePrediction(section('success', data), context)
+    assert.match(view.message, /모델 미상/)
+    assert.doesNotMatch(view.message, /오늘까지의/)
+  })
+
+  it('결과 없음(baseDate null)은 아직 제공되지 않음', () => {
+    const view = describePrediction(section('empty', { ...noBatch(), request }), context)
+    assert.equal(view.kind, 'none')
+    assert.match(view.message, /아직 제공되지 않습니다/)
+    assert.equal(view.retryable, false)
+    assert.deepEqual(view.points, [])
+    noInternalWords(view)
+  })
+
+  it('선택 기간에 점 없음(baseDate 있음)은 기준일과 조회 범위를 알린다', () => {
+    const view = describePrediction(section('empty', { ...outOfRange(), request }), context)
+    assert.equal(view.kind, 'outOfRange')
+    assert.match(view.title, /선택한 기간에는 예측이 없습니다/)
+    assert.match(view.message, /기준일은 2026\.11\.20/)
+    assert.match(view.message, /2026\.09\.01 ~ 2027\.11\.29/)
+    noInternalWords(view)
+  })
+
+  it('503 PRICE_API_UNAVAILABLE은 현재 제공되지 않음이고 재시도를 권하지 않는다', () => {
+    const view = describePrediction(section('error', null, httpError(503, 'PRICE_API_UNAVAILABLE')), context)
+    assert.equal(view.kind, 'unavailable')
+    assert.match(view.title, /현재 제공되지 않습니다/)
+    assert.equal(view.retryable, false)
+    noInternalWords(view)
+  })
+
+  it('네트워크·5xx·다른 503·계약 위반·알 수 없는 오류는 재시도할 수 있는 오류다', () => {
+    for (const error of [
+      new ApiError({ kind: 'network' }),
+      httpError(500, null),
+      httpError(502, null),
+      httpError(503, null),
+      httpError(503, 'AUTH_STATE_UNAVAILABLE'),
+      new ApiError({ kind: 'parse', status: 200, code: 'CONTRACT_MISMATCH' }),
+      new Error('boom'),
+    ]) {
+      assert.equal(isPredictionUnavailable(error), false)
+      const view = describePrediction(section('error', null, error), context)
+      assert.equal(view.kind, 'error', error.message)
+      assert.equal(view.retryable, true, error.message)
+      noInternalWords(view)
+    }
+  })
+
+  it('400·404 계열은 I-3의 공통 처리처럼 재시도 없이 안내한다', () => {
+    for (const [status, code, text] of [
+      [400, 'INVALID_INPUT', /입력 값을 확인/],
+      [404, 'ITEM_NOT_AVAILABLE_IN_REGION', /접근할 수 없는 정보/],
+      [404, 'REGION_NOT_FOUND', /접근할 수 없는 정보/],
+    ]) {
+      const view = describePrediction(section('error', null, httpError(status, code)), context)
+      assert.equal(view.kind, 'error')
+      assert.equal(view.retryable, false, code)
+      assert.match(view.message, text)
+      noInternalWords(view)
+    }
+  })
+
+  it('단위·통화가 실측과 다르면 점을 넘기지 않고 안내한다 (기간 가격이 비어 있어도)', () => {
+    for (const series of [{ unit: '10kg', currency: 'KRW' }, { unit: '1포기', currency: 'USD' }]) {
+      for (const seriesStatus of ['success', 'empty']) {
+        const view = describePrediction(section('success', response()), { ...context, series, seriesStatus })
+        assert.equal(view.kind, 'mismatch')
+        assert.deepEqual(view.points, [])
+        assert.match(view.message, /단위나 통화/)
+        noInternalWords(view)
+      }
+    }
+  })
+
+  it('기간 가격이 아직 없거나 비었으면 단위를 확인할 수 없으므로 점을 넘기지 않고 기준일은 알린다', () => {
+    for (const [series, seriesStatus] of [[null, 'loading'], [null, 'error'], [SERIES, 'empty']]) {
+      const view = describePrediction(section('success', response()), { ...context, series, seriesStatus })
+      assert.equal(view.kind, 'waiting', seriesStatus)
+      assert.match(view.message, /기준일 2026\.11\.20/)
+      assert.deepEqual(view.points, [])
+      assert.doesNotMatch(view.message, /점선|빈 원/)
+    }
+  })
+
+  it('idle·loading', () => {
+    assert.equal(describePrediction(section('idle'), context).kind, 'idle')
+    assert.equal(describePrediction(section('loading'), context).kind, 'loading')
+  })
+})
+
+const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms))
+async function settled(ex, timeout = 3000) {
+  const start = Date.now()
+  const busy = () => [ex.regions, ex.overview, ex.series, ex.prediction, ex.posts].some((s) => s.status === 'loading')
+  await tick()
+  while (busy()) {
+    if (Date.now() - start > timeout) throw new Error('timeout')
+    await tick(5)
+  }
+}
+
+/** mock 서버 + 실제 계약 검사 + 화면 상태 */
+async function explore(scenario) {
+  const server = createPriceMockServer({ scenario, baseDate: BASE_DATE })
+  const api = withPriceContract(createPriceApi(createHttpClient({ fetch: server.fetch })))
+  const scope = effectScope()
+  const ex = scope.run(() => usePriceExplorer(api, { today: TODAY, immediate: false }))
+  ex.start()
+  await settled(ex)
+  const predictionCalls = () => server.log.filter((e) => e.path.endsWith('/price-predictions'))
+  const view = () => describePrediction(ex.prediction, { series: ex.series.data, seriesStatus: ex.series.status, today: TODAY })
+  return { server, ex, scope, view, predictionCalls }
+}
+
+describe('I-4 조회 범위 (FE 선택)', () => {
+  it('선택한 실측 기간의 시작일부터 오늘+그 기간의 일수까지를 from·to로 함께 보낸다', async () => {
+    const { ex, scope, predictionCalls } = await explore('prediction')
+    assert.deepEqual(predictionCalls()[0].query, { itemId: '1', region: '3211', from: '2026-09-01', to: '2027-02-27' })
+    ex.selectPeriod('1y')
+    await settled(ex)
+    assert.equal(predictionCalls().length, 2)
+    assert.deepEqual(predictionCalls()[1].query, { itemId: '1', region: '3211', from: '2025-11-30', to: '2027-11-29' })
+    assert.equal(ex.prediction.status, 'success')
+    ex.selectPeriod('1m')
+    await settled(ex)
+    // 가장 짧은 기간도 오늘+30일이라 ML 오프라인 산출물의 최대 28일 뒤 점이 범위에 든다
+    assert.deepEqual(predictionCalls()[2].query, { itemId: '1', region: '3211', from: '2026-10-31', to: '2026-12-29' })
+    assert.equal(ex.prediction.data.predictions.at(-1).date, '2026-12-29')
+    scope.stop()
+  })
+
+  it('지난 대상일의 점도 선택 기간 안이면 받고, 기간 밖의 오래된 예측은 "선택 기간에 없음"이 된다', async () => {
+    const sparse = await explore('prediction-sparse')
+    assert.deepEqual(sparse.view().points.map((p) => p.date), ['2026-11-15', '2026-11-21', '2026-11-28', '2026-12-12'])
+    sparse.scope.stop()
+    const old = await explore('prediction-old')
+    assert.equal(old.ex.prediction.status, 'empty')
+    assert.equal(old.view().kind, 'outOfRange')
+    assert.match(old.view().message, /2024\.09\.19/)
+    old.scope.stop()
+  })
+})
+
+describe('mock 시나리오 → 화면 상태', () => {
+  for (const [scenario, kind] of [
+    ['normal', 'none'],
+    ['prediction', 'available'],
+    ['prediction-sparse', 'available'],
+    ['prediction-old', 'outOfRange'],
+    ['prediction-unit', 'mismatch'],
+    ['prediction-unavailable', 'unavailable'],
+    ['prediction-error', 'error'],
+  ]) {
+    it(`${scenario} → ${kind}, 실측 화면은 정상`, async () => {
+      const { ex, scope, view } = await explore(scenario)
+      assert.equal(view().kind, kind)
+      assert.equal(ex.overview.status, 'success')
+      assert.equal(ex.series.status, 'success')
+      assert.ok(ex.series.data.prices.length > 0)
+      assert.equal(ex.posts.status, 'success')
+      scope.stop()
+    })
+  }
+
+  it('I-4만 503이면 실측은 그대로이고, 기간을 바꿔도 예측은 다시 묻지 않는다. 품목을 바꾸면 다시 확인한다', async () => {
+    const { ex, scope, view, predictionCalls } = await explore('prediction-unavailable')
+    assert.equal(predictionCalls().length, 1)
+    ex.selectPeriod('1m')
+    await settled(ex)
+    assert.equal(ex.series.status, 'success')
+    assert.equal(ex.series.data.request.from, '2026-10-31')
+    assert.equal(predictionCalls().length, 1)
+    assert.equal(view().kind, 'unavailable')
+    ex.selectItem(2)
+    await settled(ex)
+    assert.equal(predictionCalls().length, 2)
+    scope.stop()
+  })
+
+  it('일반 오류는 다시 확인하면 예측만 다시 요청한다', async () => {
+    const { server, ex, scope, predictionCalls } = await explore('prediction-error')
+    const before = server.log.length
+    ex.retryPrediction()
+    await settled(ex)
+    assert.equal(predictionCalls().length, 2)
+    assert.equal(server.log.length, before + 1)
+    scope.stop()
+  })
+
+  it('계약을 어긴 예측 응답은 예측만 오류이고 실측은 유지된다', async () => {
+    const server = createPriceMockServer({ scenario: 'prediction', baseDate: BASE_DATE })
+    const raw = createPriceApi(createHttpClient({ fetch: server.fetch }))
+    const api = withPriceContract({
+      ...raw,
+      getPredictions: async (args) => {
+        const body = await raw.getPredictions(args)
+        return { ...body, predictions: [body.predictions[0], body.predictions[0]] }
+      },
+    })
+    const scope = effectScope()
+    const ex = scope.run(() => usePriceExplorer(api, { today: TODAY, immediate: false }))
+    ex.start()
+    await settled(ex)
+    assert.equal(ex.series.status, 'success')
+    assert.equal(ex.prediction.status, 'error')
+    assert.equal(ex.prediction.error.code, 'CONTRACT_MISMATCH')
+    assert.equal(ex.prediction.data, null)
+    scope.stop()
+  })
+})
+
+describe('mock I-4 모양 (BE 8.2)', () => {
+  const KEYS = Object.keys(response()).sort()
+  const get = async (scenario, query) => {
+    const server = createPriceMockServer({ scenario, baseDate: BASE_DATE })
+    const res = await server.fetch(`/api/v1/price-predictions?${query}`)
+    return { status: res.status, body: await res.json() }
+  }
+
+  it('모든 200 시나리오의 키가 BE 응답 예와 같고 계약을 통과한다', async () => {
+    for (const scenario of ['normal', 'prediction', 'prediction-sparse', 'prediction-old', 'prediction-unit']) {
+      const { status, body } = await get(scenario, 'itemId=1&region=3211')
+      assert.equal(status, 200)
+      assert.deepEqual(Object.keys(body).sort(), KEYS, scenario)
+      assert.ok(priceContractChecks.getPredictions(body), scenario)
+      for (const p of body.predictions) assert.deepEqual(Object.keys(p).sort(), ['date', 'lowerBound', 'price', 'upperBound'])
+    }
+  })
+
+  it('기간을 생략(빈 값 포함)하면 배치의 점 전부, 기간에 점이 없으면 배치 필드를 채운 available:false', async () => {
+    const all = await get('prediction-sparse', 'itemId=1&region=3211&from=&to=')
+    assert.equal(all.body.predictions.length, 4)
+    const none = await get('prediction-sparse', 'itemId=1&region=3211&from=2027-01-01&to=2027-02-01')
+    assert.equal(none.body.available, false)
+    assert.equal(none.body.baseDate, '2026-11-14')
+    assert.equal(none.body.modelVersion, 'mock-sample-0')
+  })
+
+  it('한쪽만 보내면 없는 쪽 필드의 400, 4년 초과도 400, I-4 사용 불가는 503', async () => {
+    const onlyFrom = await get('prediction', 'itemId=1&region=3211&from=2026-12-01')
+    assert.equal(onlyFrom.status, 400)
+    assert.deepEqual(onlyFrom.body.errors.map((e) => e.field), ['to'])
+    assert.equal((await get('prediction', 'itemId=1&region=3211&from=2020-01-01&to=2026-12-01')).status, 400)
+    const off = await get('prediction-unavailable', 'itemId=1&region=3211')
+    assert.equal(off.status, 503)
+    assert.equal(off.body.code, 'PRICE_API_UNAVAILABLE')
+  })
+})
+
+describe('예측 차트·표·상태 영역 렌더링', () => {
+  const root = fileURLToPath(new URL('..', import.meta.url))
+  let vite
+  let render
+
+  before(async () => {
+    vite = await createServer({
+      root,
+      configFile: `${root}/vite.config.js`,
+      logLevel: 'error',
+      appType: 'custom',
+      server: { middlewareMode: true, hmr: false, ws: false },
+    })
+    const [{ createSSRApp, h }, { renderToString }] = await Promise.all([import('vue'), import('vue/server-renderer')])
+    render = async (name, props) => {
+      const { default: component } = await vite.ssrLoadModule(`/src/components/price/${name}.vue`)
+      return renderToString(createSSRApp({ render: () => h(component, props) }))
+    }
+  })
+  after(() => vite?.close())
+
+  const actual = toChartPoints(
+    ['2026-11-25', '2026-11-26', '2026-11-27', '2026-11-28'].map((date) => ({ date, price: 1000, status: 'TRADED' })),
+  )
+  const sparse = [
+    { date: '2026-11-27', price: 1100 }, // 실측과 겹침
+    { date: '2026-12-05', price: 1200 },
+    { date: '2026-12-26', price: 1300 },
+  ]
+  const count = (html, re) => [...html.matchAll(re)].length
+  const chart = (props) => render('PriceChart', { label: '합성', unit: '1개', points: actual, ...props })
+  const markers = (html) =>
+    [...html.matchAll(/class="price-chart__prediction-dot" cx="([^"]*)" cy="([^"]*)" r="([^"]*)"/g)].map((m) => m.slice(1).map(Number))
+
+  it('드문 점은 선으로 잇지 않고 점마다 표시한다', async () => {
+    const html = await chart({ predictions: sparse })
+    assert.equal(count(html, /class="price-chart__prediction" d=/g), 0)
+    const dots = markers(html)
+    assert.equal(dots.length, 3)
+    assert.ok(dots.every((d) => d.every(Number.isFinite) && d[2] === 3.5))
+    assert.doesNotMatch(html, /NaN|Infinity/)
+  })
+
+  it('하루씩 이어지는 점만 점선으로 잇는다', async () => {
+    const html = await chart({
+      predictions: [{ date: '2026-11-29', price: 1 }, { date: '2026-11-30', price: 2 }, { date: '2026-12-20', price: 3 }],
+    })
+    const paths = [...html.matchAll(/class="price-chart__prediction" d="([^"]*)"/g)].map((m) => m[1])
+    assert.equal(paths.length, 1)
+    assert.equal(paths[0].match(/[ML]/g).length, 2)
+    assert.equal(markers(html).length, 3)
+  })
+
+  it('x축은 실측과 예측 날짜를 함께 다루며 순서가 유지되고 끝 눈금이 겹치지 않는다', async () => {
+    const html = await chart({ predictions: [{ date: '2027-11-29', price: 1200 }] })
+    const ticks = [...html.matchAll(/<text x="([^"]*)" y="214" text-anchor="(\w+)"[^>]*>\s*([\d.]+)\s*</g)]
+    // 가운데 날짜(실측 구간)는 시작 눈금에 붙으므로 빠진다
+    assert.deepEqual(ticks.map((t) => t[3]), ['11.25', '11.29'])
+    const xs = ticks.map((t) => Number(t[1]))
+    assert.ok(xs[1] > xs[0])
+    assert.doesNotMatch(html, /NaN|Infinity/)
+  })
+
+  it('대체 설명은 예측 건수·대상일·겹침을 알리고, 예측이 없으면 언급하지 않는다', async () => {
+    const html = await chart({ predictions: sparse })
+    assert.match(html, /예측 3건\(대상일 2026\.11\.27~2026\.12\.26\)은 빈 원, 날짜가 이어지는 구간만 점선/)
+    assert.match(html, /실측과 날짜가 겹치는 예측 1건은 두 값을 따로 표시/)
+    assert.doesNotMatch(await chart({}), /예측/)
+    assert.match(await chart({ points: [], predictions: sparse }), /기간 안에 관측이 없습니다\. 예측 3건/)
+  })
+
+  it('예측구간 값이 있어도 그리지 않는다', async () => {
+    const withBounds = sparse.map((p) => ({ ...p, lowerBound: 1, upperBound: 999999 }))
+    assert.equal(await chart({ predictions: withBounds }), await chart({ predictions: sparse }))
+  })
+
+  it('표는 실제 점만 날짜 내림차순으로 넣고, 겹치는 날짜는 예측 행과 실측 행을 나란히 둔다', async () => {
+    const html = await render('PriceTable', { points: actual, predictions: sparse, caption: '합성 표' })
+    const rows = [...html.matchAll(/<tr[^>]*>\s*<td>([\d.]+)<\/td>\s*<td>([^<]+)<\/td>\s*<td>([^<]+)<\/td>/g)].map((m) => m.slice(1))
+    assert.deepEqual(rows, [
+      ['2026.12.26', '예측', '1,300원'],
+      ['2026.12.05', '예측', '1,200원'],
+      ['2026.11.28', '거래', '1,000원'],
+      ['2026.11.27', '예측', '1,100원'],
+      ['2026.11.27', '거래', '1,000원'],
+      ['2026.11.26', '거래', '1,000원'],
+      ['2026.11.25', '거래', '1,000원'],
+    ])
+    assert.match(html, /\(4일[^)]*예측 3건/)
+  })
+
+  it('상태 영역은 aria-live이고 재시도 가능한 오류에만 버튼이 있다', async () => {
+    const status = (error) => render('PredictionStatus', { view: describePrediction(section('error', null, error), context) })
+    const unavailable = await status(httpError(503, 'PRICE_API_UNAVAILABLE'))
+    assert.match(unavailable, /aria-live="polite"/)
+    assert.match(unavailable, /data-prediction-state="unavailable"/)
+    assert.match(unavailable, /현재 제공되지 않습니다/)
+    assert.doesNotMatch(unavailable, /<button/)
+    assert.match(await status(httpError(500, null)), /<button[^>]*>\s*다시 확인/)
+  })
+
+  it('합성 소스의 예측에는 합성 표시가 붙는다', async () => {
+    const view = describePrediction(section('success', response()), context)
+    assert.match(await render('PredictionStatus', { view, badge: '합성' }), /class="status-badge">합성</)
+  })
+})

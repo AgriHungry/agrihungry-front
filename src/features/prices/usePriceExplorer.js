@@ -1,18 +1,22 @@
 import { computed, getCurrentScope, onScopeDispose, ref, shallowReactive } from 'vue'
-import { DEFAULT_PERIOD, PRICE_PERIODS, addDays, periodRange, todayInSeoul } from './priceFormat.js'
+import { DEFAULT_PERIOD, PRICE_PERIODS, addDays, findPeriod, periodRange, todayInSeoul } from './priceFormat.js'
+import { isPredictionUnavailable } from './predictionView.js'
 
 /**
  * 홈(B1)·가격(B2) 화면의 지역·품목·기간 선택과 데이터 로딩.
  *
  * 흐름: 지역 목록(I-0) → 지역 선택 → 품목 카탈로그(I-1) + 최신 개요(I-2) → 품목 결정 → 기간 가격(I-3)·예측(I-4)·관련 글(P-1)
  * - 지역이 바뀌면 카탈로그·개요·기간 가격·예측을 함께 다시 불러온다.
+ * - 예측(I-4) 조회 범위는 선택한 실측 기간의 시작일부터 오늘 + 그 기간의 일수까지다(1개월 +30일 … 1년 +365일).
+ *   그래서 기간을 바꾸면 예측도
+ *   다시 조회한다. 예측 서비스가 꺼져 있다고(503 PRICE_API_UNAVAILABLE) 확인되면 기간 변경으로는 다시 묻지 않는다.
  *   선택한 품목이 새 지역 카탈로그에 없으면 첫 품목으로 바꾸고 itemNotice로 알린다.
  * - 빠른 연속 선택: 구역마다 이전 요청을 취소(AbortController)하고, 늦게 도착한 응답은 버린다.
  * - 각 구역 status는 useAsyncData와 같은 'idle' | 'loading' | 'success' | 'empty' | 'error'.
  *
  * @param {ReturnType<import('./priceApi.js').createPriceApi>} api
  * @param {{ initialRegion?: string, initialItemId?: number, initialPeriod?: string,
- *   postsMode?: 'item' | 'recent', today?: string, predictionDays?: number, immediate?: boolean }} [options]
+ *   postsMode?: 'item' | 'recent', today?: string, immediate?: boolean }} [options]
  */
 export function usePriceExplorer(api, options = {}) {
   const {
@@ -21,7 +25,6 @@ export function usePriceExplorer(api, options = {}) {
     initialPeriod = DEFAULT_PERIOD,
     postsMode = 'item',
     today = todayInSeoul(),
-    predictionDays = 30,
     immediate = true,
   } = options
 
@@ -145,7 +148,9 @@ export function usePriceExplorer(api, options = {}) {
   function selectPeriod(id) {
     if (!PRICE_PERIODS.some((p) => p.id === id) || id === period.value) return
     period.value = id
-    if (itemId.value !== null) loadSeries()
+    if (itemId.value === null) return
+    loadSeries()
+    if (!(prediction.status === 'error' && isPredictionUnavailable(prediction.error))) loadPrediction()
   }
 
   async function loadSeries() {
@@ -167,8 +172,8 @@ export function usePriceExplorer(api, options = {}) {
     const request = {
       itemId: itemId.value,
       region: regionCode.value,
-      from: addDays(today, 1),
-      to: addDays(today, predictionDays),
+      from: range.value.from,
+      to: addDays(today, findPeriod(period.value).days),
     }
     setLoading(prediction)
     try {

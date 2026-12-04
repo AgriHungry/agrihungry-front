@@ -5,9 +5,11 @@ import AsyncContent from '@/components/common/AsyncContent.vue'
 import { useAsyncData } from '@/composables/useAsyncData'
 import { env } from '@/config/env'
 import { MOCK_MARKER, MOCK_SCENARIOS, createMockPriceLoader } from '@/mocks/priceMock'
+import { PRICE_MOCK_SCENARIOS } from '@/mocks/price/priceMockServer'
 import DevNav from './DevNav.vue'
 
 const route = useRoute()
+const predictionScenarios = PRICE_MOCK_SCENARIOS.filter((s) => s.id === 'normal' || s.id.startsWith('prediction'))
 
 const scenarioId = computed(() => {
   const requested = String(route.query.scenario ?? 'success')
@@ -97,5 +99,16 @@ const formatPrice = (value) => `${value.toLocaleString('ko-KR')}원`
     <p>
       <button type="button" class="button button--secondary" @click="run">현재 시나리오 다시 불러오기</button>
     </p>
+
+    <h2 class="section-title">가격 예측 상태 확인 (가격 화면)</h2>
+    <nav aria-label="가격 예측 시나리오" class="scenario-nav">
+      <ul class="chip-list">
+        <li v-for="s in predictionScenarios" :key="s.id">
+          <RouterLink :to="{ path: '/prices', query: { mock: s.id } }" class="chip">
+            {{ s.id === 'normal' ? '예측 정보 없음' : s.label }}
+          </RouterLink>
+        </li>
+      </ul>
+    </nav>
   </section>
 </template>

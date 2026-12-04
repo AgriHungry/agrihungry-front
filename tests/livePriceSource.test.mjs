@@ -55,7 +55,20 @@ const contract = {
       { date: '2026-11-25', price: null, status: 'MISSING' },
     ],
   }),
-  '/price-predictions': () => ({ available: false, predictions: [], baseDate: null, generatedAt: null, modelVersion: null, interval: null }),
+  '/price-predictions': (q) => ({
+    item: { itemId: Number(q.get('itemId')), name: '배추' },
+    region: q.get('region'),
+    unit: '1포기',
+    source: 'KAMIS',
+    priceType: 'RETAIL',
+    currency: 'KRW',
+    available: false,
+    baseDate: null,
+    generatedAt: null,
+    modelVersion: null,
+    interval: null,
+    predictions: [],
+  }),
   '/posts': (q) => ({
     content: [
       {
@@ -326,11 +339,6 @@ describe('withPriceContract', () => {
     assert.equal(currencyError.detail, null)
     assert.equal(currencyError.title, null)
     assert.match(currencyError.cause.message, /KRW/)
-  })
-
-  it('예측(I-4, SCRUM-48)은 검사하지 않고 그대로 전달한다', async () => {
-    const odd = { available: true }
-    assert.equal(await apiReturning(odd).getPredictions({}), odd)
   })
 
   it('요청 취소와 HTTP 오류는 감싸지 않고 그대로 전달한다', async () => {

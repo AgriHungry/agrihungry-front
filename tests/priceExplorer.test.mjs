@@ -175,7 +175,7 @@ describe('usePriceExplorer', () => {
     ex.start()
     await settled(ex)
     assert.equal(ex.prediction.status, 'success')
-    assert.equal(ex.prediction.data.predictions[0].date, '2026-11-30')
+    assert.equal(ex.prediction.data.predictions[0].date, '2026-11-29') // 표본 기준일 다음 날
     assert.ok(ex.prediction.data.predictions.every((p) => p.lowerBound === null && p.upperBound === null))
     scope.stop()
   })
