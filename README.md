@@ -43,6 +43,7 @@ npm run dev                # http://localhost:5173
 | `VITE_SIGNUP_EFFECTIVE_DATE` | 비어 있음(시행 전) | 가입 문서 v1을 공개 배포한 KST 날짜 (SCRUM-21). 잘못된 값·원문 작성일 이전은 빌드 실패 |
 | `VITE_SIGNUP_DOCUMENT_VERSION`, `VITE_SIGNUP_TERMS_URL`, `VITE_SIGNUP_PRIVACY_URL` | 비어 있음(꺼짐) | 가입 문서 버전 기록 연결 (SCRUM-21). 셋 다 설정해야 켜지고 일부·위험한 URL, 시행일이 없거나 시행일 전인 저장소 문서는 빌드 실패. BE 확인·설정 뒤에만 설정. [가입 문서 동의 연결](docs/signup-document-consent.md) |
 | `AGRIHUNGRY_DEV_API_PROXY_TARGET` | 비어 있음(꺼짐) | 개발 서버 전용 `/api` 프록시 대상 로컬 BE origin. `VITE_` 값이 아니라 번들에 들어가지 않음 (아래 "로컬 BE 연결") |
+| `AGRIHUNGRY_DEV_SYNTHETIC_PRICE` | 비어 있음(꺼짐) | 개발 서버 전용 합성 가격 시연(SCRUM-77). `true`는 `VITE_PRICE_API=live`·mock off·로컬 프록시와 함께만 허용. `build`·`preview`는 읽지 않음. [합성 가격의 로컬 시연](docs/synthetic-price-local-demo.md) |
 
 mock 진입점(`/dev/mock-states`) 동작:
 
@@ -271,6 +272,9 @@ API 명세 v2 I-0~I-4·P-1 응답 모양(KAMIS 일별 **소매가**, `regionCode
 실제 API 연결 확인 (SCRUM-47): BE 가격 API(SCRUM-41)·게시글 목록 API(SCRUM-30)가 로컬 BE에 준비된 뒤
 `VITE_USE_MOCK=false`, `VITE_PRICE_API=live`, `AGRIHUNGRY_DEV_API_PROXY_TARGET=http://localhost:8080`으로 `npm run dev`를 실행합니다.
 BE에 해당 경로가 없으면 각 영역에 404 오류 화면이 나옵니다. 예측(I-4)은 SCRUM-48 범위라 계약 검사를 하지 않습니다.
+
+BE의 일회용 합성 가격 서버(`source=SYNTHETIC`)는 위 live 모드에서 거부됩니다. 로컬 개발 서버에서 합성 표시와 함께 보려면
+[합성 가격의 로컬 시연](docs/synthetic-price-local-demo.md)(SCRUM-77)을 따릅니다.
 
 ## 게시판 화면 (SCRUM-31)
 

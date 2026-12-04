@@ -237,3 +237,18 @@ export function formatSourceLine(meta) {
   parts.push(collected ? `수집 ${collected}` : hasValues ? '수집 시각 정보 없음' : '아직 수집된 값 없음')
   return parts.join(' · ')
 }
+
+/**
+ * 가격 화면의 값 이름. 실제(KAMIS)·개발 mock 소스는 이 기본값을 쓰고, 다른 종류의 자료를 보여 주는 소스는
+ * source.wording으로 바꾼다 (SCRUM-77).
+ */
+export const DEFAULT_PRICE_WORDING = Object.freeze({
+  /** 구역 제목·차트 이름의 값 이름 */
+  price: '소매가',
+  /** 차트 범례·툴팁·최근 값의 관측 이름 */
+  observed: '실측',
+  /** 가격 값 옆에 붙이는 표시. 없으면 null */
+  badge: null,
+  /** I-2·I-3 응답의 출처 한 줄 */
+  sourceLine: formatSourceLine,
+})

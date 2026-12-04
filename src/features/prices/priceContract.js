@@ -29,48 +29,58 @@ function expect(condition, path, reason) {
   if (!condition) throw contractError(path, reason)
 }
 
-function checkRetailMeta(body, path) {
+function checkRetailMeta(body, path, source) {
   expect(isObject(body), path, 'object expected')
-  expect(body.source === PRICE_CONTRACT.source, path, 'source must be KAMIS')
+  expect(body.source === source, path, `source must be ${source}`)
   expect(body.priceType === PRICE_CONTRACT.priceType, path, 'priceType must be RETAIL')
   expect(body.currency === PRICE_CONTRACT.currency, path, 'currency must be KRW')
 }
 
-export const priceContractChecks = Object.freeze({
-  getRegions(body) {
-    expect(Array.isArray(body), '/price-regions', 'array expected')
-    return body
-  },
-  getItems(body) {
-    expect(Array.isArray(body), '/items', 'array expected')
-    return body
-  },
-  getLatest(body) {
-    checkRetailMeta(body, '/prices/latest')
-    expect(Array.isArray(body.items), '/prices/latest', 'items array expected')
-    return body
-  },
-  getSeries(body) {
-    checkRetailMeta(body, '/prices')
-    expect(Array.isArray(body.prices), '/prices', 'prices array expected')
-    expect(body.latest === null || isObject(body.latest), '/prices', 'latest object or null expected')
-    return body
-  },
-  getPosts(body) {
-    expect(isObject(body) && Array.isArray(body.content), '/posts', 'Page content array expected')
-    return body
-  },
-})
+/**
+ * I-2·I-3이 받아들이는 source 하나를 정해 계약 검사를 만든다. 여러 source를 함께 허용하지 않는다(한 화면에 섞이지 않게).
+ * 실제 API 소스는 아래 priceContractChecks(KAMIS)만 쓴다.
+ * @param {string} source
+ */
+export function createPriceContractChecks(source) {
+  return Object.freeze({
+    getRegions(body) {
+      expect(Array.isArray(body), '/price-regions', 'array expected')
+      return body
+    },
+    getItems(body) {
+      expect(Array.isArray(body), '/items', 'array expected')
+      return body
+    },
+    getLatest(body) {
+      checkRetailMeta(body, '/prices/latest', source)
+      expect(Array.isArray(body.items), '/prices/latest', 'items array expected')
+      return body
+    },
+    getSeries(body) {
+      checkRetailMeta(body, '/prices', source)
+      expect(Array.isArray(body.prices), '/prices', 'prices array expected')
+      expect(body.latest === null || isObject(body.latest), '/prices', 'latest object or null expected')
+      return body
+    },
+    getPosts(body) {
+      expect(isObject(body) && Array.isArray(body.content), '/posts', 'Page content array expected')
+      return body
+    },
+  })
+}
+
+export const priceContractChecks = createPriceContractChecks(PRICE_CONTRACT.source)
 
 /**
  * createPriceApi()의 결과를 감싸 계약 검사를 붙인다. 검사가 없는 메서드는 그대로 둔다.
  * @template {Record<string, Function>} T
  * @param {T} api
+ * @param {ReturnType<typeof createPriceContractChecks>} [checks] 기본은 실제 API 계약(KAMIS)
  * @returns {T}
  */
-export function withPriceContract(api) {
+export function withPriceContract(api, checks = priceContractChecks) {
   const guarded = { ...api }
-  for (const [name, check] of Object.entries(priceContractChecks)) {
+  for (const [name, check] of Object.entries(checks)) {
     if (typeof api[name] !== 'function') continue
     guarded[name] = async (...args) => check(await api[name](...args))
   }
