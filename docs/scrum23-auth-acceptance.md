@@ -21,7 +21,7 @@ FE dev `eb5ded5`에서 시작해 이 변경을 더한 코드를 점검했다. Ji
 | 탭 간 잠금 | Web Locks `agrihungry-auth-session` | S 두 탭·잠금 없는 대조·재발급 중 로그아웃, B | 5: 첫 재발급 중 잠금 held 1·pending 1, 재발급 요청 1 → 차례로 200 두 번, REUSED 없음 | 없음 | 배포 확인, 다른 브라우저 엔진 |
 | 만료 후 원 요청 1회 재전송 | `authFetch.js` | S "한 번만", 본문 종류, **재전송 401 `AUTH_UNAUTHORIZED`(이번 추가)** | 3, 4(재전송에 만료 401 주입 → 반복 없음), 12(재전송에 `AUTH_UNAUTHORIZED` 주입 → 두 탭 종료) | 새로고침 재발급 200만 (만료 후 재전송 아님) | 배포 확인 |
 | 다중 탭 | BroadcastChannel `agrihungry-auth`, 로그인 순번 | S·B·`authLogoutLineage`·`authPasswordChange`, N | 5, 8–12 | 없음 | 배포 확인 |
-| 503 유지 | `classifyRefreshFailure` | S "503과 회전 여부 불명확", N 첫 로딩 503 | 6(프록시가 BE 앞에서 503 주입): 토큰 유지, `다시 시도` 성공 | 없음 | **실제 Redis 장애에서는 충족되지 않음** (아래) |
+| 503 유지 | `classifyRefreshFailure` | S "503과 회전 여부 불명확", N 첫 로딩 503 | 6(프록시가 BE 앞에서 503 주입): 토큰 유지, `다시 시도` 성공 | 없음 | BE `58fdcb9`의 실제 Redis 장애에서는 충족되지 않음. BE `3fb6d15`에서는 로컬 HTTP로 충족(아래 12:10–12:20 확인), 회전 이후 장애·배포는 미확인 |
 | 타임아웃 재로그인 | 8초 제한, 불명확 표식 | S 타임아웃, B | 11: 8.1초 뒤 재로그인, 대기 탭·새 탭·새로고침은 요청 없음(총 1회), 명시 로그인으로 복구 | 없음 | 배포 확인, 실제 망 단절·탭 강제 종료 |
 | 로그아웃 동기화 | `performLogout`, `onChannelMessage` | S A-6 실패·재발급 중 로그아웃, `authLogoutLineage`, N | 8, 9, 10(재발급 뒤에 로그아웃 204, 이후 재발급 없음) | 단일 탭 로그아웃 204 | 배포의 다중 탭 |
 
@@ -57,6 +57,33 @@ BE `dev` `3fb6d15`(PR #45 병합, 02:47 UTC)는 `spring.data.redis.timeout: 2s`�
 이번에 한 것: [합성] `authSession`·`authRefreshBarrier`·`authTabNotices` 70개 통과(Node 26.13.1, `npm ci` 없이 실행).
 `classifyRefreshFailure`는 problem+json `AUTH_STATE_UNAVAILABLE` 503만 유지하고 나머지 503을 불명확으로 처리한다.
 `AUTH_REFRESH_OUTCOME_UNKNOWN`을 직접 넣은 테스트가 없어 `tests/codelessUnauthorized.test.mjs`에 503 분류 4개를 더했다(26개 통과). 코드는 바꾸지 않았다.
+
+### 격리 실제 BE + Redis 중단 브라우저 확인 (2026-12-04 12:10–12:20 KST)
+
+위에서 하지 않은 확인을 다시 시도했다. 시작 때 사용 가능 메모리 약 4.0GB, 커밋 78%, 페이지 교환이 진정됐고, 실행 중인 컨테이너와 java 프로세스는 없었다.
+이번 실행 중 다른 세션의 서버·DB·컨테이너는 건드리지 않았다.
+
+- 구성: 로컬 **HTTP**. FE `dev` `789bee4`(PR #35 병합, 이 문서의 트리와 같음)의 Vite(`127.0.0.23:25173`, `VITE_USE_MOCK=false`, 개발 프록시) → BE `dev` `3fb6d15`(PR #45 포함)
+  jar(JDK 25, `local` 프로필, access TTL 20초) → 전용 MySQL 8.4.13·Redis 7.4.12 컨테이너. 합성 계정 1개(API로 가입), 브라우저는 Orca 1.4.269 내장 브라우저의 두 탭.
+  내장 브라우저는 새 임시 프로필이 아니어서 다른 작업과 쿠키·저장소가 섞이지 않도록 이 작업에만 쓴 호스트 `127.0.0.23`을 썼다.
+- 장애 주입: 전용 Redis 컨테이너 `docker stop -t 0`, 복구는 `docker start`. 시간은 브라우저 Resource Timing과 BE 로그다.
+
+| 확인 | 결과 |
+| --- | --- |
+| 로그인 상태에서 Redis 중단 뒤 보호 요청 | 보호 요청 자체가 약 2,020ms 뒤 503(BE `op=find`). 안내는 "로그인 상태는 그대로 유지됩니다". **만료된 access도 같은 503이다**: BE `AccessAuthenticator`는 Redis 세션 조회 뒤에 만료를 판정하므로, Redis가 없으면 401 `EXPIRED`가 나오지 않아 만료 → 재발급 경로가 생기지 않는다 |
+| 재발급(A-5) 중 장애: 장애 중 새로고침(쿠키로 시작 재발급) | A-5 `503` `application/problem+json`, **2,018ms**(8초 제한보다 충분히 앞섬). BE 로그 `op=find cause=QueryTimeoutException` → `code=AUTH_STATE_UNAVAILABLE`, 회전 명령 전 실패. 화면은 `refresh-unavailable` 안내 + `다시 시도`, 웹 저장소에는 `agrihungry-auth-login-seq`(순번)만 있고 토큰 없음 |
+| 두 탭 동시 시작(탭 1 새로고침 + 탭 2 열기, 장애 중) | 탭 1 A-5 12:16:58.096–12:17:00.106, 탭 2 A-5 12:17:00.110–02.119(각 503, 약 2,010ms, BE 로그 12:17:00.102·02.115와 일치). 잠금으로 **겹치지 않았고** 두 탭 모두 유지 안내 |
+| Redis 복구 직후 `다시 시도` (Lettuce 재연결 전) | Redis 시작 12:19:02.45, 다시 시도의 A-5가 12:19:05.374에 다시 503 `AUTH_STATE_UNAVAILABLE`, 유지 안내 그대로. BE 재연결은 12:19:10.461 |
+| 재연결 뒤 `다시 시도` | 탭 1 A-5 200(28–29ms) 한 번 → 알림 요청 200. 다른 실행(12:17)에서도 같은 결과 |
+| 복구 뒤 다른 탭 | 탭 1이 회전시킨 뒤 탭 2는 스스로 요청하지 않고 안내를 유지했다. 탭 2의 `다시 시도`는 A-5 200(20ms), 로그인 유지. BE 로그에 `REUSED` 0건 |
+
+관찰(수정하지 않음): 장애 중 새로고침한 탭은 안내가 "로그인 상태는 그대로 유지됩니다"인데 같은 화면 머리글은 `로그인` 링크를, 알림 영역은 "로그인이 필요합니다"를 보여 준다.
+access가 메모리에 없어 생기는 표시이며 `다시 시도` 성공 뒤에는 `로그아웃`으로 돌아온다. 사용자에게 모순되게 읽힐 수 있어 팀 판단이 필요하다.
+
+확인하지 않은 것: **회전 이후 장애**(조회 성공 뒤 중단 → 503 `AUTH_REFRESH_OUTCOME_UNKNOWN` → 재로그인 안내). 컨테이너 stop으로는 시점을 맞출 수 없어 중계 주입이 필요하며,
+이번에는 [합성] 분류 테스트(`codelessUnauthorized`)만 근거다. 이번 실행의 503은 모두 `op=find`였으므로 회전 후 불명확 상황을 503 유지로 본 사례는 아니다.
+`Set-Cookie` 헤더는 내장 브라우저 네트워크 기록에 나오지 않아 직접 보지 못했다(503 뒤 같은 쿠키로 200이 나와 회전이 없었음은 간접 확인).
+HTTPS·운영 env의 Redis 제한 시간·Firefox·Safari는 이 결과로 주장하지 않는다.
 
 ## 이번에 고친 결함 (여러 탭 안내)
 
@@ -99,7 +126,7 @@ W07 근거는 가입 계약의 것이며 SCRUM-23의 세션 동작(여러 탭, �
 ## 남은 조건
 
 - 배포 HTTPS에서 만료 후 재전송, 두 탭 동시 만료, 503 유지, 타임아웃 재로그인, 다중 탭 로그아웃 확인 (Secure 쿠키, 운영 access 30분 포함).
-- BE `3fb6d15`(2초 제한)에서 실제 jar·Redis 중단·브라우저로 503 유지·복구 뒤 다시 시도·두 탭 확인 (위 "재검증 시도", 메모리 여유가 있는 PC 필요). 운영 env의 제한 시간 값은 미확인.
+- BE `3fb6d15`(2초 제한)의 실제 jar·Redis 중단·브라우저 확인은 로컬 HTTP에서 했다(위 "격리 실제 BE + Redis 중단 브라우저 확인"). 남은 것: 회전 이후 장애(중계 주입), 장애 중 새로고침 화면의 머리글·안내 불일치 판단, 운영 env의 제한 시간 값.
 - 다중 탭 안내 수정과 이 문서의 첫 판은 FE PR #34(head `e312629`)로 2026-12-04 10:35 KST `dev`에 병합됐다(병합 커밋 `60da7d6`). PR CI `build`와 병합 뒤 `dev` push의 Frontend CI(run 47244806744)가 통과했고, PR에 승인 리뷰 기록은 없다. `main`(`0f6e565`)에는 아직 없다.
 - PR #34 뒤의 커밋 `7aac4f9`는 `tests/codelessUnauthorized.test.mjs`에 재발급 503 분류 테스트 4개를 더했다(problem+json `AUTH_STATE_UNAVAILABLE`만 세션 유지, `AUTH_REFRESH_OUTCOME_UNKNOWN`·problem이 아닌 code·code 없는 503은 회전 여부 불명확). 같은 커밋은 위 "재검증 시도"에 실제 BE·Redis 중단·브라우저 재검증을 시작하지 않은 사실을 기록했다. 이 커밋과 이후 문서 정정의 푸시·병합·CI 결과는 이 문서가 아니라 git·PR 기록으로 확인한다.
 - 팀 확인: `AUTH_STATE_UNAVAILABLE`을 "회전 전" 보장으로 보는 것. BE `58fdcb9` 코드는 조회 실패와 회전 명령 뒤 실패(`AUTH_REFRESH_OUTCOME_UNKNOWN`)를 나눈다.
