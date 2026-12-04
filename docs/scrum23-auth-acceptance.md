@@ -101,7 +101,7 @@ W07 근거는 가입 계약의 것이며 SCRUM-23의 세션 동작(여러 탭, �
 - 배포 HTTPS에서 만료 후 재전송, 두 탭 동시 만료, 503 유지, 타임아웃 재로그인, 다중 탭 로그아웃 확인 (Secure 쿠키, 운영 access 30분 포함).
 - BE `3fb6d15`(2초 제한)에서 실제 jar·Redis 중단·브라우저로 503 유지·복구 뒤 다시 시도·두 탭 확인 (위 "재검증 시도", 메모리 여유가 있는 PC 필요). 운영 env의 제한 시간 값은 미확인.
 - 다중 탭 안내 수정과 이 문서의 첫 판은 FE PR #34(head `e312629`)로 2026-12-04 10:35 KST `dev`에 병합됐다(병합 커밋 `60da7d6`). PR CI `build`와 병합 뒤 `dev` push의 Frontend CI(run 47244806744)가 통과했고, PR에 승인 리뷰 기록은 없다. `main`(`0f6e565`)에는 아직 없다.
-- 그 뒤 로컬 커밋 `7aac4f9`(503 분류 테스트 4개, 위 "재검증 시도" 기록)와 이 정정은 푸시·PR 병합·CI 통과 전이다(로컬 커밋만 있다).
+- PR #34 뒤의 커밋 `7aac4f9`는 `tests/codelessUnauthorized.test.mjs`에 재발급 503 분류 테스트 4개를 더했다(problem+json `AUTH_STATE_UNAVAILABLE`만 세션 유지, `AUTH_REFRESH_OUTCOME_UNKNOWN`·problem이 아닌 code·code 없는 503은 회전 여부 불명확). 같은 커밋은 위 "재검증 시도"에 실제 BE·Redis 중단·브라우저 재검증을 시작하지 않은 사실을 기록했다. 이 커밋과 이후 문서 정정의 푸시·병합·CI 결과는 이 문서가 아니라 git·PR 기록으로 확인한다.
 - 팀 확인: `AUTH_STATE_UNAVAILABLE`을 "회전 전" 보장으로 보는 것. BE `58fdcb9` 코드는 조회 실패와 회전 명령 뒤 실패(`AUTH_REFRESH_OUTCOME_UNKNOWN`)를 나눈다.
 - 정책 미결(SCRUM-19·42 인수 기록의 W09 항목): 보호 요청의 코드 없는 401 뒤에도 세션을 로그인 상태로 유지한다.
 - 확인하지 않음: Firefox·Safari, Web Locks 미지원 실제 브라우저, 실제 망 단절, 요청 중 탭 강제 종료, OAuth(보류).
