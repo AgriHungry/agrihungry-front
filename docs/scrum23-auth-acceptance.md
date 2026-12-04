@@ -35,6 +35,29 @@ FE는 8초에 포기해 회전 여부 불명으로 처리하고 재로그인을 
 자동으로 다시 보내지 않는 FE 동작은 유지해야 한다. BE `58fdcb9`의 `application.yml`·`application-prod.yml`·`deploy/`에서 Redis 명령 제한 시간 설정을 찾지 못했다.
 운영 env 파일은 확인하지 않았다. 장애 때 "503 유지"가 되려면 BE의 제한 시간이 FE의 8초보다 충분히 짧아야 한다(BE 결정 필요).
 
+### BE 수정(PR #45) 뒤 재검증 시도 (2026-12-04 11:50 KST, 실행하지 않음)
+
+BE `dev` `3fb6d15`(PR #45 병합, 02:47 UTC)는 `spring.data.redis.timeout: 2s`·`connect-timeout: 2s`를 넣고, 회전 명령 이후 실패는
+`AUTH_REFRESH_OUTCOME_UNKNOWN`으로 나눈다. BE 근거(`docs/verification/SCRUM-23-redis-outage.md`)는 MockMvc + 테스트용 TCP 중계의 서버 처리 시간
+(무응답·중단 약 2,008ms, 두 번 대기 3,523ms)이며 실행 jar·컨테이너 stop·브라우저 확인은 하지 않았다고 적혀 있다.
+
+**격리 실제 BE + 브라우저 실행은 하지 않았다.** 이 PC(메모리 16GB)는 확인 시점에 사용 가능 1.5GB(대기 페이지 포함, 여유 실메모리 0.4–0.7GB),
+커밋 86%, 페이지 교환 초당 500–2,000이었다. 다른 세션의 Testcontainers(MySQL 8.4·Redis 7.4)가 실행 중이었고, 같은 날 BE의 로컬 `mvnw verify`는
+메모리 부족으로 중단된 기록이 있다. 실행 jar·전용 MySQL·Redis·Vite·headless Chrome 두 탭을 더 올리면 남의 작업까지 중단될 위험이 있어 시작하지 않았다.
+따라서 아래는 이번에 **확인되지 않았다**.
+
+| 필요한 확인 (재발급 중 전용 Redis를 `docker stop`) | 기대 |
+| --- | --- |
+| A-5 응답 시간과 코드 (브라우저 네트워크 시간) | 8초보다 충분히 앞선 503 `AUTH_STATE_UNAVAILABLE`, `Set-Cookie` 없음 |
+| 화면 | 로그인 상태 유지 안내, `다시 시도` 표시, 웹 저장소에 토큰 없음 |
+| Redis `docker start` 뒤 `다시 시도` | 같은 쿠키로 재발급 200 한 번. Lettuce 재연결 간격 동안의 503은 다시 유지 |
+| 두 탭 | 잠금 대기 탭은 요청을 겹쳐 보내지 않고, 복구 뒤 `REUSED` 없음 |
+| 회전 이후 장애 (조회 성공 뒤 중단) | 503 `AUTH_REFRESH_OUTCOME_UNKNOWN` → 유지가 아니라 재로그인 안내. 컨테이너 stop만으로는 시점을 맞추기 어려워 중계 주입이 필요 |
+
+이번에 한 것: [합성] `authSession`·`authRefreshBarrier`·`authTabNotices` 70개 통과(Node 26.13.1, `npm ci` 없이 실행).
+`classifyRefreshFailure`는 problem+json `AUTH_STATE_UNAVAILABLE` 503만 유지하고 나머지 503을 불명확으로 처리한다.
+`AUTH_REFRESH_OUTCOME_UNKNOWN`을 직접 넣은 테스트가 없어 `tests/codelessUnauthorized.test.mjs`에 503 분류 4개를 더했다(26개 통과). 코드는 바꾸지 않았다.
+
 ## 이번에 고친 결함 (여러 탭 안내)
 
 수정 전 `eb5ded5`의 코드에서 `N` 8개 중 6개가 실패하는 것을 확인했다(나머지 2개는 유지해야 할 동작 확인).
@@ -76,7 +99,7 @@ W07 근거는 가입 계약의 것이며 SCRUM-23의 세션 동작(여러 탭, �
 ## 남은 조건
 
 - 배포 HTTPS에서 만료 후 재전송, 두 탭 동시 만료, 503 유지, 타임아웃 재로그인, 다중 탭 로그아웃 확인 (Secure 쿠키, 운영 access 30분 포함).
-- BE의 Redis 명령 제한 시간 결정 (위 "실제 Redis 장애의 503").
+- BE `3fb6d15`(2초 제한)에서 실제 jar·Redis 중단·브라우저로 503 유지·복구 뒤 다시 시도·두 탭 확인 (위 "재검증 시도", 메모리 여유가 있는 PC 필요). 운영 env의 제한 시간 값은 미확인.
 - 이 변경의 독립 검토, PR 병합, CI 통과 (로컬 커밋만 있다).
 - 팀 확인: `AUTH_STATE_UNAVAILABLE`을 "회전 전" 보장으로 보는 것. BE `58fdcb9` 코드는 조회 실패와 회전 명령 뒤 실패(`AUTH_REFRESH_OUTCOME_UNKNOWN`)를 나눈다.
 - 정책 미결(SCRUM-19·42 인수 기록의 W09 항목): 보호 요청의 코드 없는 401 뒤에도 세션을 로그인 상태로 유지한다.
