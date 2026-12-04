@@ -3,7 +3,7 @@ import { after, afterEach, before, beforeEach, describe, it } from 'node:test'
 import { ApiError, isAbortError } from '../src/api/ApiError.js'
 import { createHttpClient } from '../src/api/httpClient.js'
 import { createAuthFetch } from '../src/auth/authFetch.js'
-import { createAuthSession, LOGIN_SEQ_KEY, REFRESH_BARRIER_KEY } from '../src/auth/session.js'
+import { createAuthSession, isLoginUnconfirmed, LOGIN_SEQ_KEY, REFRESH_BARRIER_KEY } from '../src/auth/session.js'
 import { MOCK_ACCOUNT, MOCK_ACCOUNT_2, REFRESH_COOKIE } from '../mock-server/authMock.js'
 import { createBrowser, createChannelHub, createLockManager, createMemoryStorage, createTab, delay, flushChannelDeliveries, settleAuthHarness, startMockServer } from './helpers/authHarness.mjs'
 
@@ -446,7 +446,8 @@ describe('503과 회전 여부 불명확', () => {
     await assert.rejects(a.api.get('/members/me'), (e) => e.status === 503 && e.code === 'AUTH_STATE_UNAVAILABLE')
     assert.equal(a.session.getState().status, 'authenticated')
     assert.equal(a.session.getAccessToken(), token)
-    assert.deepEqual(a.session.getState().notice, { kind: 'refresh-unavailable', cause: 'unavailable', retry: 'refresh' })
+    assert.deepEqual(a.session.getState().notice, { kind: 'refresh-unavailable', cause: 'unavailable', retry: 'refresh', session: 'held' })
+    assert.equal(isLoginUnconfirmed(a.session.getState()), false, '토큰을 가진 탭은 확인 실패 화면으로 바꾸지 않는다')
     assert.equal((await a.api.get('/members/me')).email, MOCK_ACCOUNT.email)
     assert.equal(a.session.getState().notice, null)
   })
