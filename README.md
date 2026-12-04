@@ -244,7 +244,7 @@ mock 503의 `detail`에는 일부러 내부 정보(`mock-internal: redis …`)�
 ## 홈·가격 화면 (SCRUM-42, mock)
 
 API 명세 v2 I-0~I-4·P-1 응답 모양(KAMIS 일별 **소매가**, `regionCode` 지역)에 맞춘 화면입니다. 실제 API 연결은 SCRUM-47(실측·관련 글),
-예측 연결은 SCRUM-48에서 합니다. 지역 코드·품목·단위·가격은 모두 바뀔 수 있는 **표본 값**이며 화면에도 mock 표본임을 표시합니다.
+예측(I-4) 상태·차트는 [SCRUM-48](docs/scrum48-price-prediction-chart.md)을 따릅니다. 지역 코드·품목·단위·가격은 모두 바뀔 수 있는 **표본 값**이며 화면에도 mock 표본임을 표시합니다.
 
 - 관련 글 카드(2개): 실제 API(`live`)에서는 제목이 글 상세(`/board/posts/{postId}`)로 연결됩니다. 가격 mock의 표본 글은 게시판 mock에 없어 연결하지 않습니다.
 - `collectedAt`이 `null`이어도 값이 있으면 "수집 시각 정보 없음", 자료가 전혀 없을 때만 "아직 수집된 값 없음"으로 표시합니다.
@@ -265,14 +265,18 @@ API 명세 v2 I-0~I-4·P-1 응답 모양(KAMIS 일별 **소매가**, `regionCode
 | `empty` | 모든 지역 미수집 (baseDate·collectedAt null, prices []), 관련 글 없음 |
 | `error` / `error-once` | 가격 요청 실패 → `다시 시도` / 첫 요청만 실패 후 재시도 성공 |
 | `slow` | 요청마다 지연이 달라 빠르게 바꾸면 늦은 응답이 도착 → 마지막 선택만 표시 |
-| `prediction` | 예측 점선 (신뢰구간 없음). 그 외 시나리오는 "예측 정보 없음" |
+| `prediction` | 일별 예측: 빈 원 + 이어지는 날짜의 점선 (신뢰구간 없음). `prediction*`이 아닌 시나리오(오류 제외)는 "예측 정보 없음" |
+| `prediction-sparse` | 1·7·14·28일 뒤의 드문 점, 지난 대상일이 실측과 겹침 |
+| `prediction-old` | 기준일은 있지만 조회 범위에 점 없음 → "선택한 기간에는 예측이 없습니다" |
+| `prediction-unit` | 예측 단위가 실측과 다름 → 예측을 그리지 않고 안내 |
+| `prediction-unavailable` / `prediction-error` | 예측만 503 `PRICE_API_UNAVAILABLE`(재시도 버튼 없음) / 예측만 500(`다시 확인`) |
 
 차트 아래에 요약 문장과 `일별 가격 표 보기`(상태 포함 원래 값)가 있습니다. 값이 없는 날은 0으로 그리지 않고 null로 둡니다.
 게시글 카드는 상세 화면이 아직 없어(SCRUM-31) 링크하지 않고 `/board`로만 연결합니다.
 
 실제 API 연결 확인 (SCRUM-47): BE 가격 API(SCRUM-41)·게시글 목록 API(SCRUM-30)가 로컬 BE에 준비된 뒤
 `VITE_USE_MOCK=false`, `VITE_PRICE_API=live`, `AGRIHUNGRY_DEV_API_PROXY_TARGET=http://localhost:8080`으로 `npm run dev`를 실행합니다.
-BE에 해당 경로가 없으면 각 영역에 404 오류 화면이 나옵니다. 예측(I-4)은 SCRUM-48 범위라 계약 검사를 하지 않습니다.
+BE에 해당 경로가 없으면 각 영역에 404 오류 화면이 나옵니다. 예측(I-4)도 계약을 검사합니다(SCRUM-48).
 
 BE의 일회용 합성 가격 서버(`source=SYNTHETIC`)는 위 live 모드에서 거부됩니다. 로컬 개발 서버에서 합성 표시와 함께 보려면
 [합성 가격의 로컬 시연](docs/synthetic-price-local-demo.md)(SCRUM-77)을 따릅니다.

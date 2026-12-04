@@ -11,7 +11,15 @@
  *   error       가격·카탈로그 요청이 계속 500
  *   error-once  최신 개요·기간 가격 첫 요청만 500, 재시도하면 정상
  *   slow        요청마다 지연이 달라 늦게 도착한 이전 응답이 생김 (빠른 선택 변경 확인용)
- *   prediction  예측 응답 available:true (신뢰구간 없음: lowerBound·upperBound null)
+ *   prediction  예측 응답 available:true, 기준일 다음 날부터 일별 (신뢰구간 없음: lowerBound·upperBound null)
+ *   prediction-sparse       2주 전 기준일의 1·7·14·28일 뒤 점만 (연속 일자가 아니고, 지난 대상일이 실측과 겹침)
+ *   prediction-old          아주 오래된 기준일: 화면의 조회 범위에는 점이 없음 (available:false, baseDate 있음)
+ *   prediction-unit         예측 단위가 실측과 다름
+ *   prediction-unavailable  I-4만 503 PRICE_API_UNAVAILABLE (I-0~I-3은 정상)
+ *   prediction-error        I-4만 계속 500
+ *   그 밖의 시나리오의 I-4는 선택할 예측이 없는 응답 (available:false, baseDate null)
+ *
+ * I-4 모양과 조회 규칙은 BE docs/price/price-read-api.md 8.2를 따른다 (값은 모두 표본).
  *
  * 오류 (API v2 §5·§7):
  *   400 INVALID_INPUT          필수 값 누락·형식 오류 (region 누락, itemId가 양의 정수가 아님, 날짜 형식, from > to, 4년 초과)
@@ -23,7 +31,6 @@
  *   - 여러 오류가 겹칠 때: 400(형식)을 먼저 모두 모아 반환하고, 그다음 REGION_NOT_FOUND → ITEM_NOT_FOUND → ITEM_NOT_AVAILABLE_IN_REGION 순
  *   - I-1 region= 빈 값·공백: 400 INVALID_INPUT (생략과 같게 볼지 미정)
  *   - I-1 합집합 정렬: itemId 오름차순
- *   - I-4 from·to 생략 시 대상 기간: 기준일 다음 날부터 1년 (명세의 "일별·향후 1년" 출발안)
  *   - D33 직전 유효 거래 가격 탐색: 명세에 한도가 없어 mock 보관 범위(4년) 안에서 찾는다
  */
 import { todayInSeoul } from '../../features/prices/priceFormat.js'
@@ -38,7 +45,21 @@ export const PRICE_MOCK_SCENARIOS = Object.freeze([
   { id: 'error-once', label: '오류 후 재시도 성공' },
   { id: 'slow', label: '느린·순서 뒤바뀐 응답' },
   { id: 'prediction', label: '예측 있음' },
+  { id: 'prediction-sparse', label: '예측 드문 점·실측과 겹침' },
+  { id: 'prediction-old', label: '선택 기간에 예측 없음' },
+  { id: 'prediction-unit', label: '예측 단위 불일치' },
+  { id: 'prediction-unavailable', label: '예측만 사용 불가(503)' },
+  { id: 'prediction-error', label: '예측만 오류' },
 ])
+
+const SPARSE_HORIZONS = [1, 7, 14, 28]
+/** 예측 시나리오별 표본 배치: 표본 기준일에서 며칠 전에 만든 배치인지와 대상일(기준일 뒤 날수) */
+const PREDICTION_BATCHES = {
+  prediction: { age: 0, horizons: Array.from({ length: 365 }, (_, i) => i + 1) },
+  'prediction-sparse': { age: 14, horizons: SPARSE_HORIZONS },
+  'prediction-old': { age: 800, horizons: SPARSE_HORIZONS },
+  'prediction-unit': { age: 0, horizons: SPARSE_HORIZONS, unit: '10kg' },
+}
 
 const REGIONS = [
   { regionCode: '3211', name: '춘천' },
@@ -68,6 +89,7 @@ const PROBLEMS = {
   ITEM_NOT_AVAILABLE_IN_REGION: [404, 'Not Found', '선택한 지역에서 제공하지 않는 품목입니다.'],
   RESOURCE_NOT_FOUND: [404, 'Not Found', '요청한 리소스를 찾을 수 없습니다.'],
   // 공통 503 문구는 로그인 상태 안내를 포함하므로 가격 조회 실패는 500으로 흉내 낸다.
+  PRICE_API_UNAVAILABLE: [503, 'Service Unavailable', '가격 조회를 사용할 수 없습니다.'],
   INTERNAL_ERROR: [500, 'Internal Server Error', 'mock-internal: kamis batch unavailable'],
 }
 
@@ -228,14 +250,16 @@ export function createPriceMockServer(options = {}) {
     const { base: _base, ...item } = ITEMS[id]
     return item
   }
-  function validateRange(query, errors, { future = false } = {}) {
-    const from = query.get('from')
-    const to = query.get('to')
-    // I-4: 기간은 두 값을 함께 지정하거나 함께 생략한다. 생략 시 대상 기간은 호출부에서 정한다.
-    if (future && from === null && to === null) return { from: null, to: null }
-    if (!isDate(from) || !isDate(to) || from > to) {
+  function validateRange(query, errors, { optional = false } = {}) {
+    const from = query.get('from') || null
+    const to = query.get('to') || null
+    // I-4: 기간은 두 값을 함께 지정하거나 함께 생략한다(빈 값은 생략). 한쪽만 있으면 없는 쪽 필드의 오류.
+    if (optional && from === null && to === null) return { from: null, to: null }
+    if (optional && (from === null || to === null)) {
+      errors.push({ field: from === null ? 'from' : 'to', message: 'from과 to는 함께 지정해야 합니다.' })
+    } else if (!isDate(from) || !isDate(to) || from > to) {
       errors.push({ field: 'from', message: 'from <= to 형식의 날짜여야 합니다.' })
-    } else if (!future && (toMs(to) - toMs(from)) / DAY_MS > RETENTION_DAYS) {
+    } else if ((toMs(to) - toMs(from)) / DAY_MS > RETENTION_DAYS) {
       errors.push({ field: 'from', message: '조회 기간은 최대 4년입니다.' })
     }
     return { from, to }
@@ -291,46 +315,15 @@ export function createPriceMockServer(options = {}) {
       return json(200, { ...head, collectedAt: collectedAt(), latest: latestOf(itemId, region), prices })
     }
     if (path === '/price-predictions') {
+      if (scenario === 'prediction-unavailable') return problem('PRICE_API_UNAVAILABLE', instance)
+      if (scenario === 'prediction-error') return problem('INTERNAL_ERROR', instance)
       const region = validateRegion(query, errors)
       const itemId = validateItem(query, errors)
-      const range = validateRange(query, errors, { future: true })
+      const range = validateRange(query, errors, { optional: true })
       if (errors.length) return problem('INVALID_INPUT', instance, errors)
       const notFound = resolveNotFound(instance, region, itemId)
       if (notFound) return notFound
-      const head = { item: itemRef(itemId), region, unit: ITEMS[itemId].unit, ...meta }
-      if (scenario !== 'prediction' || !sampled(region)) {
-        return json(200, {
-          ...head,
-          available: false,
-          baseDate: null,
-          generatedAt: null,
-          modelVersion: null,
-          interval: null,
-          predictions: [],
-        })
-      }
-      const last = latestOf(itemId, region).price ?? ITEMS[itemId].base
-      // 기간 생략 시: 기준일 다음 날부터 1년 (명세 "일별·향후 1년" 출발안을 따른 mock 임시 값)
-      const from = range.from ?? toDate(toMs(baseDate) + DAY_MS)
-      const to = range.to ?? toDate(toMs(baseDate) + 365 * DAY_MS)
-      const predictions = []
-      for (let ms = toMs(from), i = 1; ms <= toMs(to); ms += DAY_MS, i += 1) {
-        predictions.push({
-          date: toDate(ms),
-          price: Math.round((last * (1 + Math.sin(i / 9 + itemId) * 0.05)) / 10) * 10,
-          lowerBound: null,
-          upperBound: null,
-        })
-      }
-      return json(200, {
-        ...head,
-        available: true,
-        baseDate,
-        generatedAt: collectedAt(),
-        modelVersion: 'mock-sample-0',
-        interval: 'DAY',
-        predictions,
-      })
+      return json(200, predictionSeries(itemId, region, range))
     }
     if (path === '/posts') {
       const size = Number(query.get('size') ?? 20)
@@ -345,6 +338,34 @@ export function createPriceMockServer(options = {}) {
       })
     }
     return problem('RESOURCE_NOT_FOUND', instance)
+  }
+
+  /** 배치 하나를 고른 뒤 요청 기간(대상일 양끝 포함)으로 자른다. 생략하면 배치의 점 전부. */
+  function predictionSeries(itemId, region, { from, to }) {
+    const batch = Object.hasOwn(PREDICTION_BATCHES, scenario) && sampled(region) ? PREDICTION_BATCHES[scenario] : null
+    const head = { item: itemRef(itemId), region, unit: batch?.unit ?? ITEMS[itemId].unit, ...meta }
+    if (!batch) {
+      return { ...head, available: false, baseDate: null, generatedAt: null, modelVersion: null, interval: null, predictions: [] }
+    }
+    const batchDate = toDate(toMs(baseDate) - batch.age * DAY_MS)
+    const last = latestOf(itemId, region).price ?? ITEMS[itemId].base
+    const predictions = batch.horizons
+      .map((h) => ({
+        date: toDate(toMs(batchDate) + h * DAY_MS),
+        price: Math.round((last * (1 + Math.sin(h / 9 + itemId) * 0.05)) / 10) * 10,
+        lowerBound: null,
+        upperBound: null,
+      }))
+      .filter((p) => from === null || (p.date >= from && p.date <= to))
+    return {
+      ...head,
+      available: predictions.length > 0,
+      baseDate: batchDate,
+      generatedAt: `${batchDate}T09:30:00+09:00`,
+      modelVersion: 'mock-sample-0',
+      interval: 'DAY',
+      predictions,
+    }
   }
 
   function buildPosts(itemId) {

@@ -16,8 +16,10 @@ import {
   statusLabel,
   toChartPoints,
 } from '@/features/prices/priceFormat'
+import { describePrediction } from '@/features/prices/predictionView'
 import { usePriceExplorer } from '@/features/prices/usePriceExplorer'
 import PostPreviewCards from './PostPreviewCards.vue'
+import PredictionStatus from './PredictionStatus.vue'
 import PriceChart from './PriceChart.vue'
 import PriceTable from './PriceTable.vue'
 
@@ -61,9 +63,10 @@ const currentSeries = computed(() => {
 })
 const currency = computed(() => currentSeries.value?.currency ?? latest.value?.currency ?? 'KRW')
 const points = computed(() => toChartPoints(currentSeries.value?.prices))
-const predictions = computed(() =>
-  ex.prediction.status === 'success' ? [...ex.prediction.data.predictions].sort((a, b) => (a.date < b.date ? -1 : 1)) : [],
+const predictionView = computed(() =>
+  describePrediction(ex.prediction, { series: currentSeries.value, seriesStatus: ex.series.status, today: ex.today }),
 )
+const predictions = computed(() => predictionView.value.points)
 const unit = computed(() => currentSeries.value?.unit ?? ex.selectedItem.value?.unit ?? '')
 const chartLabel = computed(
   () => `${regionName.value} ${ex.selectedItem.value?.name ?? ''} ${wording.price} (원/${unit.value})`,
@@ -242,21 +245,7 @@ const pricesLink = computed(() => ({
           </template>
         </AsyncContent>
 
-        <div class="prediction-state" aria-live="polite">
-          <p v-if="ex.prediction.status === 'loading'" class="muted">예측 정보를 확인하는 중입니다…</p>
-          <p v-else-if="ex.prediction.status === 'empty'" class="price-note">
-            <strong>예측 정보 없음</strong> — 이 품목·지역의 가격 예측은 아직 제공되지 않습니다.
-          </p>
-          <p v-else-if="ex.prediction.status === 'error'" class="price-note">
-            예측 정보를 확인하지 못했습니다.
-            <button type="button" class="button button--secondary button--small" @click="ex.retryPrediction">다시 확인</button>
-          </p>
-          <p v-else-if="ex.prediction.status === 'success'" class="price-note">
-            예측(점선): {{ formatDate(ex.prediction.data.predictions[0]?.date) }} ~
-            {{ formatDate(ex.prediction.data.predictions.at(-1)?.date) }} · 모델 {{ ex.prediction.data.modelVersion ?? '미상' }}
-            · 신뢰구간은 검증 전이라 표시하지 않습니다.
-          </p>
-        </div>
+        <PredictionStatus :view="predictionView" :badge="wording.badge" @retry="ex.retryPrediction" />
       </section>
 
       <PostPreviewCards

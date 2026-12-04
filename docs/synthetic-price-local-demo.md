@@ -59,7 +59,9 @@ Remove-Item Env:VITE_USE_MOCK, Env:VITE_PRICE_API, Env:AGRIHUNGRY_DEV_API_PROXY_
 시작 로그에 `[dev api proxy]`와 `[dev synthetic price]`가 보이면 켜진 것입니다.
 
 - 합성 자료의 날짜는 2026-11-02 ~ 11-05로 고정입니다. 화면의 조회 기간은 오늘 기준이라, 날짜가 지나면 짧은 기간부터 기간 가격이 비어 보입니다(필요하면 3개월·6개월·1년 선택).
-- 이 BE에는 I-4(예측)가 없어 "예측 정보를 확인하지 못했습니다"가 나옵니다.
+- PR #44 브랜치에는 I-4(예측)가 없어 "예측 정보를 확인하지 못했습니다"(재시도 버튼 없음)가 나옵니다. I-4가 병합된 BE dev(PR #59)는
+  `prediction-interval`을 설정하지 않으면 I-4만 503이라(BE `docs/price/price-read-api.md` 8.1) "가격 예측은 현재 제공되지 않습니다"가
+  나올 것으로 보입니다. 그 조합은 실행해 확인하지 않았습니다. 합성 모드의 I-4도 `source=SYNTHETIC`만 받습니다(SCRUM-48).
 
 ### 5173 포트를 쓸 수 없을 때
 
