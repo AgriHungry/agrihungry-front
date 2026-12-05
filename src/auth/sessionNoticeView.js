@@ -3,6 +3,7 @@ const REAUTH_TEXT = {
   unauthorized: '로그인이 종료되었습니다. 다시 로그인해 주세요.',
   'locks-unavailable': '이 브라우저에서는 로그인 유지를 지원하지 않습니다. 다시 로그인해 주세요.',
   'storage-unavailable': '이 브라우저 설정에서는 로그인 유지를 지원하지 않습니다. 다시 로그인해 주세요.',
+  'session-held': '이 탭의 이전 로그인을 종료했습니다. 다시 로그인해 주세요.',
   'uncertain-elsewhere': '로그인 상태를 확인하지 못해 보안을 위해 로그인 유지를 멈췄습니다. 다시 로그인해 주세요.',
   'password-changed': '비밀번호가 변경되었습니다. 새 비밀번호로 다시 로그인해 주세요.',
   'password-uncertain':

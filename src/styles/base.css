@@ -502,6 +502,11 @@ a {
 .form-footer {
   margin-top: 16px;
 }
+.social-login {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
 .nav-button {
   border: 0;
   background: none;
@@ -709,6 +714,9 @@ a {
   margin-top: 12px;
   padding-top: 8px;
   border-top: 1px dashed var(--color-border);
+}
+.prediction-state .button {
+  margin-left: 8px;
 }
 .button--small {
   padding: 2px 10px;

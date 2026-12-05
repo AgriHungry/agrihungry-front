@@ -4,6 +4,7 @@
  */
 /* global __AGRIHUNGRY_DEV_SERVER__, __AGRIHUNGRY_BUILD_DATE__ */
 import { resolveSignupDocuments } from '../auth/signupDocuments.js'
+import { parseOAuthProviders } from '../auth/socialLogin.js'
 import { scheduleBundle } from '../legal/signupDocumentBundle.js'
 
 const DEFAULT_API_BASE_URL = '/api/v1'
@@ -48,6 +49,8 @@ export const env = Object.freeze({
   signupDocuments: resolveSignupDocuments(signupDocumentSettings, undefined, __AGRIHUNGRY_BUILD_DATE__),
   /** 저장소 가입 문서의 버전·시행일(VITE_SIGNUP_EFFECTIVE_DATE)·시행 여부. 문서 화면이 쓴다. */
   signupBundle: scheduleBundle(signupDocumentSettings, undefined, __AGRIHUNGRY_BUILD_DATE__),
+  /** 로그인 화면에 보일 소셜 로그인 버튼 (SCRUM-28). VITE_OAUTH_PROVIDERS의 google·naver만, 기본은 없음. */
+  oauthProviders: parseOAuthProviders(import.meta.env.VITE_OAUTH_PROVIDERS),
   /** 개발 서버 여부. 빌드 결과물에서는 항상 false */
   isDevServer: IS_DEV_SERVER,
   mode: import.meta.env.MODE,

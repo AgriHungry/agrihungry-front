@@ -18,6 +18,13 @@ const routes = [
     component: () => import('@/views/auth/LoginView.vue'),
     meta: { title: '로그인', group: 'A' },
   },
+  // SCRUM-28: 소셜 로그인 콜백 (A-8의 FE 도착 화면, 로그인 불필요). BE OAUTH_FE_CALLBACK_URL의 경로와 같아야 한다.
+  {
+    path: '/auth/oauth/callback',
+    name: 'oauth-callback',
+    component: () => import('@/views/auth/OAuthCallbackView.vue'),
+    meta: { title: '소셜 로그인', group: 'A' },
+  },
   {
     path: '/signup',
     name: 'signup',
