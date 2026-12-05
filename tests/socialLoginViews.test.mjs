@@ -80,6 +80,24 @@ describe('로그인 화면의 소셜 버튼 (VITE_OAUTH_PROVIDERS)', () => {
     })
   }
 
+  for (const [name, state, disabled] of [
+    ['첫 로딩(initializing)', { status: 'initializing', busy: null, notice: null }, true],
+    ['재발급 중', { status: 'anonymous', busy: 'refreshing', notice: null }, true],
+    ['로그인 중', { status: 'anonymous', busy: 'logging-in', notice: null }, true],
+    ['비로그인 대기', { status: 'anonymous', busy: null, notice: null }, false],
+  ]) {
+    it(`${name}: 소셜 버튼은 ${disabled ? '누를 수 없다' : '누를 수 있다'}`, async () => {
+      const html = await withVite({ VITE_OAUTH_PROVIDERS: 'google,naver' }, async ({ render, vite }) => {
+        const stub = await vite.ssrLoadModule('@/auth/appSession')
+        stub.state.value = state
+        return render(LOGIN, '/login')
+      })
+      const social = [...html.matchAll(/<button type="button" class="button button--secondary button--block"([^>]*)>/g)]
+      assert.equal(social.length, 2)
+      assert.deepEqual(social.map((m) => /\bdisabled\b/.test(m[1])), [disabled, disabled])
+    })
+  }
+
   it('로그인 상태에서는 보이지 않는다', async () => {
     const html = await withVite({ VITE_OAUTH_PROVIDERS: 'google,naver' }, async ({ render, vite }) => {
       const stub = await vite.ssrLoadModule('@/auth/appSession')
@@ -103,9 +121,10 @@ describe('콜백 화면 초기 렌더링', () => {
         ['?status=NEED_EMAIL_VERIFICATION', '이메일 확인은 아직 준비 중입니다.', ['/login']],
         ['?status=EMAIL_CONFLICT', '같은 이메일로 가입한 계정이 있어', ['/login']],
         ['?status=FAILED', '소셜 로그인을 완료하지 못했습니다.', ['/login']],
-        ['', '소셜 로그인을 완료하지 못했습니다.', ['/login']],
-        ['?status=UNKNOWN', '소셜 로그인을 완료하지 못했습니다.', ['/login']],
-        ['?status=SUCCESS&status=SUCCESS', '소셜 로그인을 완료하지 못했습니다.', ['/login']],
+        // status가 없거나 모르는 값은 로그인 상태를 확인한 뒤에 안내한다
+        ['', '로그인을 확인하는 중', []],
+        ['?status=UNKNOWN', '로그인을 확인하는 중', []],
+        ['?status=SUCCESS&status=SUCCESS', '로그인을 확인하는 중', []],
       ]
       for (const [query, text, expected] of cases) {
         const html = await render(CALLBACK, `/auth/oauth/callback${query}${query ? extra : ''}`)

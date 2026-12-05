@@ -57,7 +57,7 @@ async function providerSetsCookie(browser, account) {
 
 function markedStorage() {
   const storage = createMemoryStorage()
-  storage.setItem(OAUTH_STARTED_KEY, '1')
+  storage.setItem(OAUTH_STARTED_KEY, String(Date.now()))
   return storage
 }
 
@@ -102,10 +102,10 @@ describe('버튼 설정과 A-7 주소', () => {
   it('시작: 일회용 표시를 남긴 뒤 그 주소로 이동한다', () => {
     const storage = createMemoryStorage()
     const visited = []
-    startSocialLogin('google', { apiBaseUrl: '/api/v1', storage, navigate: (url) => visited.push([url, storage.getItem(OAUTH_STARTED_KEY)]) })
-    assert.deepEqual(visited, [['/api/v1/auth/oauth2/google', '1']])
-    assert.equal(takeOAuthStarted(storage), true)
-    assert.equal(takeOAuthStarted(storage), false, '한 번만')
+    startSocialLogin('google', { apiBaseUrl: '/api/v1', storage, now: () => 1000, navigate: (url) => visited.push([url, storage.getItem(OAUTH_STARTED_KEY)]) })
+    assert.deepEqual(visited, [['/api/v1/auth/oauth2/google', '1000']])
+    assert.equal(takeOAuthStarted(storage, 1000), 1000)
+    assert.equal(takeOAuthStarted(storage, 1000), null, '한 번만')
   })
 
   it('저장소를 쓸 수 없어도 이동하고, 지울 수 없는 표시는 없는 것으로 본다', () => {
@@ -115,8 +115,8 @@ describe('버튼 설정과 A-7 주소', () => {
     startSocialLogin('naver', { apiBaseUrl: '/api/v1', storage, navigate: (url) => visited.push(url) })
     startSocialLogin('naver', { apiBaseUrl: '/api/v1', storage: null, navigate: (url) => visited.push(url) })
     assert.equal(visited.length, 2)
-    assert.equal(takeOAuthStarted(storage), false)
-    assert.equal(takeOAuthStarted(null), false)
+    assert.equal(takeOAuthStarted(storage), null)
+    assert.equal(takeOAuthStarted(null), null)
   })
 })
 
@@ -207,10 +207,10 @@ describe('SUCCESS, 이 탭이 버튼으로 시작함(표시 있음)', () => {
   describe('A-5 실패', () => {
     const cases = [
       { name: '401(쿠키 없음)', setup: () => {}, cookie: false, keepsMark: true, notice: null },
-      { name: '503 AUTH_STATE_UNAVAILABLE', setup: () => server.control('refresh-503'), cookie: true, keepsMark: true, notice: null },
+      { name: '503 AUTH_STATE_UNAVAILABLE', setup: () => server.control('refresh-503'), cookie: true, keepsMark: true, notice: 'refresh-unavailable', outcome: 'UNAVAILABLE' },
       { name: '코드 없는 503(불명확)', setup: () => server.control('refresh-503-proxy'), cookie: true, keepsMark: false, notice: 'startup-unknown' },
     ]
-    for (const { name, setup, cookie, keepsMark, notice } of cases) {
+    for (const { name, setup, cookie, keepsMark, notice, outcome = 'FAILED' } of cases) {
       for (const mark of [null, OLD_MARK]) {
         it(`${name}, ${mark ? '표식 있음' : '표식 없음'}: 실패, 순번·알림은 로그인 실패처럼 그대로`, async () => {
           const { browser, hub, tab } = openBrowser()
@@ -219,7 +219,7 @@ describe('SUCCESS, 이 탭이 버튼으로 시작함(표시 있음)', () => {
           setup()
           const arrived = tab()
           const storage = markedStorage()
-          assert.equal(await arrive(arrived.session, { storage }), 'FAILED')
+          assert.equal(await arrive(arrived.session, { storage }), outcome)
           const state = arrived.session.getState()
           assert.equal(state.status, 'anonymous')
           assert.equal(state.busy, null)
@@ -345,9 +345,10 @@ describe('앱 첫 로딩', () => {
   it('콜백 주소: 첫 로딩 재발급을 화면에 맡기고 표시를 남긴다', () => {
     const { calls, session } = fakeSession()
     const storage = markedStorage()
+    const before = storage.getItem(OAUTH_STARTED_KEY)
     startAppSession('oauth-callback', { session, storage })
     assert.deepEqual(calls, [])
-    assert.equal(storage.getItem(OAUTH_STARTED_KEY), '1')
+    assert.equal(storage.getItem(OAUTH_STARTED_KEY), before)
   })
 
   it('다른 주소: 콜백 없이 끝난 시도의 표시를 지우고 기존대로 복원한다', () => {

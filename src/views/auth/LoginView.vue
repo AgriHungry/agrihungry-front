@@ -1,9 +1,9 @@
 <script setup>
-import { nextTick, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { authSession, takeAuthFlash, useAuthState } from '@/auth/appSession'
 import { loginErrorMessage, validateEmail } from '@/auth/signup'
-import { browserSessionStorage, startSocialLogin } from '@/auth/socialLogin'
+import { browserSessionStorage, clearOAuthStarted, clearOAuthStartedOnRestore, startSocialLogin } from '@/auth/socialLogin'
 import { env } from '@/config/env'
 
 /** A1 로그인 (A-4)·소셜 로그인 시작 (A-7, 설정한 제공자만). 비밀번호 재설정 화면은 연결하지 않는다. */
@@ -19,7 +19,17 @@ const emailError = ref('')
 const passwordError = ref('')
 const errorRef = ref(null)
 
+// 첫 로딩·재발급·로그인 중에 페이지를 떠나면 진행 중인 A-5가 끊겨 요청 중 표식이 남는다.
+const socialDisabled = computed(() => submitting.value || auth.value.status === 'initializing' || auth.value.busy !== null)
+
+let stopWatchingRestore = null
+onMounted(() => {
+  stopWatchingRestore = clearOAuthStartedOnRestore(window, browserSessionStorage())
+})
+onBeforeUnmount(() => stopWatchingRestore?.())
+
 function onSocialLogin(provider) {
+  if (socialDisabled.value) return
   startSocialLogin(provider, {
     apiBaseUrl: env.apiBaseUrl,
     storage: browserSessionStorage(),
@@ -40,6 +50,7 @@ async function onSubmit() {
   submitting.value = true
   try {
     await authSession.login({ email: email.value.trim(), password: password.value })
+    clearOAuthStarted(browserSessionStorage()) // 끝내지 않은 소셜 로그인 시도는 이 로그인으로 대체됐다
     password.value = ''
     await router.push('/') // 이동이 끝날 때까지 제출 잠금 유지
     submitting.value = false // 이동이 막힌 경우를 위해 해제 (이동했다면 화면은 이미 바뀜)
@@ -112,7 +123,7 @@ async function onSubmit() {
         :key="provider.id"
         type="button"
         class="button button--secondary button--block"
-        :disabled="submitting"
+        :disabled="socialDisabled"
         @click="onSocialLogin(provider.id)"
       >
         {{ provider.label }}
