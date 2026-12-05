@@ -41,6 +41,7 @@ npm run dev                # http://localhost:5173
 | `VITE_USE_MOCK` | `true` (예시) | 개발 mock 진입점 사용 여부. `.env`가 없으면 off |
 | `VITE_PRICE_API` | 비어 있음(꺼짐) | `live`이면 홈·가격 화면이 실제 가격·관련 글 API(I-0~I-4, P-1)를 호출 (SCRUM-47). 개발 서버에서 `VITE_USE_MOCK=true`이면 mock이 우선 |
 | `VITE_NOTIFICATION_STREAM` | 비어 있음(켜짐) | 알림 SSE(N-5, SCRUM-74). `off`면 연결하지 않고 미읽음 수 폴링만. 개발 서버에서 `VITE_USE_MOCK=true`이면 연결하지 않음. [알림 SSE](docs/scrum74-notification-sse.md) |
+| `VITE_OAUTH_PROVIDERS` | 비어 있음(버튼 없음) | 로그인 화면의 소셜 로그인 버튼 (SCRUM-28). `google`, `naver`를 쉼표로. [소셜 로그인과 콜백](docs/scrum28-oauth-callback.md) |
 | `VITE_SIGNUP_EFFECTIVE_DATE` | 비어 있음(시행 전) | 가입 문서 v1을 공개 배포한 KST 날짜 (SCRUM-21). 잘못된 값·원문 작성일 이전은 빌드 실패 |
 | `VITE_SIGNUP_DOCUMENT_VERSION`, `VITE_SIGNUP_TERMS_URL`, `VITE_SIGNUP_PRIVACY_URL` | 비어 있음(꺼짐) | 가입 문서 버전 기록 연결 (SCRUM-21). 셋 다 설정해야 켜지고 일부·위험한 URL, 시행일이 없거나 시행일 전인 저장소 문서는 빌드 실패. BE 확인·설정 뒤에만 설정. [가입 문서 동의 연결](docs/signup-document-consent.md) |
 | `AGRIHUNGRY_DEV_API_PROXY_TARGET` | 비어 있음(꺼짐) | 개발 서버 전용 `/api` 프록시 대상 로컬 BE origin. `VITE_` 값이 아니라 번들에 들어가지 않음 (아래 "로컬 BE 연결") |
@@ -149,6 +150,7 @@ Vercel CLI 변환 라이브러리 `@vercel/routing-utils` 6.6.1이 이 `source`�
 | 기능군 | 경로 | 화면 |
 | --- | --- | --- |
 | A 가입/로그인 | `/login`, `/signup` | 로그인(A-4)·회원가입(A-1~A-3) 폼. 로그인 상태면 메뉴에 `로그아웃`(A-6) |
+| A 가입/로그인 | `/auth/oauth/callback` | 소셜 로그인 콜백 (A-8 도착, [소셜 로그인과 콜백](docs/scrum28-oauth-callback.md)) |
 | B 홈/가격 | `/`, `/prices` | B1 홈·B2 가격 (아래 "홈·가격 화면" 참고) |
 | C 게시판 | `/board`, `/board/posts/:postId`, `/board/new`, `/board/posts/:postId/edit` | 목록(P-1)·상세(P-2)·작성(P-4)·수정(P-5)·삭제(P-6). mock on이면 개발 mock, 그 외 실제 BE (아래 "게시판 화면" 참고) |
 | D 프로필 | `/profile`, `/members/:memberId` | 내 프로필·공개 프로필·팔로우 (아래 "프로필·팔로우 화면" 참고) |
@@ -437,6 +439,7 @@ const { status, data, error, retry } = useAsyncData(() => fetchSomething())
   P-4/P-5 imageIds(첨부·재배치·해제·만료·남의 이미지 404), 프로필 M-3·M-4(교체·삭제·400·413·503·응답 형식)
 - `postReactions` (SCRUM-35) — 좋아요 201/409/204/404·401, 댓글 목록(삭제 자리·언급·viewer별 권한)·작성(LF·언급 중복)·검증·삭제(403·관리자·404), M-14, 언급 삽입·전송 규칙, D09, 공유 주소
 - `reactionActions` (SCRUM-35) — 좋아요 결과 반영(댓글 수 유지·409/404)·요청 세대(글 이동 뒤 독립 조작·늦은 응답·오류 무시), 언급 토큰 경계(겹치는 한글 닉네임·조사), 기기 공유(닫기·실패 구분), 언급 삽입 위치, 저장 중 폼 종료 때의 P-9 지연
+- `socialLogin`·`socialLoginViews` (SCRUM-28) — 버튼 설정·A-7 주소, `status` 값, 콜백의 표시·표식 유무와 다른 계정 탭, A-5 실패, query 정리 순서, 두 화면 SSR 초기 렌더링
 - `signup` — 입력 검증, A-1/A-2 중복·늦은 응답 무시·입력 변경 무효화·429, A-3 중복·약관·검증 오류 분류
 - `signupDocuments` (SCRUM-21) — 가입 문서 설정 off/ready/invalid, 위험한 URL·버전 형식·작성일·시행일 검사, `documentVersion` 포함·제외, `TERMS_VERSION_MISMATCH`, 가입·문서 화면 SSR 초기 렌더링, 빌드 성공·실패
 - `authPasswordChange` (SCRUM-28) — M-5: 새 토큰 반영·현재 기기 유지·다른 탭의 새 토큰, credentials·Bearer·비밀번호/토큰 비노출, 재로그인 필요 200, 400·503 두 종류(자동 재시도 없음),
@@ -494,7 +497,7 @@ API 명세 v2 §1(A-1~A-6)과 "FE 재발급 기준안"을 구현했습니다. �
   저장소의 문서 v1(`/legal/v1/terms`, `/legal/v1/privacy`)은 2026-12-04에 작성했고, 시행일은 공개 배포 때 `VITE_SIGNUP_EFFECTIVE_DATE`로 정합니다.
   `TERMS_VERSION_MISMATCH`는
   새로고침 안내 + 동의 해제 + 제출 차단입니다(자동 재전송 없음). [가입 문서 동의 연결](docs/signup-document-consent.md)
-- 소셜 로그인·비밀번호 재설정·탈퇴 화면은 W14 범위라 연결하지 않았습니다.
+- 소셜 로그인은 시작 버튼(기본 꺼짐)과 콜백 화면까지 있습니다([소셜 로그인과 콜백](docs/scrum28-oauth-callback.md)). 소셜 가입(A-9)·이메일 확인·비밀번호 재설정·탈퇴 화면은 없습니다.
 
 ### 비밀번호 변경 (M-5, SCRUM-28) — `/profile/password`
 
@@ -556,8 +559,9 @@ refresh는 `HttpOnly; SameSite=Lax; Path=/api/v1/auth` mock 쿠키입니다. 이
 ### 알려진 한계
 
 - 다른 탭의 로그아웃 알림보다 먼저 잠금을 얻은 탭은 삭제된 쿠키로 A-5를 보내 401을 받고 스스로 종료합니다(세션을 되살리지는 않음).
-- 불명확 표식은 FE origin 단위입니다. refresh 쿠키를 공유하는 다른 FE origin, 이 수정 전 빌드를 연 탭, 이 앱의 `login()`을 거치지 않고 쿠키를 바꾸는 흐름
-  (W14 소셜 로그인 `SUCCESS` 콜백 등)은 표식을 모릅니다. 소셜 콜백을 연결할 때 표식 해제 여부를 함께 정해야 합니다(그전까지는 표식이 남아 재로그인 필요 = fail closed).
+- 불명확 표식은 FE origin 단위입니다. refresh 쿠키를 공유하는 다른 FE origin, 이 수정 전 빌드를 연 탭은 표식을 모릅니다.
+  소셜 로그인 `SUCCESS` 콜백은 같은 탭이 버튼으로 시작한 경우에만 A-5 성공 뒤 표식을 해제하고 로그인 순번을 올립니다(SCRUM-28).
+  그 밖의 도착(직접 접근 등)은 표식을 바꾸지 않아 표식이 남아 있으면 로그인되지 않습니다. 남는 틈은 [소셜 로그인과 콜백](docs/scrum28-oauth-callback.md#알려진-한계).
 - 표식 쓰기가 안 되는 동안(용량 초과 등)은 자동 재발급이 없어 access 만료(30분)마다 다시 로그인해야 합니다. 표식 지우기가 실패하면 표식이 남아
   이후 자동 재발급이 막힙니다(재로그인 필요). 요청 중 탭이 비정상 종료돼도 표식이 남아 다음 첫 로딩은 "확인하지 못했습니다" 안내 + 재로그인입니다.
 - Web Locks가 거부된 탭의 잠금 없는 로그인·로그아웃은 잠금을 쓰는 다른 탭의 재발급과 직렬화되지 않습니다. 잠금 없는 로그인은 표식을 지우지 않고
@@ -581,5 +585,5 @@ refresh는 `HttpOnly; SameSite=Lax; Path=/api/v1/auth` mock 쿠키입니다. 이
 ## 범위 밖 (후속 작업)
 
 - SCRUM-23 남은 인수: 배포 HTTPS의 실패·다중 탭 경로, 팀 확인 항목 ([인증 인수 근거](docs/scrum23-auth-acceptance.md#남은-조건))
-- 소셜 가입·로그인, 비밀번호 재설정, 탈퇴 화면 (W14)
+- 소셜 가입(A-9)·이메일 확인, 비밀번호 재설정, 탈퇴 화면 (W14)
 - 기능군별 실제 API 목록 화면과 확정 디자인

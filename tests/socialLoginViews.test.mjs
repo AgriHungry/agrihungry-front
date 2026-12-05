@@ -1,0 +1,125 @@
+import assert from 'node:assert/strict'
+import { describe, it } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { createServer } from 'vite'
+
+/**
+ * SCRUM-28 로그인 화면의 소셜 버튼과 콜백 화면의 Vite SSR 초기 렌더링, 실제 라우터 등록. 실제 env.js를 읽고
+ * '@/auth/appSession'만 대역으로 바꾼다. SSR은 onMounted를 실행하지 않는다 (진입 뒤 처리는 socialLogin.test.mjs).
+ */
+const root = fileURLToPath(new URL('..', import.meta.url))
+const STUB = '\0test-social-session'
+const stubSource = `
+import { readonly, shallowRef } from 'vue'
+export const state = shallowRef({ status: 'anonymous', busy: null, notice: null })
+export const authSession = {}
+export const useAuthState = () => readonly(state)
+export const takeAuthFlash = () => null
+`
+
+async function withVite(vars, run) {
+  const saved = Object.fromEntries(Object.keys(vars).map((k) => [k, process.env[k]]))
+  Object.assign(process.env, vars)
+  let vite
+  try {
+    vite = await createServer({
+      root,
+      configFile: `${root}/vite.config.js`,
+      logLevel: 'silent',
+      appType: 'custom',
+      server: { middlewareMode: true, hmr: false, ws: false },
+      plugins: [
+        {
+          name: 'test-social-session',
+          enforce: 'pre',
+          resolveId: (source) => (/(^@|\/src)\/auth\/appSession(\.js)?$/.test(source.replaceAll('\\', '/')) ? STUB : null),
+          load: (id) => (id === STUB ? stubSource : null),
+        },
+      ],
+    })
+    const [{ createSSRApp }, { renderToString }, { createRouter, createMemoryHistory }] = await Promise.all([
+      import('vue'),
+      import('vue/server-renderer'),
+      import('vue-router'),
+    ])
+    const render = async (viewPath, url) => {
+      const { default: View } = await vite.ssrLoadModule(viewPath)
+      const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:p(.*)*', component: { render: () => null } }] })
+      const app = createSSRApp(View)
+      app.use(router)
+      await router.push(url)
+      return renderToString(app)
+    }
+    return await run({ render, vite })
+  } finally {
+    await vite?.close()
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k]
+      else process.env[k] = v
+    }
+  }
+}
+
+const LOGIN = '/src/views/auth/LoginView.vue'
+const CALLBACK = '/src/views/auth/OAuthCallbackView.vue'
+const buttons = (html) => ['Google로 계속하기', '네이버로 계속하기'].filter((label) => html.includes(label))
+
+describe('로그인 화면의 소셜 버튼 (VITE_OAUTH_PROVIDERS)', () => {
+  for (const [value, expected] of [
+    ['', []],
+    ['kakao,yes', []],
+    ['google', ['Google로 계속하기']],
+    ['naver', ['네이버로 계속하기']],
+    ['google,naver', ['Google로 계속하기', '네이버로 계속하기']],
+  ]) {
+    it(`"${value}" → ${expected.length}개`, async () => {
+      const html = await withVite({ VITE_OAUTH_PROVIDERS: value }, ({ render }) => render(LOGIN, '/login'))
+      assert.deepEqual(buttons(html), expected)
+      assert.equal(html.includes('class="social-login"'), expected.length > 0)
+      assert.ok(html.includes('id="login-email"'), '이메일 로그인 폼은 그대로')
+    })
+  }
+
+  it('로그인 상태에서는 보이지 않는다', async () => {
+    const html = await withVite({ VITE_OAUTH_PROVIDERS: 'google,naver' }, async ({ render, vite }) => {
+      const stub = await vite.ssrLoadModule('@/auth/appSession')
+      stub.state.value = { status: 'authenticated', busy: null, notice: null }
+      return render(LOGIN, '/login')
+    })
+    assert.deepEqual(buttons(html), [])
+    assert.ok(html.includes('이미 로그인되어 있습니다.'))
+  })
+})
+
+describe('콜백 화면 초기 렌더링', () => {
+  const links = (html) => [...html.matchAll(/<a href="([^"]*)"/g)].map((m) => m[1])
+
+  it('status별 안내와 링크. 가입 입력 폼은 없고 status 밖의 query는 화면에 나오지 않는다', async () => {
+    await withVite({ VITE_OAUTH_PROVIDERS: 'google,naver' }, async ({ render }) => {
+      const extra = '&code=secret-code-value&state=secret-state-value&provider=google'
+      const cases = [
+        ['?status=SUCCESS', '로그인을 확인하는 중', []],
+        ['?status=NEED_PROFILE', '추가 정보 입력 가입은 아직 준비 중입니다.', ['/login', '/signup']],
+        ['?status=NEED_EMAIL_VERIFICATION', '이메일 확인은 아직 준비 중입니다.', ['/login']],
+        ['?status=EMAIL_CONFLICT', '같은 이메일로 가입한 계정이 있어', ['/login']],
+        ['?status=FAILED', '소셜 로그인을 완료하지 못했습니다.', ['/login']],
+        ['', '소셜 로그인을 완료하지 못했습니다.', ['/login']],
+        ['?status=UNKNOWN', '소셜 로그인을 완료하지 못했습니다.', ['/login']],
+        ['?status=SUCCESS&status=SUCCESS', '소셜 로그인을 완료하지 못했습니다.', ['/login']],
+      ]
+      for (const [query, text, expected] of cases) {
+        const html = await render(CALLBACK, `/auth/oauth/callback${query}${query ? extra : ''}`)
+        assert.ok(html.includes(text), `${query}: ${html}`)
+        assert.deepEqual(links(html), expected, query)
+        assert.doesNotMatch(html, /<input|<form|secret-|Google|google|네이버/, query)
+      }
+    })
+  })
+
+  it('라우터에 /auth/oauth/callback이 로그인 조건 없이 등록돼 있다', async () => {
+    const { readFile } = await import('node:fs/promises')
+    const source = await readFile(new URL('../src/router/index.js', import.meta.url), 'utf8')
+    assert.match(source, /path: '\/auth\/oauth\/callback',\s*name: 'oauth-callback',/)
+    assert.doesNotMatch(source, /beforeEach|requiresAuth/)
+  })
+})

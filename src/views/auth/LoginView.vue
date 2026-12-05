@@ -3,8 +3,10 @@ import { nextTick, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { authSession, takeAuthFlash, useAuthState } from '@/auth/appSession'
 import { loginErrorMessage, validateEmail } from '@/auth/signup'
+import { browserSessionStorage, startSocialLogin } from '@/auth/socialLogin'
+import { env } from '@/config/env'
 
-/** A1 로그인 (A-4). 소셜 로그인·비밀번호 재설정 화면은 W14 범위라 연결하지 않는다. */
+/** A1 로그인 (A-4)·소셜 로그인 시작 (A-7, 설정한 제공자만). 비밀번호 재설정 화면은 연결하지 않는다. */
 const router = useRouter()
 const auth = useAuthState()
 
@@ -16,6 +18,14 @@ const formError = ref('')
 const emailError = ref('')
 const passwordError = ref('')
 const errorRef = ref(null)
+
+function onSocialLogin(provider) {
+  startSocialLogin(provider, {
+    apiBaseUrl: env.apiBaseUrl,
+    storage: browserSessionStorage(),
+    navigate: (url) => window.location.assign(url), // fetch가 아니라 전체 페이지 이동
+  })
+}
 
 async function onSubmit() {
   if (submitting.value) return
@@ -95,6 +105,19 @@ async function onSubmit() {
         {{ submitting ? '로그인 중…' : '로그인' }}
       </button>
     </form>
+
+    <div v-if="auth.status !== 'authenticated' && env.oauthProviders.length" class="social-login" role="group" aria-label="소셜 로그인">
+      <button
+        v-for="provider in env.oauthProviders"
+        :key="provider.id"
+        type="button"
+        class="button button--secondary button--block"
+        :disabled="submitting"
+        @click="onSocialLogin(provider.id)"
+      >
+        {{ provider.label }}
+      </button>
+    </div>
 
     <p class="form-footer">계정이 없나요? <RouterLink to="/signup">회원가입으로 이동</RouterLink></p>
   </section>

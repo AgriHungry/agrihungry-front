@@ -502,6 +502,11 @@ a {
 .form-footer {
   margin-top: 16px;
 }
+.social-login {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
 .nav-button {
   border: 0;
   background: none;
