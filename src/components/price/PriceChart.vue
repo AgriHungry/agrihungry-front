@@ -36,7 +36,9 @@ const summaryId = useId()
 const wrap = ref(null)
 const width = ref(340)
 const HEIGHT = 220
-const PAD = { top: 12, right: 12, bottom: 26, left: 56 }
+const PAD_BASE = { top: 12, right: 12, bottom: 26, left: 56 }
+/** 눈금 글자(14px) 한 자의 대략 너비. 숫자·쉼표가 8~9px이라 넉넉히 잡는다. */
+const TICK_CHAR_PX = 9
 let observer = null
 
 onMounted(() => {
@@ -62,16 +64,21 @@ const allDates = computed(() =>
 const startDate = computed(() => allDates.value[0] ?? null)
 const endDate = computed(() => allDates.value.at(-1) ?? null)
 const spanDays = computed(() => (startDate.value ? Math.max(1, daysBetween(startDate.value, endDate.value)) : 1))
-const innerW = computed(() => width.value - PAD.left - PAD.right)
-const innerH = HEIGHT - PAD.top - PAD.bottom
+// 왼쪽 여백은 가장 긴 눈금 글자(예: 100,000)가 잘리지 않게 글자 수에 맞춘다.
+const PAD = computed(() => {
+  const longest = Math.max(0, ...yTicks.value.map((t) => t.toLocaleString('ko-KR').length))
+  return { ...PAD_BASE, left: Math.max(PAD_BASE.left, longest * TICK_CHAR_PX + 14) }
+})
+const innerW = computed(() => width.value - PAD.value.left - PAD.value.right)
+const innerH = HEIGHT - PAD_BASE.top - PAD_BASE.bottom
 const dayW = computed(() => innerW.value / spanDays.value)
 
 const domain = computed(() =>
   priceAxisDomain([...props.points.map((p) => p.price), ...predictionPoints.value.map((p) => p.price)]),
 )
 
-const xFor = (date) => PAD.left + daysBetween(startDate.value, date) * dayW.value
-const yFor = (v) => scalePriceY(domain.value, v, PAD.top, innerH)
+const xFor = (date) => PAD.value.left + daysBetween(startDate.value, date) * dayW.value
+const yFor = (v) => scalePriceY(domain.value, v, PAD_BASE.top, innerH)
 
 const yTicks = computed(() => {
   if (!domain.value) return []
@@ -79,8 +86,8 @@ const yTicks = computed(() => {
   for (let v = domain.value.min; v <= domain.value.max + 1e-9; v += domain.value.step) ticks.push(v)
   return ticks
 })
-/** 날짜 눈금 라벨이 겹치지 않는 최소 간격(px) */
-const TICK_GAP = 48
+/** 날짜 눈금 라벨이 겹치지 않는 최소 간격(px): 14px 글자 'MM.DD' 한 칸(약 40px)의 절반 + 이웃 칸 + 여유 */
+const TICK_GAP = 72
 const xTicks = computed(() => {
   if (!startDate.value) return []
   const middle = allDates.value[Math.floor(allDates.value.length / 2)]
@@ -138,7 +145,7 @@ function onPointer(event) {
   if (!startDate.value) return
   const rect = event.currentTarget.getBoundingClientRect()
   const x = ((event.clientX - rect.left) / rect.width) * width.value
-  const offset = Math.round((x - PAD.left) / dayW.value)
+  const offset = Math.round((x - PAD.value.left) / dayW.value)
   const clamped = Math.min(spanDays.value, Math.max(0, offset))
   const candidate = new Date(Date.parse(`${startDate.value}T00:00:00Z`) + clamped * 86_400_000).toISOString().slice(0, 10)
   if (byDate.value.has(candidate) || predByDate.value.has(candidate)) hoverDate.value = candidate

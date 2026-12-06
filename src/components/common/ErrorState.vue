@@ -26,7 +26,8 @@ onMounted(() => {
 </script>
 
 <template>
-  <div ref="root" class="state state--error" :role="alert ? 'alert' : undefined" data-state="error">
+  <!-- state--retry: 다시 시도할 수 있는 오류(연결 문제 등)는 시안 E4의 보조색(테라코타) 아이콘·버튼으로 보여 준다. -->
+  <div ref="root" class="state state--error" :class="{ 'state--retry': retryable }" :role="alert ? 'alert' : undefined" data-state="error">
     <p class="state-title">{{ title }}</p>
     <p class="state-message">{{ message }}</p>
     <div class="state-actions">
