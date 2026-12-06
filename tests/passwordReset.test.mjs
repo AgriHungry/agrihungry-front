@@ -56,6 +56,15 @@ describe('설정 문서는 판정과 같다(#8)', () => {
     assert.match(read('.env.example'), /대소문자·앞뒤 공백은 무시/)
     assert.match(read('README.md'), /대소문자·앞뒤 공백은 무시/)
   })
+  it('D1 운영 BE의 메일 발송은 켜져 있다고 말한다(꺼져 있다·A-10이 503이라는 설명이 없다). 기본 꺼짐의 이유는 가입 문서 v1 문장이다', () => {
+    for (const path of ['README.md', '.env.example', 'src/config/env.js']) {
+      const text = read(path)
+      assert.doesNotMatch(text, /메일 발송이 꺼져 있|발송이 준비된 뒤|발송이 준비되고/, path)
+      assert.match(text, /메일 발송은 켜져 있/, path)
+      assert.match(text, /가입 문서 v1에 재설정 미제공 문장|재설정 기능은 현재 제공하지 않습니다/, path)
+      assert.match(text, /켜는 시점은 팀이 정(한다|합니다)/, path)
+    }
+  })
   it('관례를 따른다: 공백·대소문자 변형도 켜짐, 그 밖의 값은 꺼짐(VITE_OAUTH_PROVIDERS와 같은 trim·소문자 처리)', () => {
     assert.equal(parsePasswordResetEnabled('  tRuE	'), true)
     for (const value of ['truee', 'true,', 'ture', '0', 'TRUE1', 'on']) assert.equal(parsePasswordResetEnabled(value), false, value)
@@ -732,8 +741,15 @@ describe('SCRUM-28 검토 반영: 흐름 (대역 API)', () => {
       for (const [failure, unknown] of [
         [() => new ApiError({ kind: 'parse', status: 202 }), true],
         [() => new Error('boom'), true],
-        [() => http(503, 'AUTH_STATE_UNAVAILABLE'), false],
+        // U2: 저장 단계(Redis)에서도 나는 AUTH_STATE_UNAVAILABLE과 코드 없는 5xx(프록시 502·504)는 새 코드가 저장됐을 수 있다
+        [() => http(503, 'AUTH_STATE_UNAVAILABLE'), true],
+        [() => http(502, null), true],
+        [() => http(504, null), true],
+        [() => http(500, null), true],
+        // 저장 전에 끝나는 실패: 발송 수단 없음(503 PASSWORD_RESET_UNAVAILABLE)·요청 제한·입력 오류
         [() => http(503, 'PASSWORD_RESET_UNAVAILABLE'), false],
+        [() => http(429, 'TOO_MANY_REQUESTS', { retryAfterSeconds: 30 }), false],
+        [() => http(400, 'INVALID_INPUT'), false],
       ]) {
         const ctx = makeFlow({ request: (e, s, n) => { if (n === 2) throw failure(); return { expiresIn: 300 } } })
         await ctx.flow.requestCode(EMAIL)
@@ -761,6 +777,157 @@ describe('SCRUM-28 검토 반영: 흐름 (대역 API)', () => {
     ]) {
       assert.equal(isInputError(error), expected, error?.kind)
     }
+  })
+})
+
+describe('SCRUM-28 재검토 반영: 흐름 (대역 API)', () => {
+  const wrongCode = () => {
+    throw http(400, 'RESET_CODE_INVALID')
+  }
+  const limit = (seconds = 30) => http(429, 'TOO_MANY_REQUESTS', { retryAfterSeconds: seconds })
+
+  describe('N1 남은 시간을 모르는 코드로 이메일 다시 입력 뒤 같은 이메일', () => {
+    it('429 뒤 "이미 받은 코드 입력"으로 코드 단계에 있다가 이메일 다시 입력 → 보내기: 요청을 실제로 보내고 202면 새 발급으로 안내한다', async () => {
+      const { flow, api, clock } = makeFlow({ request: (e, s, n) => { if (n === 1) throw limit(); return { expiresIn: 300 } } })
+      assert.equal(await flow.requestCode(EMAIL), false)
+      assert.equal(flow.getState().canEnterReceivedCode, true)
+      assert.equal(flow.useReceivedCode(EMAIL), true)
+      assert.equal(flow.getState().codeKnown, false)
+      flow.changeEmail()
+      clock.t += 60_000
+      const issue = flow.getState().issue
+      assert.equal(await flow.requestCode(EMAIL), true)
+      assert.equal(api.calls.request.length, 2, '누른 보내기를 조용히 생략하지 않는다')
+      const state = flow.getState()
+      assert.equal(state.notice, 'sent')
+      assert.equal(state.codeKnown, true)
+      assert.equal(state.codeExpiresAt, clock.t + 300_000)
+      assert.equal(state.issue, issue + 1)
+    })
+
+    it('같은 상황에서 요청이 429이면 이메일 단계에 남아 대기 시간을 안내하고, 받은 코드 입력은 여전히 권한다', async () => {
+      const { flow, api } = makeFlow({ request: () => { throw limit(45) } })
+      await flow.requestCode(EMAIL)
+      flow.useReceivedCode(EMAIL)
+      flow.changeEmail()
+      assert.equal(await flow.requestCode(EMAIL), false)
+      assert.equal(api.calls.request.length, 2)
+      const state = flow.getState()
+      assert.equal(state.step, 'email')
+      assert.equal(state.error.kind, 'rate-limited')
+      assert.match(state.error.message, /45초 뒤/)
+      assert.equal(state.canEnterReceivedCode, true, '메일함에 유효한 코드가 있을 수 있다')
+      assert.equal(flow.useReceivedCode(EMAIL), true)
+    })
+
+    it('재전송 응답이 유실돼 코드를 모르는 상태에서도 같다: 이메일 다시 입력 → 보내기는 요청을 보낸다', async () => {
+      const { flow, api, clock } = makeFlow({ request: (e, s, n) => { if (n === 2) throw network(); return { expiresIn: 300 } } })
+      await flow.requestCode(EMAIL)
+      clock.t += 60_000
+      await flow.requestCode(EMAIL) // 유실
+      assert.equal(flow.getState().codeKnown, false)
+      flow.changeEmail()
+      clock.t += 60_000
+      assert.equal(await flow.requestCode(EMAIL), true)
+      assert.equal(api.calls.request.length, 3)
+      assert.equal(flow.getState().notice, 'sent')
+      assert.equal(flow.getState().codeKnown, true)
+    })
+
+    it('남은 시간을 아는 유효한 코드는 지금처럼 요청 없이 돌아온다(회귀 방지)', async () => {
+      const { flow, api } = makeFlow()
+      await flow.requestCode(EMAIL)
+      flow.changeEmail()
+      assert.equal(await flow.requestCode(EMAIL), true)
+      assert.equal(api.calls.request.length, 1)
+      assert.equal(flow.getState().notice, 'returned')
+    })
+  })
+
+  describe('N2 확인에 쓴 코드가 있는 이메일', () => {
+    const verified = async (extra = {}) => {
+      const ctx = makeFlow({ request: (e, s, n) => { if (n === 2) throw limit(); return { expiresIn: 300 } }, ...extra })
+      await ctx.flow.requestCode(EMAIL)
+      assert.equal(await ctx.flow.verifyCode('123456'), true)
+      return ctx
+    }
+
+    it('3단계에서 "처음부터 다시 하기" 뒤 같은 이메일이 429이면 받은 코드 입력을 권하지 않고 대기 시간만 안내한다', async () => {
+      const { flow } = await verified()
+      flow.restart({ keepEmail: true })
+      assert.equal(await flow.requestCode(EMAIL), false)
+      const state = flow.getState()
+      assert.equal(state.error.kind, 'rate-limited')
+      assert.match(state.error.message, /30초 뒤/)
+      assert.equal(state.canEnterReceivedCode, false)
+      assert.equal(flow.useReceivedCode(EMAIL), false, '버튼이 없어도 호출로 코드 단계에 들어가지 않는다')
+      assert.equal(flow.getState().step, 'email')
+    })
+
+    it('토큰 무효로 처음 단계로 돌아온 뒤에도 같다', async () => {
+      const { flow } = await verified({ reset: () => { throw http(400, 'RESET_TOKEN_INVALID') } })
+      assert.equal(await flow.resetPassword(PW, PW), false)
+      assert.equal(flow.getState().step, 'email')
+      assert.equal(await flow.requestCode(EMAIL), false)
+      assert.equal(flow.getState().canEnterReceivedCode, false)
+    })
+
+    it('다른 이메일이거나, 그 이메일에 새 코드가 발급된 뒤에는 권한다', async () => {
+      const ctx = makeFlow({ request: (e, s, n) => { if (n === 2 || n === 4) throw limit(); return { expiresIn: 300 } } })
+      await ctx.flow.requestCode(EMAIL)
+      await ctx.flow.verifyCode('123456')
+      ctx.flow.restart({ keepEmail: true })
+      // 다른 이메일의 429
+      await ctx.flow.requestCode('other@example.test') // n=2 → 429
+      assert.equal(ctx.flow.getState().canEnterReceivedCode, true)
+      // 같은 이메일에 새 코드(202, n=3)가 발급되면 확인에 쓴 코드가 아니다
+      ctx.flow.restart({ keepEmail: false })
+      assert.equal(await ctx.flow.requestCode(EMAIL), true)
+      ctx.flow.restart({ keepEmail: true })
+      assert.equal(await ctx.flow.requestCode(EMAIL), false) // n=4 → 429
+      assert.equal(ctx.flow.getState().canEnterReceivedCode, true)
+    })
+  })
+
+  describe('U2 재전송이 새 코드를 저장했을 수 있는 실패', () => {
+    for (const [label, failure] of [
+      ['코드 없는 502', () => http(502, null)],
+      ['코드 없는 504', () => http(504, null)],
+      ['503 AUTH_STATE_UNAVAILABLE', () => http(503, 'AUTH_STATE_UNAVAILABLE')],
+    ]) {
+      it(`${label}: 이전 발급의 실패 횟수·만료로 입력을 잠그지 않고 서버 응답을 따른다`, async () => {
+        const ctx = makeFlow({ verify: wrongCode, request: (e, s, n) => { if (n === 2) throw failure(); return { expiresIn: 300 } } })
+        await ctx.flow.requestCode(EMAIL)
+        for (let i = 0; i < MAX_CODE_FAILURES - 1; i += 1) await ctx.flow.verifyCode('000000')
+        ctx.clock.t += 299_000
+        assert.equal(await ctx.flow.requestCode(EMAIL), false)
+        let state = ctx.flow.getState()
+        assert.equal(state.notice, 'resend-unsure')
+        assert.equal(state.codeKnown, false)
+        assert.equal(state.codeUsable, true)
+        assert.equal(state.failCount, 0)
+        ctx.clock.t += 10 * 60_000 // 이전 발급 기준으로는 한참 만료
+        assert.equal(await ctx.flow.verifyCode('000000'), false)
+        state = ctx.flow.getState()
+        assert.equal(ctx.api.calls.verify.length, MAX_CODE_FAILURES, '요청을 서버에 보냈다')
+        assert.equal(state.error.kind, 'code-invalid')
+        assert.doesNotMatch(state.error.message, /남은 기회|5번 틀려서/)
+      })
+    }
+
+    it('저장될 수 없는 실패(발송 수단 없음 503·429)는 이전 발급 상태를 그대로 믿는다', async () => {
+      for (const failure of [() => http(503, 'PASSWORD_RESET_UNAVAILABLE'), () => limit()]) {
+        const ctx = makeFlow({ verify: wrongCode, request: (e, s, n) => { if (n === 2) throw failure(); return { expiresIn: 300 } } })
+        await ctx.flow.requestCode(EMAIL)
+        await ctx.flow.verifyCode('000000')
+        ctx.clock.t += 60_000
+        await ctx.flow.requestCode(EMAIL)
+        const state = ctx.flow.getState()
+        assert.equal(state.codeKnown, true)
+        assert.equal(state.failCount, 1)
+        assert.notEqual(state.notice, 'resend-unsure')
+      }
+    })
   })
 })
 

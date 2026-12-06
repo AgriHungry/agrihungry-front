@@ -162,17 +162,27 @@ function ttlSeconds(response) {
 
 const sameEmail = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase()
 
-/** 응답을 받지 못했거나 읽지 못해 서버가 무엇을 했는지 모르는 실패(연결 실패·응답 해석 실패·예상 밖 오류) */
+/**
+ * A-10 재전송이 끝났는데 서버가 새 코드를 저장했는지 모르는 실패.
+ *  - 응답을 받지 못했거나 읽지 못함(연결 실패·응답 해석 실패·예상 밖 오류)
+ *  - 서버 오류(5xx): 프록시의 코드 없는 502·504, 그리고 AUTH_STATE_UNAVAILABLE. BE는 대상 조회(저장 전)와 Redis 저장(저장 중)에서 같은
+ *    코드로 실패하므로 둘을 가를 수 없다. 저장 뒤 응답이 오기 전의 실패도 있을 수 있다.
+ * 저장될 수 없는 실패는 여기에 넣지 않는다: 503 PASSWORD_RESET_UNAVAILABLE(발송 수단 없음, 상태를 만들지 않음)·429(저장 전)·400(검증 실패).
+ */
 function outcomeUnknown(error) {
-  return !isApiError(error) || error.kind === 'network' || error.kind === 'parse'
+  if (!isApiError(error)) return true
+  if (error.kind === 'network' || error.kind === 'parse') return true
+  return error.status >= 500 && error.code !== 'PASSWORD_RESET_UNAVAILABLE'
 }
 
 /**
  * 재설정 흐름. 단계: 'email' → 'code' → 'password' → 'done'. 상태 스냅샷에는 토큰·코드·비밀번호가 없다.
  *  - 요청은 한 번에 하나만 보낸다(busy 중 호출은 무시). 늦게 온 응답과 취소된 요청의 결과는 버린다.
  *  - dispose()는 진행 중 요청을 취소하고 토큰을 지운다. 화면을 떠날 때 부른다.
- *  - changeEmail()은 코드 단계에서 이메일 단계로 돌아가되 보낸 코드의 상태를 기억한다. 같은 이메일로 다시 요청하고 그 코드가 아직
- *    유효하면 요청 없이 코드 단계로 돌아온다(서버는 같은 이메일을 60초 안에 429로 막고, 코드는 그대로 유효하다).
+ *  - changeEmail()은 코드 단계에서 이메일 단계로 돌아가되 보낸 코드의 상태를 기억한다. 같은 이메일로 다시 요청하고 그 코드의
+ *    남은 시간을 알며 아직 유효하면 요청 없이 코드 단계로 돌아온다(서버는 같은 이메일을 60초 안에 429로 막고, 코드는 그대로 유효하다).
+ *    남은 시간을 모르는 코드(codeKnown=false)는 사실을 말할 수 없으므로 요청을 보내고 202·429에 따라 안내한다.
+ *  - 이 화면에서 확인에 성공한 코드는 서버에서 지워진다. 그 이메일이 429이면 "이미 받은 코드 입력"을 권하지 않는다(새 코드를 받으면 풀린다).
  *  - useReceivedCode()는 429를 받은 이메일 단계에서 "이미 받은 코드"를 입력하러 가게 한다. 이 경우 남은 시간·실패 횟수를 알 수 없다.
  *
  * state: { step, busy, email, codeExpiresAt, codeKnown, resendAt, failCount, codeUsable, canEnterReceivedCode, issue, error, notice }
@@ -228,8 +238,15 @@ export function createPasswordResetFlow({ api, now = () => Date.now(), onChange 
     controller = null
     set({ busy: false })
   }
+  // 기억한 코드를 아직 쓸 수 있을지도 모른다(남은 시간을 모르면 쓸 수 있다고 본다): 받은 코드 입력을 권할 때의 기준
   const pendingUsable = () =>
     Boolean(pending?.codeUsable) && (!pending.codeKnown || pending.codeExpiresAt == null || now() < pending.codeExpiresAt)
+  // 남은 시간을 알고 아직 유효하다: 요청을 생략하고 돌아가도 되는 기준. 모르면 사실을 말할 수 없으므로 요청을 보낸다.
+  const pendingKnownUsable = () =>
+    Boolean(pending?.codeUsable) && pending.codeKnown && pending.codeExpiresAt != null && now() < pending.codeExpiresAt
+  // 이 화면에서 확인에 쓴 코드가 있는 이메일(서버는 확인에 성공한 코드를 지운다). 새 코드를 발급받으면 빠진다. 새로고침 뒤에는 모른다.
+  const spent = new Set()
+  const emailKey = (email) => String(email).trim().toLowerCase()
 
   /** A-10: 첫 요청과 "다시 보내기"가 같다. 다시 보내기는 resendAt이 지난 뒤에만 보낸다. */
   async function requestCode(emailInput) {
@@ -243,7 +260,7 @@ export function createPasswordResetFlow({ api, now = () => Date.now(), onChange 
     }
     if (resend && now() < state.resendAt) return false
     // 같은 이메일로 보낸 코드가 아직 유효하면 요청하지 않고 코드 단계로 돌아간다(남은 시간·재전송 잠금·실패 횟수 유지).
-    if (!resend && pending && sameEmail(pending.email, email) && pendingUsable()) {
+    if (!resend && pending && sameEmail(pending.email, email) && pendingKnownUsable()) {
       const back = pending
       pending = null
       set({
@@ -267,6 +284,7 @@ export function createPasswordResetFlow({ api, now = () => Date.now(), onChange 
       const at = now()
       token = null
       pending = null
+      spent.delete(emailKey(email))
       set({
         step: 'code',
         email,
@@ -290,9 +308,10 @@ export function createPasswordResetFlow({ api, now = () => Date.now(), onChange 
         limited = { email, until: now() + seconds * 1000 }
         if (resend) patch.resendAt = Math.max(state.resendAt, limited.until)
         // 이 이메일의 코드가 이미 못 쓰는 것으로 알려졌으면 "받은 코드 입력"을 권하지 않는다.
-        else patch.canEnterReceivedCode = !(pending && sameEmail(pending.email, email) && !pendingUsable())
+        // 확인에 이미 쓴 코드가 있는 이메일도 마찬가지다(그 코드는 서버에서 지워졌다): 대기 시간만 안내한다.
+        else patch.canEnterReceivedCode = !spent.has(emailKey(email)) && !(pending && sameEmail(pending.email, email) && !pendingUsable())
       } else if (resend && outcomeUnknown(error)) {
-        // 응답이 유실됐다: 서버는 새 코드를 발급했을 수도 있다. 이전 발급의 실패 횟수·만료로 입력을 잠그지 않고 서버 응답을 따른다.
+        // 응답이 유실됐거나 서버 오류로 끝났다: 서버는 새 코드를 발급했을 수도 있다. 이전 발급의 실패 횟수·만료로 입력을 잠그지 않고 서버 응답을 따른다.
         Object.assign(patch, { codeKnown: false, codeExpiresAt: null, failCount: 0, codeUsable: true, notice: 'resend-unsure' })
       }
       set(patch)
@@ -312,6 +331,7 @@ export function createPasswordResetFlow({ api, now = () => Date.now(), onChange 
       return false
     }
     if (pending && sameEmail(pending.email, email) && !pendingUsable()) return false
+    if (spent.has(emailKey(email))) return false
     const lockedUntil = limited && sameEmail(limited.email, email) ? limited.until : now()
     pending = null
     token = null
@@ -354,6 +374,7 @@ export function createPasswordResetFlow({ api, now = () => Date.now(), onChange 
       }
       token = received
       pending = null
+      spent.add(emailKey(state.email))
       attempts = { unavailable: false, ambiguous: false }
       set({ step: 'password', codeUsable: false, error: null, notice: null })
       return true

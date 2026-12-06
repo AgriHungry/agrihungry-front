@@ -22,9 +22,15 @@ import { registerUnsavedInput } from '@/router/unsavedInput'
  */
 const router = useRouter()
 const state = shallowRef(null)
+// 남은 시간 표시용 시계: 시각 차이로 계산하므로 탭이 느려져도 어긋나지 않는다. 코드 단계에서만 돈다.
+// 1초 간격 말고도 발급 상태가 바뀔 때마다 갱신한다: 묵은 시계로 새 만료·재전송 시각을 올림하면 최대 1초 부풀려 보인다.
+const clock = ref(Date.now())
 const flow = createPasswordResetFlow({
   api: createPasswordResetApi(authClient),
-  onChange: (next) => (state.value = next),
+  onChange: (next) => {
+    clock.value = Date.now()
+    state.value = next
+  },
 })
 state.value = flow.getState()
 
@@ -43,8 +49,6 @@ const step = computed(() => state.value.step)
 const busy = computed(() => state.value.busy)
 const error = computed(() => state.value.error)
 
-// 남은 시간 표시용 시계: 시각 차이로 계산하므로 탭이 느려져도 어긋나지 않는다. 코드 단계에서만 돈다.
-const clock = ref(Date.now())
 let timer = null
 function stopClock() {
   if (timer) clearInterval(timer)

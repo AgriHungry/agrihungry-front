@@ -712,6 +712,24 @@ describe('화면 동작 (실제 인증 mock 연결)', () => {
       assert.doesNotMatch(html, /840초/)
     })
 
+    it('N3 재전송 성공 직후: 화면 시계를 갱신해 대기 "1분 뒤"·남은 시간 "5분 00초"로 보인다(1초 묵은 시계로 61초·"2분 뒤"로 올리지 않는다)', async () => {
+      realNow = Date.now
+      const base = realNow()
+      let skew = 0
+      Date.now = () => base + skew
+      const html = await renderScreen(async (screen) => {
+        await toCode(screen)
+        skew += 61_000
+        screen.clock = Date.now() // 1초 간격 시계가 마지막으로 돈 때
+        skew += 900 // 시계가 다시 돌기 전에 재전송 응답이 온다
+        await screen.onResend()
+        assert.equal(screen.state.notice, 'resent')
+      })
+      assert.match(html, /data-testid="reset-resend-wait"[^>]*>1분 뒤에 다시 보낼 수 있습니다\./)
+      assert.match(html, /남은 시간 5분 00초/)
+      assert.doesNotMatch(html, /2분 뒤|5분 01초/)
+    })
+
     it('#7 남은 시간은 aria-hidden으로 눈에만 보이고, 받은 코드를 직접 입력할 때(시간을 모를 때)는 아예 보이지 않는다', async () => {
       freezeNow()
       const known = await renderScreen(toCode)

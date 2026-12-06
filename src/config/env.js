@@ -55,7 +55,7 @@ export const env = Object.freeze({
   /**
    * 비밀번호 찾기·재설정 화면 (SCRUM-28, A-10~A-12). VITE_PASSWORD_RESET=true일 때만 켜짐(대소문자·앞뒤 공백은 무시, VITE_OAUTH_PROVIDERS와 같은 관례). 기본 꺼짐.
    * 꺼져 있으면 로그인 화면에 링크가 없고 /password-reset은 라우터에 등록되지 않아 "페이지를 찾을 수 없음"이다.
-   * 운영 BE는 메일 발송이 꺼져 있어(A-10이 503) 발송이 준비된 뒤에 켠다.
+   * 운영 BE의 메일 발송은 켜져 있다. 기본 꺼짐인 이유는 가입 문서 v1에 재설정 미제공 문장이 있기 때문이며, 켜는 시점은 팀이 정한다.
    */
   passwordReset: parsePasswordResetEnabled(import.meta.env.VITE_PASSWORD_RESET),
   /** 개발 서버 여부. 빌드 결과물에서는 항상 false */
