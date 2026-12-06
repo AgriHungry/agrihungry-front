@@ -74,10 +74,14 @@ export const MUST_NOT_FALLBACK = [
   '/index.js',
 ]
 
-/** vercel.json의 호스트 넘김(SCRUM-88) 규칙. 정확히 한 개이며 host 조건 외의 조건은 두지 않는다. */
-export function hostRedirectRule(config) {
-  if (!Array.isArray(config.redirects) || config.redirects.length !== 1) {
-    throw new Error('vercel.json redirects는 호스트 넘김 한 개만 둔다')
+/**
+ * vercel.json의 호스트 넘김(SCRUM-88) 규칙. 정확히 두 개다: 루트 `/` 규칙이 앞, 그 밖의 모든 경로 `/:path*` 규칙이 뒤.
+ * 운영 Vercel에서 `/:path*`가 루트 `/`에 맞지 않아 루트 규칙을 따로 둔다. host 조건 외의 조건은 두지 않는다.
+ */
+export function hostRedirectRules(config) {
+  if (!Array.isArray(config.redirects) || config.redirects.length !== 2) {
+    throw new Error('vercel.json redirects는 호스트 넘김 두 개(루트, 그 밖의 경로)만 둔다')
   }
-  return config.redirects[0]
+  const [root, rest] = config.redirects
+  return { root, rest }
 }
