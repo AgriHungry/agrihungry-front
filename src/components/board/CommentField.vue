@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import { isAbortError } from '@/api/ApiError'
+import { escapeAction, removeMentionFrom } from '@/features/posts/commentEditing'
 import { codePointLength, normalizeNewlines } from '@/features/posts/postContract'
 import {
   COMMENT_CONTENT_MAX,
@@ -14,7 +15,9 @@ import {
  * 입력 칸 + 글자 수(D09, 500자) + 오류 문구 + `@` 언급 자동완성(M-14) + 선택한 언급 목록.
  * - 값은 부모가 가진다: v-model(본문), v-model:mentions(선택한 언급 [{ memberId, nickname }]).
  * - pinned: 본문에 토큰이 없어도 보내는 기존 언급 memberId (수정 화면). 선택에서 빼면 보내지 않는다.
- * - Esc: 언급 후보가 열려 있으면 후보만 닫고, 아니면 `escape`를 알린다(수정 화면은 취소로 쓴다). 한글 조합 중에는 무시한다.
+ * - Esc: 언급 후보가 실제로 보이면 후보만 닫는다. 아니면(250ms 대기·불러오는 중 포함) 대기 중인 검색만 접고 이벤트를 그대로 위로 보낸다 —
+ *   수정 화면이 폼 전체에서 Esc를 받아 취소한다(저장·취소 버튼에 초점이 있어도). 한글 조합 중에는 무시한다.
+ * - v-model:pinned: 고정된 언급을 ×로 빼면 고정도 풀린다(다시 골라도 본문에 토큰이 있어야 보낸다).
  */
 const props = defineProps({
   api: { type: Object, required: true },
@@ -27,7 +30,7 @@ const props = defineProps({
   disabled: { type: Boolean, default: false },
   rows: { type: Number, default: 3 },
 })
-const emit = defineEmits(['update:modelValue', 'update:mentions', 'input', 'escape'])
+const emit = defineEmits(['update:modelValue', 'update:mentions', 'update:pinned', 'input'])
 
 // v-model은 한글 등 IME 조합 중에는 값을 내보내지 않는다(조합이 끝나면 내보낸다).
 const text = computed({
@@ -99,19 +102,27 @@ async function pickMention(member) {
 }
 
 function removeMention(memberId) {
-  emit('update:mentions', props.mentions.filter((m) => m.memberId !== memberId))
+  const next = removeMentionFrom({ selected: props.mentions, pinned: props.pinned }, memberId)
+  emit('update:mentions', next.selected)
+  if (next.pinned.length !== props.pinned.length) emit('update:pinned', next.pinned)
 }
 
+// 후보 목록이나 안내 문구가 실제로 화면에 있는가(템플릿의 조건과 같다)
+const candidatesVisible = computed(
+  () => !!mentionQuery.value && (mentionOptions.value.length > 0 || mentionStatus.value === 'done' || mentionStatus.value === 'error'),
+)
+
 function onEscape(event) {
-  if (event.isComposing) return
-  if (mentionQuery.value) {
+  const action = escapeAction({ composing: event.isComposing, candidatesVisible: candidatesVisible.value })
+  if (action === 'ignore') return
+  if (action === 'close-candidates') {
     // 후보만 닫는다. 수정 화면의 취소로 번지지 않게 하고, 후보 버튼에서 눌렀어도 입력 칸으로 돌아온다.
     event.stopPropagation()
     closeMentions()
     textarea.value?.focus()
     return
   }
-  emit('escape')
+  closeMentions() // 보이지 않는 대기·검색은 접고, 취소는 위(수정 폼)가 이어서 처리한다
 }
 
 onBeforeUnmount(closeMentions)

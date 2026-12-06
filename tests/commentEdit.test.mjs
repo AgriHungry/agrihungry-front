@@ -7,8 +7,17 @@ import { createHttpClient } from '../src/api/httpClient.js'
 import {
   applyCommentCountDelta,
   buildEditBody,
+  createCountSync,
+  createListSync,
+  editOutcomeEffects,
+  escapeAction,
+  guardLeave,
+  isEditDirty,
   isEditUnchanged,
+  mergeCommentCount,
+  removeMentionFrom,
   replaceComment,
+  settleDeleteConfirm,
   startCommentEdit,
   submitCommentEdit,
 } from '../src/features/posts/commentEditing.js'
@@ -397,7 +406,7 @@ describe('댓글 개수: 제목과 글의 commentCount가 항상 같다', () => 
   it('PostComments의 제목은 commentCount 속성만 쓰고(totalElements 금지), PostDetailView가 글의 commentCount를 넘긴다', () => {
     const comments = read('src/components/board/PostComments.vue')
     const detail = read('src/views/board/PostDetailView.vue')
-    const title = comments.match(/<h2 id="comments-title">([^<]*)<\/h2>/)?.[1] ?? ''
+    const title = comments.match(/<h2 id="comments-title"[^>]*>([^<]*)<\/h2>/)?.[1] ?? ''
     assert.match(title, /\{\{ commentCount \}\}/)
     assert.doesNotMatch(title, /totalElements/)
     assert.match(comments, /commentCount: \{ type: Number, required: true \}/)
@@ -420,7 +429,7 @@ describe('댓글 화면 구조 (소스 확인)', () => {
     const editForm = comments.slice(comments.indexOf('class="form post-comment__edit"'), comments.indexOf('<template v-else>', comments.indexOf('class="form post-comment__edit"')))
     assert.ok(editForm.includes('저장') && editForm.includes('취소'))
     assert.doesNotMatch(editForm, /askDelete|onDelete/)
-    assert.match(comments, /:disabled="draft !== null \|\| saving"/, '한 번에 한 댓글만 수정')
+    assert.match(comments, /:disabled="draft !== null \|\| saving \|\| submitting"/, '한 번에 한 댓글만 수정')
   })
 
   it('작성과 수정이 같은 CommentField를 쓴다(자동완성 로직이 PostComments에 복사돼 있지 않다)', () => {
@@ -436,20 +445,21 @@ describe('댓글 화면 구조 (소스 확인)', () => {
     assert.match(field, /:aria-invalid="error \? 'true' : undefined"/)
     assert.match(field, /@keydown\.esc="onEscape"/)
     const esc = field.slice(field.indexOf('function onEscape'), field.indexOf('onBeforeUnmount(closeMentions)'))
-    assert.ok(esc.indexOf('mentionQuery.value') < esc.indexOf("emit('escape')"), '후보 확인이 취소보다 먼저')
+    assert.match(esc, /escapeAction\(\{ composing: event\.isComposing, candidatesVisible: candidatesVisible\.value \}\)/)
     assert.match(esc, /event\.stopPropagation\(\)/)
-    assert.match(esc, /isComposing/)
-    assert.match(comments, /@escape="cancelEdit"/)
+    // 취소는 입력 칸이 아니라 수정 폼 전체의 keydown.esc에서 처리한다(저장·취소 버튼에 초점이 있어도)
+    assert.match(comments, /class="form post-comment__edit"[^>]*[\s\S]*?@keydown\.esc="onEditKeydownEsc"/)
+    assert.doesNotMatch(comments, /@escape=/)
   })
 
   it('수정 뒤 초점은 그 댓글의 수정하기로, 결과는 role=status로 알린다', () => {
     assert.match(comments, /id="`comment-edit-btn-\$\{c\.commentId\}`"|:id="`comment-edit-btn-\$\{c\.commentId\}`"/)
     assert.match(comments, /function focusEditButton\(commentId\)/)
-    assert.match(comments, /editStatus\.value = '댓글을 수정했습니다\.'/)
+    assert.equal(editOutcomeEffects({ status: 'saved', comment: LIVE }).announce, '댓글을 수정했습니다.')
     assert.match(comments, /<p class="visually-hidden" role="status">\{\{ editStatus \}\}<\/p>/)
-    assert.match(comments, /result\.value = replaceComment\(result\.value, outcome\.comment\)/)
-    const saved = comments.slice(comments.indexOf("outcome.status === 'saved'"), comments.indexOf("outcome.status === 'unchanged'"))
-    assert.doesNotMatch(saved, /load\(/, '저장 성공은 목록 전체를 다시 불러오지 않는다')
+    assert.match(comments, /listSync\.recordSaved\(effects\.comment\)/)
+    assert.match(comments, /if \(effects\.reload\) await load\(\)/, '다시 불러오는 것은 reload 효과(gone)일 때뿐')
+    assert.equal(editOutcomeEffects({ status: 'saved', comment: LIVE }).reload, false, '저장 성공은 목록 전체를 다시 불러오지 않는다')
   })
 
   it('수정됨: edited인 댓글의 시각 옆에 글 상세와 같은 방식으로 표시', () => {
@@ -458,7 +468,8 @@ describe('댓글 화면 구조 (소스 확인)', () => {
   })
 
   it('삭제 확인은 글 삭제와 같은 모양: alertdialog, 취소가 앞, 삭제하기는 위험 색(채움)이며 기본 초록 버튼이 아니다', () => {
-    const confirm = comments.slice(comments.indexOf('class="post-confirm"'), comments.indexOf('<template v-else>', comments.indexOf('class="post-confirm"')))
+    const from = comments.indexOf('<div', comments.indexOf('<template v-if="confirmingId === c.commentId">'))
+    const confirm = comments.slice(from, comments.indexOf('<template v-else>', from))
     assert.match(confirm, /role="alertdialog"/)
     assert.ok(confirm.indexOf('@click="cancelDelete"') < confirm.indexOf('@click="onDelete(c.commentId)"'), '취소가 먼저')
     assert.ok(confirm.indexOf('취소') < confirm.indexOf('삭제하기'))
@@ -492,5 +503,276 @@ describe('댓글 화면 구조 (소스 확인)', () => {
     assert.ok(mine.length > 500)
     assert.doesNotMatch(mine, /#[0-9a-fA-F]{3,8}\b|rgba?\(/)
     assert.match(mine, /\.post-comment__edit-buttons \.button \{\s*min-height: 54px/)
+  })
+})
+
+// ============================================================================================================
+// 검토 지적 반영 (PR #55 독립 검토). 아래 테스트는 소스 문자열이 아니라 동작 규칙(commentEditing.js)과 mock 서버를 실행한다.
+// ============================================================================================================
+
+const draftOf = (over = {}) => ({
+  ...startCommentEdit({ content: '원문입니다', mentions: [] }),
+  ...over,
+})
+
+describe('지적 2: 수정 중 입력 보호 (guardLeave·isEditDirty)', () => {
+  it('수정 중이 아니면 허용, 안 건드린 수정 칸은 허용(그냥 닫고 진행)', () => {
+    assert.equal(guardLeave(null, false), 'allow')
+    assert.equal(isEditDirty(draftOf()), false)
+    assert.equal(guardLeave(draftOf(), false), 'allow')
+  })
+
+  it('본문을 바꾸면 이동·작성 전에 확인(confirm)이 필요하다. CRLF만 다른 것은 바뀐 것이 아니다', () => {
+    assert.equal(guardLeave(draftOf({ content: '원문입니다!' }), false), 'confirm')
+    assert.equal(isEditDirty(draftOf({ content: '원문입니다' })), false)
+    const multi = startCommentEdit({ content: '한 줄\n두 줄', mentions: [] })
+    assert.equal(isEditDirty({ ...multi, content: '한 줄\r\n두 줄' }), false)
+  })
+
+  it('언급 선택을 바꿔도 바뀐 것이다. 탈퇴한 언급이 있어도 안 건드렸으면 바뀐 것이 아니다', () => {
+    const base = startCommentEdit({
+      content: '@농부김씨 안녕',
+      mentions: [{ memberId: OTHER, nickname: '농부김씨' }, { memberId: null, nickname: '탈퇴한 회원' }],
+    })
+    assert.equal(isEditDirty(base), false, '탈퇴한 언급 때문에 서버는 변경으로 봐도 사용자가 바꾼 것은 없다')
+    assert.equal(isEditUnchanged(base), false)
+    assert.equal(isEditDirty({ ...base, selected: [] }), true)
+  })
+
+  it('저장 요청 중에는 입력이 같든 달라졌든 항상 block', () => {
+    assert.equal(guardLeave(draftOf(), true), 'block')
+    assert.equal(guardLeave(draftOf({ content: '바뀜' }), true), 'block')
+    assert.equal(guardLeave(null, true), 'block')
+  })
+})
+
+describe('지적 4: 수정 결과별 화면 효과·초점 (editOutcomeEffects)', () => {
+  it('saved: 닫고 수정하기로 초점, 목록은 다시 불러오지 않는다', () => {
+    const e = editOutcomeEffects({ status: 'saved', comment: LIVE })
+    assert.deepEqual([e.close, e.focus, e.reload, e.comment], [true, 'edit-button', false, LIVE])
+  })
+
+  it('unchanged: 닫고 수정하기로 초점', () => {
+    const e = editOutcomeEffects({ status: 'unchanged' })
+    assert.deepEqual([e.close, e.focus, e.reload], [true, 'edit-button', false])
+  })
+
+  it('gone(그 사이 삭제됨): 폼이 사라지므로 초점은 댓글 영역 제목, 안내는 notice, 목록·제목 수를 다시 맞춘다', () => {
+    const e = editOutcomeEffects({ status: 'gone', message: '이미 삭제된 댓글입니다.' })
+    assert.deepEqual([e.close, e.focus, e.reload, e.notice], [true, 'heading', true, '이미 삭제된 댓글입니다.'])
+  })
+
+  it('error(네트워크·401): 입력을 유지하고 초점을 입력 칸으로 되돌린다(rejected와 같게)', () => {
+    const boom = new Error('x')
+    const e = editOutcomeEffects({ status: 'error', error: boom })
+    assert.deepEqual([e.close, e.focus, e.failure], [false, 'field', boom])
+    for (const status of ['rejected', 'invalid']) {
+      const r = editOutcomeEffects({ status, message: '문구' })
+      assert.deepEqual([r.close, r.focus, r.fieldError], [false, 'field', '문구'])
+    }
+  })
+
+  it('gone 안내는 다음 결과가 오면 지워진다(saved·unchanged의 notice는 빈 문자열)', () => {
+    assert.equal(editOutcomeEffects({ status: 'saved', comment: LIVE }).notice, '')
+    assert.equal(editOutcomeEffects({ status: 'unchanged' }).notice, '')
+  })
+})
+
+describe('지적 3: 저장 결과가 진행 중이던 목록 재조회에 덮이지 않는다 (createListSync)', () => {
+  it('재조회가 PATCH 반영 전에 시작되어 PATCH 뒤에 도착해도 저장한 본문이 남는다 (mock 서버 실행)', async () => {
+    const { as } = setup()
+    const owner = as('owner')
+    const created = await owner.createComment(23, { content: '처음 글' })
+    const sync = createListSync()
+    const token = sync.begin() // 재조회 시작
+    const stalePage = await owner.listComments(23, { page: 1, size: 20 }) // 서버가 PATCH 전 상태로 응답을 만든다
+    const saved = await owner.updateComment(23, created.commentId, { content: '고친 글' }) // PATCH 성공
+    sync.recordSaved(saved)
+    assert.equal(stalePage.content.find((c) => c.commentId === created.commentId).content, '처음 글', '(전제) 옛 응답은 옛 본문')
+    const shown = sync.apply(stalePage, token) // 옛 응답이 PATCH 뒤에 도착
+    const mine = shown.content.find((c) => c.commentId === created.commentId)
+    assert.equal(mine.content, '고친 글')
+    assert.equal(mine.edited, true)
+    assert.equal(mine.updatedAt, saved.updatedAt)
+    assert.equal(shown.content.length, stalePage.content.length, '다른 댓글은 그대로')
+  })
+
+  it('저장 뒤에 시작한 재조회는 서버의 현재 값이 맞으므로 덧씌우지 않고, 덮을 필요가 없어진 기록은 버린다', async () => {
+    const { as } = setup()
+    const owner = as('owner')
+    const created = await owner.createComment(23, { content: '처음 글' })
+    const sync = createListSync()
+    sync.recordSaved(await owner.updateComment(23, created.commentId, { content: '고친 글' }))
+    // 그 뒤 다른 곳에서 또 고쳐졌다
+    await owner.updateComment(23, created.commentId, { content: '또 고친 글' })
+    const token = sync.begin()
+    const fresh = await owner.listComments(23, { page: 1, size: 20 })
+    const shown = sync.apply(fresh, token)
+    assert.equal(shown.content.find((c) => c.commentId === created.commentId).content, '또 고친 글')
+    assert.equal(sync.apply(fresh, 0), fresh, '기록은 이미 버려졌다')
+  })
+
+  it('저장 응답이 재조회보다 늦게 와도(재조회 먼저 반영) 직접 얹으면 저장 결과가 보인다', async () => {
+    const { as } = setup()
+    const owner = as('owner')
+    const created = await owner.createComment(23, { content: '처음 글' })
+    const sync = createListSync()
+    const token = sync.begin()
+    const page = sync.apply(await owner.listComments(23, { page: 1, size: 20 }), token) // 재조회가 먼저 반영
+    const saved = await owner.updateComment(23, created.commentId, { content: '고친 글' })
+    sync.recordSaved(saved)
+    assert.equal(sync.apply(page).content.find((c) => c.commentId === created.commentId).content, '고친 글')
+  })
+
+  it('사용자 기준 필드(isMine·canEdit·canDelete)는 목록에 이미 있는 값을 유지한다(로그인 상태가 바뀐 뒤의 재조회)', () => {
+    const sync = createListSync()
+    sync.recordSaved({ ...LIVE, commentId: 1, content: '고침', isMine: true, canEdit: true, canDelete: true })
+    const page = { content: [{ ...LIVE, commentId: 1, content: '옛', isMine: false, canEdit: false, canDelete: false }], totalElements: 1 }
+    const shown = sync.apply(page, 0).content[0]
+    assert.deepEqual([shown.content, shown.isMine, shown.canEdit, shown.canDelete], ['고침', false, false, false])
+  })
+
+  it('다른 페이지(목록에 없는 댓글)의 재조회는 건드리지 않는다', () => {
+    const sync = createListSync()
+    sync.recordSaved({ ...LIVE, commentId: 9 })
+    const page = { content: [{ ...LIVE, commentId: 1 }], totalElements: 1 }
+    assert.equal(sync.apply(page, 0), page)
+  })
+})
+
+describe('지적 1: 제목의 댓글 수가 목록을 다시 불러올 때마다 서버 값과 맞는다 (mergeCommentCount·createCountSync)', () => {
+  it('다른 사람이 댓글을 쓴 뒤 목록을 다시 불러오면 글을 다시 읽어 맞춘다(옛 구현은 갱신 경로가 없었다)', async () => {
+    const { as } = setup()
+    const owner = as('owner')
+    const post = await owner.get(23)
+    assert.equal(post.commentCount, 3)
+    await as('other').createComment(23, { content: '다른 사람의 새 댓글' })
+    assert.equal(post.commentCount, 3, '(전제) 화면의 글은 아직 옛 수')
+    const fresh = await owner.get(23) // PostDetailView.syncCommentCount가 하는 일
+    const merged = mergeCommentCount(post, fresh)
+    const list = await owner.listComments(23, { page: 1, size: 20 })
+    assert.equal(merged.commentCount, list.content.filter((c) => !c.deleted).length, '제목 수 = 보이는 댓글 수')
+    assert.equal(merged.commentCount, 4)
+    assert.deepEqual({ ...merged, commentCount: 0 }, { ...post, commentCount: 0 }, '댓글 수 외에는 그대로')
+  })
+
+  it('수정·삭제 중 이미 삭제된 댓글(COMMENT_NOT_FOUND)을 만난 뒤에도 제목 수가 서버 값으로 돌아온다', async () => {
+    const { as } = setup()
+    const owner = as('owner')
+    const created = await owner.createComment(23, { content: '곧 지워질 댓글' })
+    let post = applyCommentCountDelta(await owner.get(23), 0) // 작성 직후 화면의 글(작성 +1이 이미 반영된 상태)
+    assert.equal(post.commentCount, 4)
+    await as('admin').deleteComment(23, created.commentId) // 그 사이 관리자가 삭제
+    const outcome = await submitCommentEdit(owner, 23, created.commentId, { ...startCommentEdit(created), content: '고친 글' })
+    const effects = editOutcomeEffects(outcome)
+    assert.equal(effects.reload, true)
+    post = mergeCommentCount(post, await owner.get(23)) // reload 뒤 sync-count
+    assert.equal(post.commentCount, 3)
+    const list = await owner.listComments(23, { page: 1, size: 20 })
+    assert.equal(post.commentCount, list.content.filter((c) => !c.deleted).length)
+  })
+
+  it('다른 글의 응답이나 같은 값이면 글을 바꾸지 않는다(같은 객체를 돌려준다)', () => {
+    const post = { postId: 5, commentCount: 2, likeCount: 1 }
+    assert.equal(mergeCommentCount(post, { postId: 5, commentCount: 2 }), post)
+    assert.equal(mergeCommentCount(post, { postId: 6, commentCount: 9 }), post)
+    assert.equal(mergeCommentCount(null, { postId: 5, commentCount: 9 }), null)
+    assert.deepEqual(mergeCommentCount(post, { postId: 5, commentCount: 7 }), { ...post, commentCount: 7 })
+  })
+
+  it('재조회가 나가 있는 동안 작성·삭제 +1·-1이 반영되면 그 응답은 낡았으니 버린다', () => {
+    const count = createCountSync()
+    const first = count.begin()
+    assert.equal(first.isStale(), false)
+    count.bump()
+    assert.equal(first.isStale(), true)
+    assert.equal(count.begin().isStale(), false)
+  })
+})
+
+describe('지적 5: 그 밖의 수정 (a)~(f)', () => {
+  it('(a)(b) Esc: 후보가 실제로 보일 때만 후보를 닫고, 보이지 않으면(대기·불러오는 중) 바로 취소로 넘긴다. 한글 조합 중에는 무시', () => {
+    assert.equal(escapeAction({ composing: false, candidatesVisible: true }), 'close-candidates')
+    assert.equal(escapeAction({ composing: false, candidatesVisible: false }), 'cancel')
+    assert.equal(escapeAction({ composing: true, candidatesVisible: true }), 'ignore')
+    assert.equal(escapeAction({ composing: true, candidatesVisible: false }), 'ignore')
+  })
+
+  it('(c) 고정된 언급을 ×로 빼면 고정도 풀려, 다시 골라도 본문에 토큰이 없으면 보내지 않는다', () => {
+    const draft = startCommentEdit({ content: '토큰 없는 본문', mentions: [{ memberId: OTHER, nickname: '농부김씨' }] })
+    assert.deepEqual(draft.pinned, [OTHER])
+    assert.deepEqual(buildEditBody(draft).mentionMemberIds, [OTHER], '(전제) 고정 상태에서는 토큰 없이도 보낸다')
+    const removed = removeMentionFrom(draft, OTHER)
+    assert.deepEqual([removed.selected, removed.pinned], [[], []])
+    // 다시 골랐다(선택에만 다시 들어감). 본문에서 토큰을 지우면 빠져야 한다
+    const repicked = { ...draft, selected: [{ memberId: OTHER, nickname: '농부김씨' }], pinned: removed.pinned }
+    assert.equal(buildEditBody(repicked).mentionMemberIds, undefined)
+    assert.deepEqual(buildEditBody({ ...repicked, content: '@농부김씨 님 안녕' }).mentionMemberIds, [OTHER], '토큰이 있으면 보낸다')
+    // 다른 언급은 그대로
+    const two = removeMentionFrom({ selected: [{ memberId: 1, nickname: 'a' }, { memberId: 2, nickname: 'b' }], pinned: [1, 2] }, 1)
+    assert.deepEqual([two.selected.map((m) => m.memberId), two.pinned], [[2], [2]])
+  })
+
+  it('(e) 삭제 요청이 끝나도 그 사이 사용자가 연 다른 댓글의 삭제 확인은 닫지 않는다', () => {
+    assert.equal(settleDeleteConfirm(7, 7), null)
+    assert.equal(settleDeleteConfirm(8, 7), 8)
+    assert.equal(settleDeleteConfirm(null, 7), null)
+  })
+
+  it('(f) mock 시드: 22번 글의 목업농부 댓글이 시드에서 빠져도 mock 생성이 예외 없이 끝나도록 방어한다', () => {
+    const mock = read('src/mocks/post/postMockServer.js')
+    assert.match(mock, /if \(mine22\) mine22\.mentions = \[OTHER, WITHDRAWN\]/)
+    assert.doesNotThrow(() => createPostMockServer({ authenticate, now: () => 0 }))
+  })
+
+  it('(d) gone 안내는 사용자가 다음 동작(수정·저장·페이지 이동·등록)을 시작하면 지워진다', () => {
+    const comments = read('src/components/board/PostComments.vue')
+    const body = (name) => comments.slice(comments.indexOf(name), comments.indexOf('\n}', comments.indexOf(name)))
+    for (const fn of ['async function startEdit', 'async function onSaveEdit', 'function goPage', 'async function createComment']) {
+      assert.match(body(fn), /notice\.value = ''/, fn)
+    }
+  })
+})
+
+describe('화면 연결 (소스 확인: 동작 규칙을 실행하는 위 테스트로 대체할 수 없는 배선만)', () => {
+  const comments = read('src/components/board/PostComments.vue')
+  const detail = read('src/views/board/PostDetailView.vue')
+
+  it('지적 1: 목록을 불러온 뒤 sync-count를 알리고(처음 마운트는 생략), 글 상세가 글을 조용히 다시 읽어 commentCount만 바꾼다', () => {
+    assert.match(comments, /defineEmits\(\['count', 'sync-count'\]\)/)
+    assert.match(comments, /onMounted\(\(\) => load\(1, \{ sync: false \}\)\)/)
+    assert.match(comments, /if \(sync\) emit\('sync-count'\)/)
+    assert.match(detail, /@sync-count="syncCommentCount"/)
+    assert.match(detail, /post\.value = mergeCommentCount\(post\.value, fresh\)/)
+    assert.match(detail, /countSync\.bump\(\)/)
+    assert.doesNotMatch(detail.slice(detail.indexOf('async function syncCommentCount'), detail.indexOf('onBeforeUnmount(() => countController')), /status\.value = 'loading'/, '화면 전체를 로딩으로 돌리지 않는다')
+  })
+
+  it('지적 2: 페이지 이동·등록은 guardLeave를 거치고, 저장 중에는 이동·등록·삭제·수정 시작 버튼이 꺼진다. 브라우저 confirm은 쓰지 않는다', () => {
+    assert.match(comments, /guardLeave\(draft\.value, saving\.value\)/)
+    assert.match(comments, /@click="goPage\(page - 1\)"/)
+    assert.match(comments, /@click="goPage\(page \+ 1\)"/)
+    assert.doesNotMatch(comments, /@click="load\(page/)
+    assert.match(comments, /requestLeave\(createComment\)/)
+    assert.match(comments, /status === 'loading' \|\| saving"\s+@click="goPage\(page - 1\)"/)
+    assert.match(comments, /:disabled="submitting \|\| saving"/)
+    assert.match(comments, /:aria-label="`\$\{numberOf\(index\)\}번째 댓글 삭제`"\s+:disabled="saving"/)
+    assert.doesNotMatch(comments, /\bconfirm\(|window\.confirm/)
+    // 화면 안 확인: 계속 수정이 앞, 버리고 계속은 위험 색
+    const leave = comments.slice(comments.indexOf('v-if="leaveConfirm"'), comments.indexOf('</form>'))
+    assert.match(leave, /role="alertdialog"/)
+    assert.ok(leave.indexOf('keepEditing') < leave.indexOf('discardAndLeave'))
+    assert.match(leave, /class="button button--danger-solid" @click="discardAndLeave"/)
+  })
+
+  it('지적 3·4: 저장·재조회는 listSync를 거치고, gone은 제목으로 초점(tabindex -1)', () => {
+    assert.match(comments, /listSync\.apply\(data, token\)/)
+    assert.match(comments, /listSync\.recordSaved\(effects\.comment\)/)
+    assert.match(comments, /<h2 id="comments-title" tabindex="-1">/)
+    assert.match(comments, /else if \(effects\.focus === 'heading'\) focusHeading\(\)/)
+  })
+
+  it('지적 5(e): 삭제의 finally는 settleDeleteConfirm을 거친다', () => {
+    assert.match(comments, /confirmingId\.value = settleDeleteConfirm\(confirmingId\.value, commentId\)/)
   })
 })

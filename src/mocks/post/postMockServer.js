@@ -290,7 +290,7 @@ function seed() {
   p23.commentCount = 3
   // 22번 글의 목업농부 댓글: 본문에 토큰이 없는 언급(농부김씨)과 이후 탈퇴한 회원의 언급 — 수정 화면의 언급 처리 확인용
   const mine22 = comments.find((c) => c.postId === 22 && c.memberId === OWNER)
-  mine22.mentions = [OTHER, WITHDRAWN]
+  if (mine22) mine22.mentions = [OTHER, WITHDRAWN] // 시드가 바뀌어 없어도 mock 생성이 실패하지 않게
   return { members, posts, comments, images: new Map(), likes: new Set() }
 }
 

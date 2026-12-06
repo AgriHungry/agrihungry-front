@@ -4,7 +4,15 @@ import { RouterLink } from 'vue-router'
 import { isAbortError } from '@/api/ApiError'
 import ApiErrorState from '@/components/common/ApiErrorState.vue'
 import CommentField from '@/components/board/CommentField.vue'
-import { replaceComment, startCommentEdit, submitCommentEdit } from '@/features/posts/commentEditing'
+import {
+  createListSync,
+  editOutcomeEffects,
+  guardLeave,
+  isEditDirty,
+  settleDeleteConfirm,
+  startCommentEdit,
+  submitCommentEdit,
+} from '@/features/posts/commentEditing'
 import { formatPostDateTime } from '@/features/posts/postContract'
 import {
   COMMENT_PAGE_SIZE,
@@ -22,6 +30,10 @@ import {
  *   저장하면 응답으로 그 댓글만 바꾼다(목록을 다시 불러오지 않는다). 동작 규칙은 commentEditing.js.
  * - 삭제 R-3: canDelete일 때만 버튼(확인 후, 글 삭제와 같은 확인 모양). 최종 권한은 서버(403).
  * - 제목의 댓글 수는 글 상세의 commentCount(삭제 제외)를 그대로 쓴다. 목록의 totalElements는 삭제 자리를 포함하므로 페이지 계산에만 쓴다.
+ *   목록을 다시 불러온 뒤에는 `sync-count`로 글을 조용히 다시 읽게 해 서버의 현재 값과 맞춘다(처음 불러올 때는 글을 방금 읽었으므로 생략).
+ * - 수정 중 입력 보호: 입력이 바뀐 상태에서 페이지 이동·새 댓글 등록을 하면 화면 안 확인(계속 수정 / 버리고 진행)을 받는다.
+ *   저장 요청 중에는 목록을 바꾸는 동작(이동·작성·삭제·다른 수정)을 막는다. 규칙은 commentEditing.js(guardLeave).
+ * - 저장 결과는 목록 재조회가 어느 순서로 끝나도 옛 값으로 덮이지 않는다(createListSync).
  */
 const props = defineProps({
   api: { type: Object, required: true },
@@ -29,18 +41,20 @@ const props = defineProps({
   authenticated: { type: Boolean, default: false },
   commentCount: { type: Number, required: true }, // 글의 commentCount (삭제된 댓글 제외)
 })
-const emit = defineEmits(['count'])
+const emit = defineEmits(['count', 'sync-count'])
 
 const page = ref(1)
 const result = shallowRef(null)
 const status = ref('idle') // idle | loading | success | error
 const loadError = shallowRef(null)
 let listController = null
+const listSync = createListSync()
 
-async function load(target = page.value) {
+async function load(target = page.value, { sync = true } = {}) {
   listController?.abort()
   listController = new AbortController()
   const { signal } = listController
+  const token = listSync.begin()
   status.value = 'loading'
   loadError.value = null
   try {
@@ -48,13 +62,19 @@ async function load(target = page.value) {
     if (signal.aborted) return
     // 삭제 등으로 마지막 페이지가 비면 실제 마지막 페이지로 다시 요청
     if (data.content.length === 0 && target > 1 && data.totalPages >= 1 && target > data.totalPages) {
-      return load(data.totalPages)
+      return load(data.totalPages, { sync })
     }
     page.value = target
-    result.value = data
+    result.value = listSync.apply(data, token) // PATCH 반영 전에 만들어진 응답이면 저장한 댓글을 다시 얹는다
     status.value = 'success'
-    // 수정하던 댓글이 새 목록에 없으면(페이지 이동·삭제) 수정 상태를 닫는다
-    if (draft.value && !data.content.some((c) => c.commentId === draft.value.commentId && !c.deleted)) closeEdit()
+    // 수정하던 댓글이 새 목록에 없으면(그 사이 삭제) 수정 상태를 닫는다. 쓰던 내용이 있었다면 말없이 닫지 않고 알린다.
+    if (draft.value && !data.content.some((c) => c.commentId === draft.value.commentId && !c.deleted)) {
+      const hadInput = isEditDirty(draft.value)
+      closeEdit()
+      if (hadInput) notice.value = '수정하던 댓글이 목록에서 없어져 수정을 닫았습니다.'
+      focusHeading()
+    }
+    if (sync) emit('sync-count') // 제목의 수를 서버의 현재 값과 맞춘다
   } catch (err) {
     if (signal.aborted || isAbortError(err)) return
     loadError.value = err
@@ -62,11 +82,13 @@ async function load(target = page.value) {
   }
 }
 
-onMounted(() => load(1))
+onMounted(() => load(1, { sync: false })) // 글은 방금 읽었으므로 수를 다시 맞추지 않는다
 watch(
   () => props.authenticated,
   () => {
-    closeEdit() // isMine·canDelete·canEdit가 viewer 기준이라 열린 수정 칸도 닫는다
+    // isMine·canDelete·canEdit가 viewer 기준이라 열린 수정 칸도 닫는다. 쓰던 내용이 있었다면 알린다.
+    if (isEditDirty(draft.value)) notice.value = '로그인 상태가 바뀌어 수정을 닫았습니다.'
+    closeEdit()
     load()
   },
 )
@@ -79,14 +101,20 @@ const submitting = ref(false)
 const selectedMentions = ref([]) // [{ memberId, nickname }]
 const createField = ref(null)
 
-async function onSubmit() {
-  if (submitting.value) return
+function onSubmit() {
+  if (submitting.value || saving.value) return
   submitError.value = null
   contentError.value = validateCommentContent(content.value) ?? ''
   if (contentError.value) {
     createField.value?.focus()
     return
   }
+  // 등록하면 마지막 페이지로 넘어가 수정 칸이 사라질 수 있다 — 쓰던 수정이 있으면 먼저 확인
+  requestLeave(createComment)
+}
+
+async function createComment() {
+  notice.value = ''
   submitting.value = true
   createField.value?.closeMentions()
   try {
@@ -112,6 +140,9 @@ const editError = ref('')
 const editFailure = shallowRef(null)
 const saving = ref(false)
 const editStatus = ref('') // 스크린리더용 결과 안내
+const leaveConfirm = ref(false) // 수정 중인 입력을 버리고 진행할지 묻는 화면 안 확인
+const leaveRef = ref(null)
+let pendingLeave = null
 
 const editPinnedActive = computed(
   () => draft.value?.selected.some((m) => draft.value.pinned.includes(m.memberId)) ?? false,
@@ -121,16 +152,57 @@ function focusEditButton(commentId) {
   nextTick(() => document.getElementById(`comment-edit-btn-${commentId}`)?.focus())
 }
 
+function focusHeading() {
+  nextTick(() => document.getElementById('comments-title')?.focus())
+}
+
 function closeEdit() {
   editField.value?.closeMentions()
   draft.value = null
   editError.value = ''
   editFailure.value = null
+  leaveConfirm.value = false
+  pendingLeave = null
+}
+
+/**
+ * 목록을 바꾸는 동작(페이지 이동·새 댓글 등록)을 입력을 버리지 않고 진행한다.
+ * 저장 요청 중이면 하지 않고, 입력이 바뀐 수정 중이면 확인을 받은 뒤에 한다.
+ */
+function requestLeave(action) {
+  const verdict = guardLeave(draft.value, saving.value)
+  if (verdict === 'block') return
+  if (verdict === 'confirm') {
+    pendingLeave = action
+    leaveConfirm.value = true
+    nextTick(() => leaveRef.value?.focus())
+    return
+  }
+  if (draft.value) closeEdit() // 바뀐 것이 없으면 그냥 닫고 진행
+  action()
+}
+
+function keepEditing() {
+  leaveConfirm.value = false
+  pendingLeave = null
+  editField.value?.focus()
+}
+
+function discardAndLeave() {
+  const action = pendingLeave
+  closeEdit()
+  action?.()
+}
+
+function goPage(target) {
+  notice.value = ''
+  requestLeave(() => load(target))
 }
 
 async function startEdit(comment) {
-  if (saving.value || draft.value) return
+  if (saving.value || submitting.value || draft.value) return
   confirmingId.value = null
+  notice.value = ''
   editStatus.value = ''
   draft.value = { commentId: comment.commentId, ...startCommentEdit(comment) }
   editError.value = ''
@@ -153,30 +225,37 @@ async function onSaveEdit() {
   const { commentId } = target
   editError.value = ''
   editFailure.value = null
+  leaveConfirm.value = false
+  notice.value = ''
   saving.value = true
   editField.value?.closeMentions()
   const outcome = await submitCommentEdit(props.api, props.postId, commentId, target)
   saving.value = false
-  if (draft.value !== target) return // 응답 전에 수정 상태가 닫혔다(페이지 이동·로그인 변경)
-  if (outcome.status === 'saved') {
-    result.value = replaceComment(result.value, outcome.comment) // 그 댓글만 바꾼다
-    closeEdit()
-    editStatus.value = '댓글을 수정했습니다.'
-    focusEditButton(commentId)
-  } else if (outcome.status === 'unchanged') {
-    closeEdit()
-    editStatus.value = '변경한 내용이 없어 수정을 닫았습니다.'
-    focusEditButton(commentId)
-  } else if (outcome.status === 'gone') {
-    closeEdit()
-    notice.value = outcome.message
-    await load() // 그 사이 삭제된 댓글: 안내 뒤 목록을 다시 불러온다
-  } else if (outcome.status === 'error') {
-    editFailure.value = outcome.error
-  } else {
-    editError.value = outcome.message // invalid·rejected: 입력은 그대로 둔다
-    editField.value?.focus()
+  const effects = editOutcomeEffects(outcome)
+  if (effects.comment) {
+    // 저장된 댓글은 수정 칸이 그 사이 닫혔어도(로그인 변경) 목록에 반영한다. 진행 중이던 재조회가 옛 값을 가져와도 덮이지 않는다.
+    listSync.recordSaved(effects.comment)
+    result.value = listSync.apply(result.value)
   }
+  if (draft.value !== target) {
+    if (effects.comment) editStatus.value = effects.announce
+    return // 수정 칸은 이미 닫혔다(로그인 변경)
+  }
+  if (effects.close) closeEdit()
+  if (effects.announce) editStatus.value = effects.announce
+  if (effects.notice) notice.value = effects.notice
+  if (effects.failure) editFailure.value = effects.failure
+  if (effects.fieldError) editError.value = effects.fieldError // 입력은 그대로 둔다
+  if (effects.focus === 'edit-button') focusEditButton(commentId)
+  else if (effects.focus === 'heading') focusHeading()
+  else nextTick(() => editField.value?.focus())
+  if (effects.reload) await load() // 그 사이 삭제된 댓글: 안내 뒤 목록과 제목 수를 다시 맞춘다
+}
+
+// 수정 폼 어디서든 Esc로 취소(저장·취소 버튼에 초점이 있어도). 언급 후보가 보이면 CommentField가 후보만 닫고 여기까지 오지 않는다.
+function onEditKeydownEsc(event) {
+  if (event.isComposing) return
+  cancelEdit()
 }
 
 // ---- 삭제 (글 삭제와 같은 확인 모양: 취소가 앞, 삭제하기는 위험 색)
@@ -187,6 +266,7 @@ const notice = ref('')
 const confirmRef = ref(null)
 
 async function askDelete(commentId) {
+  if (saving.value) return
   confirmingId.value = commentId
   await nextTick()
   confirmRef.value?.focus()
@@ -199,7 +279,7 @@ function cancelDelete() {
 }
 
 async function onDelete(commentId) {
-  if (deletingId.value) return
+  if (deletingId.value || saving.value) return
   deletingId.value = commentId
   deleteError.value = null
   notice.value = ''
@@ -212,7 +292,7 @@ async function onDelete(commentId) {
     else deleteError.value = err
   } finally {
     deletingId.value = null
-    confirmingId.value = null
+    confirmingId.value = settleDeleteConfirm(confirmingId.value, commentId) // 그 사이 다른 댓글의 확인을 열었다면 닫지 않는다
   }
   await load()
 }
@@ -228,7 +308,7 @@ const numberOf = (index) => (page.value - 1) * COMMENT_PAGE_SIZE + index + 1
 <template>
   <section class="panel post-comments" aria-labelledby="comments-title">
     <div class="post-comments__head">
-      <h2 id="comments-title">댓글 ({{ commentCount }})</h2>
+      <h2 id="comments-title" tabindex="-1">댓글 ({{ commentCount }})</h2>
       <span class="post-comments__order">등록순</span>
     </div>
 
@@ -275,6 +355,7 @@ const numberOf = (index) => (page.value - 1) * COMMENT_PAGE_SIZE + index + 1
               novalidate
               :aria-busy="saving"
               @submit.prevent="onSaveEdit"
+              @keydown.esc="onEditKeydownEsc"
             >
               <div v-if="editFailure" class="post-action-error">
                 <ApiErrorState :error="editFailure" :retryable="false" />
@@ -285,13 +366,13 @@ const numberOf = (index) => (page.value - 1) * COMMENT_PAGE_SIZE + index + 1
                 :ref="(el) => (editField = el)"
                 v-model="draft.content"
                 v-model:mentions="draft.selected"
+                v-model:pinned="draft.pinned"
                 label="댓글 수정"
                 :api="api"
                 :pinned="draft.pinned"
                 :error="editError"
                 :disabled="saving"
                 @input="editError = ''"
-                @escape="cancelEdit"
               />
               <p v-if="editPinnedActive" class="field-hint">
                 본문에 @표시가 없는 기존 언급도 그대로 유지됩니다. 빼려면 언급 옆의 ×를 누르세요.
@@ -300,6 +381,23 @@ const numberOf = (index) => (page.value - 1) * COMMENT_PAGE_SIZE + index + 1
               <div class="toolbar post-comment__edit-buttons">
                 <button class="button" type="submit" :disabled="saving">{{ saving ? '저장 중…' : '저장' }}</button>
                 <button type="button" class="button button--secondary" :disabled="saving" @click="cancelEdit">취소</button>
+              </div>
+              <div
+                v-if="leaveConfirm"
+                :ref="(el) => (leaveRef = el)"
+                class="post-confirm"
+                role="alertdialog"
+                :aria-labelledby="`comment-leave-text-${c.commentId}`"
+                tabindex="-1"
+              >
+                <div :id="`comment-leave-text-${c.commentId}`">
+                  <p class="post-confirm__title">쓰던 수정 내용이 사라집니다.</p>
+                  <p class="post-confirm__message">저장하지 않은 수정 내용을 버리고 계속할까요?</p>
+                </div>
+                <div class="post-confirm__buttons">
+                  <button type="button" class="button button--secondary" @click="keepEditing">계속 수정</button>
+                  <button type="button" class="button button--danger-solid" @click="discardAndLeave">버리고 계속</button>
+                </div>
               </div>
             </form>
             <template v-else>
@@ -347,7 +445,7 @@ const numberOf = (index) => (page.value - 1) * COMMENT_PAGE_SIZE + index + 1
                     type="button"
                     class="button button--secondary"
                     :aria-label="`${numberOf(index)}번째 댓글 수정하기`"
-                    :disabled="draft !== null || saving"
+                    :disabled="draft !== null || saving || submitting"
                     @click="startEdit(c)"
                   >
                     수정하기
@@ -358,6 +456,7 @@ const numberOf = (index) => (page.value - 1) * COMMENT_PAGE_SIZE + index + 1
                     type="button"
                     class="button button--secondary"
                     :aria-label="`${numberOf(index)}번째 댓글 삭제`"
+                    :disabled="saving"
                     @click="askDelete(c.commentId)"
                   >
                     삭제
@@ -374,15 +473,15 @@ const numberOf = (index) => (page.value - 1) * COMMENT_PAGE_SIZE + index + 1
       </div>
 
       <nav v-if="totalPages > 1" class="toolbar board-pager" aria-label="댓글 페이지">
-        <button type="button" class="button button--secondary" :disabled="page <= 1 || status === 'loading'" @click="load(page - 1)">
+        <button type="button" class="button button--secondary" :disabled="page <= 1 || status === 'loading' || saving" @click="goPage(page - 1)">
           이전
         </button>
         <span>{{ page }} / {{ totalPages }}</span>
         <button
           type="button"
           class="button button--secondary"
-          :disabled="page >= totalPages || status === 'loading'"
-          @click="load(page + 1)"
+          :disabled="page >= totalPages || status === 'loading' || saving"
+          @click="goPage(page + 1)"
         >
           다음
         </button>
@@ -407,7 +506,7 @@ const numberOf = (index) => (page.value - 1) * COMMENT_PAGE_SIZE + index + 1
         @input="contentError = ''"
       />
       <div class="toolbar">
-        <button class="button" type="submit" :disabled="submitting">{{ submitting ? '등록 중…' : '댓글 등록' }}</button>
+        <button class="button" type="submit" :disabled="submitting || saving">{{ submitting ? '등록 중…' : '댓글 등록' }}</button>
       </div>
     </form>
     <p v-else class="muted">
