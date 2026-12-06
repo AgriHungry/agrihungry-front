@@ -1,6 +1,6 @@
 <script setup>
 import { computed, nextTick, reactive, ref, shallowRef, watch } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { isApiError } from '@/api/ApiError'
 import { checkEmailAvailability, checkNicknameAvailability, setAuthFlash, signup } from '@/auth/appSession'
 import {
@@ -14,6 +14,7 @@ import {
   validateNickname,
   validatePassword,
 } from '@/auth/signup'
+import { REDIRECT_QUERY, redirectFromQuery } from '@/auth/routeGuard'
 import { env } from '@/config/env'
 
 /**
@@ -21,7 +22,13 @@ import { env } from '@/config/env'
  * 비밀번호 조합 규칙은 팀 확인 전이므로 현재 안만 표시한다.
  * 문서 링크와 버전은 빌드 설정이 모두 갖춰졌을 때만 연결한다 (SCRUM-21, docs/signup-document-consent.md).
  */
+const route = useRoute()
 const router = useRouter()
+// SCRUM-90: 로그인 화면에서 넘어온 원래 주소(검증된 값)를 로그인으로 돌아갈 때 이어 준다.
+const loginLocation = computed(() => {
+  const target = redirectFromQuery(route.query)
+  return target ? { path: '/login', query: { [REDIRECT_QUERY]: target } } : '/login'
+})
 const documents = env.signupDocuments
 const documentsInvalid = documents.status === 'invalid'
 
@@ -156,7 +163,7 @@ async function onSubmit() {
     await signup(payload)
     form.password = ''
     setAuthFlash('가입이 완료되었습니다. 로그인해 주세요.')
-    await router.push('/login') // 이동이 끝날 때까지 제출 잠금 유지
+    await router.push(loginLocation.value) // 이동이 끝날 때까지 제출 잠금 유지
   } catch (error) {
     for (const item of signupErrorsFrom(error)) {
       if (item.field === 'email' && item.code === 'EMAIL_DUPLICATED') emailCheck.markUnavailable(payload.email)
@@ -325,6 +332,6 @@ const describedBy = (id, message) => (message ? id : undefined)
       </button>
     </form>
 
-    <p class="form-footer">이미 계정이 있나요? <RouterLink to="/login">로그인으로 이동</RouterLink></p>
+    <p class="form-footer">이미 계정이 있나요? <RouterLink :to="loginLocation">로그인으로 이동</RouterLink></p>
   </section>
 </template>

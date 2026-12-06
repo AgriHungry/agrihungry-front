@@ -96,7 +96,7 @@ describe('라우트와 보호', () => {
     const block = source.slice(source.indexOf("path: '/profile/withdrawal'"))
     assert.match(block.slice(0, 300), /name: 'profile-withdrawal'/)
     assert.match(block.slice(0, 300), /component: \(\) => import\('@\/views\/profile\/WithdrawalView\.vue'\)/)
-    assert.match(block.slice(0, 300), /meta: \{ title: '회원 탈퇴', group: 'D' \}/)
+    assert.match(block.slice(0, 300), /meta: \{ title: '회원 탈퇴', group: 'D', requiresAuth: true \}/)
   })
 
   it('비로그인(탈퇴·로그아웃 뒤, 뒤로 가기 포함): 폼과 입력 대신 로그인 필요 안내만 보이고 API를 부르지 않는다', async () => {

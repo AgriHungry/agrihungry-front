@@ -1,7 +1,10 @@
 import { createRouter, createWebHistory } from 'vue-router'
 /* global __AGRIHUNGRY_DEV_SERVER__ */
 import { env, mockEntryPath } from '@/config/env'
+import { authSession } from '@/auth/appSession'
+import { installAuthGuard } from '@/auth/routeGuard'
 import HomeView from '@/views/home/HomeView.vue'
+import { hasUnsavedInput } from './unsavedInput'
 
 // 시행 전인 가입 문서는 탭 제목에도 남긴다
 const legalTitleSuffix = env.signupBundle.inForce ? '' : ' (시행 전)'
@@ -16,7 +19,7 @@ const routes = [
     path: '/login',
     name: 'login',
     component: () => import('@/views/auth/LoginView.vue'),
-    meta: { title: '로그인', group: 'A' },
+    meta: { title: '로그인', group: 'A', guestOnly: true },
   },
   // SCRUM-28: 소셜 로그인 콜백 (A-8의 FE 도착 화면, 로그인 불필요). BE OAUTH_FE_CALLBACK_URL의 경로와 같아야 한다.
   {
@@ -29,7 +32,7 @@ const routes = [
     path: '/signup',
     name: 'signup',
     component: () => import('@/views/auth/SignupView.vue'),
-    meta: { title: '회원가입', group: 'A' },
+    meta: { title: '회원가입', group: 'A', guestOnly: true },
   },
   // SCRUM-21: 가입 문서 v1 (로그인 불필요). 버전마다 경로를 새로 만들고 시행한 원문은 바꾸지 않는다.
   // 시행 전에도 이 경로로 누구나 열 수 있다. 가입 화면은 설정 전에는 연결하지 않는다 (docs/signup-document-consent.md).
@@ -70,7 +73,7 @@ const routes = [
     path: '/board/new',
     name: 'post-new',
     component: () => import('@/views/board/PostFormView.vue'),
-    meta: { title: '글쓰기', group: 'C' },
+    meta: { title: '글쓰기', group: 'C', requiresAuth: true },
   },
   {
     path: '/board/posts/:postId([1-9]\\d{0,14})',
@@ -82,28 +85,28 @@ const routes = [
     path: '/board/posts/:postId([1-9]\\d{0,14})/edit',
     name: 'post-edit',
     component: () => import('@/views/board/PostFormView.vue'),
-    meta: { title: '글 수정', group: 'C' },
+    meta: { title: '글 수정', group: 'C', requiresAuth: true },
   },
   // D. 프로필
   {
     path: '/profile',
     name: 'profile',
     component: () => import('@/views/profile/ProfileView.vue'),
-    meta: { title: '프로필', group: 'D' },
+    meta: { title: '프로필', group: 'D', requiresAuth: true },
   },
   // SCRUM-28: D5 비밀번호 변경(M-5)
   {
     path: '/profile/password',
     name: 'profile-password',
     component: () => import('@/views/profile/PasswordChangeView.vue'),
-    meta: { title: '비밀번호 변경', group: 'D' },
+    meta: { title: '비밀번호 변경', group: 'D', requiresAuth: true },
   },
   // SCRUM-89: D6 회원 탈퇴(M-6). 로그인 필요: 화면이 로그인 상태를 확인해 비로그인에는 로그인 안내만 보인다(D5와 같은 방식).
   {
     path: '/profile/withdrawal',
     name: 'profile-withdrawal',
     component: () => import('@/views/profile/WithdrawalView.vue'),
-    meta: { title: '회원 탈퇴', group: 'D' },
+    meta: { title: '회원 탈퇴', group: 'D', requiresAuth: true },
   },
   // SCRUM-38: 공개 프로필(M-7). memberId는 1 이상 정수만.
   {
@@ -117,7 +120,7 @@ const routes = [
     path: '/notifications',
     name: 'notifications',
     component: () => import('@/views/notifications/NotificationsView.vue'),
-    meta: { title: '알림', group: 'E' },
+    meta: { title: '알림', group: 'E', requiresAuth: true },
   },
 ]
 
@@ -175,6 +178,9 @@ const router = createRouter({
     return { top: 0 }
   },
 })
+
+// SCRUM-90: 로그인이 필요한 라우트(meta.requiresAuth)는 비로그인이면 /login?redirect=원래주소로 보낸다. 세션 복원은 main.js·콜백 화면이 시작한다.
+installAuthGuard(router, { session: authSession, hasUnsavedInput })
 
 router.afterEach((to) => {
   const title = to.meta.title

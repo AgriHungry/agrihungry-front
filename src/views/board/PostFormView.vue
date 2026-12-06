@@ -9,6 +9,7 @@ import { IMAGE_MESSAGES } from '@/features/images/imageContract'
 import EmptyState from '@/components/common/EmptyState.vue'
 import LoadingState from '@/components/common/LoadingState.vue'
 import { useAuthState } from '@/auth/appSession'
+import { registerUnsavedInput } from '@/router/unsavedInput'
 import { waitForAuthSettled } from '@/features/posts/authReady'
 import {
   CATEGORY_LABELS,
@@ -69,8 +70,22 @@ const contentCount = computed(() => codePointLength(normalizeNewlines(form.conte
 const attachments = shallowRef(null)
 let saved = false
 let unmounted = false
+
+// SCRUM-90: 입력이 남아 있는 동안 세션이 끝나도 라우터가 로그인 화면으로 옮기지 않게 알린다(입력을 말없이 버리지 않음).
+// 새 글: 제목·본문·카테고리·품목·첨부 중 하나라도 있음. 수정: 원문과 다름. 저장이 끝났거나 저장 중이면 해당 없음.
+function hasUnsavedInput() {
+  if (saved || submitting.value) return false
+  const att = attachments.value
+  if (isEdit.value) {
+    if (!original.value) return false
+    return Object.keys(buildPatchBody(original.value, form, att ? att.imageIds() : null)).length > 0
+  }
+  return Boolean(form.title.trim() || form.content.trim() || form.category || form.itemId || (att && (att.imageIds().length > 0 || att.isBusy() || att.hasFailed())))
+}
+const unregisterUnsavedInput = registerUnsavedInput(hasUnsavedInput)
 onBeforeUnmount(() => {
   unmounted = true
+  unregisterUnsavedInput()
   attachments.value?.dispose({ cancelTemporaries: !saved })
 })
 

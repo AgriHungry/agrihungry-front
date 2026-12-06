@@ -139,6 +139,10 @@ describe('콜백 화면 초기 렌더링', () => {
     const { readFile } = await import('node:fs/promises')
     const source = await readFile(new URL('../src/router/index.js', import.meta.url), 'utf8')
     assert.match(source, /path: '\/auth\/oauth\/callback',\s*name: 'oauth-callback',/)
-    assert.doesNotMatch(source, /beforeEach|requiresAuth/)
+    // SCRUM-90: 라우터 전체에는 requiresAuth가 생겼으므로, 콜백 라우트 자신의 정의에 로그인 조건이 없음을 확인한다(가드는 routeGuard.js).
+    const start = source.indexOf("path: '/auth/oauth/callback'")
+    const callbackBlock = source.slice(start, source.indexOf('},', source.indexOf('meta:', start)) + 1)
+    assert.match(callbackBlock, /meta: \{ title: '소셜 로그인', group: 'A' \}/)
+    assert.doesNotMatch(callbackBlock, /requiresAuth|guestOnly/)
   })
 })

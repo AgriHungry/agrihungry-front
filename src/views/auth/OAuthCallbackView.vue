@@ -2,6 +2,7 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { authSession, useAuthState } from '@/auth/appSession'
+import { takeLoginRedirect } from '@/auth/loginRedirect'
 import { browserSessionStorage, isNamedStatus, parseOAuthStatus, runOAuthCallback } from '@/auth/socialLogin'
 import LoadingState from '@/components/common/LoadingState.vue'
 import LoginUnconfirmedState from '@/components/common/LoginUnconfirmedState.vue'
@@ -35,7 +36,8 @@ async function show(result) {
 
 async function goHome() {
   try {
-    await router.replace('/') // 이메일 로그인 성공 뒤와 같은 곳
+    // 로그인 화면에서 소셜 로그인을 시작할 때 저장한 원래 가려던 곳(검증·일회용·10분 수명). 없으면 이메일 로그인 성공 뒤와 같은 홈.
+    await router.replace(takeLoginRedirect(browserSessionStorage()) ?? '/')
   } catch {
     if (active) await show('SIGNED_IN')
   }
