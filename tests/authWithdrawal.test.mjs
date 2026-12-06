@@ -171,7 +171,7 @@ describe('화면 규칙: 확인 단계와 이중 제출 방지 (흐름)', () => 
     assert.equal(state.errors.password, '현재 비밀번호를 입력해 주세요.')
     flow.setPassword('x')
     assert.equal(state.errors.password, '', '입력하면 그 칸의 오류가 사라진다')
-    assert.deepEqual(flow.askConfirm(), { ok: true, focus: 'cancel' })
+    assert.deepEqual(flow.askConfirm(), { ok: true, focus: 'confirm' }, '확인 구역(tabindex -1)에 초점: 글·댓글 삭제 확인과 같은 방식')
     assert.equal(state.step, 'confirm')
     assert.equal(calls.length, 0, '확인 단계까지는 요청하지 않는다')
   })

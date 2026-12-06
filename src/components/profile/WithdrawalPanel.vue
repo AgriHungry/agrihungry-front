@@ -21,20 +21,22 @@ const messageRef = ref(null)
 const agreeRef = ref(null)
 const passwordRef = ref(null)
 const submitRef = ref(null)
+const confirmRef = ref(null)
 const cancelRef = ref(null)
 
 onBeforeUnmount(() => flow.reset())
-// 세션이 끝나면(다른 탭의 로그아웃·탈퇴 등) 동의와 비밀번호를 남기지 않는다. 완료 뒤에는 화면이 곧 바뀐다.
+// 세션이 끝나면(다른 탭의 로그아웃·탈퇴, 이 탭의 탈퇴 성공 포함) 동의와 비밀번호를 남기지 않는다.
+// 성공 중에도 실행되지만 무해하다: 부모가 곧 이 패널을 내리고, 요청 중 reset된 흐름은 늦은 결과로 상태를 바꾸지 않는다(flow의 epoch).
 watch(
   () => auth.value.status,
   (status) => {
-    if (status !== 'authenticated' && !state.done) flow.reset()
+    if (status !== 'authenticated') flow.reset()
   },
 )
 
 async function focusOn(target) {
   await nextTick()
-  const el = { agreed: agreeRef, password: passwordRef, submit: submitRef, cancel: cancelRef, message: messageRef }[target]?.value
+  const el = { agreed: agreeRef, password: passwordRef, submit: submitRef, confirm: confirmRef, cancel: cancelRef, message: messageRef }[target]?.value
   el?.focus()
 }
 async function focusFirstFieldError() {
@@ -111,10 +113,14 @@ async function onConfirm() {
         <p id="withdrawal-password-msg" class="field-message field-message--error" role="status">{{ state.errors.password }}</p>
       </div>
 
+      <!-- 화면 안에 끼워진 비모달 확인 구역: 글·댓글 삭제 확인(post-confirm)과 같이 role=alertdialog + tabindex=-1에 초점을 두고
+           초점을 가두거나 모달 표시를 하지 않는다. Esc는 초점이 이 구역 안에 있을 때만 취소한다. -->
       <section
         v-if="state.step === 'confirm'"
+        ref="confirmRef"
         class="withdrawal-confirm"
         role="alertdialog"
+        tabindex="-1"
         aria-labelledby="withdrawal-confirm-title"
         aria-describedby="withdrawal-confirm-desc"
         data-testid="withdrawal-confirm"
@@ -123,10 +129,22 @@ async function onConfirm() {
         <h2 id="withdrawal-confirm-title" class="withdrawal-confirm__title">{{ WITHDRAWAL_TEXT.confirmTitle }}</h2>
         <p id="withdrawal-confirm-desc">{{ WITHDRAWAL_TEXT.confirmDescription }}</p>
         <div class="withdrawal-actions">
-          <button ref="cancelRef" type="button" class="button button--secondary" :disabled="state.submitting" @click="onCancelConfirm">
+          <!-- disabled 대신 aria-disabled: 제출 중에도 초점을 잃지 않는다. 다시 눌러도 flow가 무시한다. -->
+          <button
+            ref="cancelRef"
+            type="button"
+            class="button button--secondary"
+            :aria-disabled="state.submitting ? 'true' : undefined"
+            @click="onCancelConfirm"
+          >
             {{ WITHDRAWAL_TEXT.cancel }}
           </button>
-          <button type="button" class="button button--danger-solid" :disabled="state.submitting" @click="onConfirm">
+          <button
+            type="button"
+            class="button button--danger-solid"
+            :aria-disabled="state.submitting ? 'true' : undefined"
+            @click="onConfirm"
+          >
             {{ state.submitting ? WITHDRAWAL_TEXT.submitting : WITHDRAWAL_TEXT.confirmSubmit }}
           </button>
         </div>

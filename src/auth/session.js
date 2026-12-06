@@ -62,7 +62,7 @@ export function isLoginUnconfirmed(state) {
  *   rejected         4xx problem+json(401 제외) → 변경 없음, 세션 유지
  *   unavailable      503 AUTH_STATE_UNAVAILABLE → 변경 없음, 세션 유지
  *   outcome-unknown  503 PASSWORD_CHANGE_OUTCOME_UNKNOWN → 서버가 쿠키를 바꾸지 않았으므로 세션을 유지하고 확인 방법만 안내
- *   uncertain        타임아웃·연결 끊김·그 밖의 응답 → 쿠키 회전 여부를 알 수 없음. 재발급의 불명확 결과처럼 표식을 남기고 세션 종료
+ *   uncertain        타임아웃·연결 끊김·204가 아닌 2xx·그 밖의 응답 → 쿠키 회전 여부를 알 수 없음. 재발급의 불명확 결과처럼 표식을 남기고 세션 종료
  *   unauthorized     401 AUTH_UNAUTHORIZED → 세션 종료
  *   superseded       그 사이 세션이 바뀌어 요청하지 않음
  *   discarded        보낸 뒤 이 탭의 세션이 끝나 응답을 반영하지 않음 (변경됐을 수 있음)
@@ -73,10 +73,10 @@ export function isLoginUnconfirmed(state) {
  *   잠금 안에서, 쿠키가 이 탭의 로그인 것임을 로그인 순번으로 확인한 뒤에만 보낸다(다른 로그인의 쿠키를 지우지 않게). 쿠키를 회전시키지 않으므로
  *   재발급 표식은 쓰지 않는다. 자동으로 다시 보내지 않는다(예외: 인증 단계에서 거절된 AUTH_TOKEN_EXPIRED는 공통 재발급 뒤 한 번).
  *   비밀번호는 요청 본문으로만 쓰고 보관·저장·탭 알림·로그에 넣지 않는다. 서버 로그아웃(A-6)은 보내지 않는다(세션은 이미 폐기됨).
- *   withdrawn        204 → 이 탭의 세션을 끝내고(토큰 폐기, 알림 구독은 상태 변화로 종료) 다른 탭에도 알림(session-ended + reason 'withdrawn')
+ *   withdrawn        정확히 204 → 이 탭의 세션을 끝내고(토큰 폐기, 알림 구독은 상태 변화로 종료) 다른 탭에도 알림(session-ended + reason 'withdrawn')
  *   rejected         4xx problem+json(401 제외) → 탈퇴 안 됨, 세션 유지 (INVALID_CURRENT_PASSWORD·REAUTH_REQUIRED·INVALID_INPUT·429 등. error에 담김)
  *   unavailable      503 AUTH_STATE_UNAVAILABLE → 탈퇴 여부를 단정할 수 없으나 세션 유지(탈퇴됐다면 다음 요청이 401로 끝낸다)
- *   uncertain        타임아웃·연결 끊김·그 밖의 응답 → 탈퇴 여부를 알 수 없음. 세션 유지, 자동 재시도 없음
+ *   uncertain        타임아웃·연결 끊김·204가 아닌 2xx·그 밖의 응답 → 탈퇴 여부를 알 수 없음. 세션 유지, 자동 재시도 없음
  *   unauthorized     401 AUTH_UNAUTHORIZED → 세션 종료 (이미 탈퇴됐거나 세션이 폐기됨)
  *   superseded / unverifiable / session-lost / discarded / locks-unavailable / storage-unavailable  요청하지 않음 (changePassword와 같음)
  *
@@ -1187,20 +1187,27 @@ export function createAuthSession(options) {
         credentials: 'include', // 교차 출처에서도 refresh 쿠키 삭제가 적용되어야 한다
         signal,
         headers: { Authorization: `Bearer ${token}` },
+        withStatus: true, // 계약은 정확히 204다. 빈 본문의 200 등 다른 2xx를 완료로 오해하지 않도록 상태 코드를 확인한다.
       }),
     )
-    // 비밀번호 변경과 같은 분류: 서버가 만든 problem+json만 "처리되지 않음"으로 본다. 2xx는 본문과 관계없이 탈퇴 완료다(204).
+    // 비밀번호 변경과 같은 분류: 서버가 만든 problem+json만 "처리되지 않음"으로 본다. 204만 탈퇴 완료이고,
+    // 다른 2xx(중간 장비의 200 등)는 탈퇴 여부를 알 수 없는 응답이다(uncertain: 세션 유지, 자동 재시도 없음).
     const failure = result.ok
-      ? null
+      ? result.value?.status === 204
+        ? null
+        : { outcome: 'uncertain', error: null }
       : { ...classifyPasswordFailure(result.error, { timedOut: result.timedOut }), error: result.error }
     const outcome = failure ? failure.outcome : 'withdrawn'
 
     if (outcome === 'withdrawn') {
-      // 응답을 기다리는 사이 이 탭의 세션이 이미 끝났어도 탈퇴는 커밋됐다. 그 상태를 덮지 않고 결과만 알린다.
       if (gen === generation) {
         endSession({ notice: { kind: 'withdrawn' }, broadcast: true, reason: WITHDRAWN })
+        return { ok: true, outcome }
       }
-      return { ok: true, outcome }
+      // 응답을 기다리는 사이 이 탭의 세션이 이미 바뀌었어도(로그아웃·다른 탭의 종료·다른 계정의 로그인) 탈퇴는 서버에서 커밋됐다.
+      // 지금의 세션 상태(다른 로그인일 수 있다)는 끝내지도 알리지도 않고, 완료 안내만 남긴다. 호출자(화면)는 sessionEnded:false를 보고 홈으로 간다.
+      setState({ notice: { kind: 'withdrawn' } })
+      return { ok: true, outcome, sessionEnded: false }
     }
     // 응답을 기다리는 사이 세션이 끝났다: 요청이 반영됐는지 이 응답으로는 알 수 없다.
     if (gen !== generation) return { ok: false, outcome: 'discarded' }

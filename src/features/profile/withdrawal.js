@@ -54,9 +54,12 @@ export function validateWithdrawal({ agreed, password }) {
   return errors
 }
 
-/** Retry-After(초)를 사람이 읽는 시간으로. 올림하므로 안내보다 일찍 다시 시도하게 되지 않는다. 없으면 null */
+/** 이보다 긴 Retry-After는 구체적 시간으로 안내하지 않는다(비정상 값으로 보고 "잠시 후"). 1시간 */
+export const MAX_WAIT_SECONDS = 3600
+
+/** Retry-After(초)를 사람이 읽는 시간으로. 올림하므로 안내보다 일찍 다시 시도하게 되지 않는다. 없거나 MAX_WAIT_SECONDS를 넘으면 null */
 export function formatWait(seconds) {
-  if (!Number.isFinite(seconds) || seconds <= 0) return null
+  if (!Number.isFinite(seconds) || seconds <= 0 || seconds > MAX_WAIT_SECONDS) return null
   return seconds < 60 ? `${Math.ceil(seconds)}초` : `${Math.ceil(seconds / 60)}분`
 }
 
@@ -130,7 +133,13 @@ function describeRejection(error) {
   }
   if (code === 'INVALID_INPUT') {
     const known = { agreed: AGREE_REQUIRED_TEXT, password: '현재 비밀번호를 확인해 주세요.' }
-    const fields = Object.fromEntries(error.errors.filter((e) => e.field in known).map((e) => [e.field, known[e.field]]))
+    // 알려진 칸 이름만 자기 속성으로 대조한다(toString 같은 프로토타입 키 제외). 모양이 어긋난 항목은 건너뛴다.
+    const entries = Array.isArray(error.errors) ? error.errors : []
+    const fields = Object.fromEntries(
+      entries
+        .filter((e) => e !== null && typeof e === 'object' && typeof e.field === 'string' && Object.hasOwn(known, e.field))
+        .map((e) => [e.field, known[e.field]]),
+    )
     if (Object.keys(fields).length) return { ...base, fields, focus: 'fields' }
     return { ...base, message: `입력 값을 확인해 주세요. ${NOT_WITHDRAWN}` }
   }
@@ -144,7 +153,10 @@ function describeRejection(error) {
  * @param {{ withdraw: (input: { password: string }) => Promise<{ ok: boolean, outcome: string, error?: unknown }>, state?: object }} options
  */
 export function createWithdrawalFlow({ withdraw, state = {} }) {
+  // reset()마다 올린다. 요청 중에 reset된 흐름(세션 종료·화면 이탈)은 늦게 온 결과로 상태를 되살리지 않는다.
+  let epoch = 0
   function reset() {
+    epoch += 1
     Object.assign(state, { agreed: false, password: '', step: 'form', submitting: false, errors: {}, message: '', done: false })
   }
   reset()
@@ -175,7 +187,7 @@ export function createWithdrawalFlow({ withdraw, state = {} }) {
       state.errors = errors
       if (errors.agreed || errors.password) return { ok: false, focus: errors.agreed ? 'agreed' : 'password' }
       state.step = 'confirm'
-      return { ok: true, focus: 'cancel' }
+      return { ok: true, focus: 'confirm' }
     },
     /** 확인 단계의 "취소": 요청을 보내지 않고 입력을 둔 채 폼으로 돌아간다 */
     cancelConfirm() {
@@ -195,15 +207,16 @@ export function createWithdrawalFlow({ withdraw, state = {} }) {
       state.submitting = true
       state.message = ''
       state.errors = {}
+      const mine = epoch
       let view
       try {
         view = describeWithdrawalResult(await withdraw({ password: state.password }))
       } catch {
         // 응답을 받았는지도 알 수 없는 예외: 탈퇴 여부를 단정하지 않는다.
         view = describeWithdrawalResult({ ok: false, outcome: 'uncertain' })
-      } finally {
-        state.submitting = false
       }
+      if (mine !== epoch) return view // 요청 중에 reset됐다: 입력은 이미 비워졌고 늦은 결과로 상태를 바꾸지 않는다
+      state.submitting = false
       clearFields(view.clear)
       if (view.kind === 'done') {
         state.done = true
@@ -216,6 +229,46 @@ export function createWithdrawalFlow({ withdraw, state = {} }) {
         state.message = view.message ?? ''
       }
       return view
+    },
+  }
+}
+
+/**
+ * 화면이 탈퇴 완료를 알아차리는 규칙. 이 화면이 보낸 요청의 결과로만 반응하고, 완료는 한 번만 알린다.
+ * - 정상: 세션이 끝나며 'withdrawn' 안내가 생기는 순간(화면이 다시 그려지기 전) 구독이 알려, 폼이 '로그인이 필요합니다'로 잠깐 바뀌지 않는다.
+ * - 요청 중 세션 세대가 바뀐 경우(session.withdraw가 sessionEnded:false로 204를 알림): 구독이 놓쳤더라도 결과(outcome 'withdrawn')로 알린다.
+ * @param {{ session: { withdraw: Function, subscribe: (listener: Function) => () => void }, onFinished: () => void }} options
+ */
+export function createWithdrawalCompletion({ session, onFinished }) {
+  let withdrawing = false
+  let finished = false
+  let disposed = false
+  function finish() {
+    // 화면을 이미 떠났다면(요청 중 다른 곳으로 이동) 그 사용자를 홈으로 끌고 가지 않는다. 완료 안내는 세션 안내 영역이 알린다.
+    if (finished || disposed) return
+    finished = true
+    onFinished()
+  }
+  const unsubscribe = session.subscribe((next) => {
+    if (withdrawing && next?.notice?.kind === 'withdrawn') finish()
+  })
+  return {
+    get finished() {
+      return finished
+    },
+    async withdraw(input) {
+      withdrawing = true
+      try {
+        const result = await session.withdraw(input)
+        if (result?.outcome === 'withdrawn') finish()
+        return result
+      } finally {
+        withdrawing = false
+      }
+    },
+    dispose() {
+      disposed = true
+      unsubscribe()
     },
   }
 }

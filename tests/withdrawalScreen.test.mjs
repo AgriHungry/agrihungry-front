@@ -181,12 +181,13 @@ describe('배선 (소스 확인)', () => {
     assert.match(panel, /name: 'profile-withdrawal'/)
     assert.match(panel, /class="profile-withdrawal-link"/)
   })
-  it('화면은 hasPassword로 폼을 가르고, 완료는 세션 종료 알림에서 홈으로 보낸다', () => {
+  it('화면은 hasPassword로 폼을 가르고, 완료 규칙(createWithdrawalCompletion, 실행 테스트는 withdrawalReview.test.mjs)에 세션을 꽂아 홈으로 보낸다', () => {
     const view = read('src/views/profile/WithdrawalView.vue')
     assert.match(view, /withdrawalAvailability\(profile\) === 'unsupported'/)
+    assert.match(view, /createWithdrawalCompletion\(\{\s*session: authSession/)
     assert.match(view, /router\.replace\(\{ name: 'home' \}\)/)
-    assert.match(view, /kind !== 'withdrawn'/)
-    assert.match(view, /authSession\.withdraw\(input\)/)
+    assert.match(view, /completion\.withdraw\(input\)/)
+    assert.match(view, /onBeforeUnmount\(completion\.dispose\)/)
   })
   it('패널: 확인 단계는 Esc로 취소, 초점 이동, 오류는 role=alert', () => {
     const panel = read('src/components/profile/WithdrawalPanel.vue')
@@ -195,6 +196,18 @@ describe('배선 (소스 확인)', () => {
     assert.match(panel, /focusOn\(/)
     assert.match(panel, /role="alert"/)
     assert.ok(!/localStorage|sessionStorage|console\./.test(panel), '비밀번호를 저장소·로그에 쓰지 않는다')
+  })
+  it('패널 접근성: 확인 구역은 기존 post-confirm과 같은 비모달 방식(tabindex -1·초점 이동·aria-modal 없음), 제출 중에는 disabled 대신 aria-disabled', () => {
+    const panel = read('src/components/profile/WithdrawalPanel.vue')
+    const confirm = panel.slice(panel.indexOf('data-testid="withdrawal-confirm"') - 400, panel.indexOf('</section>', panel.indexOf('withdrawal-confirm')))
+    assert.match(confirm, /ref="confirmRef"/)
+    assert.match(confirm, /tabindex="-1"/)
+    assert.ok(!/aria-modal/.test(panel), '비모달 구역에 모달 표시를 하지 않는다')
+    assert.ok(!/:disabled="state\.submitting"/.test(confirm), '초점을 가진 확인 버튼이 제출 중 disabled가 되어 초점을 잃지 않는다')
+    assert.equal((confirm.match(/:aria-disabled="state\.submitting \? 'true' : undefined"/g) ?? []).length, 2)
+    assert.ok(!/!state\.done/.test(panel), '적용되지 않던 완료 보호 코드를 두지 않는다')
+    const post = read('src/views/board/PostDetailView.vue')
+    assert.match(post, /class="post-confirm"\s+role="alertdialog"/, '본보기(글 삭제 확인)도 같은 role·방식을 쓴다')
   })
   it('세션 모듈은 비밀번호를 로그·저장소·탭 알림에 쓰지 않고 withdraw가 서버 로그아웃을 보내지 않는다', () => {
     const session = read('src/auth/session.js')

@@ -10,7 +10,7 @@ import { authSession, useAuthState } from '@/auth/appSession'
 import { isLoginUnconfirmed } from '@/auth/session'
 import { useProfile } from '@/composables/useProfile'
 import { loadProfileSource } from '@/features/profile/profileSource'
-import { withdrawalAvailability, WITHDRAWAL_TEXT } from '@/features/profile/withdrawal'
+import { createWithdrawalCompletion, withdrawalAvailability, WITHDRAWAL_TEXT } from '@/features/profile/withdrawal'
 import { WITHDRAWN_DONE_TEXT } from '@/auth/sessionNoticeView'
 
 /**
@@ -40,23 +40,17 @@ watch(
 )
 
 // 탈퇴가 끝나는 순간(세션 종료 알림과 같은 때, 화면이 다시 그려지기 전) 완료 상태로 바꾸고 홈으로 보낸다.
-// 그렇지 않으면 세션이 끝난 화면이 잠깐 '로그인이 필요합니다'로 바뀌고 이 폼이 사라진다. 이 화면이 보낸 요청의 결과일 때만 반응한다.
-let withdrawing = false
-const stopWatching = authSession.subscribe((next) => {
-  if (!withdrawing || finished.value || next.notice?.kind !== 'withdrawn') return
-  finished.value = true
-  router.replace({ name: 'home' })
+// 그렇지 않으면 세션이 끝난 화면이 잠깐 '로그인이 필요합니다'로 바뀌고 이 폼이 사라진다. 이 화면이 보낸 요청의 결과일 때만 반응하고,
+// 요청 중 세션이 바뀌었어도 204를 받았으면(session.withdraw의 결과가 withdrawn) 같은 방식으로 끝낸다. 규칙은 createWithdrawalCompletion이 가진다.
+const completion = createWithdrawalCompletion({
+  session: authSession,
+  onFinished() {
+    finished.value = true
+    router.replace({ name: 'home' })
+  },
 })
-onBeforeUnmount(stopWatching)
-
-async function withdraw(input) {
-  withdrawing = true
-  try {
-    return await authSession.withdraw(input)
-  } finally {
-    withdrawing = false
-  }
-}
+onBeforeUnmount(completion.dispose)
+const withdraw = (input) => completion.withdraw(input)
 </script>
 
 <template>
