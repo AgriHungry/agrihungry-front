@@ -20,3 +20,27 @@ export function hasUnsavedInput() {
   }
   return false
 }
+
+/**
+ * 자기 요청의 결과를 화면이 직접 처리하는 화면(비밀번호 변경·탈퇴)이 등록하는 확인 함수 모음 (SCRUM-90).
+ * 요청이 진행 중인 동안 세션이 끝나도(결과가 곧 세션 종료일 수 있다) 가드가 먼저 로그인 화면으로 옮기지 않는다.
+ * 화면이 결과를 처리한 뒤 직접 옮긴다(leaveForLogin 또는 결과별 이동).
+ */
+const pendingChecks = new Set()
+
+/** @param {() => boolean} check 지금 이 화면의 요청이 진행 중(결과 처리 전)인지. @returns {() => void} 등록 해제 */
+export function registerPendingResult(check) {
+  pendingChecks.add(check)
+  return () => pendingChecks.delete(check)
+}
+
+export function hasPendingResult() {
+  for (const check of pendingChecks) {
+    try {
+      if (check()) return true
+    } catch {
+      return true
+    }
+  }
+  return false
+}

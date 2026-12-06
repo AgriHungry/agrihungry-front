@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { authSession, takeAuthFlash, useAuthState } from '@/auth/appSession'
+import { goAfterEmailLogin } from '@/auth/loginFlow'
 import { saveLoginRedirect } from '@/auth/loginRedirect'
 import { REDIRECT_QUERY, redirectFromQuery } from '@/auth/routeGuard'
 import { loginErrorMessage, validateEmail } from '@/auth/signup'
@@ -62,7 +63,8 @@ async function onSubmit() {
     clearOAuthStarted(browserSessionStorage()) // 끝내지 않은 소셜 로그인 시도는 이 로그인으로 대체됐다
     password.value = ''
     // 원래 가려던 곳이 있으면 로그인 화면 자리를 그곳으로 바꾼다(뒤로 가기가 로그인 폼으로 돌아오지 않음). 없으면 기존대로 홈.
-    await (redirectTarget.value ? router.replace(redirectTarget.value) : router.push('/')) // 이동이 끝날 때까지 제출 잠금 유지
+    // 소셜 로그인용으로 저장해 둔 복귀 주소는 이 로그인으로 대체됐으므로 함께 지운다.
+    await goAfterEmailLogin(router, route.query, browserSessionStorage()) // 이동이 끝날 때까지 제출 잠금 유지
     submitting.value = false // 이동이 막힌 경우를 위해 해제 (이동했다면 화면은 이미 바뀜)
   } catch (error) {
     formError.value = loginErrorMessage(error)

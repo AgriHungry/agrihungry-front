@@ -186,8 +186,10 @@ describe('배선 (소스 확인)', () => {
     assert.match(view, /withdrawalAvailability\(profile\) === 'unsupported'/)
     assert.match(view, /createWithdrawalCompletion\(\{\s*session: authSession/)
     assert.match(view, /router\.replace\(\{ name: 'home' \}\)/)
-    assert.match(view, /completion\.withdraw\(input\)/)
-    assert.match(view, /onBeforeUnmount\(completion\.dispose\)/)
+    // SCRUM-90: 요청 호출은 createGuardedWithdraw(결과 뒤 이동·요청 중 표시)가 감싸고, 안쪽에서 completion.withdraw(input)을 그대로 부른다.
+    assert.match(view, /createGuardedWithdraw\(\{ completion, router,/)
+    assert.match(read('src/auth/resultFlow.js'), /completion\.withdraw\(input\)/)
+    assert.match(view, /onBeforeUnmount\(\(\) => \{\s*unregisterPendingResult\(\)\s*completion\.dispose\(\)/)
   })
   it('패널: 확인 단계는 Esc로 취소, 초점 이동, 오류는 role=alert', () => {
     const panel = read('src/components/profile/WithdrawalPanel.vue')

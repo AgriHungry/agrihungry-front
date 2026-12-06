@@ -18,6 +18,15 @@ export function saveLoginRedirect(storage, target, now = Date.now()) {
   }
 }
 
+/** 저장된 값을 지운다(이메일 로그인 성공·로그아웃·소셜 로그인 결과 처리처럼 그 복귀 주소가 더 이상 맞지 않는 때). */
+export function clearLoginRedirect(storage) {
+  try {
+    storage?.removeItem(LOGIN_REDIRECT_KEY)
+  } catch {
+    // 지울 수 없으면 수명(10분)이 지나 버려진다
+  }
+}
+
 /** 읽고 지운다. 없거나 깨졌거나 수명을 넘었거나 안전하지 않으면 null. */
 export function takeLoginRedirect(storage, now = Date.now()) {
   try {
@@ -31,4 +40,16 @@ export function takeLoginRedirect(storage, now = Date.now()) {
   } catch {
     return null
   }
+}
+
+/**
+ * 로그인 상태가 끝나면(로그아웃·만료·다른 탭의 종료) 저장해 둔 복귀 주소를 지운다. 다음 로그인에 묵은 주소가 쓰이지 않게 한다.
+ * @returns {() => void} 해제
+ */
+export function clearLoginRedirectWhenSessionEnds(session, storage) {
+  let previous = session.getState().status
+  return session.subscribe((next) => {
+    if (previous === 'authenticated' && next.status !== 'authenticated') clearLoginRedirect(storage)
+    previous = next.status
+  })
 }

@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs'
 import { after, afterEach, before, beforeEach, describe, it } from 'node:test'
 import { createMemoryHistory, createRouter, START_LOCATION } from 'vue-router'
 import { MOCK_ACCOUNT } from '../mock-server/authMock.js'
-import { installAuthGuard, redirectFromQuery } from '../src/auth/routeGuard.js'
+import { goAfterEmailLogin } from '../src/auth/loginFlow.js'
+import { installAuthGuard } from '../src/auth/routeGuard.js'
 import { isLoginUnconfirmed } from '../src/auth/session.js'
 import { createWithdrawalCompletion } from '../src/features/profile/withdrawal.js'
 import { createBrowser, createChannelHub, createLockManager, createTab, delay, flushChannelDeliveries, settleAuthHarness, startMockServer } from './helpers/authHarness.mjs'
@@ -46,7 +47,7 @@ function openBrowser() {
 }
 
 /** 탭 하나 + 그 탭의 라우터. visits는 화면이 실제로 바뀐 주소(afterEach 성공)의 기록이다. */
-function mountTab(tab, { unsaved = () => false, settleTimeoutMs } = {}) {
+function mountTab(tab, { unsaved = () => false, pending = () => false, settleTimeoutMs } = {}) {
   const router = createRouter({ history: createMemoryHistory(), routes: routeTable })
   const visits = []
   const afterEachCalls = []
@@ -54,15 +55,14 @@ function mountTab(tab, { unsaved = () => false, settleTimeoutMs } = {}) {
     afterEachCalls.push({ to: to.fullPath, failure: Boolean(failure) })
     if (!failure) visits.push(to.fullPath)
   })
-  const stop = installAuthGuard(router, { session: tab.session, hasUnsavedInput: unsaved, settleTimeoutMs })
+  const stop = installAuthGuard(router, { session: tab.session, hasUnsavedInput: unsaved, hasPendingResult: pending, settleTimeoutMs })
   return { router, visits, afterEachCalls, stop, tab }
 }
 
-/** LoginView의 성공 뒤 이동과 같은 규칙 */
+/** LoginView의 성공 뒤 이동: 화면이 부르는 goAfterEmailLogin을 그대로 실행한다 */
 async function loginLikeView(app, session) {
   await session.login(credentials)
-  const target = redirectFromQuery(app.router.currentRoute.value.query)
-  await (target ? app.router.replace(target) : app.router.push('/'))
+  await goAfterEmailLogin(app.router, app.router.currentRoute.value.query, null)
 }
 
 const path = (app) => app.router.currentRoute.value.fullPath
@@ -85,7 +85,7 @@ describe('라우트 목록 배선 (소스 확인: 라우터는 브라우저 hist
     assert.deepEqual(names('guestOnly').sort(), ['login', 'signup'])
   })
   it('가드는 라우터에 설치돼 있고 개발 전용 라우트(/dev/*)에는 로그인 조건이 없다', () => {
-    assert.match(source, /installAuthGuard\(router, \{ session: authSession, hasUnsavedInput \}\)/)
+    assert.match(source, /installAuthGuard\(router, \{ session: authSession, hasUnsavedInput, hasPendingResult, onWaitChange: setGuardWaiting \}\)/)
     for (const block of source.split("name: 'dev-").slice(1)) assert.doesNotMatch(block.slice(0, 200), /requiresAuth|guestOnly/)
   })
 })
@@ -146,20 +146,20 @@ describe('비로그인으로 보호된 주소: 로그인 화면 → 로그인 �
     }
   })
 
-  it('뒤로 가기: 보호된 주소와 로그인 사이를 맴돌지 않는다', async () => {
+  it('뒤로 가기(앱 안 링크로 간 경우): 직전 화면의 이력 항목이 로그인으로 바뀌지 않는다. 보호된 주소와 로그인 사이를 맴돌지 않는다', async () => {
     const { tab } = openBrowser()
     const app = mountTab(tab())
     await app.tab.session.initialize()
     await app.router.push('/')
     await app.router.push('/board')
-    await app.router.push('/profile') // → /login?redirect=/profile (replace: 이력에 보호된 주소가 들어가지 않는다)
+    await app.router.push('/profile') // 링크 클릭: → /login?redirect=/profile (push: /board 항목은 그대로 남는다)
     assert.equal(app.router.currentRoute.value.path, '/login')
     app.router.back()
     await delay(20)
-    // replace라서 로그인이 직전 항목(/board) 자리를 차지한다: 뒤로 가기는 로그인으로도 보호된 주소로도 돌아오지 않는다.
-    assert.equal(path(app), '/')
+    // /board 항목이 그대로라 뒤로 가기는 직전 화면(/board)으로 간다. 로그인으로도 보호된 주소로도 돌아오지 않는다.
+    assert.equal(path(app), '/board')
     assert.ok(!app.visits.includes('/profile'), '보호된 화면은 한 번도 열리지 않았다')
-    // 이력에 남은 로그인 항목으로 다시 앞으로 가도 보호된 화면이 열리지 않는다
+    // 앞으로 가기는 로그인 항목으로, 보호된 화면은 열리지 않는다
     app.router.forward()
     await delay(20)
     assert.equal(app.router.currentRoute.value.path, '/login')
@@ -169,7 +169,7 @@ describe('비로그인으로 보호된 주소: 로그인 화면 → 로그인 �
     assert.equal(path(app), '/profile')
     app.router.back()
     await delay(20)
-    assert.equal(path(app), '/')
+    assert.equal(path(app), '/board')
   })
 
   it('이동 한 번에 afterEach(제목·초점·안내)는 최종 화면에서 한 번만 불린다', async () => {
@@ -248,11 +248,13 @@ describe('첫 진입이 보호된 주소: 복원 결과가 정해질 때까지 �
     assert.equal(app.tab.session.getState().status, 'initializing')
   })
 
-  it('보호되지 않은 첫 진입은 기다리지 않는다', async () => {
-    const app = mountTab(openBrowser().tab())
-    await app.router.push('/board')
-    assert.equal(path(app), '/board')
-    assert.equal(app.tab.session.getState().status, 'initializing')
+  it('보호되지 않은 첫 진입(공개 화면)은 기다리지 않는다', async () => {
+    for (const target of ['/', '/board', '/board/posts/3']) {
+      const app = mountTab(openBrowser().tab())
+      await app.router.push(target)
+      assert.equal(path(app), target)
+      assert.equal(app.tab.session.getState().status, 'initializing')
+    }
   })
 })
 

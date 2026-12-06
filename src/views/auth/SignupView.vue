@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { isApiError } from '@/api/ApiError'
 import { checkEmailAvailability, checkNicknameAvailability, setAuthFlash, signup } from '@/auth/appSession'
@@ -16,6 +16,7 @@ import {
 } from '@/auth/signup'
 import { REDIRECT_QUERY, redirectFromQuery } from '@/auth/routeGuard'
 import { env } from '@/config/env'
+import { registerUnsavedInput } from '@/router/unsavedInput'
 
 /**
  * A2 회원가입 (A-1 이메일 확인, A-2 닉네임 확인, A-3 가입 → A1 로그인 이동).
@@ -33,6 +34,9 @@ const documents = env.signupDocuments
 const documentsInvalid = documents.status === 'invalid'
 
 const form = reactive({ email: '', nickname: '', password: '', terms: false, privacy: false })
+// SCRUM-90: 입력 중인 내용이 있는 동안은, 첫 로딩의 복원이 로그인으로 끝나도 라우터가 이 화면에서 옮기지 않는다(가입 내용을 말없이 버리지 않음).
+const unregisterUnsavedInput = registerUnsavedInput(() => Boolean(form.email.trim() || form.nickname.trim() || form.password || form.terms || form.privacy))
+onBeforeUnmount(unregisterUnsavedInput)
 const touched = reactive({ email: false, nickname: false, password: false, agreements: false })
 const serverErrors = reactive({ email: '', nickname: '', password: '', agreements: '' })
 const formError = ref(documentsInvalid ? SIGNUP_DOCUMENTS_UNAVAILABLE_MESSAGE : '')

@@ -69,6 +69,14 @@ describe('decideRouteAccess: 상태별 판단 표', () => {
   })
 })
 
+describe('decideRouteAccess: replace 옵션(앱 안 링크로 막힌 경우는 이력을 덮어쓰지 않는다)', () => {
+  it('replace:false면 이동 판단에 replace:false가 실린다(기본은 true)', () => {
+    assert.equal(decideRouteAccess(protectedTo, anon, { replace: false }).replace, false)
+    assert.equal(decideRouteAccess(guestTo(), authed, { replace: false }).replace, false)
+    assert.equal(decideRouteAccess(protectedTo, anon).replace, true)
+  })
+})
+
 describe('safeRedirectTarget: 열린 리다이렉트 금지', () => {
   it('같은 출처의 앱 내부 경로는 경로·쿼리·해시까지 그대로 허용', () => {
     for (const ok of ['/', '/profile', '/profile?tab=posts&page=2#top', '/board/posts/12?sort=latest', '/board/new', '/members/7', '/a%20b', '/한글?q=값', '/loginx', '/login-help', '/signups', '/x/login', '/?next=/login']) {

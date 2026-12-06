@@ -101,26 +101,49 @@ describe('가입 화면: 로그인으로 돌아가는 링크가 redirect를 이�
   })
 })
 
-describe('배선 (소스 확인)', () => {
+describe('SSR: 글쓰기 화면 세션 종료 안내·보호 주소 확인 중 표시는 소스로 확인한다', () => {
   const read = (file) => readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8')
-  it('이메일 로그인 성공 뒤: redirect가 있으면 replace, 없으면 기존대로 push("/")', () => {
-    const source = read('views/auth/LoginView.vue')
-    assert.match(source, /redirectTarget\.value \? router\.replace\(redirectTarget\.value\) : router\.push\('\/'\)/)
+  it('글쓰기·수정 화면은 입력이 남은 채 세션이 끝나면 폼을 유지하고 안내를 보인다(오류 화면으로 바꾸지 않음)', () => {
+    const source = read('views/board/PostFormView.vue')
+    assert.match(source, /data-testid="post-session-lost"/)
+    assert.match(source, /:disabled="submitting \|\| sessionLost/)
+    assert.match(source, /target="_blank" rel="noopener">새 창에서 로그인/)
+  })
+  it('App.vue는 가드가 복원을 기다리는 동안 기존 LoadingState(role=status)를 보인다', () => {
+    assert.match(read('App.vue'), /<LoadingState v-if="guardWaiting" message="로그인 상태를 확인하는 중입니다…" \/>/)
+    assert.match(read('router/index.js'), /onWaitChange: setGuardWaiting/)
+  })
+})
+
+describe('배선 (소스 확인: 실제 동작은 routeGuardReview.test.mjs가 실행한다)', () => {
+  const read = (file) => readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8')
+  it('이메일 로그인 성공 뒤: goAfterEmailLogin(redirect가 있으면 replace, 없으면 push("/"), 저장된 소셜 복귀 주소 삭제)을 부른다', () => {
+    assert.match(read('views/auth/LoginView.vue'), /await goAfterEmailLogin\(router, route\.query, browserSessionStorage\(\)\)/)
+    assert.match(read('auth/loginFlow.js'), /return target \? router\.replace\(target\) : router\.push\('\/'\)/)
   })
   it('소셜 로그인: 시작 전에 저장하고, 콜백 성공 이동에서 한 번 꺼내 쓴다 (없으면 홈)', () => {
     assert.match(read('views/auth/LoginView.vue'), /saveLoginRedirect\(browserSessionStorage\(\), redirectTarget\.value\)\s*\n\s*startSocialLogin\(/)
-    assert.match(read('views/auth/OAuthCallbackView.vue'), /router\.replace\(takeLoginRedirect\(browserSessionStorage\(\)\) \?\? '\/'\)/)
+    assert.match(read('views/auth/OAuthCallbackView.vue'), /await goAfterSocialLogin\(router, browserSessionStorage\(\)\)/)
+    assert.match(read('auth/loginFlow.js'), /router\.replace\(takeLoginRedirect\(storage\) \?\? '\/'\)/)
   })
   it('글쓰기·글 수정 화면이 작성 중 입력을 등록하고 떠날 때 해제한다', () => {
     const source = read('views/board/PostFormView.vue')
     assert.match(source, /registerUnsavedInput\(hasUnsavedInput\)/)
     assert.match(source, /onBeforeUnmount\(\(\) => \{\s*\n\s*unmounted = true\s*\n\s*unregisterUnsavedInput\(\)/)
+    assert.match(source, /hasUnsavedPostInput\(\{ saved,/)
+  })
+  it('가입·비밀번호 변경·탈퇴 화면이 입력·결과 처리 중임을 등록하고 떠날 때 해제한다', () => {
+    assert.match(read('views/auth/SignupView.vue'), /registerUnsavedInput\(/)
+    assert.match(read('views/profile/PasswordChangeView.vue'), /registerPendingResult\(\(\) => submitting\.value\)/)
+    assert.match(read('views/profile/WithdrawalView.vue'), /registerPendingResult\(tracker\.isPending\)/)
+    assert.match(read('views/profile/WithdrawalView.vue'), /createGuardedWithdraw\(\{ completion, router,/)
+    assert.match(read('views/profile/PasswordChangeView.vue'), /navigateAfterPasswordResult\(router, result, view,/)
   })
   it('화면 안의 "로그인이 필요합니다" 안전망은 그대로 남아 있다', () => {
     for (const file of ['views/profile/ProfileView.vue', 'views/profile/PasswordChangeView.vue', 'views/profile/WithdrawalView.vue', 'views/notifications/NotificationsView.vue']) {
       assert.match(read(file), /로그인이 필요합니다/, file)
       assert.match(read(file), /isLoginUnconfirmed/, file)
     }
-    assert.match(read('views/board/PostFormView.vue'), /<ApiErrorState v-else-if="anonymous"/)
+    assert.match(read('views/board/PostFormView.vue'), /<ApiErrorState v-else-if="anonymous && !keepForm"/)
   })
 })

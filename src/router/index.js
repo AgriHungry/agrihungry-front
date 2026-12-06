@@ -4,7 +4,8 @@ import { env, mockEntryPath } from '@/config/env'
 import { authSession } from '@/auth/appSession'
 import { installAuthGuard } from '@/auth/routeGuard'
 import HomeView from '@/views/home/HomeView.vue'
-import { hasUnsavedInput } from './unsavedInput'
+import { setGuardWaiting } from './guardStatus'
+import { hasPendingResult, hasUnsavedInput } from './unsavedInput'
 
 // 시행 전인 가입 문서는 탭 제목에도 남긴다
 const legalTitleSuffix = env.signupBundle.inForce ? '' : ' (시행 전)'
@@ -180,7 +181,7 @@ const router = createRouter({
 })
 
 // SCRUM-90: 로그인이 필요한 라우트(meta.requiresAuth)는 비로그인이면 /login?redirect=원래주소로 보낸다. 세션 복원은 main.js·콜백 화면이 시작한다.
-installAuthGuard(router, { session: authSession, hasUnsavedInput })
+installAuthGuard(router, { session: authSession, hasUnsavedInput, hasPendingResult, onWaitChange: setGuardWaiting })
 
 router.afterEach((to) => {
   const title = to.meta.title
