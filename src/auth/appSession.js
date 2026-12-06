@@ -2,7 +2,9 @@ import { readonly, shallowRef } from 'vue'
 import { createHttpClient } from '@/api/httpClient'
 import { env } from '@/config/env'
 import { createAuthFetch } from './authFetch'
+import { clearLoginRedirectWhenSessionEnds } from './loginRedirect'
 import { createAuthSession } from './session'
+import { browserSessionStorage } from './socialLogin'
 
 /**
  * 앱 전역 인증 세션 (브라우저 탭마다 하나).
@@ -21,6 +23,8 @@ const stateRef = shallowRef(authSession.getState())
 authSession.subscribe((next) => {
   stateRef.value = next
 })
+// 로그인 상태가 끝나면(로그아웃·만료·다른 탭의 종료) 소셜 로그인용으로 저장해 둔 복귀 주소는 맞지 않게 된다 (SCRUM-90).
+clearLoginRedirectWhenSessionEnds(authSession, browserSessionStorage())
 
 /** 화면용 세션 상태 (토큰 원문 없음) */
 export function useAuthState() {

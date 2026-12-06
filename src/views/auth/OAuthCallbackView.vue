@@ -2,6 +2,8 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { authSession, useAuthState } from '@/auth/appSession'
+import { goAfterSocialLogin } from '@/auth/loginFlow'
+import { clearLoginRedirect } from '@/auth/loginRedirect'
 import { browserSessionStorage, isNamedStatus, parseOAuthStatus, runOAuthCallback } from '@/auth/socialLogin'
 import LoadingState from '@/components/common/LoadingState.vue'
 import LoginUnconfirmedState from '@/components/common/LoginUnconfirmedState.vue'
@@ -26,7 +28,11 @@ onBeforeUnmount(() => {
   active = false
 })
 
+// 로그인으로 끝나지 않은 결과(다시 시도할 수 있는 UNAVAILABLE 제외)면 저장해 둔 복귀 주소는 쓸 일이 없다. 남기면 다음 로그인에 묵은 주소가 쓰인다.
+const ENDED_WITHOUT_LOGIN = new Set(['NEED_PROFILE', 'NEED_EMAIL_VERIFICATION', 'EMAIL_CONFLICT', 'FAILED'])
+
 async function show(result) {
+  if (ENDED_WITHOUT_LOGIN.has(result)) clearLoginRedirect(browserSessionStorage())
   if (result === view.value) return
   view.value = result
   await nextTick()
@@ -35,7 +41,8 @@ async function show(result) {
 
 async function goHome() {
   try {
-    await router.replace('/') // 이메일 로그인 성공 뒤와 같은 곳
+    // 로그인 화면에서 소셜 로그인을 시작할 때 저장한 원래 가려던 곳(검증·일회용·10분 수명). 없으면 이메일 로그인 성공 뒤와 같은 홈.
+    await goAfterSocialLogin(router, browserSessionStorage())
   } catch {
     if (active) await show('SIGNED_IN')
   }

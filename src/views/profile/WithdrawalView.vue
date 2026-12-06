@@ -7,7 +7,9 @@ import LoadingState from '@/components/common/LoadingState.vue'
 import LoginUnconfirmedState from '@/components/common/LoginUnconfirmedState.vue'
 import WithdrawalPanel from '@/components/profile/WithdrawalPanel.vue'
 import { authSession, useAuthState } from '@/auth/appSession'
+import { createGuardedWithdraw, createPendingTracker } from '@/auth/resultFlow'
 import { isLoginUnconfirmed } from '@/auth/session'
+import { registerPendingResult } from '@/router/unsavedInput'
 import { useProfile } from '@/composables/useProfile'
 import { loadProfileSource } from '@/features/profile/profileSource'
 import { createWithdrawalCompletion, withdrawalAvailability, WITHDRAWAL_TEXT } from '@/features/profile/withdrawal'
@@ -49,8 +51,15 @@ const completion = createWithdrawalCompletion({
     router.replace({ name: 'home' })
   },
 })
-onBeforeUnmount(completion.dispose)
-const withdraw = (input) => completion.withdraw(input)
+// SCRUM-90: 요청이 진행 중인 동안 세션이 끝나도(대기 중 401 등) 라우터가 먼저 로그인 화면으로 옮기지 않는다. 결과는 아래에서 이 화면이 처리한다.
+const tracker = createPendingTracker()
+const unregisterPendingResult = registerPendingResult(tracker.isPending)
+onBeforeUnmount(() => {
+  unregisterPendingResult()
+  completion.dispose()
+})
+// 탈퇴가 끝난 경우는 completion이 홈으로 보낸다. 세션이 다른 이유로 끝난 결과(401·세션 소실)는 결과 처리 뒤 로그인 화면으로 옮긴다(이력을 덮어쓰고 redirect를 넘긴다).
+const withdraw = createGuardedWithdraw({ completion, router, getState: () => authSession.getState(), tracker })
 </script>
 
 <template>

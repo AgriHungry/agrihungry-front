@@ -96,7 +96,7 @@ describe('라우트와 보호', () => {
     const block = source.slice(source.indexOf("path: '/profile/withdrawal'"))
     assert.match(block.slice(0, 300), /name: 'profile-withdrawal'/)
     assert.match(block.slice(0, 300), /component: \(\) => import\('@\/views\/profile\/WithdrawalView\.vue'\)/)
-    assert.match(block.slice(0, 300), /meta: \{ title: '회원 탈퇴', group: 'D' \}/)
+    assert.match(block.slice(0, 300), /meta: \{ title: '회원 탈퇴', group: 'D', requiresAuth: true \}/)
   })
 
   it('비로그인(탈퇴·로그아웃 뒤, 뒤로 가기 포함): 폼과 입력 대신 로그인 필요 안내만 보이고 API를 부르지 않는다', async () => {
@@ -186,8 +186,10 @@ describe('배선 (소스 확인)', () => {
     assert.match(view, /withdrawalAvailability\(profile\) === 'unsupported'/)
     assert.match(view, /createWithdrawalCompletion\(\{\s*session: authSession/)
     assert.match(view, /router\.replace\(\{ name: 'home' \}\)/)
-    assert.match(view, /completion\.withdraw\(input\)/)
-    assert.match(view, /onBeforeUnmount\(completion\.dispose\)/)
+    // SCRUM-90: 요청 호출은 createGuardedWithdraw(결과 뒤 이동·요청 중 표시)가 감싸고, 안쪽에서 completion.withdraw(input)을 그대로 부른다.
+    assert.match(view, /createGuardedWithdraw\(\{ completion, router,/)
+    assert.match(read('src/auth/resultFlow.js'), /completion\.withdraw\(input\)/)
+    assert.match(view, /onBeforeUnmount\(\(\) => \{\s*unregisterPendingResult\(\)\s*completion\.dispose\(\)/)
   })
   it('패널: 확인 단계는 Esc로 취소, 초점 이동, 오류는 role=alert', () => {
     const panel = read('src/components/profile/WithdrawalPanel.vue')

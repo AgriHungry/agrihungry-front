@@ -3,7 +3,9 @@
 import { computed, defineAsyncComponent, nextTick, ref } from 'vue'
 import { RouterLink, RouterView, START_LOCATION, useRoute, useRouter } from 'vue-router'
 import { authSession, useAuthState } from '@/auth/appSession'
+import LoadingState from '@/components/common/LoadingState.vue'
 import SessionNotice from '@/components/common/SessionNotice.vue'
+import { guardWaiting } from '@/router/guardStatus'
 import NotificationBell from '@/components/notifications/NotificationBell.vue'
 
 const DevFooter = __AGRIHUNGRY_DEV_SERVER__ ? defineAsyncComponent(() => import('@/components/dev/DevFooter.vue')) : null
@@ -103,6 +105,8 @@ router.afterEach(async (to, from, failure) => {
   <div class="container"><SessionNotice /></div>
 
   <main id="main-content" ref="mainRef" class="container app-main" tabindex="-1">
+    <!-- SCRUM-90: 보호된 주소로 첫 진입했고 로그인 상태 복원을 기다리는 동안은 화면이 비어 있으므로 확인 중임을 알린다. -->
+    <LoadingState v-if="guardWaiting" message="로그인 상태를 확인하는 중입니다…" />
     <RouterView />
   </main>
 
