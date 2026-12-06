@@ -13,7 +13,7 @@ import { isLoginUnconfirmed } from './session.js'
 export const LOGIN_PATH = '/login'
 export const REDIRECT_QUERY = 'redirect'
 /** 로그인 뒤 돌아갈 곳으로 쓸 수 없는 경로(소문자, 끝 슬래시 없음). 콜백 주소 포함. */
-const NEVER_REDIRECT_PATHS = new Set(['/login', '/signup', '/auth/oauth/callback'])
+const NEVER_REDIRECT_PATHS = new Set(['/login', '/signup', '/password-reset', '/auth/oauth/callback'])
 const REDIRECT_MAX_LENGTH = 2048
 /** 첫 로딩 복원을 기다리는 최대 시간. 재발급 제한(8초)과 잠금 대기를 넘기면 화면의 확인 중 표시에 맡긴다. */
 export const SETTLE_TIMEOUT_MS = 20000

@@ -10,7 +10,7 @@ import { loginErrorMessage, validateEmail } from '@/auth/signup'
 import { browserSessionStorage, clearOAuthStarted, clearOAuthStartedOnRestore, startSocialLogin } from '@/auth/socialLogin'
 import { env } from '@/config/env'
 
-/** A1 로그인 (A-4)·소셜 로그인 시작 (A-7, 설정한 제공자만). 비밀번호 재설정 화면은 연결하지 않는다. */
+/** A1 로그인 (A-4)·소셜 로그인 시작 (A-7, 설정한 제공자만)·비밀번호 찾기 링크(VITE_PASSWORD_RESET=true일 때만). */
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
@@ -147,6 +147,12 @@ async function onSubmit() {
         {{ provider.label }}
       </button>
     </div>
+
+    <!-- 가입 줄과 같은 "글 + 링크" 줄(.form-footer a). 두 줄은 구분선을 한 번만 긋는다(base.css .form-footer + .form-footer). -->
+    <p v-if="auth.status !== 'authenticated' && env.passwordReset" class="form-footer">
+      로그인이 안 되나요?
+      <RouterLink :to="{ name: 'password-reset' }" data-testid="password-reset-link">비밀번호를 잊으셨나요?</RouterLink>
+    </p>
 
     <p class="form-footer">계정이 없나요? <RouterLink :to="signupLocation">회원가입으로 이동</RouterLink></p>
   </section>

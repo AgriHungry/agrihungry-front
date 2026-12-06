@@ -28,6 +28,8 @@ export const RACE_NICKNAME = '경합닉네임'
 export const SLOW_EMAIL = 'slow@example.test'
 /** A-1이 429 TOO_MANY_REQUESTS를 돌려주는 값 */
 export const LIMITED_EMAIL = 'limit@example.test'
+/** 비밀번호 재설정 mock(A-10~A-12)이 보내 준 것으로 치는 인증 코드. 실제 메일은 보내지 않는다. 계정이 없는 이메일은 BE처럼 어떤 코드도 맞지 않는다. */
+export const MOCK_RESET_CODE = '123456'
 
 const NICKNAME_PATTERN = /^[가-힣A-Za-z0-9]{2,12}$/
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -52,6 +54,12 @@ const PROBLEMS = {
   // M-6: 비밀번호가 없는 소셜 전용 계정, 재인증 토큰(M-15~M-18은 BE에 없어 어떤 값이든 거절)
   REAUTH_REQUIRED: [400, 'Bad Request', '본인 재인증이 필요합니다.'],
   REAUTH_TOKEN_INVALID: [400, 'Bad Request', '재인증 정보가 올바르지 않거나 만료되었습니다.'],
+  // A-10~A-12 비밀번호 재설정 (detail은 화면에 노출하지 않는지 확인하려고 내부 표시를 넣는다)
+  RESET_CODE_INVALID: [400, 'Bad Request', 'mock-internal: reset code mismatch'],
+  RESET_CODE_EXPIRED: [400, 'Bad Request', 'mock-internal: reset code expired'],
+  RESET_TOKEN_INVALID: [400, 'Bad Request', 'mock-internal: reset token invalid'],
+  PASSWORD_RESET_UNAVAILABLE: [503, 'Service Unavailable', 'mock-internal: mail dispatch disabled'],
+  PASSWORD_RESET_OUTCOME_UNKNOWN: [503, 'Service Unavailable', 'mock-internal: reset commit outcome unknown'],
 }
 
 export const CONTROL_ACTIONS = Object.freeze([
@@ -74,6 +82,14 @@ export const CONTROL_ACTIONS = Object.freeze([
   'withdrawal-429', // 다음 M-6: 429 TOO_MANY_REQUESTS + Retry-After 30초 (탈퇴하지 않음)
   'withdrawal-reauth', // 다음 M-6: 400 REAUTH_REQUIRED (비밀번호 없는 소셜 전용 계정처럼, 탈퇴하지 않음)
   'withdrawal-lost', // 다음 M-6: 탈퇴는 확정(세션 폐기)했지만 FE는 코드 없는 502만 받음 (응답 유실)
+  'pwreset-unavailable', // 다음 A-10: 503 PASSWORD_RESET_UNAVAILABLE (발송 수단 없음, 운영과 같은 상태)
+  'pwreset-429', // 다음 A-10: 429 TOO_MANY_REQUESTS + Retry-After 30초 (코드를 만들지 않음)
+  'pwreset-expired', // 다음 A-11: 400 RESET_CODE_EXPIRED (코드가 만료됨. 다시 보내기로 새 코드를 받는다)
+  'pwreset-token-invalid', // 다음 A-12: 400 RESET_TOKEN_INVALID (토큰 만료·사용됨, 비밀번호는 바뀌지 않음)
+  'pwreset-503', // 다음 A-12: 503 AUTH_STATE_UNAVAILABLE, 토큰을 소비하기 전의 실패 (바뀌지 않음, 같은 토큰으로 다시 시도 가능)
+  'pwreset-503-consumed', // 다음 A-12: 503 AUTH_STATE_UNAVAILABLE, 토큰을 소비한 뒤 DB 단계의 실패 (바뀌지 않음, 같은 토큰은 RESET_TOKEN_INVALID)
+  'pwreset-unknown', // 다음 A-12: 503 PASSWORD_RESET_OUTCOME_UNKNOWN, 실제로는 바뀌지 않음 (토큰은 소비됨)
+  'pwreset-unknown-committed', // 다음 A-12: 503 PASSWORD_RESET_OUTCOME_UNKNOWN, 실제로는 바뀜 (새 비밀번호로 로그인됨)
   'reset', // mock 상태 초기화 (탈퇴한 mock 계정도 되살아난다)
 ])
 
@@ -123,6 +139,11 @@ export function createAuthMock(options = {}) {
   const slowDelayMs = options.slowDelayMs ?? 3000
   const availabilityDelayMs = options.availabilityDelayMs ?? 300
   const slowAvailabilityDelayMs = options.slowAvailabilityDelayMs ?? 2000
+  // BE PasswordResetStore·AuthRateLimiter와 같은 기본값: 코드 5분, 증명 10분, 발급별 실패 5회, 재발급 간격 60초
+  const resetCodeTtlMs = options.resetCodeTtlMs ?? 5 * 60_000
+  const resetProofTtlMs = options.resetProofTtlMs ?? 10 * 60_000
+  const resetResendMs = options.resetResendMs ?? 60_000
+  const RESET_MAX_FAILURES = 5
 
   let state
   function reset() {
@@ -134,8 +155,10 @@ export function createAuthMock(options = {}) {
       refreshIndex: new Map(), // hash(refresh) → sessionId (현재·소비된 토큰 모두)
       accessTokens: new Map(), // access → { sessionId, expiresAt }
       nextSessionNo: 1,
-      queue: { refresh: [], logout: [], login: [], password: [], withdrawal: [] },
-      counters: { login: 0, refresh: 0, logout: 0, me: 0, password: 0, withdrawal: 0 },
+      queue: { refresh: [], logout: [], login: [], password: [], withdrawal: [], pwresetCode: [], pwresetVerify: [], pwresetReset: [] },
+      // A-10~A-12: 이메일별 코드(발급 시각·만료·실패 횟수), 일회용 증명(토큰 해시 → 이메일), 재발급 간격
+      pwreset: { codes: new Map(), proofs: new Map(), resendUntil: new Map() },
+      counters: { login: 0, refresh: 0, logout: 0, me: 0, password: 0, withdrawal: 0, pwresetCode: 0, pwresetVerify: 0, pwresetReset: 0 },
       events: [],
     }
     addUser(MOCK_ACCOUNT)
@@ -381,6 +404,93 @@ export function createAuthMock(options = {}) {
     return { status: 204, code: null }
   }
 
+  /**
+   * A-10~A-12 비밀번호 재설정 (BE PasswordResetController·Service·Store·AuthRateLimiter 기준). 쿠키·세션을 읽거나 바꾸지 않는다.
+   * - A-10: 가입 여부와 무관하게 202 { expiresIn }(계정이 없으면 어떤 코드도 맞지 않는 코드를 저장). 같은 이메일은 재발급 간격(60초) 안에 429 + Retry-After.
+   *   새로 발급하면 이전 코드는 무효(실패 횟수 0). 코드는 항상 MOCK_RESET_CODE다.
+   * - A-11: 코드 형식 오류는 400 INVALID_INPUT(횟수에 넣지 않음). 만료는 RESET_CODE_EXPIRED, 틀림·없음은 RESET_CODE_INVALID이며
+   *   실패가 5번째이면 코드를 지운다(그때도 응답은 RESET_CODE_INVALID). 맞으면 일회용 토큰(10분)을 만들고 코드를 지운다.
+   * - A-12: 비밀번호 규칙 검사는 토큰을 쓰기 전에, 토큰은 먼저 소비한다(어떤 실패에도 되살리지 않는다). 성공은 204이며 그 회원의 모든 세션을 폐기한다.
+   */
+  async function handlePasswordResetCode(req, res, instance) {
+    state.counters.pwresetCode += 1
+    const body = await readJson(req)
+    const input = body && typeof body === 'object' && !Array.isArray(body) ? body : {}
+    const control = state.queue.pwresetCode.shift()
+    if (typeof input.email !== 'string' || !EMAIL_PATTERN.test(input.email.trim())) {
+      return problem(res, 'INVALID_INPUT', instance, { errors: [{ field: 'email', message: '이메일 형식이 올바르지 않습니다.' }] })
+    }
+    if (control === 'pwreset-unavailable') return problem(res, 'PASSWORD_RESET_UNAVAILABLE', instance)
+    if (control === 'pwreset-429') return problem(res, 'TOO_MANY_REQUESTS', instance, { headers: { 'Retry-After': '30' } })
+    const email = input.email.trim().toLowerCase()
+    const wait = (state.pwreset.resendUntil.get(email) ?? 0) - Date.now()
+    if (wait > 0) {
+      return problem(res, 'TOO_MANY_REQUESTS', instance, { headers: { 'Retry-After': String(Math.ceil(wait / 1000)) } })
+    }
+    const now = Date.now()
+    state.pwreset.resendUntil.set(email, now + resetResendMs)
+    state.pwreset.codes.set(email, { target: state.users.has(email), issuedAt: now, expiresAt: now + resetCodeTtlMs, failCount: 0 })
+    send(res, 202, { expiresIn: Math.round(resetCodeTtlMs / 1000) })
+    return { status: 202, code: null }
+  }
+
+  async function handlePasswordResetVerify(req, res, instance) {
+    state.counters.pwresetVerify += 1
+    const body = await readJson(req)
+    const input = body && typeof body === 'object' && !Array.isArray(body) ? body : {}
+    const control = state.queue.pwresetVerify.shift()
+    const errors = []
+    if (typeof input.email !== 'string' || !EMAIL_PATTERN.test(input.email.trim())) errors.push({ field: 'email', message: '이메일 형식이 올바르지 않습니다.' })
+    if (typeof input.code !== 'string' || !/^[0-9]{6}$/.test(input.code)) errors.push({ field: 'code', message: '인증 코드는 6자리 숫자입니다.' })
+    if (errors.length) return problem(res, 'INVALID_INPUT', instance, { errors })
+    const email = input.email.trim().toLowerCase()
+    const entry = state.pwreset.codes.get(email)
+    if (!entry) return problem(res, 'RESET_CODE_INVALID', instance)
+    if (control === 'pwreset-expired' || Date.now() >= entry.expiresAt) return problem(res, 'RESET_CODE_EXPIRED', instance)
+    if (!entry.target || input.code !== MOCK_RESET_CODE) {
+      entry.failCount += 1
+      if (entry.failCount >= RESET_MAX_FAILURES) state.pwreset.codes.delete(email)
+      return problem(res, 'RESET_CODE_INVALID', instance)
+    }
+    state.pwreset.codes.delete(email)
+    const resetToken = randomBytes(32).toString('base64url')
+    state.pwreset.proofs.set(hash(resetToken), { email, expiresAt: Date.now() + resetProofTtlMs })
+    send(res, 200, { resetToken, expiresIn: Math.round(resetProofTtlMs / 1000) })
+    return { status: 200, code: null }
+  }
+
+  async function handlePasswordReset(req, res, instance) {
+    state.counters.pwresetReset += 1
+    const body = await readJson(req)
+    const input = body && typeof body === 'object' && !Array.isArray(body) ? body : {}
+    const control = state.queue.pwresetReset.shift()
+    const { resetToken, newPassword } = input
+    if (typeof resetToken !== 'string' || resetToken.length === 0 || resetToken.length > 200) {
+      return problem(res, 'INVALID_INPUT', instance, { errors: [{ field: 'resetToken', message: '재설정 토큰이 필요합니다.' }] })
+    }
+    if (typeof newPassword !== 'string' || [...newPassword].length < 10 || Buffer.byteLength(newPassword) > 72) {
+      return problem(res, 'INVALID_INPUT', instance, { errors: [{ field: 'newPassword', message: '10자 이상 72바이트 이하' }] })
+    }
+    if (control === 'pwreset-503') return problem(res, 'AUTH_STATE_UNAVAILABLE', instance)
+    // 증명을 먼저 소비한다. 어떤 실패에도 되살리지 않는다.
+    const key = hash(resetToken)
+    const proof = /^[A-Za-z0-9_-]{43}$/.test(resetToken) ? state.pwreset.proofs.get(key) : undefined
+    state.pwreset.proofs.delete(key)
+    if (!proof || Date.now() >= proof.expiresAt || control === 'pwreset-token-invalid') return problem(res, 'RESET_TOKEN_INVALID', instance)
+    const user = state.users.get(proof.email)
+    if (!user) return problem(res, 'RESET_TOKEN_INVALID', instance)
+    // BE는 증명을 소비한 뒤 DB 단계(트랜잭션 시작·갱신)가 실패해도 AUTH_STATE_UNAVAILABLE을 준다. 비밀번호는 바뀌지 않았고 토큰은 이미 없다.
+    if (control === 'pwreset-503-consumed') return problem(res, 'AUTH_STATE_UNAVAILABLE', instance)
+    if (control === 'pwreset-unknown') return problem(res, 'PASSWORD_RESET_OUTCOME_UNKNOWN', instance)
+    user.passwordHash = hash(newPassword)
+    for (const session of state.sessions.values()) {
+      if (session.memberId === user.memberId && !session.revoked) revoke(session, 'password-reset')
+    }
+    if (control === 'pwreset-unknown-committed') return problem(res, 'PASSWORD_RESET_OUTCOME_UNKNOWN', instance)
+    send(res, 204, undefined, { 'Cache-Control': 'no-store' }) // 쿠키는 건드리지 않는다
+    return { status: 204, code: null }
+  }
+
   async function handleLogout(req, res, instance) {
     state.counters.logout += 1
     const rejected = cookieRequestRejected(req)
@@ -542,6 +652,20 @@ export function createAuthMock(options = {}) {
       case 'withdrawal-lost':
         state.queue.withdrawal.push(action)
         break
+      case 'pwreset-unavailable':
+      case 'pwreset-429':
+        state.queue.pwresetCode.push(action)
+        break
+      case 'pwreset-expired':
+        state.queue.pwresetVerify.push(action)
+        break
+      case 'pwreset-token-invalid':
+      case 'pwreset-503':
+      case 'pwreset-503-consumed':
+      case 'pwreset-unknown':
+      case 'pwreset-unknown-committed':
+        state.queue.pwresetReset.push(action)
+        break
       case 'rotate-elsewhere':
         for (const s of state.sessions.values()) if (!s.revoked) rotate(s)
         break
@@ -583,6 +707,9 @@ export function createAuthMock(options = {}) {
       if (method === 'POST' && path === '/auth/login') result = await handleLogin(req, res, pathname)
       else if (method === 'POST' && path === '/auth/refresh') result = await handleRefresh(req, res, pathname)
       else if (method === 'POST' && path === '/auth/logout') result = await handleLogout(req, res, pathname)
+      else if (method === 'POST' && path === '/auth/password-reset/codes') result = await handlePasswordResetCode(req, res, pathname)
+      else if (method === 'POST' && path === '/auth/password-reset/verifications') result = await handlePasswordResetVerify(req, res, pathname)
+      else if (method === 'PATCH' && path === '/auth/password-reset') result = await handlePasswordReset(req, res, pathname)
       else if (method === 'GET' && path === '/members/me') result = handleMe(req, res, pathname)
       else if (method === 'PATCH' && path === '/members/me/password') result = await handlePasswordChange(req, res, pathname)
       else if (method === 'POST' && path === '/members/me/withdrawal') result = await handleWithdrawal(req, res, pathname)

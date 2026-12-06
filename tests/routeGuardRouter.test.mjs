@@ -21,6 +21,7 @@ const routeTable = [
   { path: '/', name: 'home', component: blank, meta: { title: '홈' } },
   { path: '/login', name: 'login', component: blank, meta: { title: '로그인', guestOnly: true } },
   { path: '/signup', name: 'signup', component: blank, meta: { title: '회원가입', guestOnly: true } },
+  { path: '/password-reset', name: 'password-reset', component: blank, meta: { title: '비밀번호 찾기', guestOnly: true } },
   { path: '/auth/oauth/callback', name: 'oauth-callback', component: blank, meta: { title: '소셜 로그인' } },
   { path: '/board', name: 'board', component: blank, meta: { title: '게시판' } },
   { path: '/board/posts/:postId', name: 'post-detail', component: blank, meta: { title: '게시글' } },
@@ -82,8 +83,8 @@ describe('라우트 목록 배선 (소스 확인: 라우터는 브라우저 hist
   it('보호한 라우트는 정확히 글쓰기·글 수정·프로필·비밀번호 변경·탈퇴·알림이다', () => {
     assert.deepEqual(names('requiresAuth').sort(), ['notifications', 'post-edit', 'post-new', 'profile', 'profile-password', 'profile-withdrawal'])
   })
-  it('로그인한 사용자를 돌려보내는 라우트는 로그인·가입뿐이다 (소셜 콜백·가입 문서·공개 화면은 해당 없음)', () => {
-    assert.deepEqual(names('guestOnly').sort(), ['login', 'signup'])
+  it('로그인한 사용자를 돌려보내는 라우트는 로그인·가입·비밀번호 찾기(SCRUM-28, 설정을 켠 때만 등록)뿐이다 (소셜 콜백·가입 문서·공개 화면은 해당 없음)', () => {
+    assert.deepEqual(names('guestOnly').sort(), ['login', 'password-reset', 'signup'])
   })
   it('가드는 라우터에 설치돼 있고 개발 전용 라우트(/dev/*)에는 로그인 조건이 없다', () => {
     assert.match(source, /installAuthGuard\(router, \{ session: authSession, hasUnsavedInput, hasPendingResult, onWaitChange: setGuardWaiting \}\)/)
@@ -272,6 +273,41 @@ describe('로그인한 사용자가 /login·/signup에 오면', () => {
     assert.equal(path(app), '/')
     await app.router.push('/login?redirect=/login')
     assert.equal(path(app), '/')
+  })
+
+  it('SCRUM-28 /password-reset: 로그인한 사용자는 홈으로 간다(유효한 redirect가 있으면 그곳, 악성·자기 자신은 무시)', async () => {
+    const { tab } = openBrowser()
+    const app = mountTab(tab())
+    await app.tab.session.login(credentials)
+    await app.router.push('/password-reset')
+    assert.equal(path(app), '/')
+    await app.router.push('/password-reset?redirect=/notifications')
+    assert.equal(path(app), '/notifications')
+    await app.router.push('/password-reset?redirect=//evil.example')
+    assert.equal(path(app), '/')
+    await app.router.push('/password-reset?redirect=/password-reset')
+    assert.equal(path(app), '/')
+  })
+
+  it('SCRUM-28 로그인 화면의 ?redirect=/password-reset은 무시하고, 로그인한 뒤에도 그곳으로 보내지 않는다', async () => {
+    const { tab } = openBrowser()
+    const app = mountTab(tab())
+    await app.router.push('/login?redirect=/password-reset')
+    await loginLikeView(app, app.tab.session)
+    assert.equal(path(app), '/', '로그인 뒤 홈으로(비밀번호 찾기 화면으로 보내지 않는다)')
+    // 이미 로그인한 상태로 연 로그인 화면도 같다
+    await app.router.push('/login?redirect=/password-reset')
+    assert.equal(path(app), '/')
+    await app.router.push('/signup?redirect=/password-reset')
+    assert.equal(path(app), '/')
+  })
+
+  it('SCRUM-28 보호 화면에서 로그인으로 보낼 때 /password-reset은 돌아갈 곳이 되지 않는다', async () => {
+    const { redirectFromQuery } = await import('../src/auth/routeGuard.js')
+    for (const raw of ['/password-reset', '/password-reset/', '/Password-Reset', '/password-reset?x=1']) {
+      assert.equal(redirectFromQuery({ redirect: raw }), null, raw)
+    }
+    assert.equal(redirectFromQuery({ redirect: '/notifications' }), '/notifications')
   })
 
   it('세션 안내가 남아 있는 로그인 상태에서는 로그인 화면이 그대로 열린다', async () => {
