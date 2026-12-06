@@ -263,7 +263,7 @@ const describedBy = (id, message) => (message ? id : undefined)
             @blur="touched.password = true"
           />
           <p id="signup-password-hint" class="field-hint">
-            {{ PASSWORD_MIN_LENGTH }}자 이상. 영문·한글·기호 조합 기준은 팀 확인 중입니다.
+            {{ PASSWORD_MIN_LENGTH }}자 이상.
           </p>
           <p id="signup-password-msg" class="field-message field-message--slot field-message--error">
             {{ passwordMessage?.text }}
