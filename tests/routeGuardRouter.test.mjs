@@ -6,6 +6,7 @@ import { MOCK_ACCOUNT } from '../mock-server/authMock.js'
 import { goAfterEmailLogin } from '../src/auth/loginFlow.js'
 import { installAuthGuard } from '../src/auth/routeGuard.js'
 import { isLoginUnconfirmed } from '../src/auth/session.js'
+import { describeSessionNotice } from '../src/auth/sessionNoticeView.js'
 import { createWithdrawalCompletion } from '../src/features/profile/withdrawal.js'
 import { createBrowser, createChannelHub, createLockManager, createTab, delay, flushChannelDeliveries, settleAuthHarness, startMockServer } from './helpers/authHarness.mjs'
 
@@ -302,16 +303,61 @@ describe('보호된 화면에 있던 중 세션이 끝나는 경우의 이동', 
     return { ...browser, a, b, app }
   }
 
-  it('사용자가 직접 로그아웃: 로그인 화면으로 튕기지 않고 그 화면에 머문다 (안내는 "로그아웃했습니다")', async () => {
-    const { a, app } = await onProtected()
+  it('SCRUM-91 사용자가 직접 로그아웃: 로그인 화면으로 가고 원래 주소를 redirect로 넘기며 "로그아웃했습니다" 안내가 남는다', async () => {
+    const { a, app } = await onProtected('/profile?tab=posts#top')
     const result = await a.session.logout()
     await settle(a)
     assert.equal(result.ok, true)
-    assert.equal(path(app), '/profile?tab=posts')
+    assert.equal(app.router.currentRoute.value.path, '/login')
+    assert.equal(app.router.currentRoute.value.query.redirect, '/profile?tab=posts#top')
+    assert.deepEqual(a.session.getState().notice, { kind: 'logged-out' })
+    assert.equal(describeSessionNotice(a.session.getState().notice).text, '로그아웃했습니다.')
+    // 이력 항목을 바꿔 보호된 화면으로 뒤로 가기가 돌아오지 않고, 이동은 한 번뿐이다
+    assert.equal(app.visits.filter((v) => v.startsWith('/login')).length, 1)
+    // 다시 로그인하면 보던 주소로
+    await loginLikeView(app, a.session)
+    assert.equal(path(app), '/profile?tab=posts#top')
+  })
+
+  it('SCRUM-91 로그인이 필요 없는 화면에서 로그아웃하면 그 화면에 머문다', async () => {
+    const { a, app } = await onProtected('/board')
+    const result = await a.session.logout()
+    await settle(a)
+    assert.equal(result.ok, true)
+    assert.equal(path(app), '/board')
+    assert.ok(!app.visits.some((v) => v.startsWith('/login')))
     assert.equal(a.session.getState().notice.kind, 'logged-out')
     // 이 상태에서 새로 보호된 주소로 가면 가드가 로그인으로 보낸다
     await app.router.push('/notifications')
     assert.equal(app.router.currentRoute.value.path, '/login')
+  })
+
+  it('SCRUM-91 로그아웃 실패(세션이 남음): 이동하지 않고 실패 안내와 다시 시도가 남는다', async () => {
+    const { a, app } = await onProtected()
+    server.control('logout-503')
+    const result = await a.session.logout()
+    await settle(a)
+    assert.equal(result.ok, false)
+    assert.equal(a.session.getState().status, 'authenticated')
+    assert.equal(a.session.getState().notice.kind, 'logout-failed')
+    assert.equal(path(app), '/profile?tab=posts')
+    assert.ok(!app.visits.some((v) => v.startsWith('/login')))
+  })
+
+  it('SCRUM-91 작성 중인 입력이 있으면 로그아웃해도 이동하지 않는다(다른 탭 종료와 같은 규칙)', async () => {
+    const { a, app } = await onProtected('/board/new', { unsaved: () => true })
+    await a.session.logout()
+    await settle(a)
+    assert.equal(path(app), '/board/new')
+    assert.equal(a.session.getState().notice.kind, 'logged-out')
+  })
+
+  it('SCRUM-91 이 탭 로그인 정보만 지우기(local-cleared)는 그대로 머문다', async () => {
+    const { a, app } = await onProtected()
+    a.session.clearLocalSession()
+    await settle(a)
+    assert.equal(path(app), '/profile?tab=posts')
+    assert.equal(a.session.getState().notice.kind, 'local-cleared')
   })
 
   it('탈퇴 완료: 홈으로 한 번만 이동하고 로그인 화면을 거치지 않는다 (createWithdrawalCompletion 그대로)', async () => {

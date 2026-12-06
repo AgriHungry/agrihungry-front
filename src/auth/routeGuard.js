@@ -18,8 +18,12 @@ const REDIRECT_MAX_LENGTH = 2048
 /** 첫 로딩 복원을 기다리는 최대 시간. 재발급 제한(8초)과 잠금 대기를 넘기면 화면의 확인 중 표시에 맡긴다. */
 export const SETTLE_TIMEOUT_MS = 20000
 
-/** 사용자가 직접 한 일이라 이동하지 않는 세션 종료 안내 */
-const STAY_NOTICES = new Set(['logged-out', 'withdrawn', 'local-cleared'])
+/**
+ * 사용자가 직접 한 일이라 이동하지 않는 세션 종료 안내. 직접 로그아웃(logged-out)은 SCRUM-91부터 여기에 없다:
+ * 보호된 화면에서 로그아웃하면 다른 탭과 같이 로그인 화면으로 간다(안내 '로그아웃했습니다.'는 이동 뒤에도 남는다).
+ * 탈퇴(withdrawn)는 탈퇴 화면이 홈으로 보내고, 이 탭 정보 지우기(local-cleared)는 서버 폐기를 확인하지 못한 채 고른 대안이라 그대로 머문다.
+ */
+const STAY_NOTICES = new Set(['withdrawn', 'local-cleared'])
 
 function pathKey(pathname) {
   const trimmed = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname
@@ -158,7 +162,7 @@ export function shouldLeaveOnSessionEnd(previous, next, route) {
   if (previous?.status !== 'authenticated' || next?.status !== 'anonymous') return false
   if (route?.meta?.requiresAuth !== true) return false
   const notice = next.notice
-  if (notice && STAY_NOTICES.has(notice.kind)) return false // 직접 로그아웃·탈퇴·이 탭 정보 지우기: 지금 화면에 머문다
+  if (notice && STAY_NOTICES.has(notice.kind)) return false // 탈퇴·이 탭 정보 지우기: 지금 화면에 머문다
   // 이 탭에서 비밀번호를 바꾼 경우: 비밀번호 변경 화면이 로그인으로 보낸다(원래 주소를 붙이지 않는다).
   if (notice?.kind === 'reauth-required' && notice.cause === 'password-changed') return false
   return true
@@ -166,7 +170,7 @@ export function shouldLeaveOnSessionEnd(previous, next, route) {
 
 /**
  * 지금 보호된 화면에 있고 세션이 끝났다면 로그인 화면으로 옮긴다(이력 항목을 바꾼다, 원래 주소를 redirect로 넘긴다).
- * 요청의 결과를 화면이 직접 처리하는 화면(비밀번호 변경·탈퇴)이 결과 처리를 마친 뒤에 부른다. 직접 한 로그아웃·탈퇴 같은 안내(STAY)는 옮기지 않는다.
+ * 요청의 결과를 화면이 직접 처리하는 화면(비밀번호 변경·탈퇴)이 결과 처리를 마친 뒤에 부른다. 탈퇴·이 탭 정보 지우기 같은 안내(STAY)는 옮기지 않는다.
  * @returns {Promise<unknown> | null} 옮겼으면 이동 Promise
  */
 export function leaveForLogin(router, state) {
