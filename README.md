@@ -112,7 +112,9 @@ OAuth(A-7/A-8)와 M-1은 아직 없습니다. 이 프록시 경유로 로컬 HTT
 
 ## Vercel 배포 설정 (SCRUM-76, 실제 배포 미검증)
 
-`vercel.json`은 history 라우터의 직접 접근·새로고침용 SPA fallback 한 개만 둡니다. 도메인·BE 주소·Secrets·빌드 설정은 넣지 않습니다.
+**대표 주소는 `https://app.agrimate.site`입니다.** `www.agrimate.site`와 루트 `agrimate.site`는 `vercel.json` `redirects`(호스트 조건, 308)로 같은 경로·쿼리를 `app`으로 넘깁니다. BE CORS가 `app` Origin만 허용하기 때문입니다(SCRUM-88, 배포 뒤 curl 확인 전까지 미검증, 테스트: `tests/vercelHostRedirect.test.mjs`).
+
+`vercel.json`은 history 라우터의 직접 접근·새로고침용 SPA fallback 한 개와 위 호스트 넘김 한 개만 둡니다. 도메인·BE 주소·Secrets·빌드 설정은 넣지 않습니다.
 근거: Vercel은 Vite SPA의 deep link가 기본으로 동작하지 않아 `rewrites`로 `/index.html`에 보내라고 안내하고
 ([Vite on Vercel](https://vercel.com/docs/frameworks/frontend/vite)), rewrite보다 빌드 산출물 파일이 먼저 응답합니다
 ("precedence is given to the filesystem prior to rewrites being applied", [vercel.json rewrites](https://vercel.com/docs/project-configuration/vercel-json#rewrites)).
