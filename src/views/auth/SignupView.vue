@@ -101,8 +101,8 @@ function availabilityMessage(state, label) {
         tone: 'error',
         text:
           isApiError(state.error) && state.error.status === 429
-            ? '요청이 너무 많습니다. 잠시 후 다시 확인해 주세요.'
-            : `${label}을(를) 확인하지 못했습니다. 다시 확인해 주세요.`,
+            ? "요청이 너무 많습니다. 잠시 뒤 '가입하기'를 누르면 다시 확인합니다."
+            : `${label}을 확인하지 못했습니다. '가입하기'를 누르면 다시 확인합니다.`,
       }
     default:
       return null
@@ -148,7 +148,22 @@ async function onSubmit() {
   if (submitting.value || signupBlocked.value) return // 중복 제출·가입 불가 상태 방지
   formError.value = ''
   Object.assign(touched, { email: true, nickname: true, password: true, agreements: true })
-  if (Object.values(errors.value).some(Boolean)) return focusFirstError()
+  if (Object.values(errors.value).some(Boolean)) {
+    // 다른 항목에 오류가 있어 가입 요청은 보내지 않는다. 다만 확인 실패 안내가 약속한 재확인은 여기서도 한다.
+    // 형식이 맞는 값만 확인하고(이미 확인된 값은 캐시, 진행 중이면 공유), 결과가 나온 뒤 첫 오류 항목으로 간다.
+    const recheck = []
+    if (!errors.value.email) recheck.push(emailCheck.check(normalizedEmail.value))
+    if (!errors.value.nickname) recheck.push(nicknameCheck.check(form.nickname))
+    if (recheck.length) {
+      submitting.value = true // 기다리는 동안 중복 제출을 막는다
+      try {
+        await Promise.all(recheck)
+      } finally {
+        submitting.value = false // 입력칸 잠금을 풀어야 포커스를 옮길 수 있다
+      }
+    }
+    return focusFirstError()
+  }
 
   submitting.value = true
   const payload = {
@@ -203,22 +218,19 @@ const describedBy = (id, message) => (message ? id : undefined)
       <fieldset class="form-fields" :disabled="submitting">
         <div class="field">
           <label for="signup-email">이메일</label>
-          <div class="field-row">
-            <input
-              id="signup-email"
-              v-model="form.email"
-              class="input"
-              type="email"
-              name="email"
-              autocomplete="email"
-              inputmode="email"
-              required
-              :aria-invalid="emailMessage?.tone === 'error' ? 'true' : undefined"
-              :aria-describedby="describedBy('signup-email-msg', emailMessage)"
-              @blur="checkEmail"
-            />
-            <button class="button button--secondary" type="button" @click="checkEmail">중복 확인</button>
-          </div>
+          <input
+            id="signup-email"
+            v-model="form.email"
+            class="input"
+            type="email"
+            name="email"
+            autocomplete="email"
+            inputmode="email"
+            required
+            :aria-invalid="emailMessage?.tone === 'error' ? 'true' : undefined"
+            :aria-describedby="describedBy('signup-email-msg', emailMessage)"
+            @blur="checkEmail"
+          />
           <!-- 메시지 줄을 항상 남겨 blur 확인 중 레이아웃이 밀려 제출 클릭을 놓치지 않게 한다 -->
           <p
             id="signup-email-msg"
@@ -232,22 +244,19 @@ const describedBy = (id, message) => (message ? id : undefined)
 
         <div class="field">
           <label for="signup-nickname">닉네임</label>
-          <div class="field-row">
-            <input
-              id="signup-nickname"
-              v-model="form.nickname"
-              class="input"
-              type="text"
-              name="nickname"
-              autocomplete="nickname"
-              maxlength="12"
-              required
-              :aria-invalid="nicknameMessage?.tone === 'error' ? 'true' : undefined"
-              :aria-describedby="`signup-nickname-hint${nicknameMessage ? ' signup-nickname-msg' : ''}`"
-              @blur="checkNickname"
-            />
-            <button class="button button--secondary" type="button" @click="checkNickname">중복 확인</button>
-          </div>
+          <input
+            id="signup-nickname"
+            v-model="form.nickname"
+            class="input"
+            type="text"
+            name="nickname"
+            autocomplete="nickname"
+            maxlength="12"
+            required
+            :aria-invalid="nicknameMessage?.tone === 'error' ? 'true' : undefined"
+            :aria-describedby="`signup-nickname-hint${nicknameMessage ? ' signup-nickname-msg' : ''}`"
+            @blur="checkNickname"
+          />
           <p id="signup-nickname-hint" class="field-hint">한글·영문·숫자 2~12자</p>
           <p
             id="signup-nickname-msg"
