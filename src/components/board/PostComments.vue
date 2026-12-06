@@ -199,7 +199,10 @@ const totalPages = computed(() => result.value?.totalPages ?? 0)
 
 <template>
   <section class="panel post-comments" aria-labelledby="comments-title">
-    <h2 id="comments-title">댓글 <span v-if="result">({{ result.totalElements }})</span></h2>
+    <div class="post-comments__head">
+      <h2 id="comments-title">댓글 <span v-if="result">({{ result.totalElements }})</span></h2>
+      <span class="post-comments__order">등록순</span>
+    </div>
 
     <p v-if="status === 'loading' && !result" class="muted" role="status">댓글을 불러오는 중입니다…</p>
     <div v-else-if="status === 'error'">
@@ -207,18 +210,18 @@ const totalPages = computed(() => result.value?.totalPages ?? 0)
     </div>
 
     <template v-if="result">
-      <p v-if="result.content.length === 0" class="muted">아직 댓글이 없습니다.</p>
+      <p v-if="result.content.length === 0" class="muted post-comments__empty">아직 댓글이 없습니다.</p>
       <ol v-else class="post-comment-list" :aria-busy="status === 'loading'">
         <li v-for="c in result.content" :key="c.commentId" class="post-comment">
           <template v-if="c.deleted">
             <p class="muted">삭제된 댓글입니다.</p>
           </template>
           <template v-else>
-            <p class="post-card__meta">
+            <p class="post-comment__meta">
               <strong>{{ c.author.withdrawn ? '탈퇴한 회원' : c.author.nickname }}</strong>
               <span>{{ formatPostDateTime(c.createdAt) }}</span>
             </p>
-            <p>{{ c.content }}</p>
+            <p class="post-comment__body">{{ c.content }}</p>
             <p v-if="c.mentions.length" class="field-hint">
               언급: <span v-for="(m, i) in c.mentions" :key="i">{{ i ? ', ' : '' }}@{{ m.nickname }}</span>
             </p>
