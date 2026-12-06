@@ -608,10 +608,7 @@ sup {
   overflow-wrap: anywhere;
 }
 
-/* auth forms (SCRUM-23, 임시 모바일 스타일) */
-.auth-page {
-  max-width: 420px;
-}
+/* auth forms (SCRUM-23) 공통 부품. A1·A2·A5·D5 모양은 아래 "A1·A2·A5 인증" 블록에서 덧씌운다. */
 .form {
   display: grid;
   gap: 16px;
@@ -743,6 +740,210 @@ sup {
   background: none;
   font: inherit;
   cursor: pointer;
+}
+
+/* A1·A2·A5 인증, D5 비밀번호 변경, 소셜 로그인 콜백 (SCRUM-23 → SCRUM-86 3단계 다: 시안 v2 모양. 입력·검증·요청 흐름은 그대로)
+ * 모바일은 배경 위에 바로, 768px 이상은 흰 카드로 가운데에 놓는다. */
+.auth-page {
+  display: grid;
+  gap: 16px;
+  width: 100%;
+  max-width: 560px;
+  min-width: 0;
+  margin-inline: auto;
+}
+.auth-page .page-title {
+  margin: 0;
+  font-size: 1.5rem;
+  line-height: 1.3;
+}
+.auth-page .notice {
+  margin: 0;
+  border-radius: var(--radius);
+}
+.auth-page .form {
+  gap: 20px;
+}
+.auth-page .form-fields {
+  gap: 20px;
+}
+.auth-page .form .field {
+  gap: 6px;
+}
+.auth-page .form .field label,
+.auth-page .agreements legend {
+  font-size: var(--font-size-base);
+  font-weight: 700;
+}
+.auth-page .form .field .input {
+  min-height: 54px;
+  background: var(--color-surface);
+  font-size: var(--font-size-base);
+}
+.auth-page .field-row {
+  gap: 8px;
+}
+.auth-page .field-row .button {
+  min-width: 96px;
+  min-height: 54px;
+  border-color: var(--color-border-strong);
+  background: var(--color-sand);
+  color: var(--color-text);
+}
+.auth-page .field-message {
+  font-weight: 700;
+}
+.auth-page .form-error {
+  font-size: 1rem;
+  font-weight: 700;
+}
+.auth-page .button--block {
+  min-height: 56px;
+  font-size: 1.125rem;
+  font-weight: 800;
+}
+.auth-page .agreements {
+  gap: 4px;
+  padding: 16px;
+  border-color: var(--color-border);
+}
+.auth-page .agreements.is-invalid {
+  border-color: var(--color-error);
+}
+.auth-page .agreements legend {
+  padding: 0 4px;
+}
+.auth-page .check {
+  font-weight: 600;
+}
+.auth-page .check input {
+  width: 24px;
+  height: 24px;
+  accent-color: var(--color-primary);
+}
+/* "내용 보기" 자리: 문서 링크는 글줄 안 링크가 아니라 단독 버튼 모양이다 */
+.auth-page .agreement-link {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  min-height: var(--touch-min);
+  margin: 0 0 8px;
+  padding: 8px 16px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+  background: var(--color-bg);
+  color: var(--color-text-sub);
+  font-weight: 700;
+  text-decoration: none;
+}
+/* 아래쪽 이동 줄: "처음 오셨나요?"처럼 글 + 단독 링크를 한 줄에 */
+.auth-page .form-footer,
+.legal-page .form-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin: 4px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-sub);
+}
+.auth-page .form-footer a,
+.legal-page .form-footer a,
+.auth-page > p:not(.form-footer, .notice) > a:only-child,
+.auth-page [data-oauth-result] p:not(.notice, .form-error) > a:only-child {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--touch-min);
+  padding: 8px 16px;
+  border: 1px solid var(--color-cream-border);
+  border-radius: var(--radius);
+  background: var(--color-cream);
+  color: var(--color-dev);
+  font-weight: 800;
+  text-decoration: none;
+}
+.auth-page .form-footer--back a,
+.legal-page .form-footer a,
+.auth-page > p:not(.form-footer, .notice) > a:only-child,
+.auth-page [data-oauth-result] p:not(.notice, .form-error) > a:only-child {
+  border-color: var(--color-border-strong);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+.auth-page [data-oauth-result] {
+  display: grid;
+  gap: 12px;
+}
+.auth-page [data-oauth-result] p {
+  margin: 0;
+}
+/* 간편 로그인 (제공자를 설정했을 때만 나온다) */
+.social-login {
+  gap: 12px;
+  margin-top: 0;
+}
+.social-login__title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  color: var(--color-muted);
+  font-weight: 700;
+}
+.social-login__title::before,
+.social-login__title::after {
+  flex: 1;
+  height: 1px;
+  background: var(--color-border-strong);
+  content: '';
+}
+.auth-page .social-login .button {
+  min-height: 54px;
+  border-color: var(--color-border-strong);
+  font-size: var(--font-size-base);
+}
+@media (min-width: 768px) {
+  .auth-page {
+    padding: 32px 40px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+  }
+  .auth-page .page-title {
+    font-size: 1.625rem;
+  }
+  .auth-page .agreements {
+    background: var(--color-bg);
+  }
+}
+
+/* 가입 문서 원문 (LegalDocumentView): 본문은 그대로 두고 바깥 모양만 카드로 맞춘다 */
+.legal-page {
+  width: 100%;
+  max-width: 760px;
+  min-width: 0;
+  margin-inline: auto;
+  padding: 20px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  line-height: 1.7;
+}
+.legal-page .page-title {
+  margin: 0 0 4px;
+  font-size: 1.5rem;
+  line-height: 1.3;
+}
+@media (min-width: 768px) {
+  .legal-page {
+    padding: 32px 40px;
+  }
+  .legal-page .page-title {
+    font-size: 1.625rem;
+  }
 }
 
 /* session notice */
@@ -2200,17 +2401,29 @@ span.post-sibling {
   }
 }
 
-/* D 프로필·팔로우 (SCRUM-38, 확정 디자인 전 최소 배치) */
+/* D 프로필·팔로우 (SCRUM-38 → SCRUM-86 3단계 다: 시안 v2 D1~D4 모양. 팔로우·사진·저장 동작과 요청은 그대로)
+ * 글 목록 카드 규칙은 게시판 블록(.board)과 같은 모양이되 .profile-tabs 안으로 한정해 따로 둔다(게시판 규칙은 건드리지 않는다). */
 .profile-page,
 .profile-tabs {
   display: grid;
   gap: 16px;
   min-width: 0;
 }
+.profile-page > .profile-page {
+  min-width: 0;
+}
+/* 위쪽 카드: 사진·별명·소개를 가운데에 놓고, 숫자 칸 네 개를 2열로 */
+.profile-summary {
+  display: grid;
+  gap: 16px;
+  padding: 20px 16px;
+  text-align: center;
+}
 .profile-head {
   display: flex;
+  flex-direction: column;
+  align-items: center;
   gap: 12px;
-  align-items: flex-start;
 }
 .profile-head__text,
 .member-row__text {
@@ -2222,43 +2435,319 @@ span.post-sibling {
 .member-row__text p {
   margin: 0;
 }
+.profile-head__text .page-title {
+  margin: 0 0 4px;
+  font-size: 1.25rem;
+  font-weight: 800;
+  line-height: 1.3;
+}
+.profile-head__text .muted {
+  font-size: var(--font-size-small);
+}
 .profile-bio {
   white-space: pre-wrap;
+  color: var(--color-text-sub);
 }
 .avatar {
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 72px;
-  height: 72px;
+  width: 80px;
+  height: 80px;
+  border: 2px solid var(--color-primary);
   border-radius: 50%;
   object-fit: cover;
 }
 .avatar--small {
-  width: 40px;
-  height: 40px;
+  width: 48px;
+  height: 48px;
+  border-width: 1px;
 }
 .avatar--empty {
-  background: var(--color-border);
-  font-weight: 700;
+  background: var(--color-primary-tint);
+  color: var(--color-primary-dark);
+  font-size: 1.5rem;
+  font-weight: 800;
+}
+.avatar--small.avatar--empty {
+  font-size: var(--font-size-base);
 }
 .profile-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--color-border);
+}
+/* 이름표(dt)가 먼저 읽히고, 눈에는 숫자가 위에 보인다. 숫자 링크는 칸 전체를 눌러도 열린다. */
+.profile-stats > div {
+  position: relative;
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px 24px;
+  flex-direction: column-reverse;
+  align-items: center;
+  justify-content: center;
+  min-height: 54px;
+  padding: 8px;
+  border-radius: var(--radius);
+  background: var(--color-bg);
 }
 .profile-stats dt {
   font-size: var(--font-size-small);
-  color: var(--color-muted);
+  font-weight: 700;
+  color: var(--color-text-sub);
 }
 .profile-stats dd {
   margin: 0;
-  font-weight: 700;
+  font-size: 1.25rem;
+  font-weight: 800;
 }
-.member-list {
+.profile-stats dd a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--touch-min);
+  min-height: var(--touch-min);
+  color: var(--color-text);
+}
+.profile-stats dd a::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+/* 카드 안 이동 링크: 글줄 안 링크가 아니라 단독 버튼 모양 */
+.profile-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+}
+.profile-links a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--touch-min);
+  padding: 8px 16px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-weight: 800;
+  text-decoration: none;
+}
+.follow-control {
   display: grid;
   gap: 8px;
+}
+.profile-summary .follow-control .button {
+  width: 100%;
+  min-height: 54px;
+  font-size: var(--font-size-base);
+  font-weight: 800;
+}
+.follow-control .button--secondary {
+  border-color: var(--color-border-strong);
+  background: var(--color-sand);
+  color: var(--color-text);
+}
+/* 프로필 수정하기: 사진·별명·소개 수정을 접어 두었다가 열어 보여 준다 */
+.profile-manage {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+.profile-manage > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 16px;
+  font-size: var(--font-size-base);
+  font-weight: 800;
+  cursor: pointer;
+  list-style: none;
+}
+.profile-manage > summary::-webkit-details-marker {
+  display: none;
+}
+.profile-manage > summary::after {
+  content: '+';
+  content: '+' / '';
+  font-size: 1.5rem;
+  line-height: 1;
+}
+.profile-manage[open] > summary::after {
+  content: '\2212';
+  content: '\2212' / '';
+}
+.profile-manage__body {
+  display: grid;
+  gap: 16px;
+  padding: 0 12px 12px;
+}
+.profile-manage .panel {
+  background: var(--color-bg);
+}
+.profile-manage .panel h2 {
+  margin: 0 0 8px;
+  font-size: 1.125rem;
+}
+.profile-manage .form .field label {
+  font-size: var(--font-size-base);
+  font-weight: 700;
+}
+.profile-manage .form .field .input {
+  background: var(--color-surface);
+  font-size: var(--font-size-base);
+}
+.profile-manage input[type='file'] {
+  padding: 12px;
+  border: 2px dashed var(--color-muted);
+  background: var(--color-surface);
+  cursor: pointer;
+}
+.profile-manage input[type='file']::file-selector-button {
+  margin-right: 12px;
+  padding: 8px 16px;
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-primary);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.profile-manage .field-message--error {
+  font-weight: 700;
+}
+/* 탭: 모바일은 2열, 768px 이상은 한 줄 */
+.profile-tabs .chip-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+}
+.profile-tabs .chip {
+  width: 100%;
+  border-color: var(--color-border-strong);
+  color: var(--color-text-sub);
+  font-weight: 700;
+  text-align: center;
+}
+.profile-tabs .chip.is-active {
+  border-color: var(--color-primary);
+  color: var(--color-primary-contrast);
+  font-weight: 800;
+}
+/* 글 목록 카드 (게시판 카드와 같은 모양: 카드 전체가 누르는 영역, 링크는 제목 하나) */
+.profile-tabs .post-list {
+  gap: 12px;
+}
+.profile-tabs .post-list .post-card {
+  position: relative;
+  gap: 8px;
+  padding: 16px;
+  border-radius: var(--radius-card);
+}
+.profile-tabs .post-list .post-card:hover {
+  border-color: var(--color-dev);
+}
+.profile-tabs .post-list .post-card__title {
+  display: flex;
+  align-items: center;
+  min-height: var(--touch-min);
+  font-size: 1.125rem;
+  font-weight: 800;
+  line-height: 1.4;
+  color: var(--color-text);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.profile-tabs .post-list .post-card__title::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+@supports selector(:has(*)) {
+  .profile-tabs .post-list .post-card:has(.post-card__title:focus-visible) {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+  .profile-tabs .post-list .post-card__title:focus-visible {
+    outline: none;
+  }
+}
+.profile-tabs .post-card__excerpt {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  line-height: 1.6;
+}
+.profile-tabs .post-card__foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding-top: 4px;
+}
+.profile-tabs .post-card__byline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  font-size: var(--font-size-small);
+  color: var(--color-muted);
+}
+.profile-tabs .post-card__author {
+  font-weight: 800;
+  color: var(--color-text-sub);
+}
+.profile-tabs .post-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: var(--radius);
+  background: var(--color-sand);
+  color: var(--color-text-sub);
+  font-size: var(--font-size-small);
+  font-weight: 700;
+  line-height: 1.6;
+}
+.profile-tabs .post-badge[data-category='PEST'] {
+  background: var(--color-error-bg);
+  color: var(--color-error);
+}
+.profile-tabs .post-badge[data-category='CROP'] {
+  background: var(--color-primary-tint);
+  color: var(--color-primary-dark);
+}
+.profile-tabs .post-badge--item {
+  border: 1px solid var(--color-cream-border);
+  background: var(--color-cream);
+  color: var(--color-dev);
+}
+.profile-tabs .board-pager {
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 4px 0 0;
+}
+.profile-tabs .board-pager .button {
+  min-width: 64px;
+  padding: 12px 14px;
+}
+.profile-tabs .board-pager span {
+  min-width: 64px;
+  padding: 0 8px;
+  font-weight: 800;
+  text-align: center;
+}
+/* 팔로워·팔로잉 목록 */
+.member-list {
+  display: grid;
+  gap: 12px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -2268,14 +2757,73 @@ span.post-sibling {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
-  padding: 12px;
+  padding: 16px;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
 }
+.member-row__text {
+  flex: 1 1 140px;
+}
+.member-row__text > a {
+  display: flex;
+  align-items: center;
+  min-height: var(--touch-min);
+  color: var(--color-text);
+  font-size: var(--font-size-base);
+  font-weight: 800;
+  text-decoration: none;
+}
+.member-row__text .muted {
+  color: var(--color-text-sub);
+}
+.member-row .status-badge {
+  border: 0;
+  background: var(--color-cream);
+  color: var(--color-dev);
+  font-weight: 800;
+}
+.member-row .button--small {
+  min-width: 92px;
+  font-weight: 800;
+}
+.profile-tabs .more .button {
+  min-width: 200px;
+}
 .button[aria-disabled='true'] {
   opacity: 0.45;
   cursor: wait;
+}
+/* PC 1200px~: 왼쪽에 프로필 카드(4), 오른쪽에 글·팔로우 목록(8) (시안 PC D1) */
+@media (min-width: 1200px) {
+  .profile-page .profile-page {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+    column-gap: 32px;
+    align-items: start;
+  }
+  .profile-page .profile-page > * {
+    grid-column: 1;
+  }
+  .profile-page .profile-page > .profile-tabs {
+    grid-column: 2;
+    grid-row: 1 / span 4;
+  }
+  .profile-summary {
+    padding: 24px;
+  }
+  .profile-head__text .page-title {
+    font-size: 1.5rem;
+  }
+  .profile-tabs .chip-list {
+    grid-template-columns: repeat(4, auto);
+    justify-content: start;
+  }
+}
+@media (min-width: 768px) and (max-width: 1199px) {
+  .profile-tabs .chip-list {
+    grid-template-columns: repeat(4, auto);
+    justify-content: start;
+  }
 }
 
 /* 터치 영역 (SCRUM-86): 누르는 요소는 화면 폭·입력 장치와 상관없이 높이 52px 이상(--touch-min).

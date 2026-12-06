@@ -135,6 +135,6 @@ async function onSubmit() {
       </form>
     </template>
 
-    <p class="form-footer"><RouterLink :to="{ name: 'profile' }">프로필로 돌아가기</RouterLink></p>
+    <p class="form-footer form-footer--back"><RouterLink :to="{ name: 'profile' }">프로필로 돌아가기</RouterLink></p>
   </section>
 </template>

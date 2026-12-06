@@ -129,6 +129,23 @@ describe('공통 틀: 주요 메뉴와 계정 동작', () => {
     assert.match(current[0][0], /href="\/board"/)
   })
 
+  it('하위 화면(글 상세·작성, 프로필 하위, 다른 회원)에서는 그 메뉴가 aria-current="true"로 켜지고 홈은 켜지지 않는다', async () => {
+    await guestSession()
+    const currents = async (path) => {
+      const html = section(header(await renderPath(path)), '주요 메뉴')
+      return [...html.matchAll(/<a[^>]*aria-current="([^"]+)"[^>]*href="([^"]+)"[^>]*>|<a[^>]*href="([^"]+)"[^>]*aria-current="([^"]+)"[^>]*>/g)].map((m) => `${m[2] ?? m[3]}=${m[1] ?? m[4]}`)
+    }
+    assert.deepEqual(await currents('/board/posts/1'), ['/board=true'])
+    assert.deepEqual(await currents('/board/new'), ['/board=true'])
+    assert.deepEqual(await currents('/board/posts/1/edit'), ['/board=true'])
+    assert.deepEqual(await currents('/profile/password'), ['/profile=true'])
+    assert.deepEqual(await currents('/members/5'), ['/profile=true'])
+    assert.deepEqual(await currents('/profile?tab=followers'), ['/profile=page'])
+    assert.deepEqual(await currents('/'), ['/=page'])
+    assert.deepEqual(await currents('/nope'), [])
+    assert.deepEqual(await currents('/boardroom'), [], '접두 글자만 같은 경로는 하위 화면이 아니다')
+  })
+
   it('브랜드 링크 이름에 부제가 함께 이어서 읽히도록 같은 링크 안에 있다', async () => {
     await guestSession()
     const brand = header(await renderPath('/')).match(/<a[^>]*class="(?:[^"]* )?brand"[^>]*>(.*?)<\/a>/s)[1]

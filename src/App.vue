@@ -1,13 +1,14 @@
 <script setup>
 /* global __AGRIHUNGRY_DEV_SERVER__ */
 import { computed, defineAsyncComponent, nextTick, ref } from 'vue'
-import { RouterLink, RouterView, START_LOCATION, useRouter } from 'vue-router'
+import { RouterLink, RouterView, START_LOCATION, useRoute, useRouter } from 'vue-router'
 import { authSession, useAuthState } from '@/auth/appSession'
 import SessionNotice from '@/components/common/SessionNotice.vue'
 import NotificationBell from '@/components/notifications/NotificationBell.vue'
 
 const DevFooter = __AGRIHUNGRY_DEV_SERVER__ ? defineAsyncComponent(() => import('@/components/dev/DevFooter.vue')) : null
 const router = useRouter()
+const route = useRoute()
 const mainRef = ref(null)
 const announcement = ref('')
 
@@ -17,15 +18,27 @@ const auth = useAuthState()
 // 같은 <nav> 하나를 CSS로 767px 이하에서는 화면 아래 고정 탭, 768px 이상에서는 상단 메뉴로 보인다(컴포넌트를 두 번 그리지 않는다).
 // 로그인 상태면 상단 오른쪽에 로그인·회원가입 대신 로그아웃을 보여준다.
 const baseNavItems = [
-  { to: '/', label: '홈', icon: 'M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 22V12h6v10' },
+  { to: '/', label: '홈', home: true, icon: 'M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 22V12h6v10' },
   { to: '/prices', label: '가격', icon: 'M3 3v18h18M19 9l-5 5-4-4-3 3' },
   { to: '/board', label: '게시판', icon: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z' },
-  { to: '/profile', label: '프로필', icon: 'M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z' },
+  // 다른 회원의 프로필(/members/…)도 프로필 메뉴에 속한다(시안 D1~D6이 한 메뉴).
+  { to: '/profile', label: '프로필', also: ['/members'], icon: 'M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z' },
 ]
 const guestNavItems = [
   { to: '/login', label: '로그인' },
   { to: '/signup', label: '회원가입' },
 ]
+
+// 현재 위치: 같은 화면(경로가 정확히 같음)이면 aria-current="page", 그 메뉴의 하위 화면(글 상세·작성, 프로필 하위 등)이면 aria-current="true".
+// "page"는 이 링크가 가리키는 바로 그 쪽을 뜻하므로, 하위 화면에서는 "현재 위치가 이 메뉴 안에 있다"를 뜻하는 "true"를 쓴다(WAI-ARIA 1.2 aria-current).
+// 두 경우 모두 같은 모양(is-active)으로 보인다. 홈(/)은 정확히 같을 때만 켠다. query·hash 차이는 보지 않는다.
+const trimPath = (path) => (path.length > 1 ? path.replace(/\/+$/, '') : path)
+function navCurrent(item) {
+  const path = trimPath(route.path)
+  if (path === item.to) return 'page'
+  if (item.home) return null
+  return [item.to, ...(item.also ?? [])].some((base) => path.startsWith(`${base}/`)) ? 'true' : null
+}
 const guestItems = computed(() => (auth.value.status === 'authenticated' ? [] : guestNavItems))
 
 // 로그아웃 성공 시 버튼이 사라지므로 포커스를 본문으로 옮긴다 (안내는 SessionNotice가 알린다).
@@ -57,11 +70,13 @@ router.afterEach(async (to, from, failure) => {
       <nav class="main-nav" aria-label="주요 메뉴">
         <ul class="nav-list">
           <li v-for="item in baseNavItems" :key="item.to">
-            <RouterLink :to="item.to" class="nav-link tab-link" exact-active-class="is-active">
-              <svg class="nav-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">
-                <path :d="item.icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-              </svg>
-              <span class="nav-text">{{ item.label }}</span>
+            <RouterLink v-slot="{ href, navigate }" :to="item.to" custom>
+              <a :href="href" class="nav-link tab-link" :class="{ 'is-active': navCurrent(item) }" :aria-current="navCurrent(item) ?? undefined" @click="navigate">
+                <svg class="nav-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">
+                  <path :d="item.icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <span class="nav-text">{{ item.label }}</span>
+              </a>
             </RouterLink>
           </li>
           <!-- 알림: 종 아이콘 + 미읽음 수 (SCRUM-50 / E1). 화면에 하나만 둔다. -->
