@@ -1,21 +1,44 @@
-/* 임시 기본 스타일. 확정 디자인 시스템이 정해지면 대체한다. */
+/* agrimate 디자인 시안 v2(SCRUM-86) 공통 값. 컴포넌트 CSS는 색·크기를 직접 쓰지 않고 이 변수만 쓴다. */
 :root {
-  --color-bg: #f7f8f5;
+  /* 바탕·글자 */
+  --color-bg: #f7f5ef;
   --color-surface: #ffffff;
-  --color-text: #1d2418;
-  --color-muted: #55604d;
-  --color-border: #d5dacd;
-  --color-primary: #2f6b30;
+  --color-text: #1a211e;
+  --color-text-sub: #3b4640;
+  --color-muted: #4a544e;
+  --color-border: #e0d9cc;
+  --color-border-strong: #c5bdb0;
+  /* 주색(초록) */
+  --color-primary: #23533d;
+  --color-primary-dark: #18392b;
+  --color-primary-tint: #e6f1eb;
   --color-primary-contrast: #ffffff;
-  --color-dev: #8a4b00;
-  --color-error: #a4231c;
-  --color-error-bg: #fdecea;
+  /* 테라코타(개발·보조 강조), 크림, 버터 */
+  --color-accent: #9a4e24;
+  --color-dev: #8a4820;
+  --color-cream: #fbf6ee;
+  --color-cream-border: #dfc2aa;
+  --color-butter: #f6e7b8;
+  /* 오류·상승·하락 */
+  --color-error: #a3321b;
+  --color-error-bg: #fdece6;
+  --color-up-bg: #fdece6;
+  --color-up-text: #a3321b;
+  --color-up-btn: #b33920;
+  --color-down-bg: #ebf3fa;
+  --color-down-text: #1b4f82;
   --color-focus: #1a5fd0;
-  --chart-actual: #2f6b30;
-  --chart-prediction: #3a5fb0;
-  --chart-missing: rgba(85, 96, 77, 0.16);
-  --radius: 8px;
-  font-family: system-ui, -apple-system, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+  /* 차트: 실측=진한 초록 실선, 예측=파랑 점선·빈 원, 결측=회색 띠 */
+  --chart-actual: #23533d;
+  --chart-prediction: #1b4f82;
+  --chart-missing: rgba(74, 84, 78, 0.24);
+  /* 모양·크기 */
+  --radius: 12px;
+  --radius-card: 16px;
+  --touch-min: 52px;
+  --font-size-base: 1.0625rem;
+  --font-size-small: 0.875rem;
+  font-family: Pretendard, system-ui, -apple-system, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
   line-height: 1.6;
   color: var(--color-text);
   background: var(--color-bg);
@@ -29,6 +52,7 @@
 
 body {
   margin: 0;
+  font-size: var(--font-size-base);
   min-height: 100vh;
   background: var(--color-bg);
 }
@@ -117,17 +141,20 @@ a {
   list-style: none;
 }
 .nav-link {
-  display: inline-block;
-  padding: 6px 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 12px;
   border-radius: var(--radius);
   color: var(--color-text);
   text-decoration: none;
 }
 .nav-link:hover {
-  background: var(--color-bg);
+  background: var(--color-primary-tint);
 }
 .nav-link.is-active {
   background: var(--color-primary);
+  font-weight: 700;
   color: var(--color-primary-contrast);
 }
 .nav-link--dev {
@@ -150,7 +177,7 @@ a {
   border-top: 1px solid var(--color-border);
   background: var(--color-surface);
   color: var(--color-muted);
-  font-size: 0.875rem;
+  font-size: var(--font-size-small);
 }
 .footer-inner {
   display: flex;
@@ -164,7 +191,7 @@ a {
 .page-eyebrow {
   margin: 0;
   color: var(--color-muted);
-  font-size: 0.875rem;
+  font-size: var(--font-size-small);
 }
 .page-title {
   margin: 4px 0 8px;
@@ -182,7 +209,7 @@ a {
   padding: 16px;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-card);
 }
 
 .entry-list {
@@ -199,7 +226,7 @@ a {
   padding: 12px;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-card);
 }
 .entry-group {
   font-weight: 700;
@@ -215,8 +242,11 @@ a {
 
 /* buttons / chips */
 .button {
-  display: inline-block;
-  padding: 8px 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 20px;
+  font-weight: 700;
   border: 1px solid var(--color-primary);
   border-radius: var(--radius);
   background: var(--color-primary);
@@ -237,8 +267,10 @@ a {
   list-style: none;
 }
 .chip {
-  display: inline-block;
-  padding: 4px 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 16px;
   border: 1px solid var(--color-border);
   border-radius: 999px;
   background: var(--color-surface);
@@ -278,7 +310,7 @@ a {
 }
 .state--error {
   background: var(--color-error-bg);
-  border-radius: var(--radius);
+  border-radius: var(--radius-card);
 }
 .state--error .state-title {
   color: var(--color-error);
@@ -346,8 +378,8 @@ a {
   gap: 6px;
 }
 .input {
-  padding: 7px 8px;
-  border: 1px solid var(--color-border);
+  padding: 12px 14px;
+  border: 1px solid var(--color-border-strong);
   border-radius: var(--radius);
   font: inherit;
 }
@@ -372,7 +404,7 @@ a {
 .log-list {
   margin: 0;
   padding-left: 1.25em;
-  font-size: 0.875rem;
+  font-size: var(--font-size-small);
   overflow-wrap: anywhere;
 }
 
@@ -402,7 +434,7 @@ a {
 }
 .form .field .input {
   width: 100%;
-  min-height: 44px;
+  min-height: var(--touch-min);
 }
 .field-row {
   display: flex;
@@ -419,7 +451,7 @@ a {
 .field-hint,
 .field-message {
   margin: 0;
-  font-size: 0.875rem;
+  font-size: var(--font-size-small);
   color: var(--color-muted);
 }
 .field-message--slot {
@@ -450,12 +482,12 @@ a {
   margin: 0;
   padding: 12px;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-card);
   background: var(--color-surface);
 }
 .agreement-link {
   margin-left: 28px;
-  font-size: 0.875rem;
+  font-size: var(--font-size-small);
   overflow-wrap: anywhere;
 }
 .legal-page h2 {
@@ -472,7 +504,7 @@ a {
 .legal-table table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.875rem;
+  font-size: var(--font-size-small);
 }
 .legal-table th,
 .legal-table td {
@@ -489,7 +521,7 @@ a {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 32px;
+  min-height: var(--touch-min);
 }
 .check input {
   width: 20px;
@@ -497,7 +529,6 @@ a {
 }
 .button--block {
   width: 100%;
-  min-height: 44px;
 }
 .form-footer {
   margin-top: 16px;
@@ -526,7 +557,7 @@ a {
   margin-top: 12px;
   padding: 10px 12px;
   border-left: 4px solid var(--color-primary);
-  border-radius: var(--radius);
+  border-radius: var(--radius-card);
   background: var(--color-surface);
 }
 .session-notice--warn {
@@ -564,11 +595,11 @@ a {
 .notice--sample {
   margin: 0;
   border-left-color: var(--color-dev);
-  font-size: 0.875rem;
+  font-size: var(--font-size-small);
 }
 .notice--live {
   margin: 0;
-  font-size: 0.875rem;
+  font-size: var(--font-size-small);
 }
 .price-controls {
   display: flex;
@@ -585,29 +616,28 @@ a {
 }
 .price-controls .field label {
   font-weight: 600;
-  font-size: 0.875rem;
+  font-size: var(--font-size-small);
 }
 .price-controls .field .input {
   width: 100%;
-  min-height: 40px;
   background: var(--color-surface);
 }
 .price-note {
   margin: 0;
-  font-size: 0.875rem;
+  font-size: var(--font-size-small);
   overflow-wrap: anywhere;
 }
 .price-note--warn {
   flex-basis: 100%;
   padding: 6px 10px;
   border-radius: var(--radius);
-  background: #fff4e0;
+  background: var(--color-butter);
 }
 .price-section {
   padding: 16px;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-card);
 }
 .price-section__head {
   display: flex;
@@ -622,7 +652,7 @@ a {
 }
 .price-source {
   margin: 4px 0 8px;
-  font-size: 0.8125rem;
+  font-size: var(--font-size-small);
   color: var(--color-muted);
   overflow-wrap: anywhere;
 }
@@ -638,7 +668,6 @@ a {
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 2px 12px;
   width: 100%;
-  min-height: 44px;
   padding: 8px 12px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
@@ -661,21 +690,21 @@ a {
 }
 .latest-row__change {
   grid-column: 1 / -1;
-  font-size: 0.8125rem;
+  font-size: var(--font-size-small);
   color: var(--color-muted);
 }
 .latest-row__change[data-direction='up'] {
-  color: var(--color-error);
+  color: var(--color-up-text);
 }
 .latest-row__change[data-direction='down'] {
-  color: var(--color-focus);
+  color: var(--color-down-text);
 }
 .status-badge {
   display: inline-block;
   padding: 0 8px;
   border: 1px dashed var(--color-muted);
   border-radius: 999px;
-  font-size: 0.8125rem;
+  font-size: var(--font-size-small);
   font-weight: 600;
   color: var(--color-muted);
 }
@@ -689,7 +718,6 @@ a {
 }
 .period-chip {
   cursor: pointer;
-  min-height: 32px;
 }
 .period-chip:focus-within {
   outline: 3px solid var(--color-focus);
@@ -704,7 +732,7 @@ a {
 }
 .price-summary__label {
   flex-basis: 100%;
-  font-size: 0.8125rem;
+  font-size: var(--font-size-small);
   color: var(--color-muted);
 }
 .price-summary__value {
@@ -719,8 +747,8 @@ a {
   margin-left: 8px;
 }
 .button--small {
-  padding: 2px 10px;
-  font-size: 0.875rem;
+  padding: 8px 14px;
+  font-size: var(--font-size-small);
 }
 .price-table {
   margin-top: 8px;
@@ -751,7 +779,7 @@ a {
 .post-card {
   padding: 12px;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-card);
   min-width: 0;
 }
 .post-card p {
@@ -762,7 +790,7 @@ a {
   display: flex;
   flex-wrap: wrap;
   gap: 0 8px;
-  font-size: 0.8125rem;
+  font-size: var(--font-size-small);
   color: var(--color-muted);
 }
 .post-card__title {
@@ -770,7 +798,7 @@ a {
 }
 .post-card__excerpt,
 .post-card__stats {
-  font-size: 0.875rem;
+  font-size: var(--font-size-small);
   color: var(--color-muted);
 }
 .post-cards + .price-note {
@@ -781,7 +809,7 @@ a {
   padding: 8px 12px;
   border: 1px dashed var(--color-dev);
   border-radius: var(--radius);
-  font-size: 0.875rem;
+  font-size: var(--font-size-small);
 }
 .dev-panel summary {
   cursor: pointer;
@@ -803,11 +831,11 @@ a {
   min-width: 20px;
   padding: 0 6px;
   border-radius: 999px;
-  background: var(--color-error);
-  color: #ffffff;
-  font-size: 0.75rem;
+  background: var(--color-up-btn);
+  color: var(--color-primary-contrast);
+  font-size: var(--font-size-small);
   font-weight: 700;
-  line-height: 20px;
+  line-height: 22px;
   text-align: center;
 }
 
@@ -841,7 +869,7 @@ a {
 .board-filters__row label {
   display: grid;
   gap: 4px;
-  font-size: 0.875rem;
+  font-size: var(--font-size-small);
 }
 .board-filters__keyword {
   flex: 1 1 200px;
@@ -893,7 +921,7 @@ a {
   display: block;
   width: 100%;
   height: auto;
-  border-radius: 6px;
+  border-radius: var(--radius);
 }
 .post-comments {
   display: grid;
@@ -920,19 +948,19 @@ a {
   margin: 4px 0 0;
   padding: 0;
   border: 1px solid var(--color-border);
-  border-radius: 6px;
+  border-radius: var(--radius);
 }
 .mention-options button {
   width: 100%;
   text-align: left;
-  padding: 6px 8px;
+  padding: 8px 12px;
   background: none;
   border: 0;
   cursor: pointer;
 }
 .mention-options button:hover,
 .mention-options button:focus-visible {
-  background: var(--color-border);
+  background: var(--color-primary-tint);
 }
 .post-actions,
 .post-confirm {
@@ -1006,7 +1034,7 @@ a {
   gap: 8px 24px;
 }
 .profile-stats dt {
-  font-size: 0.8125rem;
+  font-size: var(--font-size-small);
   color: var(--color-muted);
 }
 .profile-stats dd {
@@ -1028,49 +1056,60 @@ a {
   padding: 12px;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-card);
 }
 .button[aria-disabled='true'] {
   opacity: 0.45;
   cursor: wait;
 }
 
-/* 모바일·터치 사용성 (SCRUM-76): 주요 메뉴와 버튼·칩·입력·선택 상자의 터치 영역을 44px로 맞춘다.
- * 좁은 화면이거나 주 입력이 터치일 때만 적용하므로 PC(마우스, 넓은 화면) 모습은 그대로다.
- * 헤더는 위아래 여백을 줄여, 터치 영역이 커져도 세로 공간(첫 화면)을 더 쓰지 않게 한다. */
+/* 터치 영역 (SCRUM-86): 누르는 요소는 화면 폭·입력 장치와 상관없이 높이 52px 이상(--touch-min).
+ * 본문 속 링크처럼 글줄 안에 있는 링크는 제외한다. 체크박스·라디오는 감싸는 label(.check, .period-chip)이 52px를 채운다. */
+button,
+select,
+textarea,
+summary,
+input:not([type='checkbox']):not([type='radio']),
+.brand,
+.nav-link,
+.chip,
+.latest-row {
+  min-height: var(--touch-min);
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+}
+.nav-button {
+  padding: 8px 12px;
+}
+.check input,
+.period-chip input {
+  flex: none;
+}
+
+/* 좁은 화면이거나 주 입력이 터치일 때만: 헤더는 위아래 여백을 줄여, 터치 영역이 커져도 세로 공간(첫 화면)을 더 쓰지 않게 한다 (SCRUM-76).
+ * iOS Safari는 글자가 16px보다 작은 입력에 초점이 가면 화면을 확대한다. 게시판 필터는 라벨의 작은 글씨를 물려받으므로 입력만 16px로 되돌린다. */
 @media (max-width: 640px), (pointer: coarse) {
   .header-inner {
     gap: 0 16px;
     padding-top: 4px;
     padding-bottom: 4px;
   }
-  .brand,
-  .nav-link,
-  .button,
-  .chip {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 44px;
-  }
-  .brand {
-    justify-content: flex-start;
-  }
   .nav-link {
-    min-width: 44px;
-    padding-top: 0;
-    padding-bottom: 0;
+    min-width: var(--touch-min);
   }
-  .period-chip {
-    min-height: 44px;
-  }
-  .input,
-  .price-controls .field .input {
-    min-height: 44px;
-  }
-  /* iOS Safari는 글자가 16px보다 작은 입력에 초점이 가면 화면을 확대한다.
-   * 게시판 필터는 라벨의 작은 글씨를 물려받으므로 입력만 16px로 되돌린다. */
   .board-filters__row .input {
     font-size: 1rem;
+  }
+}
+
+/* 움직임을 줄이는 설정: 전환·애니메이션을 쓰지 않고, 로딩 표시만 아주 느리게 돌린다. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition: none !important;
   }
 }

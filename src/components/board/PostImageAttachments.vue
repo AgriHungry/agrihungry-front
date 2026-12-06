@@ -131,10 +131,10 @@ function onPick(event) {
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid #ddd;
-  border-radius: 6px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
   overflow: hidden;
-  font-size: 0.75rem;
+  font-size: var(--font-size-small);
   text-align: center;
 }
 .post-images__thumb img {

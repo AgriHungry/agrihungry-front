@@ -265,7 +265,7 @@ const hover = computed(() => {
 }
 .price-chart__grid text {
   fill: var(--color-muted);
-  font-size: 11px;
+  font-size: var(--font-size-small);
 }
 .price-chart__line {
   fill: none;
@@ -311,7 +311,7 @@ const hover = computed(() => {
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
-  font-size: 0.8125rem;
+  font-size: var(--font-size-small);
   pointer-events: none;
   white-space: nowrap;
 }
@@ -322,7 +322,7 @@ const hover = computed(() => {
   margin: 8px 0 0;
   padding: 0;
   list-style: none;
-  font-size: 0.8125rem;
+  font-size: var(--font-size-small);
   color: var(--color-muted);
 }
 .swatch {

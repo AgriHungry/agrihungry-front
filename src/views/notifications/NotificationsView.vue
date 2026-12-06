@@ -191,7 +191,7 @@ async function openTarget(row) {
   padding: 12px 14px;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-card);
 }
 .notification-item.is-unread {
   border-color: var(--color-primary);
@@ -214,7 +214,7 @@ async function openTarget(row) {
 .notification-meta {
   display: flex;
   gap: 8px;
-  font-size: 0.85rem;
+  font-size: var(--font-size-small);
   color: var(--color-muted);
 }
 .notification-type {
@@ -225,7 +225,7 @@ async function openTarget(row) {
 }
 .notification-note {
   margin-top: 4px !important;
-  font-size: 0.85rem;
+  font-size: var(--font-size-small);
   color: var(--color-muted);
 }
 .notification-note--error {

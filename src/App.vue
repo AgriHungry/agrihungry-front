@@ -38,7 +38,7 @@ async function onLogout() {
 // 최초 진입과 query/hash만 바뀌는 이동(예: mock 시나리오 전환)에서는 포커스를 옮기지 않는다.
 router.afterEach(async (to, from, failure) => {
   if (failure || from === START_LOCATION || to.path === from.path) return
-  announcement.value = `${to.meta.title ?? 'AgriHungry'} 화면으로 이동했습니다.`
+  announcement.value = `${to.meta.title ?? 'agrimate'} 화면으로 이동했습니다.`
   await nextTick()
   mainRef.value?.focus()
 })
@@ -49,7 +49,7 @@ router.afterEach(async (to, from, failure) => {
 
   <header class="app-header">
     <div class="container header-inner">
-      <RouterLink to="/" class="brand">AgriHungry</RouterLink>
+      <RouterLink to="/" class="brand">agrimate</RouterLink>
       <nav aria-label="주요 메뉴">
         <ul class="nav-list">
           <li v-for="item in baseNavItems" :key="item.to">
