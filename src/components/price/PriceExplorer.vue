@@ -14,6 +14,7 @@ import {
   formatPrice,
   isPriceValue,
   statusLabel,
+  summarizePoints,
   toChartPoints,
 } from '@/features/prices/priceFormat'
 import { describePrediction } from '@/features/prices/predictionView'
@@ -34,7 +35,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['selection'])
 
-const ids = { region: useId(), item: useId(), period: useId() }
+const ids = { item: useId(), period: useId() }
 // 값 이름·출처 표기. 합성 시연 소스(SCRUM-77)만 바꾼다. source가 바뀌면 key로 다시 만들어진다.
 const wording = props.source.wording ?? DEFAULT_PRICE_WORDING
 // 개발 mock의 표본 글만 상세 화면이 없다. 나머지 소스의 글은 BE에서 온다.
@@ -72,6 +73,24 @@ const chartLabel = computed(
   () => `${regionName.value} ${ex.selectedItem.value?.name ?? ''} ${wording.price} (원/${unit.value})`,
 )
 const seriesLatest = computed(() => currentSeries.value?.latest ?? null)
+const periodSummary = computed(() => summarizePoints(points.value))
+
+/** 오름·내림은 색만으로 구분하지 않는다: 화살표 + 쉬운 말 + 부호(formatChange)를 함께 보여 준다. */
+const CHANGE_MARKS = {
+  up: { arrow: '▲', word: '올랐어요' },
+  down: { arrow: '▼', word: '내렸어요' },
+  flat: { arrow: '―', word: '같아요' },
+}
+function changeView(amount, rate, currencyCode) {
+  const change = formatChange(amount, rate, currencyCode)
+  return { ...change, ...(CHANGE_MARKS[change.direction] ?? { arrow: '', word: '' }) }
+}
+const latestViews = computed(() =>
+  latestRows.value.map((row) => ({ row, change: changeView(row.changeAmount, row.changeRate, latest.value?.currency) })),
+)
+const seriesChange = computed(() =>
+  changeView(seriesLatest.value?.changeAmount, seriesLatest.value?.changeRate, currency.value),
+)
 const itemLabel = (item) =>
   [item.name, item.kind !== item.name ? item.kind : null, item.grade, item.unit].filter(Boolean).join(' · ')
 const pricesLink = computed(() => ({
@@ -81,7 +100,7 @@ const pricesLink = computed(() => ({
 </script>
 
 <template>
-  <div class="price-explorer">
+  <div class="price-explorer" :class="`price-explorer--${variant}`">
     <p
       class="notice"
       :class="source.kind === 'live' ? 'notice--live' : 'notice--sample'"
@@ -102,23 +121,25 @@ const pricesLink = computed(() => ({
         title="지역 목록을 불러오지 못했습니다"
         @retry="ex.retryRegions"
       />
-      <p v-else class="state state-title" role="status">지원하는 지역이 아직 없습니다.</p>
+      <div v-else class="state state--empty" role="status"><p class="state-title">지원하는 지역이 아직 없습니다.</p></div>
     </div>
 
-    <template v-else>
+    <div v-else class="price-main">
       <div class="price-controls panel">
-        <div class="field">
-          <label :for="ids.region">지역</label>
-          <select
-            :id="ids.region"
-            class="input"
-            :value="ex.regionCode.value"
-            @change="ex.selectRegion($event.target.value)"
+        <fieldset class="field field--regions region-group">
+          <legend>지역</legend>
+          <button
+            v-for="r in ex.regions.data"
+            :key="r.regionCode"
+            type="button"
+            class="region-chip"
+            :aria-pressed="r.regionCode === ex.regionCode.value ? 'true' : 'false'"
+            @click="r.regionCode !== ex.regionCode.value && ex.selectRegion(r.regionCode)"
           >
-            <option v-for="r in ex.regions.data" :key="r.regionCode" :value="r.regionCode">{{ r.name }}</option>
-          </select>
-        </div>
-        <div class="field">
+            {{ r.name }}
+          </button>
+        </fieldset>
+        <div class="field field--item">
           <label :for="ids.item">품목</label>
           <select
             :id="ids.item"
@@ -158,11 +179,11 @@ const pricesLink = computed(() => ({
               <template v-if="latest?.baseDate">기준일 {{ formatDate(latest.baseDate) }} · </template>
               {{ wording.sourceLine(latest) }}
             </p>
-            <p v-if="!latestRows.length" class="state-message" role="status">
-              이 지역은 아직 수집된 가격이 없습니다.
-            </p>
+            <div v-if="!latestRows.length" class="state state--empty" role="status">
+              <p class="state-message">이 지역은 아직 수집된 가격이 없습니다.</p>
+            </div>
             <ul v-else class="latest-list">
-              <li v-for="row in latestRows" :key="row.item.itemId">
+              <li v-for="{ row, change } in latestViews" :key="row.item.itemId">
                 <button
                   type="button"
                   class="latest-row"
@@ -171,7 +192,8 @@ const pricesLink = computed(() => ({
                   @click="ex.selectItem(row.item.itemId)"
                 >
                   <span class="latest-row__name">
-                    {{ row.item.name }} <small class="muted">{{ row.unit }}</small>
+                    <span>{{ row.item.name }} <small class="muted">{{ row.unit }}</small></span>
+                    <span v-if="row.item.itemId === ex.itemId.value" class="latest-row__pick">✓ 선택됨</span>
                   </span>
                   <span class="latest-row__price">
                     <template v-if="isPriceValue(row.price)">
@@ -180,11 +202,8 @@ const pricesLink = computed(() => ({
                     </template>
                     <span v-else class="status-badge">{{ statusLabel(row.status) }} · 값 없음</span>
                   </span>
-                  <span
-                    class="latest-row__change"
-                    :data-direction="formatChange(row.changeAmount, row.changeRate, latest.currency).direction"
-                  >
-                    {{ formatChange(row.changeAmount, row.changeRate, latest.currency).text }}
+                  <span class="latest-row__change change-chip" :data-direction="change.direction">
+                    <template v-if="change.arrow"><span aria-hidden="true">{{ change.arrow }}</span> {{ change.word + ' ' }}</template>{{ change.text }}
                     <small v-if="row.comparisonDate" class="muted">vs {{ formatDate(row.comparisonDate) }}</small>
                   </span>
                 </button>
@@ -222,14 +241,37 @@ const pricesLink = computed(() => ({
           @retry="ex.retrySeries"
         >
           <template #default="{ data }">
-            <p v-if="variant === 'prices'" class="price-summary">
-              <span class="price-summary__label">최근 {{ wording.observed }} ({{ formatDate(seriesLatest?.date) }})</span>
-              <span v-if="wording.badge" class="status-badge">{{ wording.badge }}</span>
-              <strong class="price-summary__value">
-                {{ isPriceValue(seriesLatest?.price) ? formatPrice(seriesLatest.price, currency) : `값 없음 · ${statusLabel(seriesLatest?.status)}` }}
-              </strong>
-              <span class="muted">/ {{ unit }} · {{ formatChange(seriesLatest?.changeAmount, seriesLatest?.changeRate, currency).text }}</span>
-            </p>
+            <div v-if="variant === 'prices'" class="price-summary">
+              <div class="summary-card">
+                <p class="summary-card__label">최근 {{ wording.observed }} ({{ formatDate(seriesLatest?.date) }})</p>
+                <p class="summary-card__value">
+                  <span v-if="wording.badge" class="status-badge">{{ wording.badge }}</span>
+                  {{ isPriceValue(seriesLatest?.price) ? formatPrice(seriesLatest.price, currency) : `값 없음 · ${statusLabel(seriesLatest?.status)}` }}
+                </p>
+                <p class="summary-card__sub">/ {{ unit }}</p>
+              </div>
+              <div class="summary-card">
+                <p class="summary-card__label">이전보다</p>
+                <p class="summary-card__value">
+                  <span class="change-chip" :data-direction="seriesChange.direction">
+                    <template v-if="seriesChange.arrow"><span aria-hidden="true">{{ seriesChange.arrow }}</span> {{ seriesChange.word + ' ' }}</template>{{ seriesChange.text }}
+                  </span>
+                </p>
+              </div>
+              <div class="summary-card">
+                <p class="summary-card__label">이 기간 최저 · 최고</p>
+                <dl class="summary-range">
+                  <div>
+                    <dt class="summary-range__low">최저</dt>
+                    <dd>{{ periodSummary.min ? formatPrice(periodSummary.min.price, currency) : '—' }}</dd>
+                  </div>
+                  <div>
+                    <dt class="summary-range__high">최고</dt>
+                    <dd>{{ periodSummary.max ? formatPrice(periodSummary.max.price, currency) : '—' }}</dd>
+                  </div>
+                </dl>
+              </div>
+            </div>
             <PriceChart
               :points="points"
               :predictions="predictions"
@@ -255,7 +297,7 @@ const pricesLink = computed(() => ({
         :link-detail="linkPostDetail"
         @retry="ex.retryPosts"
       />
-    </template>
+    </div>
 
     <!-- 홈 최근 글은 지역·품목과 무관하다 (P-1 size=2) -->
     <PostPreviewCards

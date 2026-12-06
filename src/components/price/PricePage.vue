@@ -67,9 +67,20 @@ function onSelection({ region, itemId, period }) {
 
 <template>
   <section class="page price-page" aria-labelledby="page-title">
-    <p v-if="eyebrow" class="page-eyebrow">{{ eyebrow }}</p>
-    <h1 id="page-title" class="page-title">{{ title }}</h1>
-    <p v-if="description" class="page-description">{{ description }}</p>
+    <!-- 홈 소개 띠(시안 B1). 움직임 없는 정적 모양이며 문구는 호출한 화면이 정한다. -->
+    <header v-if="variant === 'home'" class="home-hero">
+      <h1 id="page-title" class="page-title">{{ title }}</h1>
+      <p v-if="description" class="page-description">{{ description }}</p>
+      <div class="home-hero__actions">
+        <RouterLink to="/prices" class="home-hero__link home-hero__link--primary">소매가격 보기 →</RouterLink>
+        <RouterLink to="/board" class="home-hero__link home-hero__link--secondary">게시판 가기 →</RouterLink>
+      </div>
+    </header>
+    <template v-else>
+      <p v-if="eyebrow" class="page-eyebrow">{{ eyebrow }}</p>
+      <h1 id="page-title" class="page-title">{{ title }}</h1>
+      <p v-if="description" class="page-description">{{ description }}</p>
+    </template>
 
     <component :is="MockControls" v-if="MockControls && source" :source="source" />
 
