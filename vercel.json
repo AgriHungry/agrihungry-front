@@ -1,5 +1,13 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "^(?:www[.])?agrimate[.]site$" }],
+      "destination": "https://app.agrimate.site/:path*",
+      "permanent": true
+    }
+  ],
   "rewrites": [
     {
       "source": "/((?!api(?:/|$)|assets/)(?!.*[.][^/]*$).*)",

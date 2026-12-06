@@ -20,7 +20,7 @@ export function readVercelConfig(rootUrl) {
 
 /** vercel.json의 SPA rewrite 한 개를 검증하고 Vercel이 쓰는 형태의 정규식으로 돌려준다. */
 export function spaRewriteMatcher(config) {
-  const allowedKeys = new Set(['$schema', 'rewrites'])
+  const allowedKeys = new Set(['$schema', 'redirects', 'rewrites'])
   const extraKeys = Object.keys(config).filter((key) => !allowedKeys.has(key))
   if (extraKeys.length > 0) throw new Error(`vercel.json에 검토하지 않은 키가 있음: ${extraKeys.join(', ')}`)
   if (!Array.isArray(config.rewrites) || config.rewrites.length !== 1) {
@@ -73,3 +73,11 @@ export const MUST_NOT_FALLBACK = [
   '/robots.txt',
   '/index.js',
 ]
+
+/** vercel.json의 호스트 넘김(SCRUM-88) 규칙. 정확히 한 개이며 host 조건 외의 조건은 두지 않는다. */
+export function hostRedirectRule(config) {
+  if (!Array.isArray(config.redirects) || config.redirects.length !== 1) {
+    throw new Error('vercel.json redirects는 호스트 넘김 한 개만 둔다')
+  }
+  return config.redirects[0]
+}
