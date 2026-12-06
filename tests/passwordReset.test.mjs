@@ -30,15 +30,24 @@ const network = () => new ApiError({ kind: 'network' })
 
 describe('설정 VITE_PASSWORD_RESET', () => {
   for (const [value, expected] of [
-    [undefined, false],
-    ['', false],
+    // 기본(설정 없음·빈 값)은 켜짐. 명시적으로 false일 때만 꺼짐
+    [undefined, true],
+    [null, true],
+    ['', true],
+    ['   ', true],
     ['false', false],
-    ['1', false],
-    ['yes', false],
-    ['on', false],
+    [' False ', false],
+    ['FALSE', false],
     ['true', true],
     [' TRUE ', true],
     ['True', true],
+    // 그 밖의 값은 모두 켜짐
+    ['1', true],
+    ['0', true],
+    ['yes', true],
+    ['on', true],
+    ['off', true],
+    ['fals', true],
   ]) {
     it(`${JSON.stringify(value)} → ${expected}`, () => assert.equal(parsePasswordResetEnabled(value), expected))
   }
@@ -47,7 +56,7 @@ describe('설정 VITE_PASSWORD_RESET', () => {
 describe('설정 문서는 판정과 같다(#8)', () => {
   // 판정은 VITE_OAUTH_PROVIDERS 등 다른 설정의 관례(trim + 소문자)를 따른다. 문서가 "정확히"라고 하면 다르다.
   const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
-  it('README·.env.example·env.js는 대소문자·앞뒤 공백 무시를 말하고 "정확히 true"라고 하지 않는다', () => {
+  it('README·.env.example·env.js는 기본 켜짐과 `false`로 끄는 방법을 말하고 "정확히 true"라고 하지 않는다', () => {
     for (const path of ['README.md', '.env.example', 'src/config/env.js']) {
       const text = read(path)
       assert.ok(text.includes('VITE_PASSWORD_RESET'), path)
@@ -55,19 +64,25 @@ describe('설정 문서는 판정과 같다(#8)', () => {
     }
     assert.match(read('.env.example'), /대소문자·앞뒤 공백은 무시/)
     assert.match(read('README.md'), /대소문자·앞뒤 공백은 무시/)
+    for (const path of ['README.md', '.env.example', 'src/config/env.js']) {
+      const text = read(path)
+      assert.match(text, /기본 켜짐/, path)
+      assert.match(text, /VITE_PASSWORD_RESET=false/, path)
+      assert.doesNotMatch(text, /VITE_PASSWORD_RESET=true|`true`일 때만 켜짐|true일 때만 (켜진다|등록)/, `${path}: 예전 기본(꺼짐) 설명이 남음`)
+    }
   })
-  it('D1 운영 BE의 메일 발송은 켜져 있다고 말한다(꺼져 있다·A-10이 503이라는 설명이 없다). 기본 꺼짐의 이유는 가입 문서 v1 문장이다', () => {
+  it('D1 운영 BE의 메일 발송은 켜져 있다고 말한다(꺼져 있다·A-10이 503이라는 설명이 없다). 가입 문서 v1 문장은 v2 개정 때 고친다고 말한다', () => {
     for (const path of ['README.md', '.env.example', 'src/config/env.js']) {
       const text = read(path)
       assert.doesNotMatch(text, /메일 발송이 꺼져 있|발송이 준비된 뒤|발송이 준비되고/, path)
       assert.match(text, /메일 발송은 켜져 있/, path)
       assert.match(text, /가입 문서 v1에 재설정 미제공 문장|재설정 기능은 현재 제공하지 않습니다/, path)
-      assert.match(text, /켜는 시점은 팀이 정(한다|합니다)/, path)
+      assert.match(text, /다음 문서 개정\(v2\) 때 고(친다|칩니다)/, path)
     }
   })
-  it('관례를 따른다: 공백·대소문자 변형도 켜짐, 그 밖의 값은 꺼짐(VITE_OAUTH_PROVIDERS와 같은 trim·소문자 처리)', () => {
-    assert.equal(parsePasswordResetEnabled('  tRuE	'), true)
-    for (const value of ['truee', 'true,', 'ture', '0', 'TRUE1', 'on']) assert.equal(parsePasswordResetEnabled(value), false, value)
+  it('관례를 따른다: 공백·대소문자 변형의 false는 꺼짐, 그 밖의 값(오타 포함)은 켜짐(다른 설정과 같은 trim·소문자 처리)', () => {
+    assert.equal(parsePasswordResetEnabled('  fAlSe	'), false)
+    for (const value of ['truee', 'true,', 'ture', '0', 'FALSE1', 'on', 'no']) assert.equal(parsePasswordResetEnabled(value), true, value)
   })
 })
 

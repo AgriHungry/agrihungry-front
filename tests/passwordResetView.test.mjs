@@ -93,19 +93,47 @@ async function renderSsr(vite, viewPath, url, status = 'anonymous') {
   }
 }
 
-describe('설정 꺼짐(기본): 링크 없음, 주소로 들어가도 화면 없음', () => {
-  for (const value of [undefined, '', 'false', '1', 'yes']) {
+describe('설정 기본 켜짐: 설정이 없거나 비어 있거나 false가 아니면 켜짐', () => {
+  // 빈 문자열은 "설정 없음"과 같다(Vite는 빈 값도 import.meta.env에 넣는다). 진짜 미설정은 아래에서 따로 확인한다.
+  for (const value of ['', 'true', '1', 'yes', 'ture']) {
+    it(`VITE_PASSWORD_RESET=${JSON.stringify(value)}: 링크가 보이고 라우트가 등록된다`, async () => {
+      const { html, resolved } = await withVite({ VITE_PASSWORD_RESET: value }, async (vite) => ({
+        html: await renderSsr(vite, LOGIN, '/login'),
+        resolved: await resolveWithRealRouter(vite, '/password-reset'),
+      }))
+      assert.ok(html.includes('비밀번호를 잊으셨나요?'))
+      assert.equal(resolved.name, 'password-reset')
+    })
+  }
+
+  it('설정 자체가 없어도(환경 변수 없음) 링크가 보이고 라우트가 등록된다', async () => {
+    const saved = process.env.VITE_PASSWORD_RESET
+    delete process.env.VITE_PASSWORD_RESET
+    try {
+      const { html, resolved } = await withVite({}, async (vite) => ({
+        html: await renderSsr(vite, LOGIN, '/login'),
+        resolved: await resolveWithRealRouter(vite, '/password-reset'),
+      }))
+      assert.ok(html.includes('비밀번호를 잊으셨나요?'))
+      assert.equal(resolved.name, 'password-reset')
+    } finally {
+      if (saved !== undefined) process.env.VITE_PASSWORD_RESET = saved
+    }
+  })
+})
+
+describe('설정 꺼짐: VITE_PASSWORD_RESET=false일 때만 링크 없음, 주소로 들어가도 화면 없음', () => {
+  for (const value of ['false', ' False ', 'FALSE']) {
     it(`VITE_PASSWORD_RESET=${JSON.stringify(value)}: 로그인 화면에 링크가 없다`, async () => {
-      const vars = value === undefined ? { VITE_PASSWORD_RESET: '' } : { VITE_PASSWORD_RESET: value }
-      const html = await withVite(vars, (vite) => renderSsr(vite, LOGIN, '/login'))
+      const html = await withVite({ VITE_PASSWORD_RESET: value }, (vite) => renderSsr(vite, LOGIN, '/login'))
       assert.ok(!html.includes('비밀번호를 잊으셨나요?'))
       assert.ok(!html.includes('password-reset'))
       assert.ok(html.includes('id="login-email"'), '로그인 폼은 그대로')
     })
   }
 
-  it('기본 설정에서 /password-reset은 라우터에 없어 "페이지를 찾을 수 없음"이다', async () => {
-    const resolved = await withVite({ VITE_PASSWORD_RESET: '' }, (vite) => resolveWithRealRouter(vite, '/password-reset'))
+  it('false 설정에서 /password-reset은 라우터에 없어 "페이지를 찾을 수 없음"이다', async () => {
+    const resolved = await withVite({ VITE_PASSWORD_RESET: 'false' }, (vite) => resolveWithRealRouter(vite, '/password-reset'))
     assert.equal(resolved.name, 'not-found')
   })
 })

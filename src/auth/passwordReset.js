@@ -28,9 +28,9 @@ export const RESEND_INTERVAL_SECONDS = 60
 export const DEFAULT_CODE_TTL_SECONDS = 300
 export const PASSWORD_RESET_DONE_FLASH = '비밀번호를 바꿨습니다. 새 비밀번호로 로그인해 주세요.'
 
-/** VITE_PASSWORD_RESET: 'true'일 때만 켜짐(다른 VITE_* 설정과 같이 대소문자·앞뒤 공백은 무시). 그 밖의 값은 모두 꺼짐. 기본은 꺼짐. */
+/** VITE_PASSWORD_RESET: 기본은 켜짐. 명시적으로 'false'일 때만 꺼짐(대소문자·앞뒤 공백은 무시). 없거나 빈 값·'true'·그 밖의 값(1·0·yes·오타)은 모두 켜짐. */
 export function parsePasswordResetEnabled(value) {
-  return String(value ?? '').trim().toLowerCase() === 'true'
+  return String(value ?? '').trim().toLowerCase() !== 'false'
 }
 
 /** 코드 입력 정리: 공백·하이픈은 지우고(메일에서 붙여 넣기), 숫자 6자리일 때만 통과 */

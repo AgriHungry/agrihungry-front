@@ -42,7 +42,7 @@ npm run dev                # http://localhost:5173
 | `VITE_PRICE_API` | 비어 있음(꺼짐) | `live`이면 홈·가격 화면이 실제 가격·관련 글 API(I-0~I-4, P-1)를 호출 (SCRUM-47). 개발 서버에서 `VITE_USE_MOCK=true`이면 mock이 우선 |
 | `VITE_NOTIFICATION_STREAM` | 비어 있음(켜짐) | 알림 SSE(N-5, SCRUM-74). `off`면 연결하지 않고 미읽음 수 폴링만. 개발 서버에서 `VITE_USE_MOCK=true`이면 연결하지 않음. [알림 SSE](docs/scrum74-notification-sse.md) |
 | `VITE_OAUTH_PROVIDERS` | 비어 있음(버튼 없음) | 로그인 화면의 소셜 로그인 버튼 (SCRUM-28). `google`, `naver`를 쉼표로. [소셜 로그인과 콜백](docs/scrum28-oauth-callback.md) |
-| `VITE_PASSWORD_RESET` | 비어 있음(꺼짐) | 비밀번호 찾기·재설정 화면(`/password-reset`, A-10~A-12)과 로그인 화면의 링크 (SCRUM-28). `true`일 때만 켜짐(다른 `VITE_*` 설정처럼 대소문자·앞뒤 공백은 무시하고, 그 밖의 값은 모두 꺼짐). **운영 BE의 메일 발송은 켜져 있습니다(2026-12-04부터). 기본 꺼짐인 이유는 가입 문서 v1에 재설정 미제공 문장이 있기 때문**이며, 켜는 시점은 팀이 정합니다. 아래 "비밀번호 찾기·재설정" |
+| `VITE_PASSWORD_RESET` | 비어 있음(켜짐) | 비밀번호 찾기·재설정 화면(`/password-reset`, A-10~A-12)과 로그인 화면의 링크 (SCRUM-28). **기본 켜짐**이고 `false`일 때만 꺼짐(대소문자·앞뒤 공백은 무시, `true`·`1`·`yes`·오타 등 그 밖의 값은 모두 켜짐). 운영 BE의 메일 발송은 켜져 있습니다(2026-12-04부터). 가입 문서 v1의 "재설정 기능은 현재 제공하지 않습니다" 문장은 다음 문서 개정(v2) 때 고칩니다. 아래 "비밀번호 찾기·재설정" |
 | `VITE_SIGNUP_EFFECTIVE_DATE` | 비어 있음(시행 전) | 가입 문서 v1을 공개 배포한 KST 날짜 (SCRUM-21). 잘못된 값·원문 작성일 이전은 빌드 실패 |
 | `VITE_SIGNUP_DOCUMENT_VERSION`, `VITE_SIGNUP_TERMS_URL`, `VITE_SIGNUP_PRIVACY_URL` | 비어 있음(꺼짐) | 가입 문서 버전 기록 연결 (SCRUM-21). 셋 다 설정해야 켜지고 일부·위험한 URL, 시행일이 없거나 시행일 전인 저장소 문서는 빌드 실패. BE 확인·설정 뒤에만 설정. [가입 문서 동의 연결](docs/signup-document-consent.md) |
 | `AGRIHUNGRY_DEV_API_PROXY_TARGET` | 비어 있음(꺼짐) | 개발 서버 전용 `/api` 프록시 대상 로컬 BE origin. `VITE_` 값이 아니라 번들에 들어가지 않음 (아래 "로컬 BE 연결") |
@@ -153,7 +153,7 @@ Vercel CLI 변환 라이브러리 `@vercel/routing-utils` 6.6.1이 이 `source`�
 | 기능군 | 경로 | 화면 |
 | --- | --- | --- |
 | A 가입/로그인 | `/login`, `/signup` | 로그인(A-4)·회원가입(A-1~A-3) 폼. 로그인 상태면 메뉴에 `로그아웃`(A-6) |
-| A 가입/로그인 | `/password-reset` | 비밀번호 찾기·재설정(A-10~A-12). `VITE_PASSWORD_RESET=true`일 때만 등록되고 꺼져 있으면 404 화면 |
+| A 가입/로그인 | `/password-reset` | 비밀번호 찾기·재설정(A-10~A-12). 기본으로 등록되고 `VITE_PASSWORD_RESET=false`이면 등록되지 않아 404 화면 |
 | A 가입/로그인 | `/auth/oauth/callback` | 소셜 로그인 콜백 (A-8 도착, [소셜 로그인과 콜백](docs/scrum28-oauth-callback.md)) |
 | B 홈/가격 | `/`, `/prices` | B1 홈·B2 가격 (아래 "홈·가격 화면" 참고) |
 | C 게시판 | `/board`, `/board/posts/:postId`, `/board/new`, `/board/posts/:postId/edit` | 목록(P-1)·상세(P-2)·작성(P-4)·수정(P-5)·삭제(P-6). mock on이면 개발 mock, 그 외 실제 BE (아래 "게시판 화면" 참고) |
@@ -524,8 +524,8 @@ API 명세 v2 §1(A-1~A-6)과 "FE 재발급 기준안"을 구현했습니다. �
 
 ### 비밀번호 찾기·재설정 (A-10~A-12, SCRUM-28) — `/password-reset`, 기본 꺼짐
 
-**설정:** `VITE_PASSWORD_RESET=true`(`.env.example` 참고, `true`만 켜짐: 대소문자·앞뒤 공백은 무시하고 그 밖의 값은 모두 꺼짐, 빌드 때 정해짐). 꺼져 있으면 로그인 화면에 링크가 없고 `/password-reset`은 라우터에 등록되지 않아 "페이지를 찾을 수 없습니다" 화면이 나옵니다.
-**운영 BE의 메일 발송은 켜져 있습니다(2026-12-04부터). 기본 꺼짐으로 두는 이유는 가입 문서 v1의 "재설정(이메일 발송) 기능은 현재 제공하지 않습니다" 문장(`src/legal/*`, 바꾸지 않음) 때문이며, 켜는 시점은 팀이 정합니다.** 발송 수단이 꺼진 환경(BE `PASSWORD_RESET_MAIL_ENABLED=false`)에서는 A-10이 503 `PASSWORD_RESET_UNAVAILABLE`이고, 화면은 그 오류를 그대로 안내합니다.
+**설정:** 기본 켜짐. 끄려면 `VITE_PASSWORD_RESET=false`(`.env.example` 참고, 명시적으로 `false`일 때만 꺼짐: 대소문자·앞뒤 공백은 무시하고, 설정이 없거나 비어 있거나 `true`·`1`·`yes`·오타 등 그 밖의 값은 모두 켜짐, 빌드 때 정해짐). 꺼져 있으면 로그인 화면에 링크가 없고 `/password-reset`은 라우터에 등록되지 않아 "페이지를 찾을 수 없습니다" 화면이 나옵니다.
+**운영 BE의 메일 발송은 켜져 있습니다(2026-12-04부터). 2026-12-06에 개발 단계라는 이유로 기본을 켜짐으로 바꿨습니다. 가입 문서 v1의 "재설정(이메일 발송) 기능은 현재 제공하지 않습니다" 문장(`src/legal/*`)은 이번에 바꾸지 않았고, 다음 문서 개정(v2) 때 고칩니다.** 발송 수단이 꺼진 환경(BE `PASSWORD_RESET_MAIL_ENABLED=false`)에서는 A-10이 503 `PASSWORD_RESET_UNAVAILABLE`이고, 화면은 그 오류를 그대로 안내합니다.
 (꺼짐 빌드에도 화면 코드 조각은 번들에 있으나 어디에서도 연결되지 않습니다.)
 
 흐름(한 화면, 단계마다 제목·첫 입력으로 포커스 이동, 안내는 `role="status"`, 오류는 `role="alert"`+`aria-describedby`):
@@ -562,8 +562,8 @@ BE 계약과 지시서의 차이(BE 코드를 따름): (1) "실패 횟수 초과
 
 **개발 mock**(`VITE_USE_MOCK=true`): 인증 mock이 A-10~A-12를 처리합니다. 계정이 있는 이메일(`mock-farmer@example.test` 등)의 인증 코드는 항상 `123456`이고(실제 메일 없음), 없는 이메일은 같은 202를 받지만 어떤 코드도 맞지 않습니다(BE와 같음).
 틀린 코드 5번 → 횟수 초과, 같은 이메일을 60초 안에 다시 보내면 429(`Retry-After`). `/dev/auth`의 버튼: 다음 코드 요청 503(발송 불가)·429(30초), 다음 코드 확인 만료, 다음 재설정 토큰 무효·503(토큰 소비 전)·503(토큰 소비 후, 같은 토큰은 토큰 무효)·결과 불명(미반영/반영됨).
-화면은 `VITE_PASSWORD_RESET=true VITE_USE_MOCK=true npm run dev`(PowerShell: `$env:VITE_PASSWORD_RESET='true'; $env:VITE_USE_MOCK='true'; npm.cmd run dev`)로 확인합니다. mock은 `src/` 밖에 있어 번들에 들어가지 않습니다(`check:build`가 조작 이름·mock 오류 본문을 검사).
-테스트: `tests/passwordReset.test.mjs`(흐름·오류 문구·실제 mock 연동), `tests/passwordResetView.test.mjs`(설정 꺼짐·켜짐, 라우트 등록, 화면 마운트 동작).
+화면은 `VITE_USE_MOCK=true npm run dev`(PowerShell: `$env:VITE_USE_MOCK='true'; npm.cmd run dev`)로 확인합니다(기본 켜짐이라 재설정 설정은 필요 없습니다). mock은 `src/` 밖에 있어 번들에 들어가지 않습니다(`check:build`가 조작 이름·mock 오류 본문을 검사).
+테스트: `tests/passwordReset.test.mjs`(흐름·오류 문구·실제 mock 연동), `tests/passwordResetView.test.mjs`(설정 기본 켜짐·`false`일 때만 꺼짐, 라우트 등록, 화면 마운트 동작).
 
 ### 회원 탈퇴 (M-6, SCRUM-89) — `/profile/withdrawal`
 

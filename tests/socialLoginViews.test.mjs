@@ -48,7 +48,7 @@ async function withVite(vars, run) {
     ])
     const render = async (viewPath, url) => {
       const { default: View } = await vite.ssrLoadModule(viewPath)
-      const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:p(.*)*', component: { render: () => null } }] })
+      const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/password-reset', name: 'password-reset', component: { render: () => null } }, { path: '/:p(.*)*', component: { render: () => null } }] })
       const app = createSSRApp(View)
       const pinia = createPinia()
       app.use(pinia).use(router)
