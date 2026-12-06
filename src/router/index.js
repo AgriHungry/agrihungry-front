@@ -35,6 +35,17 @@ const routes = [
     component: () => import('@/views/auth/SignupView.vue'),
     meta: { title: '회원가입', group: 'A', guestOnly: true },
   },
+  // SCRUM-28: 비밀번호 찾기·재설정(A-10~A-12). VITE_PASSWORD_RESET=true일 때만 등록한다: 꺼져 있으면 이 주소는 "페이지를 찾을 수 없음"이다.
+  ...(env.passwordReset
+    ? [
+        {
+          path: '/password-reset',
+          name: 'password-reset',
+          component: () => import('@/views/auth/PasswordResetView.vue'),
+          meta: { title: '비밀번호 찾기', group: 'A', guestOnly: true },
+        },
+      ]
+    : []),
   // SCRUM-21: 가입 문서 v1 (로그인 불필요). 버전마다 경로를 새로 만들고 시행한 원문은 바꾸지 않는다.
   // 시행 전에도 이 경로로 누구나 열 수 있다. 가입 화면은 설정 전에는 연결하지 않는다 (docs/signup-document-consent.md).
   {

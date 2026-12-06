@@ -4,6 +4,7 @@
  */
 /* global __AGRIHUNGRY_DEV_SERVER__, __AGRIHUNGRY_BUILD_DATE__ */
 import { resolveSignupDocuments } from '../auth/signupDocuments.js'
+import { parsePasswordResetEnabled } from '../auth/passwordReset.js'
 import { parseOAuthProviders } from '../auth/socialLogin.js'
 import { scheduleBundle } from '../legal/signupDocumentBundle.js'
 
@@ -51,6 +52,12 @@ export const env = Object.freeze({
   signupBundle: scheduleBundle(signupDocumentSettings, undefined, __AGRIHUNGRY_BUILD_DATE__),
   /** 로그인 화면에 보일 소셜 로그인 버튼 (SCRUM-28). VITE_OAUTH_PROVIDERS의 google·naver만, 기본은 없음. */
   oauthProviders: parseOAuthProviders(import.meta.env.VITE_OAUTH_PROVIDERS),
+  /**
+   * 비밀번호 찾기·재설정 화면 (SCRUM-28, A-10~A-12). 기본 켜짐. VITE_PASSWORD_RESET=false일 때만 꺼짐(대소문자·앞뒤 공백은 무시). 없거나 빈 값·true·그 밖의 값(1·yes·오타)은 모두 켜짐.
+   * 꺼져 있으면 로그인 화면에 링크가 없고 /password-reset은 라우터에 등록되지 않아 "페이지를 찾을 수 없음"이다.
+   * 운영 BE의 메일 발송은 켜져 있다. 가입 문서 v1에는 "재설정 기능은 현재 제공하지 않습니다" 문장이 남아 있으며, 이 문장은 다음 문서 개정(v2) 때 고친다.
+   */
+  passwordReset: parsePasswordResetEnabled(import.meta.env.VITE_PASSWORD_RESET),
   /** 개발 서버 여부. 빌드 결과물에서는 항상 false */
   isDevServer: IS_DEV_SERVER,
   mode: import.meta.env.MODE,

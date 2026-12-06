@@ -814,6 +814,16 @@ sup {
   font-weight: 700;
   text-decoration: none;
 }
+/* 이동 줄이 연달아 오면(로그인: 비밀번호 찾기 → 가입) 구분선은 맨 위에 한 번만 긋는다 */
+.auth-page .form-footer + .form-footer {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+/* 입력한 이메일 같은 긴 값이 좁은 화면에서 밖으로 넘치지 않게 한다 */
+.auth-page .muted {
+  overflow-wrap: anywhere;
+}
 /* 아래쪽 이동 줄: "처음 오셨나요?"처럼 글 + 단독 링크를 한 줄에 */
 .auth-page .form-footer,
 .legal-page .form-footer {

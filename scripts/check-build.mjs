@@ -55,6 +55,10 @@ const forbidden = [
   { pattern: '/dev/auth', reason: '개발 인증 세션 화면 경로가 번들에 포함됨' },
   { pattern: 'mock-farmer@example.test', reason: '개발 mock 가짜 계정이 번들에 포함됨' },
   { pattern: 'agrihungry_mock_refresh', reason: '개발 mock refresh 쿠키 이름이 번들에 포함됨' },
+  // SCRUM-28 개발 전용 비밀번호 재설정 mock(A-10~A-12): 조작 이름·mock 오류 본문·가짜 인증 코드 상수
+  { pattern: 'pwreset-unavailable', reason: '개발 비밀번호 재설정 mock 조작 이름이 번들에 포함됨' },
+  { pattern: 'mock-internal: reset', reason: '개발 비밀번호 재설정 mock 오류 본문이 번들에 포함됨' },
+  { pattern: 'MOCK_RESET_CODE', reason: '개발 비밀번호 재설정 mock 코드 상수가 번들에 포함됨' },
   // SCRUM-50 개발 전용 알림 mock (개발 서버 미들웨어·조작 경로·두 번째 가짜 계정)
   { pattern: 'AGRIHUNGRY_DEV_MOCK_NOTIFICATIONS', reason: '개발 알림 mock 서버가 번들에 포함됨' },
   { pattern: '/__mock-notifications', reason: '개발 알림 mock 조작 경로가 번들에 포함됨' },
