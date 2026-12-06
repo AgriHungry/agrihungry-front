@@ -6,6 +6,7 @@ import { useAuthStore } from '@/stores/auth'
 import LoadingState from '@/components/common/LoadingState.vue'
 import SessionNotice from '@/components/common/SessionNotice.vue'
 import { guardWaiting } from '@/router/guardStatus'
+import { hasPendingResult, hasUnsavedInput } from '@/router/unsavedInput'
 import NotificationBell from '@/components/notifications/NotificationBell.vue'
 
 const DevFooter = __AGRIHUNGRY_DEV_SERVER__ ? defineAsyncComponent(() => import('@/components/dev/DevFooter.vue')) : null
@@ -44,9 +45,12 @@ function navCurrent(item) {
 const guestItems = computed(() => (auth.status === 'authenticated' ? [] : guestNavItems))
 
 // 로그아웃 성공 시 버튼이 사라지므로 포커스를 본문으로 옮긴다 (안내는 SessionNotice가 알린다).
+// 로그인이 필요한 화면에서는 가드가 로그인 화면으로 옮기고, 아래 afterEach가 포커스와 이동 안내를 맡는다(여기서는 옮기지 않는다).
+// 작성 중인 입력·결과 처리 중이라 가드가 옮기지 않는 경우는 그 화면에 머무르므로 여기서 포커스를 옮긴다.
 async function onLogout() {
+  const leaving = route.meta.requiresAuth === true && !hasUnsavedInput() && !hasPendingResult()
   const result = await auth.logout().catch(() => null)
-  if (result?.ok) {
+  if (result?.ok && !leaving) {
     await nextTick()
     mainRef.value?.focus()
   }

@@ -115,8 +115,13 @@ describe('shouldLeaveOnSessionEnd: 보호된 화면에 있던 중 세션이 끝�
       assert.equal(shouldLeaveOnSessionEnd(authed, ended(notice), route), true, JSON.stringify(notice))
     }
   })
-  it('직접 로그아웃·탈퇴·이 탭 정보 지우기는 머문다', () => {
-    for (const kind of ['logged-out', 'withdrawn', 'local-cleared']) assert.equal(shouldLeaveOnSessionEnd(authed, ended({ kind }), route), false, kind)
+  it('SCRUM-91: 보호된 화면에서 직접 로그아웃하면 로그인으로(다른 탭과 같게)', () => {
+    assert.equal(shouldLeaveOnSessionEnd(authed, ended({ kind: 'logged-out' }), route), true)
+    // 로그인이 필요 없는 화면에서는 머문다
+    assert.equal(shouldLeaveOnSessionEnd(authed, ended({ kind: 'logged-out' }), { meta: {}, fullPath: '/prices' }), false)
+  })
+  it('탈퇴·이 탭 정보 지우기는 머문다', () => {
+    for (const kind of ['withdrawn', 'local-cleared']) assert.equal(shouldLeaveOnSessionEnd(authed, ended({ kind }), route), false, kind)
   })
   it('이 탭의 비밀번호 변경 뒤 재로그인은 비밀번호 화면이 보낸다(가드는 옮기지 않는다)', () => {
     assert.equal(shouldLeaveOnSessionEnd(authed, ended({ kind: 'reauth-required', cause: 'password-changed' }), route), false)
