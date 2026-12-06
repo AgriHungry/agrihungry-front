@@ -77,6 +77,16 @@ export function parseProblem(text, contentType) {
   }
 }
 
+/** Retry-After(초 정수 또는 HTTP 날짜)를 남은 초로 바꾼다. 없거나 해석할 수 없으면 null */
+export function parseRetryAfter(value, nowMs = Date.now()) {
+  if (typeof value !== 'string' || !value.trim()) return null
+  const text = value.trim()
+  if (/^\d{1,9}$/.test(text)) return Number(text)
+  if (!/^[A-Za-z]{3},/.test(text)) return null
+  const at = Date.parse(text)
+  return Number.isNaN(at) ? null : Math.max(0, Math.ceil((at - nowMs) / 1000))
+}
+
 /**
  * 표준 HeadersInit(Headers·[key,value][]·객체)을 대소문자 구분 없이 합친다.
  * 우선순위: 요청 headers > 클라이언트 기본 headers > 내장 Accept. source 사이에서 같은 이름은 덧붙이지 않고 덮어쓴다.
@@ -115,10 +125,12 @@ export function createHttpClient(options = {}) {
    * responseType 'blob'(SCRUM-35): 2xx 본문을 Blob으로 돌려준다(인증 이미지 미리보기 등). Accept는 호출자가 정하고,
    * 실패 응답은 JSON과 같은 규칙(problem+json → ApiError)으로 처리한다.
    * FormData·Blob 본문은 Content-Type을 붙이지 않는다. multipart 경계(boundary)는 fetch가 직접 정한다.
-   * @param {{ query?: object, body?: unknown, headers?: HeadersInit, signal?: AbortSignal, credentials?: RequestCredentials, responseType?: 'json' | 'blob' }} [init]
+   * withStatus true(SCRUM-89): 2xx(JSON·빈 본문)를 { status, data }로 감싸 돌려준다. 204와 "빈 본문의 200"을 구분해야 하는 호출자용이며,
+   * 지정하지 않으면 반환값은 그대로다(기존 호출부 무변경). blob 응답과 실패(ApiError)에는 영향이 없다.
+   * @param {{ query?: object, body?: unknown, headers?: HeadersInit, signal?: AbortSignal, credentials?: RequestCredentials, responseType?: 'json' | 'blob', withStatus?: boolean }} [init]
    */
   async function request(method, path, init = {}) {
-    const { query, body, headers, signal, credentials: reqCredentials, responseType = 'json' } = init
+    const { query, body, headers, signal, credentials: reqCredentials, responseType = 'json', withStatus = false } = init
     const url = buildUrl(baseUrl, path, query)
     const finalHeaders = mergeHeaders(defaultHeaders, headers)
 
@@ -174,17 +186,19 @@ export function createHttpClient(options = {}) {
         status: response.status,
         url,
         problem: problem !== null,
+        retryAfterSeconds: parseRetryAfter(response.headers.get('retry-after')),
         ...(problem ?? {}),
       })
     }
 
-    if (!text) return null
+    const done = (data) => (withStatus ? { status: response.status, data } : data)
+    if (!text) return done(null)
     // API는 JSON만 반환한다. 2xx인데 JSON이 아니면(SPA fallback HTML, 잘못된 기본 경로 등) 응답 오류로 본다.
     if (!isJsonContentType(contentType)) {
       throw new ApiError({ kind: 'parse', status: response.status, url })
     }
     try {
-      return JSON.parse(text)
+      return done(JSON.parse(text))
     } catch (error) {
       throw new ApiError({ kind: 'parse', status: response.status, url, cause: error })
     }
