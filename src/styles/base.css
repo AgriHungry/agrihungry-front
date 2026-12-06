@@ -38,7 +38,10 @@
   --touch-min: 52px;
   --font-size-base: 1.0625rem;
   --font-size-small: 0.875rem;
-  font-family: Pretendard, system-ui, -apple-system, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+  /* 공통 틀 (시안 v2: 모바일 ~767px, 태블릿 768px~, PC 1200px~) */
+  --container-max: 960px;
+  --tabbar-height: 72px; /* 하단 탭: 탭 56px + 위아래 여백 8px씩 */
+  font-family: 'Pretendard Variable', Pretendard, system-ui, -apple-system, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
   line-height: 1.6;
   color: var(--color-text);
   background: var(--color-bg);
@@ -76,6 +79,14 @@ a {
   color: var(--color-primary);
 }
 
+/* 양식 요소는 브라우저 기본값(버튼 약 13.3px)을 쓰지 않고 본문 글꼴·크기를 물려받는다: 14px 하한이 버튼·칩에도 지켜진다. */
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
 :focus-visible {
   outline: 3px solid var(--color-focus);
   outline-offset: 2px;
@@ -83,7 +94,7 @@ a {
 
 .container {
   width: 100%;
-  max-width: 960px;
+  max-width: var(--container-max);
   margin: 0 auto;
   padding: 0 16px;
 }
@@ -103,9 +114,12 @@ a {
 .skip-link {
   position: absolute;
   left: 8px;
-  top: -48px;
-  z-index: 10;
-  padding: 8px 12px;
+  top: -64px;
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-min);
+  padding: 8px 16px;
   background: var(--color-primary);
   color: var(--color-primary-contrast);
   border-radius: var(--radius);
@@ -114,27 +128,39 @@ a {
   top: 8px;
 }
 
-/* header / nav */
+/* header / nav
+ * 같은 <nav class="main-nav"> 하나를 767px 이하에서는 화면 아래 고정 탭, 768px 이상에서는 상단 한 줄 메뉴로 보인다. */
 .app-header {
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-border);
 }
 .header-inner {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 8px 24px;
-  padding-top: 12px;
-  padding-bottom: 12px;
+  gap: 8px 16px;
+  padding-top: 4px;
+  padding-bottom: 4px;
 }
 .brand {
+  flex: none;
   font-weight: 700;
   font-size: 1.125rem;
   text-decoration: none;
+  white-space: nowrap;
+}
+.brand-sub {
+  margin-left: 8px;
+  font-size: var(--font-size-small);
+  font-weight: 500;
+  color: var(--color-muted);
+}
+.account-nav {
+  margin-left: auto;
+  min-width: 0;
 }
 .nav-list {
   display: flex;
-  flex-wrap: wrap;
   gap: 4px;
   margin: 0;
   padding: 0;
@@ -148,6 +174,7 @@ a {
   border-radius: var(--radius);
   color: var(--color-text);
   text-decoration: none;
+  white-space: nowrap;
 }
 .nav-link:hover {
   background: var(--color-primary-tint);
@@ -160,6 +187,90 @@ a {
 .nav-link--dev {
   color: var(--color-dev);
   border: 1px dashed var(--color-dev);
+}
+.nav-icon {
+  flex: none;
+}
+
+/* 767px 이하: 주요 메뉴는 화면 아래에 고정된 탭. 본문이 가려지지 않게 #app에 같은 높이의 아래 여백을 둔다. */
+@media (max-width: 767px) {
+  #app {
+    padding-bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom, 0px));
+  }
+  .account-nav .nav-link {
+    padding: 8px 10px;
+  }
+  .main-nav {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 20;
+    padding: 8px calc(8px + env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px))
+      calc(8px + env(safe-area-inset-left, 0px));
+    background: var(--color-surface);
+    border-top: 1px solid var(--color-border);
+    border-radius: var(--radius-card) var(--radius-card) 0 0;
+    box-shadow: 0 -4px 18px rgba(26, 33, 30, 0.05);
+  }
+  .main-nav .nav-list {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .main-nav .nav-link {
+    position: relative;
+    flex-direction: column;
+    gap: 2px;
+    width: 100%;
+    min-height: 56px;
+    padding: 4px 2px;
+    font-size: var(--font-size-small);
+    font-weight: 700;
+    color: var(--color-text-sub);
+    line-height: 1.2;
+  }
+  /* 현재 위치: 색 바탕 + 굵은 글자 + 위쪽 막대(색만으로 구분하지 않는다). aria-current는 RouterLink가 붙인다. */
+  .main-nav .nav-link.is-active {
+    background: var(--color-primary-tint);
+    color: var(--color-primary-dark);
+    font-weight: 800;
+    box-shadow: inset 0 3px 0 var(--color-primary);
+  }
+  .bell-badge {
+    position: absolute;
+    top: 2px;
+    right: 50%;
+    margin-right: -26px;
+  }
+}
+
+/* 768px 이상: 상단 한 줄 메뉴(아이콘 없이 글자). 기본 컨테이너 960px, 1200px 이상은 시안 PC 폭(max-w-6xl 1152px). */
+@media (min-width: 768px) {
+  .header-inner {
+    gap: 8px 12px;
+  }
+  .main-nav {
+    min-width: 0;
+  }
+  .main-nav .nav-icon {
+    display: none;
+  }
+  .main-nav .nav-link {
+    padding: 8px 10px;
+    font-size: 1rem;
+  }
+}
+@media (min-width: 1200px) {
+  :root {
+    --container-max: 1152px;
+  }
+  .header-inner {
+    gap: 8px 24px;
+  }
+  .main-nav .nav-link {
+    padding: 8px 16px;
+    min-width: 76px;
+  }
 }
 
 /* main / footer */
@@ -350,6 +461,14 @@ a {
   text-align: right;
 }
 
+/* 작은 글씨 하한: <small>·<sub>·<sup>의 기본값(상위 글자의 약 83%)은 이미 14px인 부모 안에서 11.7px로 내려간다.
+ * 어느 곳에서도 14px(--font-size-small) 아래로 내려가지 않게 고정한다. */
+small,
+sub,
+sup {
+  font-size: var(--font-size-small);
+}
+
 /* dev / list helpers (임시) */
 .muted {
   color: var(--color-muted);
@@ -378,6 +497,7 @@ a {
   gap: 6px;
 }
 .input {
+  max-width: 100%;
   padding: 12px 14px;
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius);
@@ -622,6 +742,12 @@ a {
   width: 100%;
   background: var(--color-surface);
 }
+/* 좁은 폭(모바일 ~767px)에서는 지역·품목 상자를 세로로 쌓아 각각 한 줄 폭을 쓰게 한다(글자 잘림 방지). */
+@media (max-width: 767px) {
+  .price-controls .field {
+    flex-basis: 100%;
+  }
+}
 .price-note {
   margin: 0;
   font-size: var(--font-size-small);
@@ -817,18 +943,16 @@ a {
   font-weight: 600;
 }
 
-/* 헤더 종 아이콘 (SCRUM-50 / E1) */
+/* 주요 메뉴의 알림 항목 (SCRUM-50 / E1) */
 .bell-link {
   position: relative;
-  display: inline-flex;
-  align-items: center;
   gap: 4px;
 }
 .bell-icon {
   flex: none;
 }
 .bell-badge {
-  min-width: 20px;
+  min-width: 22px;
   padding: 0 6px;
   border-radius: 999px;
   background: var(--color-up-btn);
@@ -1088,14 +1212,9 @@ input:not([type='checkbox']):not([type='radio']),
   flex: none;
 }
 
-/* 좁은 화면이거나 주 입력이 터치일 때만: 헤더는 위아래 여백을 줄여, 터치 영역이 커져도 세로 공간(첫 화면)을 더 쓰지 않게 한다 (SCRUM-76).
+/* 좁은 화면이거나 주 입력이 터치일 때만: 누르는 요소 최소 폭 확보.
  * iOS Safari는 글자가 16px보다 작은 입력에 초점이 가면 화면을 확대한다. 게시판 필터는 라벨의 작은 글씨를 물려받으므로 입력만 16px로 되돌린다. */
 @media (max-width: 640px), (pointer: coarse) {
-  .header-inner {
-    gap: 0 16px;
-    padding-top: 4px;
-    padding-bottom: 4px;
-  }
   .nav-link {
     min-width: var(--touch-min);
   }
