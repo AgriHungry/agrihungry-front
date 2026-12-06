@@ -1,14 +1,14 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
-import { useAuthState } from '@/auth/appSession'
+import { useAuthStore } from '@/stores/auth'
 import { isLoginUnconfirmed } from '@/auth/session'
 import LoginUnconfirmedState from '@/components/common/LoginUnconfirmedState.vue'
 import AsyncContent from '@/components/common/AsyncContent.vue'
 import LoadingState from '@/components/common/LoadingState.vue'
 import ApiErrorState from '@/components/common/ApiErrorState.vue'
 import { describeApiError } from '@/api/errorPresentation'
-import { notificationStore as store } from '@/features/notifications/appNotifications'
+import { useNotificationStore } from '@/stores/notification'
 import {
   TYPE_LABELS,
   formatNotificationTime,
@@ -20,27 +20,28 @@ import {
  * 실시간 신호(N-5 SSE)는 연결하지 않는다. 화면 진입·읽음 처리 때 N-1·N-2를 다시 조회한다.
  */
 const router = useRouter()
-const auth = useAuthState()
+const auth = useAuthStore()
+const store = useNotificationStore()
 
 onMounted(() => store.openList())
 onBeforeUnmount(() => store.closeList())
 
-const unreadCount = computed(() => store.unread.value.count)
-const readAllPending = computed(() => store.readAllState.value.status === 'pending')
+const unreadCount = computed(() => store.unread.count)
+const readAllPending = computed(() => store.readAllState.status === 'pending')
 const canReadAll = computed(
-  () => !readAllPending.value && (store.hasUnreadLoaded.value || (unreadCount.value ?? 0) > 0),
+  () => !readAllPending.value && (store.hasUnreadLoaded || (unreadCount.value ?? 0) > 0),
 )
 const moreErrorInfo = computed(() =>
-  store.moreStatus.value === 'error' && store.listError.value ? describeApiError(store.listError.value) : null,
+  store.moreStatus === 'error' && store.listError ? describeApiError(store.listError) : null,
 )
 
 const rows = computed(() =>
-  store.items.value.map((item) => ({
+  store.items.map((item) => ({
     item,
     link: resolveNotificationLink(item),
-    pending: store.pendingIds.value.has(item.notificationId),
+    pending: store.pendingIds.has(item.notificationId),
     // 읽음이 된 항목에는 이전 읽음 실패 안내를 보이지 않는다(없는 알림 안내는 유지).
-    error: ((err) => (err && item.read && err.kind !== 'gone' ? null : err))(store.itemErrors.value.get(item.notificationId) ?? null),
+    error: ((err) => (err && item.read && err.kind !== 'gone' ? null : err))(store.itemErrors.get(item.notificationId) ?? null),
   })),
 )
 
@@ -56,7 +57,7 @@ async function openTarget(row) {
     <div class="notifications-head">
       <h1 id="page-title" class="page-title">알림</h1>
       <button
-        v-if="auth.status === 'authenticated' && store.active.value"
+        v-if="auth.status === 'authenticated' && store.active"
         type="button"
         class="button button--secondary button--small"
         :disabled="!canReadAll"
@@ -68,7 +69,7 @@ async function openTarget(row) {
       </button>
     </div>
 
-    <p class="visually-hidden" role="status" aria-live="polite" data-testid="notification-feedback">{{ store.feedback.value }}</p>
+    <p class="visually-hidden" role="status" aria-live="polite" data-testid="notification-feedback">{{ store.feedback }}</p>
 
     <LoadingState v-if="auth.status === 'initializing'" message="로그인 상태를 확인하는 중입니다…" />
 
@@ -84,14 +85,14 @@ async function openTarget(row) {
       <p v-if="unreadCount !== null" class="page-description" data-testid="unread-summary">
         읽지 않은 알림 {{ unreadCount > 99 ? '99개 이상' : `${unreadCount}개` }}
       </p>
-      <p v-if="store.readAllState.value.status === 'error'" class="form-error" role="alert" data-testid="read-all-error">
-        모두 읽음 처리에 실패했습니다. {{ describeApiError(store.readAllState.value.error).message }}
+      <p v-if="store.readAllState.status === 'error'" class="form-error" role="alert" data-testid="read-all-error">
+        모두 읽음 처리에 실패했습니다. {{ describeApiError(store.readAllState.error).message }}
       </p>
 
       <AsyncContent
-        :status="store.listStatus.value"
+        :status="store.listStatus"
         :data="rows"
-        :error="store.listError.value"
+        :error="store.listError"
         loading-message="알림을 불러오는 중입니다…"
         empty-title="아직 알림이 없습니다"
         empty-description="팔로우·새 글·댓글·언급 알림이 여기에 표시됩니다."
@@ -144,15 +145,15 @@ async function openTarget(row) {
           </ul>
 
           <div class="notification-more">
-            <LoadingState v-if="store.moreStatus.value === 'loading'" message="알림을 더 불러오는 중입니다…" />
+            <LoadingState v-if="store.moreStatus === 'loading'" message="알림을 더 불러오는 중입니다…" />
             <ApiErrorState
               v-else-if="moreErrorInfo"
-              :error="store.listError.value"
+              :error="store.listError"
               data-testid="more-error"
               @retry="store.loadMore()"
             />
             <button
-              v-else-if="store.hasMore.value"
+              v-else-if="store.hasMore"
               type="button"
               class="button button--secondary"
               data-testid="load-more"

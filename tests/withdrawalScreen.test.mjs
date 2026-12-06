@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { after, afterEach, before, beforeEach, describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { createPinia, disposePinia } from 'pinia'
 import { createServer } from 'vite'
 import { MOCK_ACCOUNT } from '../mock-server/authMock.js'
 import { createBrowser, createChannelHub, createLockManager, createTab, flushChannelDeliveries, settleAuthHarness, startMockServer } from './helpers/authHarness.mjs'
@@ -20,7 +21,6 @@ const credentials = { email: MOCK_ACCOUNT.email, password: MOCK_ACCOUNT.password
 let server
 let vite
 let stub
-let notifications
 let renderPath
 
 before(async () => {
@@ -44,18 +44,16 @@ before(async () => {
       },
     ],
   })
-  const [View, Panel, stubModule, appNotifications, { createSSRApp, h }, { renderToString }, { createRouter, createMemoryHistory, RouterView }] =
+  const [View, Panel, stubModule, { createSSRApp, h }, { renderToString }, { createRouter, createMemoryHistory, RouterView }] =
     await Promise.all([
       vite.ssrLoadModule('/src/views/profile/WithdrawalView.vue'),
       vite.ssrLoadModule('/src/components/profile/WithdrawalPanel.vue'),
       vite.ssrLoadModule(stubPath),
-      vite.ssrLoadModule('/src/features/notifications/appNotifications.js'),
       import('vue'),
       import('vue/server-renderer'),
       import('vue-router'),
     ])
   stub = stubModule
-  notifications = appNotifications.notificationStore
   const empty = { render: () => null }
   const PanelHost = { render: () => h(Panel.default, { withdraw: async () => ({ ok: false, outcome: 'uncertain' }) }) }
   renderPath = async (path) => {
@@ -72,12 +70,17 @@ before(async () => {
     memory.push(path)
     await memory.isReady()
     const app = createSSRApp({ render: () => h(RouterView) })
-    app.use(memory)
-    return renderToString(app)
+    // SCRUM-90: 화면이 Pinia 저장소를 쓰므로 렌더링마다 새 pinia를 꽂고, 끝나면 해제한다.
+    const pinia = createPinia()
+    app.use(pinia).use(memory)
+    try {
+      return await renderToString(app)
+    } finally {
+      disposePinia(pinia)
+    }
   }
 })
 after(async () => {
-  notifications?.dispose()
   await vite?.close()
   await server?.close()
 })

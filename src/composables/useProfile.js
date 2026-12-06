@@ -57,6 +57,17 @@ export function useProfile(fetchProfile) {
     status.value = 'success'
   }
 
+  /** 값·오류·진행 중 요청을 모두 비우고 처음 상태(idle)로 돌린다. 이후에 도착하는 이전 응답은 버린다. */
+  function reset() {
+    requestId += 1
+    controller?.abort()
+    controller = null
+    profile.value = null
+    error.value = null
+    refreshError.value = null
+    status.value = 'idle'
+  }
+
   if (getCurrentScope()) {
     onScopeDispose(() => {
       requestId += 1
@@ -72,5 +83,6 @@ export function useProfile(fetchProfile) {
     load,
     refresh,
     replace,
+    reset,
   }
 }

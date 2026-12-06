@@ -1,7 +1,7 @@
 <script setup>
 import { nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
-import { useAuthState } from '@/auth/appSession'
+import { useAuthStore } from '@/stores/auth'
 import { createWithdrawalFlow, WITHDRAWAL_NOTES, WITHDRAWAL_TEXT } from '@/features/profile/withdrawal'
 
 /**
@@ -14,7 +14,7 @@ const props = defineProps({
   withdraw: { type: Function, required: true },
 })
 
-const auth = useAuthState()
+const auth = useAuthStore()
 const flow = createWithdrawalFlow({ withdraw: (input) => props.withdraw(input), state: reactive({}) })
 const state = flow.state
 const messageRef = ref(null)
@@ -28,7 +28,7 @@ onBeforeUnmount(() => flow.reset())
 // 세션이 끝나면(다른 탭의 로그아웃·탈퇴, 이 탭의 탈퇴 성공 포함) 동의와 비밀번호를 남기지 않는다.
 // 성공 중에도 실행되지만 무해하다: 부모가 곧 이 패널을 내리고, 요청 중 reset된 흐름은 늦은 결과로 상태를 바꾸지 않는다(flow의 epoch).
 watch(
-  () => auth.value.status,
+  () => auth.status,
   (status) => {
     if (status !== 'authenticated') flow.reset()
   },

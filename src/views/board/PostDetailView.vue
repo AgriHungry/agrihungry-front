@@ -5,7 +5,7 @@ import { isAbortError } from '@/api/ApiError'
 import ApiErrorState from '@/components/common/ApiErrorState.vue'
 import AsyncContent from '@/components/common/AsyncContent.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
-import { useAuthState } from '@/auth/appSession'
+import { useAuthStore } from '@/stores/auth'
 import { waitForAuthSettled } from '@/features/posts/authReady'
 import PostComments from '@/components/board/PostComments.vue'
 import { applyCommentCountDelta, createCountSync, mergeCommentCount } from '@/features/posts/commentEditing'
@@ -22,7 +22,7 @@ import { loadPostSource, setPostFlash, takePostFlash } from '@/features/posts/po
  */
 const route = useRoute()
 const router = useRouter()
-const auth = useAuthState()
+const auth = useAuthStore()
 
 const postId = computed(() => Number(route.params.postId))
 const listQuery = computed(() => pickListQuery(route.query))
@@ -43,7 +43,7 @@ const likes = createLikeController({
   getPost: () => post.value,
   setPost: (next) => (post.value = next),
 })
-const isAuthenticated = computed(() => auth.value.status === 'authenticated')
+const isAuthenticated = computed(() => auth.status === 'authenticated')
 
 async function load() {
   if (!source.value) return
@@ -142,7 +142,7 @@ async function syncCommentCount() {
 }
 onBeforeUnmount(() => countController?.abort())
 watch(
-  () => auth.value.status,
+  () => auth.status,
   (next, prev) => {
     if (prev !== 'initializing' && next !== 'initializing' && next !== prev) load()
   },

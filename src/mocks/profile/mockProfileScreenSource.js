@@ -4,6 +4,7 @@ import { createAuthFetch, readProblemCode } from '@/auth/authFetch'
 import { env } from '@/config/env'
 import { createProfileApi } from '@/features/profile/profileApi'
 import { createProfileScreenMockServer } from './profileScreenMockServer'
+import { sharedProfileImages } from './sharedProfileImages'
 
 /**
  * 개발 서버 + VITE_USE_MOCK=true 에서만 쓰는 프로필·팔로우 소스 (SCRUM-38).
@@ -30,7 +31,7 @@ export function createMockProfileScreenSource() {
     return { problem: code === 'AUTH_TOKEN_EXPIRED' ? 'AUTH_TOKEN_EXPIRED' : 'AUTH_UNAUTHORIZED' }
   }
 
-  const server = createProfileScreenMockServer({ basePath: env.apiBaseUrl, authenticate })
+  const server = createProfileScreenMockServer({ basePath: env.apiBaseUrl, authenticate, images: sharedProfileImages })
   const client = createHttpClient({
     baseUrl: env.apiBaseUrl,
     fetch: createAuthFetch({ session: authSession, fetch: server.fetch }),
@@ -39,6 +40,6 @@ export function createMockProfileScreenSource() {
     kind: 'mock',
     api: createProfileApi(client),
     notice:
-      '개발용 mock 프로필·팔로우입니다. 변경은 이 탭 메모리에만 남고, 게시판·프로필 이미지 mock과는 데이터를 공유하지 않습니다.',
+      '개발용 mock 프로필·팔로우입니다. 변경은 이 탭 메모리에만 남고, 프로필 이미지 mock과는 사진 상태를 공유하지만 게시판 mock과는 데이터를 공유하지 않습니다.',
   }
 }

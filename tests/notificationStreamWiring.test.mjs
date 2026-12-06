@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { createPinia, disposePinia, setActivePinia } from 'pinia'
 import { createServer } from 'vite'
 
 /**
@@ -39,10 +40,14 @@ async function requestedUrls(vars) {
         },
       ],
     })
-    const { notificationStore } = await vite.ssrLoadModule('/src/features/notifications/appNotifications.js')
+    // SCRUM-90: 알림 상태는 Pinia 저장소가 한 번 만든다(같은 연결 의존성 createAppNotificationDeps).
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const { useNotificationStore } = await vite.ssrLoadModule('/src/stores/notification.js')
+    useNotificationStore(pinia)
     const { calls } = await vite.ssrLoadModule('@/auth/appSession')
     const urls = [...calls]
-    notificationStore.dispose()
+    disposePinia(pinia)
     return urls
   } finally {
     await vite?.close()

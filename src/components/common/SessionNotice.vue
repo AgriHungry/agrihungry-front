@@ -1,19 +1,19 @@
 <script setup>
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
-import { authSession, useAuthState } from '@/auth/appSession'
+import { useAuthStore } from '@/stores/auth'
 import { describeSessionNotice } from '@/auth/sessionNoticeView'
 
 /** 세션 상태 안내. 문구는 sessionNoticeView.js. */
-const auth = useAuthState()
+const auth = useAuthStore()
 
-const view = computed(() => describeSessionNotice(auth.value.notice))
+const view = computed(() => describeSessionNotice(auth.notice))
 
-const busy = computed(() => auth.value.busy !== null)
+const busy = computed(() => auth.busy !== null)
 
 function onRetry() {
   // 결과는 세션 안내로 표시된다. 예기치 않은 거부가 처리되지 않은 Promise로 남지 않게 한다.
-  const action = auth.value.notice?.retry === 'logout' ? authSession.logout() : authSession.refresh()
+  const action = auth.notice?.retry === 'logout' ? auth.logout() : auth.refresh()
   action.catch(() => {})
 }
 </script>
@@ -26,11 +26,11 @@ function onRetry() {
         <button v-if="view.retry" type="button" class="button" :disabled="busy" @click="onRetry">
           {{ view.retry }}
         </button>
-        <button v-if="view.clearLocal" type="button" class="button button--secondary" :disabled="busy" @click="authSession.clearLocalSession()">
+        <button v-if="view.clearLocal" type="button" class="button button--secondary" :disabled="busy" @click="auth.clearLocalSession()">
           이 탭에서만 로그인 정보 지우기
         </button>
         <RouterLink v-if="view.login" to="/login" class="button button--secondary">로그인</RouterLink>
-        <button type="button" class="button button--secondary" @click="authSession.dismissNotice()">닫기</button>
+        <button type="button" class="button button--secondary" @click="auth.dismissNotice()">닫기</button>
       </div>
     </div>
   </div>

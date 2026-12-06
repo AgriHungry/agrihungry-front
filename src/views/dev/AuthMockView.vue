@@ -3,7 +3,8 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { apiClient } from '@/api/client'
 import { describeApiError } from '@/api/errorPresentation'
-import { authSession, useAuthState } from '@/auth/appSession'
+import { authSession } from '@/auth/appSession'
+import { useAuthStore } from '@/stores/auth'
 import { env } from '@/config/env'
 import DevNav from './DevNav.vue'
 
@@ -14,7 +15,13 @@ import DevNav from './DevNav.vue'
  * - 이 화면은 토큰·쿠키 값을 표시하지 않는다. "토큰 보유" 여부만 표시한다.
  */
 const CONTROL = '/__mock-auth'
-const auth = useAuthState()
+const auth = useAuthStore()
+// 개발 확인 화면만 세션 모듈을 직접 본다: 만료 예정 시각은 저장소(Pinia 상태)에 두지 않는 값이다.
+const expiresAt = ref(authSession.getState().expiresAt)
+const stopExpiresAt = authSession.subscribe((next) => {
+  expiresAt.value = next.expiresAt
+})
+onBeforeUnmount(stopExpiresAt)
 const mockState = ref(null)
 const results = reactive([])
 let seq = 0
@@ -83,7 +90,7 @@ function update(id, status, text) {
 }
 
 const expiresAtText = computed(() =>
-  auth.value.expiresAt ? new Date(auth.value.expiresAt).toLocaleTimeString('ko-KR') : '-',
+  expiresAt.value ? new Date(expiresAt.value).toLocaleTimeString('ko-KR') : '-',
 )
 
 onMounted(() => {

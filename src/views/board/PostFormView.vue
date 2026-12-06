@@ -8,7 +8,7 @@ import { createAttachmentManager } from '@/features/images/attachmentManager'
 import { IMAGE_MESSAGES } from '@/features/images/imageContract'
 import EmptyState from '@/components/common/EmptyState.vue'
 import LoadingState from '@/components/common/LoadingState.vue'
-import { useAuthState } from '@/auth/appSession'
+import { useAuthStore } from '@/stores/auth'
 import { registerUnsavedInput } from '@/router/unsavedInput'
 import { waitForAuthSettled } from '@/features/posts/authReady'
 import { hasUnsavedPostInput } from '@/features/posts/draftInput'
@@ -36,7 +36,7 @@ import { loadPostSource, setPostFlash } from '@/features/posts/postSource'
  */
 const route = useRoute()
 const router = useRouter()
-const auth = useAuthState()
+const auth = useAuthStore()
 
 const isEdit = computed(() => route.name === 'post-edit')
 const postId = computed(() => (isEdit.value ? Number(route.params.postId) : null))
@@ -59,11 +59,11 @@ const fieldErrors = reactive({})
 const submitError = shallowRef(null)
 const submitting = ref(false)
 
-const anonymous = computed(() => auth.value.status === 'anonymous')
+const anonymous = computed(() => auth.status === 'anonymous')
 // SCRUM-90: 쓰던 중(저장 요청 포함) 세션이 끝나면 폼과 입력을 그대로 두고 화면 안에 안내만 더한다. 다시 로그인하면(다른 탭 포함) 이어서 저장할 수 있다.
 const keepForm = ref(false)
 watch(
-  () => auth.value.status,
+  () => auth.status,
   (status) => {
     if (status === 'anonymous') keepForm.value = phase.value === 'ready' && hasUnsavedInput()
     else keepForm.value = false
@@ -138,7 +138,7 @@ async function loadOriginal() {
 
 // 비로그인으로 연 수정 화면에서 (다른 탭 등으로) 로그인되면 그때 수정 대상을 불러온다.
 watch(
-  () => auth.value.status,
+  () => auth.status,
   async (status) => {
     if (status !== 'authenticated' || !isEdit.value || original.value || phase.value !== 'ready') return
     phase.value = 'checking'
