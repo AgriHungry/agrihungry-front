@@ -8,6 +8,7 @@ import EmptyState from '@/components/common/EmptyState.vue'
 import { useAuthState } from '@/auth/appSession'
 import { waitForAuthSettled } from '@/features/posts/authReady'
 import PostComments from '@/components/board/PostComments.vue'
+import { applyCommentCountDelta } from '@/features/posts/commentEditing'
 import { CATEGORY_LABELS, formatPostDateTime, pickListQuery } from '@/features/posts/postContract'
 import { createLikeController, shareToDevice } from '@/features/posts/reactionActions'
 import { postShareUrl } from '@/features/posts/reactionContract'
@@ -17,7 +18,7 @@ import { loadPostSource, setPostFlash, takePostFlash } from '@/features/posts/po
  * C 게시글 상세 (P-2, 선택 인증). 이전 글 = 더 오래된 글, 다음 글 = 더 새로운 글 (없으면 비활성).
  * 목록 필터 query를 그대로 받아 목록 복귀·이전/다음 이동·수정 화면에 넘긴다.
  * 수정 링크는 isMine, 삭제 버튼은 canDelete일 때만 보인다. 최종 권한은 서버가 판단한다(403 AUTH_FORBIDDEN 표시).
- * SCRUM-35: 첨부 이미지(공개 /content 주소), 좋아요 P-7·P-8, 댓글 R-1~R-3(PostComments), 공유(주소 복사·기기 공유, BE API 없음).
+ * SCRUM-35: 첨부 이미지(공개 /content 주소), 좋아요 P-7·P-8, 댓글 R-1~R-4(PostComments), 공유(주소 복사·기기 공유, BE API 없음).
  */
 const route = useRoute()
 const router = useRouter()
@@ -111,9 +112,9 @@ async function shareWithDevice() {
   if (result === 'failed' && target.postId === postId.value) await copyShareLink()
 }
 
-/** 댓글 작성·삭제 뒤 글의 댓글 수를 맞춘다 */
+/** 댓글 작성(+1)·삭제(-1) 뒤 글의 댓글 수를 맞춘다. 댓글 제목의 수도 이 값을 그대로 쓴다. */
 function onCommentCount(delta) {
-  if (post.value) post.value = { ...post.value, commentCount: Math.max(0, post.value.commentCount + delta) }
+  post.value = applyCommentCountDelta(post.value, delta)
 }
 watch(
   () => auth.value.status,
@@ -295,6 +296,7 @@ async function onDelete() {
           :key="p.postId"
           :api="source.api"
           :post-id="p.postId"
+          :comment-count="p.commentCount"
           :authenticated="isAuthenticated"
           @count="onCommentCount"
         />
