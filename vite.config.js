@@ -71,6 +71,10 @@ export default defineConfig(({ command, mode, isPreview }) => {
       // 개발 서버의 합성 가격 시연 모드에서만 true. vite build 결과물에서는 항상 false라 합성 소스 모듈이 제거된다.
       __AGRIHUNGRY_DEV_SYNTHETIC_PRICE__: JSON.stringify(devSyntheticPrice),
     },
+    build: {
+      // 글꼴 조각(woff2)은 base64로 CSS에 끼워 넣지 않고 별도 파일로 둔다: 필요한 조각만 받는 방식을 지키려는 설정이다. 그 밖의 자산은 기본 규칙.
+      assetsInlineLimit: (file) => (file.endsWith('.woff2') ? false : undefined),
+    },
     resolve: {
       alias: {
         '@': fileURLToPath(new URL('./src', import.meta.url)),

@@ -51,7 +51,7 @@ mock 진입점(`/dev/mock-states`) 동작:
 
 | 실행 방식 | `VITE_USE_MOCK` | mock 진입점 |
 | --- | --- | --- |
-| `npm run dev` | `true` | 열림, 상단 메뉴에 `DEV 상태 확인` 표시 |
+| `npm run dev` | `true` | 열림, 하단 개발 진단 푸터에 `DEV 상태 확인` 링크 표시(메뉴 줄 밖) |
 | `npm run dev` | `false` 또는 미설정 | 404 화면 |
 | `npm run build` / `preview` | 값과 무관 | 404 화면, 코드 자체가 번들에서 제거됨 (`check:build`로 확인) |
 
@@ -588,3 +588,8 @@ refresh는 `HttpOnly; SameSite=Lax; Path=/api/v1/auth` mock 쿠키입니다. 이
 - SCRUM-23 남은 인수: 배포 HTTPS의 실패·다중 탭 경로, 팀 확인 항목 ([인증 인수 근거](docs/scrum23-auth-acceptance.md#남은-조건))
 - 소셜 가입(A-9)·이메일 확인, 비밀번호 재설정, 탈퇴 화면 (W14)
 - 기능군별 실제 API 목록 화면과 확정 디자인
+
+## 공통 틀과 웹 글꼴 (SCRUM-86 2단계)
+
+- 주요 메뉴(홈·가격·게시판·프로필·알림)는 `<nav aria-label="주요 메뉴">` 하나이며, 767px 이하에서는 화면 아래 고정 탭, 768px 이상에서는 상단 한 줄 메뉴로 보인다(CSS만 다르고 알림 컴포넌트는 한 번만 그린다). 1200px 이상은 컨테이너 1152px.
+- 웹 글꼴 Pretendard(OFL 1.1, npm `pretendard` 1.3.9 고정)의 dynamic subset(unicode-range, `font-display: swap`)을 빌드 결과물과 함께 배포한다(외부 CDN 없음). 라이선스 전문: `public/licenses/Pretendard-OFL.txt`.

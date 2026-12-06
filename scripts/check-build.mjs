@@ -73,6 +73,9 @@ const forbidden = [
   { pattern: 'AGRIHUNGRY_DEV_SYNTHETIC_PRICE', reason: '합성 가격 시연 설정 이름이 번들에 포함됨' },
   { pattern: 'SYNTHETIC', reason: '합성 가격 출처를 받는 코드가 번들에 포함됨' },
   { pattern: '합성 시험', reason: '합성 가격 시연 화면 문구가 번들에 포함됨' },
+  // SCRUM-86 개발 서버 전용 틀 항목(개발 상태 확인 링크·개발 진단 푸터)
+  { pattern: 'DEV 상태 확인', reason: '개발용 상태 확인 링크가 번들에 포함됨' },
+  { pattern: 'env-api-base', reason: '개발 진단 푸터가 번들에 포함됨' },
 ]
 for (const { pattern, reason } of forbidden) {
   if (bundle.includes(pattern)) failures.push(`${reason}: "${pattern}"`)

@@ -130,4 +130,45 @@ describe('build isolation', () => {
     assert.match(check.output, /\/dev\/api-cursor/)
     assert.match(check.output, /__mock-auth/)
   })
+
+  it('SCRUM-86: 개발용 틀 항목(DEV 상태 확인·개발 진단 푸터)은 빌드에 없고, 글꼴은 조각 파일로 함께 배포된다', () => {
+    const outDir = join(work, 'shell-build')
+    const build = run([viteBin, 'build', '--outDir', outDir, '--emptyOutDir', '--logLevel', 'error'], {
+      NODE_ENV: 'development',
+      VITE_USE_MOCK: 'true',
+    })
+    assert.equal(build.code, 0, build.output)
+    const assets = readdirSync(join(outDir, 'assets'))
+    const text = assets
+      .filter((f) => /\.(js|css)$/.test(f))
+      .map((f) => readFileSync(join(outDir, 'assets', f), 'utf8'))
+      .join(';')
+    for (const needle of ['DEV 상태 확인', 'env-api-base', 'env-mock', '/dev/mock-states']) {
+      assert.ok(!text.includes(needle), `빌드 결과물에 ${needle} 가 없어야 한다`)
+    }
+    // 글꼴: 글자 조각(unicode-range)별 woff2 파일로 나뉘어 있고, CSS에 base64로 끼워 넣지 않았으며 font-display: swap이다.
+    const fonts = assets.filter((f) => f.endsWith('.woff2'))
+    assert.ok(fonts.length >= 90, `글꼴 조각 파일 수: ${fonts.length}`)
+    const css = assets
+      .filter((f) => f.endsWith('.css'))
+      .map((f) => readFileSync(join(outDir, 'assets', f), 'utf8'))
+      .join(';')
+    assert.ok(!/data:font|data:application\/(font|x-font)/.test(css), '글꼴을 CSS에 인라인하지 않는다')
+    assert.ok(css.includes('unicode-range'), 'unicode-range로 나뉜 글꼴')
+    assert.ok(/font-display:\s*swap/.test(css), 'font-display: swap')
+    assert.ok(!/https?:\/\/[^"')]*\.(woff2?|ttf|otf)/i.test(css), '외부 주소의 글꼴을 쓰지 않는다')
+    const license = readFileSync(join(outDir, 'licenses', 'Pretendard-OFL.txt'), 'utf8')
+    assert.match(license, /SIL OPEN FONT LICENSE Version 1\.1/)
+  })
+
+  it('check:build는 개발용 틀 항목이 번들에 있으면 실패한다', () => {
+    const fake = join(work, 'shell-leaky-dist')
+    mkdirSync(join(fake, 'assets'), { recursive: true })
+    writeFileSync(join(fake, 'index.html'), '<!doctype html><script src="/assets/a.js"></script>')
+    writeFileSync(join(fake, 'assets', 'a.js'), 'const base="/api/v1";const a="DEV 상태 확인";const b="env-api-base";')
+    const check = run([checkBuild, '--dist', fake])
+    assert.equal(check.code, 1, check.output)
+    assert.match(check.output, /DEV 상태 확인/)
+    assert.match(check.output, /env-api-base/)
+  })
 })
