@@ -283,7 +283,7 @@ async function onSubmit() {
             :aria-invalid="fieldErrors.title ? 'true' : undefined"
             aria-describedby="post-title-count post-title-msg"
           />
-          <p id="post-title-count" class="field-hint" :class="{ 'field-message--error': titleCount > POST_TITLE_MAX }">
+          <p id="post-title-count" class="field-hint field-count" :class="{ 'field-message--error': titleCount > POST_TITLE_MAX }">
             {{ titleCount }} / {{ POST_TITLE_MAX }}자
           </p>
           <p id="post-title-msg" class="field-message field-message--error">{{ fieldErrors.title }}</p>
@@ -301,7 +301,7 @@ async function onSubmit() {
           ></textarea>
           <p
             id="post-content-count"
-            class="field-hint"
+            class="field-hint field-count"
             :class="{ 'field-message--error': contentCount > POST_CONTENT_MAX }"
           >
             {{ contentCount }} / {{ POST_CONTENT_MAX }}자 (줄바꿈은 1자)
@@ -317,9 +317,9 @@ async function onSubmit() {
         />
       </fieldset>
 
-      <div class="toolbar">
+      <div class="toolbar post-form__actions">
         <button class="button" type="submit" :disabled="submitting || attachments?.isBusy()">
-          {{ submitting ? '저장 중…' : isEdit ? '수정 저장' : '등록' }}
+          {{ submitting ? '저장 중…' : isEdit ? '수정 저장' : '등록하기' }}
         </button>
         <RouterLink class="button button--secondary" :to="cancelTo">취소</RouterLink>
       </div>

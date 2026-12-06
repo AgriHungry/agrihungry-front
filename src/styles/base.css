@@ -1401,40 +1401,15 @@ sup {
   text-align: center;
 }
 
-/* C 게시판 (SCRUM-31) */
+/* C 게시판 (SCRUM-31 → SCRUM-86 3단계 나: 시안 v2 C1~C5·E3)
+ * 이 블록의 규칙은 .board·.post-detail·.post-form 안으로 한정한다. 프로필 글 목록(ProfilePostList)도 .post-list·.post-card·.post-badge·.board-pager를 쓰므로
+ * 아래 맨 앞의 공통 규칙(.post-list, .post-list .post-card, .post-badge, .board-pager)은 그대로 두고 게시판 전용 모양만 덧씌운다. */
 .board,
 .post-detail,
 .post-form {
   display: grid;
   gap: 16px;
-}
-.board-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 8px;
-}
-.board-back {
-  margin: 0;
-}
-.board-filters {
-  display: grid;
-  gap: 12px;
-}
-.board-filters__row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 8px;
-}
-.board-filters__row label {
-  display: grid;
-  gap: 4px;
-  font-size: var(--font-size-small);
-}
-.board-filters__keyword {
-  flex: 1 1 200px;
+  min-width: 0;
 }
 .post-list {
   display: grid;
@@ -1455,55 +1430,512 @@ sup {
 .board-pager {
   justify-content: center;
 }
-.post-article {
+.post-textarea {
+  resize: vertical;
+}
+
+/* 위험한 동작(삭제) 버튼: 시안은 옅은 붉은 바탕 + 붉은 테두리(누르기 전), 꽉 찬 붉은 바탕(확인 단계) */
+.button--danger {
+  background: var(--color-error-bg);
+  border-color: var(--color-up-btn);
+  color: var(--color-error);
+}
+.button--danger-solid {
+  background: var(--color-up-btn);
+  border-color: var(--color-up-btn);
+  color: var(--color-primary-contrast);
+}
+
+/* 제목 줄: 제목 + 글쓰기 버튼 */
+.board-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.board-head .page-title {
+  margin: 0;
+  font-size: 1.5rem;
+  line-height: 1.3;
+}
+.board-write {
+  flex: none;
+  min-height: 54px;
+  padding: 12px 20px;
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  font-size: var(--font-size-base);
+  font-weight: 800;
+}
+.board-write::before {
+  content: '\270E\00a0';
+  content: '\270E\00a0' / '';
+}
+
+/* 검색·필터·목록: 모바일은 검색 → 카테고리 → 품목·정렬 → 목록 한 줄 흐름 */
+.board-layout {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+.board-search {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.board-search__keyword {
+  display: block;
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.board-search__keyword .input {
+  width: 100%;
+  min-height: 54px;
+  font-size: 1rem;
+}
+.board-search .input::placeholder {
+  color: var(--color-muted);
+  opacity: 1;
+}
+.board-search .button {
+  min-height: 54px;
+}
+.board-search__submit {
+  min-width: 78px;
+}
+.board-search__clear {
+  flex: 1 1 100%;
+}
+.board-side {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.board-side__block {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.board-side__title {
+  display: none;
+  margin: 0;
+  font-weight: 800;
+  color: var(--color-text-sub);
+}
+.board .board-categories {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+}
+.board .board-categories .chip {
+  padding: 8px 4px;
+  border-color: var(--color-border-strong);
+  border-radius: var(--radius);
+  font-weight: 800;
+  cursor: pointer;
+}
+.board .board-categories .chip.is-active {
+  border-color: var(--color-primary);
+}
+.board-selects {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  align-items: end;
+}
+.board-selects label {
+  display: grid;
+  gap: 4px;
+  font-size: 1rem;
+  font-weight: 700;
+}
+.board-selects .input {
+  width: 100%;
+  font-size: 1rem;
+}
+.board-selects .field-hint {
+  grid-column: 1 / -1;
+}
+.board-results {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.board-count {
+  margin: 0;
+  font-weight: 700;
+  color: var(--color-muted);
+}
+
+/* 글 카드: 카드 전체가 누르는 영역. 링크는 제목 하나이고, 제목의 ::after를 카드 크기로 늘려 카드 어디를 눌러도 같은 링크가 열린다. */
+.board .post-list {
+  gap: 12px;
+}
+.board .post-list .post-card {
+  position: relative;
+  gap: 8px;
+  padding: 16px;
+  border-radius: var(--radius-card);
+}
+.board .post-list .post-card:hover {
+  border-color: var(--color-dev);
+}
+.board .post-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 8px;
 }
-.post-article .page-title,
+.board .post-list .post-card__title {
+  display: flex;
+  align-items: center;
+  min-height: var(--touch-min);
+  font-size: 1.125rem;
+  font-weight: 800;
+  line-height: 1.4;
+  color: var(--color-text);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.board .post-list .post-card__title::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+/* 초점 표시는 링크(제목)가 아니라 카드 전체에 그린다. :has를 지원하지 않는 브라우저는 제목 둘레의 기본 표시를 그대로 쓴다. */
+@supports selector(:has(*)) {
+  .board .post-list .post-card:has(.post-card__title:focus-visible) {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+  .board .post-list .post-card__title:focus-visible {
+    outline: none;
+  }
+}
+.board .post-card__excerpt {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  line-height: 1.6;
+}
+.board .post-card__foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding-top: 4px;
+}
+.board .post-card__byline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  font-size: var(--font-size-small);
+  color: var(--color-muted);
+}
+.board .post-card__author {
+  font-weight: 800;
+  color: var(--color-text-sub);
+}
+.board .post-card__photo {
+  flex: none;
+  padding: 2px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-bg);
+  color: var(--color-text-sub);
+  font-size: var(--font-size-small);
+  font-weight: 700;
+}
+
+/* 카테고리·품목 배지 (목록과 상세 공통) */
+.post-card__badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+:is(.board, .post-detail) .post-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: var(--radius);
+  background: var(--color-sand);
+  color: var(--color-text-sub);
+  font-size: var(--font-size-small);
+  font-weight: 700;
+  line-height: 1.6;
+}
+:is(.board, .post-detail) .post-badge[data-category='PEST'] {
+  background: var(--color-error-bg);
+  color: var(--color-error);
+}
+:is(.board, .post-detail) .post-badge[data-category='CROP'] {
+  background: var(--color-primary-tint);
+  color: var(--color-primary-dark);
+}
+:is(.board, .post-detail) .post-badge--item {
+  border: 1px solid var(--color-cream-border);
+  background: var(--color-cream);
+  color: var(--color-dev);
+}
+.post-detail a.post-badge--item {
+  min-height: var(--touch-min);
+  padding: 8px 16px;
+  font-size: 1rem;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+/* 페이지 이동 */
+.board .board-pager {
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 0;
+}
+.board .board-pager .button {
+  min-width: 64px;
+  padding: 12px 14px;
+}
+.board .board-pager span {
+  min-width: 64px;
+  padding: 0 8px;
+  font-weight: 800;
+  text-align: center;
+}
+
+/* 글 상세·글 작성은 시안 PC 폭(max-w-4xl 896px)으로 가운데 맞춘다 */
+.board-back {
+  margin: 0;
+}
+.board-back a:not(.button) {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-min);
+  padding: 8px 16px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-weight: 800;
+  text-decoration: none;
+}
+.post-article {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
 .post-article p {
   margin: 0;
   overflow-wrap: anywhere;
 }
-.post-content {
-  padding-top: 12px;
-  border-top: 1px solid var(--color-border);
+.post-article__head {
+  display: grid;
+  gap: 12px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--color-border);
+}
+.post-article .page-title {
+  margin: 0;
+  font-size: 1.375rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.post-article__who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.post-article__byline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  min-width: 0;
+}
+.post-article__author {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-min);
+  font-weight: 800;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+a.post-article__author {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+.post-article__date {
+  font-size: var(--font-size-small);
+  color: var(--color-muted);
+}
+.post-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+.post-actions .button {
+  min-height: 54px;
+  font-weight: 800;
+}
+.post-article .post-content {
+  padding: 0;
+  border: 0;
+  font-size: var(--font-size-base);
+  line-height: 1.8;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-/* SCRUM-35 첨부 이미지·반응·댓글 (확정 디자인 전 최소 배치) */
+
+/* 삭제 확인 (시안 C5): 지금처럼 화면 안에서 묻는다(어두운 바탕 창은 쓰지 않는다). 취소가 먼저, 삭제하기가 뒤. */
+.post-confirm {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 2px solid var(--color-up-btn);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  text-align: center;
+}
+.post-confirm__title {
+  font-size: 1.25rem;
+  font-weight: 800;
+  line-height: 1.4;
+}
+.post-confirm__message {
+  color: var(--color-text-sub);
+}
+.post-confirm__buttons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.post-confirm__buttons .button {
+  min-height: 54px;
+  font-size: var(--font-size-base);
+  font-weight: 800;
+}
+
+/* 첨부 이미지·좋아요·공유 */
 .post-gallery {
-  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: 12px;
   margin: 0;
   padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-  gap: 8px;
+  list-style: none;
 }
 .post-gallery img {
   display: block;
   width: 100%;
   height: auto;
-  border-radius: var(--radius);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
 }
+.post-reactions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  padding-top: 4px;
+}
+.post-reactions .button {
+  min-height: 54px;
+  padding: 12px;
+  font-weight: 800;
+}
+.post-reactions .button--secondary {
+  border-color: var(--color-border-strong);
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+.post-reactions .button[aria-pressed='true'] {
+  border-color: var(--color-up-btn);
+  background: var(--color-error-bg);
+  color: var(--color-error);
+}
+.post-share-message {
+  font-size: 1rem;
+}
+
+/* 글 안의 동작 오류(좋아요·삭제·저장·댓글): 카드 안에서는 공통 상태 카드를 작은 안내 상자로 줄인다. 겹테두리·큰 아이콘 없이 한 상자. */
+.post-action-error .state {
+  align-items: flex-start;
+  padding: 12px 16px;
+  border: 1px solid var(--color-error);
+  border-radius: var(--radius);
+  background: var(--color-error-bg);
+  text-align: left;
+}
+.post-action-error .state::before {
+  display: none;
+}
+.post-action-error .state-title {
+  font-size: 1.0625rem;
+}
+.post-action-error .state-actions {
+  max-width: none;
+}
+
+/* 댓글 */
 .post-comments {
   display: grid;
   gap: 12px;
+  min-width: 0;
+}
+.post-comments__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.post-comments h2 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+.post-comments__order {
+  font-size: var(--font-size-small);
+  font-weight: 700;
+  color: var(--color-muted);
 }
 .post-comment-list {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 8px;
+  gap: 0;
 }
 .post-comment {
-  padding: 8px 0;
-  border-bottom: 1px solid var(--color-border);
+  padding: 12px 0;
+  border-bottom: 1px solid var(--color-sand);
+}
+.post-comment:last-child {
+  border-bottom: 0;
 }
 .post-comment p {
   margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.post-comment__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+}
+.post-comment__meta span {
+  font-size: var(--font-size-small);
+  color: var(--color-muted);
+}
+.post-comment__body {
+  margin-top: 4px;
+  line-height: 1.7;
 }
 .mention-options {
   list-style: none;
@@ -1524,27 +1956,248 @@ sup {
 .mention-options button:focus-visible {
   background: var(--color-primary-tint);
 }
-.post-actions,
-.post-confirm {
-  padding-top: 12px;
-  border-top: 1px solid var(--color-border);
-}
-.post-confirm p {
-  margin: 0 0 8px;
-}
+
+/* 이전·다음 글 */
 .post-siblings {
   display: grid;
-  gap: 4px;
+  gap: 8px;
 }
 .post-sibling {
-  padding: 8px 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  min-height: var(--touch-min);
+  padding: 8px 16px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   background: var(--color-surface);
+  color: var(--color-text);
+  font-weight: 700;
+  text-decoration: none;
   overflow-wrap: anywhere;
 }
-.post-textarea {
-  resize: vertical;
+span.post-sibling {
+  border-style: dashed;
+  background: none;
+  font-weight: 500;
+}
+
+/* 글 작성·수정 */
+.post-form .form-fields {
+  gap: 20px;
+}
+.post-form .field label,
+.post-form .post-images > label {
+  font-size: var(--font-size-base);
+  font-weight: 800;
+}
+.post-form .field .input {
+  font-size: 1rem;
+}
+.post-form .post-textarea {
+  min-height: 176px;
+  line-height: 1.7;
+}
+.field-count {
+  text-align: right;
+  font-weight: 700;
+}
+.post-form .field-message--error {
+  font-size: 1rem;
+  font-weight: 700;
+}
+.post-images input[type='file'] {
+  padding: 12px;
+  border: 2px dashed var(--color-muted);
+  background: var(--color-surface);
+  cursor: pointer;
+}
+.post-images input[type='file']::file-selector-button {
+  margin-right: 12px;
+  padding: 8px 16px;
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-primary);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.post-form__actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin: 0;
+}
+.post-form__actions .button {
+  min-height: 54px;
+  font-weight: 800;
+}
+
+/* 태블릿 768px~: 글 상세·작성은 896px 폭으로 가운데, 필터는 카드 두 장을 위에 나란히 */
+@media (min-width: 768px) {
+  .post-detail,
+  .post-form {
+    width: 100%;
+    max-width: 896px;
+    margin-inline: auto;
+  }
+  .board-head {
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .board-head .page-title {
+    font-size: 1.875rem;
+  }
+  .board-write {
+    min-height: 56px;
+    padding: 12px 24px;
+    font-size: 1.125rem;
+  }
+  .board-layout {
+    gap: 16px;
+  }
+  .board-search {
+    flex-wrap: nowrap;
+    padding: 16px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+  }
+  .board-search .button {
+    min-height: 52px;
+  }
+  .board-search__keyword .input {
+    min-height: 52px;
+    font-size: 1.0625rem;
+  }
+  .board-search__clear {
+    flex: none;
+  }
+  .board-side {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 16px;
+  }
+  .board-side__block {
+    padding: 16px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+  }
+  .board-side__title {
+    display: block;
+  }
+  .board .board-categories {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .board .post-list .post-card {
+    padding: 20px 24px;
+  }
+  .board .post-list .post-card__title {
+    font-size: 1.25rem;
+  }
+  .board .post-card__excerpt {
+    font-size: 1.125rem;
+  }
+  .post-article {
+    gap: 24px;
+    padding: 32px;
+  }
+  .post-article__head {
+    gap: 16px;
+    padding-bottom: 20px;
+  }
+  .post-article .page-title {
+    font-size: 1.625rem;
+  }
+  .post-actions {
+    display: flex;
+    width: auto;
+  }
+  .post-actions .button {
+    padding: 12px 20px;
+  }
+  .post-article .post-content {
+    font-size: 1.1875rem;
+  }
+  .post-confirm {
+    padding: 24px;
+  }
+  .post-confirm__buttons {
+    grid-template-columns: repeat(2, 200px);
+    justify-content: center;
+  }
+  .post-reactions {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .post-reactions .button {
+    padding: 12px 20px;
+  }
+  .post-comments {
+    gap: 16px;
+    padding: 32px;
+  }
+  .post-comments h2 {
+    font-size: 1.25rem;
+  }
+  .post-comment {
+    padding: 16px 0;
+  }
+  .post-siblings {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .post-form .form.panel {
+    padding: 32px;
+    gap: 24px;
+  }
+  .post-form .form-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
+  }
+  .post-form .form-fields > .field:nth-child(n + 3),
+  .post-form .form-fields > .post-images {
+    grid-column: 1 / -1;
+  }
+  .post-form__actions {
+    grid-template-columns: repeat(2, auto);
+    justify-content: end;
+  }
+  .post-form__actions .button {
+    min-width: 160px;
+  }
+}
+
+/* PC 1200px~: 왼쪽에 필터, 오른쪽에 검색과 글 목록 (시안 PC C1: 3 : 9) */
+@media (min-width: 1200px) {
+  .board-layout {
+    grid-template-columns: 280px minmax(0, 1fr);
+    grid-template-areas:
+      'side search'
+      'side results';
+    column-gap: 32px;
+    align-items: start;
+  }
+  .board-search {
+    grid-area: search;
+  }
+  .board-side {
+    grid-area: side;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .board-results {
+    grid-area: results;
+  }
+  .board .board-categories {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .board .board-categories .chip {
+    justify-content: flex-start;
+    padding: 8px 16px;
+    font-size: 1.125rem;
+  }
 }
 
 /* D 프로필·팔로우 (SCRUM-38, 확정 디자인 전 최소 배치) */
@@ -1651,13 +2304,10 @@ input:not([type='checkbox']):not([type='radio']),
 }
 
 /* 좁은 화면이거나 주 입력이 터치일 때만: 누르는 요소 최소 폭 확보.
- * iOS Safari는 글자가 16px보다 작은 입력에 초점이 가면 화면을 확대한다. 게시판 필터는 라벨의 작은 글씨를 물려받으므로 입력만 16px로 되돌린다. */
+ * (게시판 입력칸은 16px 이상으로 직접 정해 iOS Safari의 자동 확대를 피한다.) */
 @media (max-width: 640px), (pointer: coarse) {
   .nav-link {
     min-width: var(--touch-min);
-  }
-  .board-filters__row .input {
-    font-size: 1rem;
   }
 }
 
