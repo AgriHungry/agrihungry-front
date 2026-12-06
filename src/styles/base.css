@@ -2124,19 +2124,69 @@ a.post-article__author {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.post-comment__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
 .post-comment__meta {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   gap: 0 8px;
+  min-width: 0;
 }
 .post-comment__meta span {
   font-size: var(--font-size-small);
   color: var(--color-muted);
 }
+/* 작성자 이름: 프로필 링크(탈퇴한 회원은 글자만). 글줄 밖의 단독 링크라 52px 이상으로 둔다. */
+.post-comments .post-comment__author {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-min);
+  font-weight: 800;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+.post-comments a.post-comment__author {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
 .post-comment__body {
   margin-top: 4px;
   line-height: 1.7;
+}
+.post-comment__mentions a {
+  color: var(--color-primary);
+  font-weight: 700;
+  text-decoration: underline;
+}
+.post-comment__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.post-comment__actions .button,
+.post-comment__edit-buttons .button {
+  min-height: 54px;
+  font-weight: 800;
+}
+.post-comment__actions .post-confirm {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.post-comment__edit {
+  display: grid;
+  gap: 12px;
+  margin-top: 8px;
+}
+.post-comment__edit-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 .mention-options {
   list-style: none;

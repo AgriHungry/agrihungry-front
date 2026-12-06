@@ -12,7 +12,7 @@ import {
 
 /**
  * 게시글 API 호출 (API 명세 v2 P-1·P-2·P-4·P-5·P-6, 품목 선택용 I-1).
- * SCRUM-35: 이미지 P-3·P-9·미리보기(images), 좋아요 P-7·P-8, 댓글 R-1~R-3, 언급 자동완성 M-14.
+ * SCRUM-35: 이미지 P-3·P-9·미리보기(images), 좋아요 P-7·P-8, 댓글 R-1~R-4, 언급 자동완성 M-14.
  * client는 createHttpClient()가 만든 클라이언트. 인증은 client의 fetch(authFetch)가 붙인다.
  * 응답은 최소 형식을 검사하고 어긋나면 ApiError(kind 'parse')로 던진다.
  *
@@ -42,12 +42,15 @@ export function createPostApi(client) {
       const result = normalizePageResponse(
         await client.get(`${pathOf(postId)}/comments`, { query: { page, size }, signal }),
       )
-      result.content.forEach(assertComment)
-      return result
+      return { ...result, content: result.content.map(assertComment) }
     },
     /** R-2 → 201 CommentResponse. body: buildCommentBody() 결과 */
     async createComment(postId, body, { signal } = {}) {
       return assertComment(await client.post(`${pathOf(postId)}/comments`, body, { signal }))
+    },
+    /** R-4 → 200 CommentResponse. body: buildCommentBody() 결과(작성자 본인만, 언급은 통째로 교체) */
+    async updateComment(postId, commentId, body, { signal } = {}) {
+      return assertComment(await client.patch(commentPathOf(postId, commentId), body, { signal }))
     },
     /** R-3 → 204 */
     async deleteComment(postId, commentId, { signal } = {}) {

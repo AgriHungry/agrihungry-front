@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onMounted, ref, shallowReactive, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowReactive, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { isAbortError } from '@/api/ApiError'
 import ApiErrorState from '@/components/common/ApiErrorState.vue'
@@ -8,6 +8,7 @@ import EmptyState from '@/components/common/EmptyState.vue'
 import { useAuthState } from '@/auth/appSession'
 import { waitForAuthSettled } from '@/features/posts/authReady'
 import PostComments from '@/components/board/PostComments.vue'
+import { applyCommentCountDelta, createCountSync, mergeCommentCount } from '@/features/posts/commentEditing'
 import { CATEGORY_LABELS, formatPostDateTime, pickListQuery } from '@/features/posts/postContract'
 import { createLikeController, shareToDevice } from '@/features/posts/reactionActions'
 import { postShareUrl } from '@/features/posts/reactionContract'
@@ -17,7 +18,7 @@ import { loadPostSource, setPostFlash, takePostFlash } from '@/features/posts/po
  * C 게시글 상세 (P-2, 선택 인증). 이전 글 = 더 오래된 글, 다음 글 = 더 새로운 글 (없으면 비활성).
  * 목록 필터 query를 그대로 받아 목록 복귀·이전/다음 이동·수정 화면에 넘긴다.
  * 수정 링크는 isMine, 삭제 버튼은 canDelete일 때만 보인다. 최종 권한은 서버가 판단한다(403 AUTH_FORBIDDEN 표시).
- * SCRUM-35: 첨부 이미지(공개 /content 주소), 좋아요 P-7·P-8, 댓글 R-1~R-3(PostComments), 공유(주소 복사·기기 공유, BE API 없음).
+ * SCRUM-35: 첨부 이미지(공개 /content 주소), 좋아요 P-7·P-8, 댓글 R-1~R-4(PostComments), 공유(주소 복사·기기 공유, BE API 없음).
  */
 const route = useRoute()
 const router = useRouter()
@@ -46,6 +47,7 @@ const isAuthenticated = computed(() => auth.value.status === 'authenticated')
 
 async function load() {
   if (!source.value) return
+  countController?.abort() // 이전 글의 댓글 수 재조회 응답은 새로 읽는 글에 반영하지 않는다
   likes.reset() // 이전 화면에서 보낸 좋아요의 늦은 응답은 새로 읽는 화면에 반영하지 않는다
   controller?.abort()
   controller = new AbortController()
@@ -111,10 +113,34 @@ async function shareWithDevice() {
   if (result === 'failed' && target.postId === postId.value) await copyShareLink()
 }
 
-/** 댓글 작성·삭제 뒤 글의 댓글 수를 맞춘다 */
+/**
+ * 댓글 작성(+1)·삭제(-1) 뒤 글의 댓글 수를 맞춘다. 댓글 제목의 수도 이 값을 그대로 쓴다.
+ * 댓글 목록을 다시 불러올 때마다(페이지 이동·이미 삭제된 댓글·로그인 변경·작성·삭제 뒤) 서버의 현재 값과 다시 맞춘다:
+ * R-1 응답에는 삭제를 뺀 수가 없어(totalElements는 삭제 자리 포함) 글(P-2)을 조용히 다시 읽어 commentCount만 바꾼다.
+ * 화면 전체를 로딩으로 돌리지 않으므로 스크롤·초점이 유지된다. P-2의 조회 기록은 하루 한 번이라 조회수는 늘지 않는다.
+ */
+const countSync = createCountSync()
+let countController = null
 function onCommentCount(delta) {
-  if (post.value) post.value = { ...post.value, commentCount: Math.max(0, post.value.commentCount + delta) }
+  countSync.bump() // 나가 있던 재조회 응답은 이 +1·-1보다 낡았다
+  post.value = applyCommentCountDelta(post.value, delta)
 }
+async function syncCommentCount() {
+  const target = post.value?.postId
+  if (!source.value || target === undefined) return
+  countController?.abort()
+  countController = new AbortController()
+  const { signal } = countController
+  const stamp = countSync.begin()
+  try {
+    const fresh = await source.value.api.get(target, { signal })
+    if (signal.aborted || stamp.isStale()) return
+    post.value = mergeCommentCount(post.value, fresh)
+  } catch {
+    // 조용히 넘긴다: 제목 수가 잠시 어긋날 수 있을 뿐이므로 화면을 오류로 바꾸지 않는다. 다음 재조회가 다시 맞춘다.
+  }
+}
+onBeforeUnmount(() => countController?.abort())
 watch(
   () => auth.value.status,
   (next, prev) => {
@@ -295,8 +321,10 @@ async function onDelete() {
           :key="p.postId"
           :api="source.api"
           :post-id="p.postId"
+          :comment-count="p.commentCount"
           :authenticated="isAuthenticated"
           @count="onCommentCount"
+          @sync-count="syncCommentCount"
         />
 
         <nav class="post-siblings" aria-label="이전·다음 글">
