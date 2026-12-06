@@ -3,14 +3,14 @@ import { computed, onMounted, shallowRef } from 'vue'
 import { useRoute } from 'vue-router'
 import LoadingState from '@/components/common/LoadingState.vue'
 import PublicProfilePanel from '@/components/profile/PublicProfilePanel.vue'
-import { useAuthState } from '@/auth/appSession'
+import { useAuthStore } from '@/stores/auth'
 import { loadProfileSource } from '@/features/profile/profileSource'
 
 /** D 공개 프로필 (SCRUM-38). 게스트도 볼 수 있다. 첫 재발급이 끝난 뒤 조회해 조회자 기준 값을 맞춘다. */
 const route = useRoute()
-const auth = useAuthState()
+const auth = useAuthStore()
 const memberId = computed(() => Number(route.params.memberId))
-const authenticated = computed(() => auth.value.status === 'authenticated')
+const authenticated = computed(() => auth.status === 'authenticated')
 const source = shallowRef(null)
 onMounted(async () => {
   source.value = await loadProfileSource()

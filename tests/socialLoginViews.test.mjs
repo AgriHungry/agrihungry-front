@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { createPinia, disposePinia } from 'pinia'
 import { createServer } from 'vite'
 
 /**
@@ -10,10 +11,13 @@ import { createServer } from 'vite'
 const root = fileURLToPath(new URL('..', import.meta.url))
 const STUB = '\0test-social-session'
 const stubSource = `
-import { readonly, shallowRef } from 'vue'
+import { shallowRef, watch } from 'vue'
 export const state = shallowRef({ status: 'anonymous', busy: null, notice: null })
-export const authSession = {}
-export const useAuthState = () => readonly(state)
+// SCRUM-90: 화면은 Pinia 인증 저장소(src/stores/auth.js)를 거쳐 이 세션을 본다. 저장소가 쓰는 getState·subscribe만 대역으로 둔다.
+export const authSession = {
+  getState: () => state.value,
+  subscribe: (fn) => watch(state, fn, { flush: 'sync' }),
+}
 export const takeAuthFlash = () => null
 `
 
@@ -46,9 +50,14 @@ async function withVite(vars, run) {
       const { default: View } = await vite.ssrLoadModule(viewPath)
       const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:p(.*)*', component: { render: () => null } }] })
       const app = createSSRApp(View)
-      app.use(router)
-      await router.push(url)
-      return renderToString(app)
+      const pinia = createPinia()
+      app.use(pinia).use(router)
+      try {
+        await router.push(url)
+        return await renderToString(app)
+      } finally {
+        disposePinia(pinia)
+      }
     }
     return await run({ render, vite })
   } finally {
@@ -139,6 +148,10 @@ describe('콜백 화면 초기 렌더링', () => {
     const { readFile } = await import('node:fs/promises')
     const source = await readFile(new URL('../src/router/index.js', import.meta.url), 'utf8')
     assert.match(source, /path: '\/auth\/oauth\/callback',\s*name: 'oauth-callback',/)
-    assert.doesNotMatch(source, /beforeEach|requiresAuth/)
+    // SCRUM-90: 라우터 전체에는 requiresAuth가 생겼으므로, 콜백 라우트 자신의 정의에 로그인 조건이 없음을 확인한다(가드는 routeGuard.js).
+    const start = source.indexOf("path: '/auth/oauth/callback'")
+    const callbackBlock = source.slice(start, source.indexOf('},', source.indexOf('meta:', start)) + 1)
+    assert.match(callbackBlock, /meta: \{ title: '소셜 로그인', group: 'A' \}/)
+    assert.doesNotMatch(callbackBlock, /requiresAuth|guestOnly/)
   })
 })

@@ -24,7 +24,7 @@
  *   GET    /post-images/{id}/content            살아 있는 글에 첨부된 것만 200 바이트 (공개)
  *   POST   /posts (imageIds) · PATCH /posts/{id} (imageIds)   본인 만료 전 임시 또는 그 글의 현재 첨부만, 그 외 404 (변경 없음)
  *   POST/DELETE /posts/{id}/likes               P-7 201 LikeResult / 409 ALREADY_LIKED, P-8 204 / 404 LIKE_NOT_FOUND
- *   GET/POST /posts/{id}/comments, DELETE /posts/{id}/comments/{cid}   R-1~R-3
+ *   GET/POST /posts/{id}/comments, PATCH·DELETE /posts/{id}/comments/{cid}   R-1~R-4 (R-4: SCRUM-87)
  *   GET    /members?nickname&size               M-14 활성 회원 닉네임 접두 검색 (회원 전용)
  *   파일 검증: 빈 파일·시그니처가 JPEG·PNG·WebP가 아님 400 INVALID_IMAGE, 20,000,000바이트 초과 413 (선언 형식은 보지 않음).
  *
@@ -274,7 +274,7 @@ function seed() {
   let commentId = 0
   const addComment = (postId, memberId, content, at, extra = {}) => {
     commentId += 1
-    comments.push({ commentId, postId, memberId, content, mentions: [], deleted: false, createdAt: at, ...extra })
+    comments.push({ commentId, postId, memberId, content, mentions: [], deleted: false, createdAt: at, updatedAt: at, ...extra })
   }
   for (const post of posts) {
     if (post.postId === 23) continue
@@ -288,6 +288,9 @@ function seed() {
   addComment(23, WITHDRAWN, '탈퇴 회원의 댓글입니다.', p23.createdAt + 180_000)
   addComment(23, OTHER, '난황유를 써 보세요.', p23.createdAt + 240_000)
   p23.commentCount = 3
+  // 22번 글의 목업농부 댓글: 본문에 토큰이 없는 언급(농부김씨)과 이후 탈퇴한 회원의 언급 — 수정 화면의 언급 처리 확인용
+  const mine22 = comments.find((c) => c.postId === 22 && c.memberId === OWNER)
+  if (mine22) mine22.mentions = [OTHER, WITHDRAWN] // 시드가 바뀌어 없어도 mock 생성이 실패하지 않게
   return { members, posts, comments, images: new Map(), likes: new Set() }
 }
 
@@ -490,7 +493,20 @@ export function createPostMockServer(options = {}) {
   // ---- 댓글 (R-1~R-3)
   function commentResponse(c, viewer) {
     if (c.deleted) {
-      return { commentId: c.commentId, author: null, content: null, mentions: [], deleted: true, isMine: false, canDelete: false, createdAt: kst(c.createdAt) }
+      // 삭제 자리: canEdit·edited false, updatedAt은 삭제 시각을 드러내지 않도록 createdAt과 같게 (BE CommentService.toResponses)
+      return {
+        commentId: c.commentId,
+        author: null,
+        content: null,
+        mentions: [],
+        deleted: true,
+        isMine: false,
+        canDelete: false,
+        createdAt: kst(c.createdAt),
+        canEdit: false,
+        edited: false,
+        updatedAt: kst(c.createdAt),
+      }
     }
     const author = authorOf(c.memberId)
     const mine = viewer !== null && !author.withdrawn && viewer.memberId === c.memberId
@@ -506,11 +522,40 @@ export function createPostMockServer(options = {}) {
       isMine: mine,
       canDelete: mine || viewer?.role === 'ADMIN',
       createdAt: kst(c.createdAt),
+      canEdit: mine, // 작성자 본인만(ADMIN도 false)
+      edited: c.updatedAt > c.createdAt,
+      updatedAt: kst(c.updatedAt),
     }
   }
 
+  /** R-2·R-4 공통 본문 검증 (BE CommentRequestParser). 실패면 { errors }, 아니면 { content, mentions } */
+  function parseCommentBody(body) {
+    const errors = []
+    let content = null
+    if (body.content === undefined || body.content === null) errors.push({ field: 'content', message: 'content는 필수입니다.' })
+    else if (typeof body.content !== 'string') errors.push({ field: 'content', message: 'content는 문자열이어야 합니다.' })
+    else {
+      content = normalizeNewlines(body.content)
+      const cps = codePoints(content)
+      if (cps.every(isSpaceCp)) errors.push({ field: 'content', message: '댓글은 비어 있을 수 없습니다.' })
+      else if (cps.some((ch) => ch === '\u0000' || /^[\ud800-\udfff]$/.test(ch))) {
+        errors.push({ field: 'content', message: '댓글에 허용되지 않는 문자가 있습니다.' })
+      } else if (cps.length > 500) errors.push({ field: 'content', message: '댓글은 1~500자입니다.' })
+    }
+    const mentions = []
+    if (body.mentionMemberIds !== undefined && body.mentionMemberIds !== null) {
+      if (!Array.isArray(body.mentionMemberIds) || !body.mentionMemberIds.every((v) => Number.isSafeInteger(v) && v > 0)) {
+        errors.push({ field: 'mentionMemberIds', message: 'mentionMemberIds는 양의 정수 배열이어야 합니다.' })
+      } else {
+        for (const id of body.mentionMemberIds) if (!mentions.includes(id)) mentions.push(id)
+      }
+    }
+    return errors.length ? { errors } : { content, mentions }
+  }
+  const hasInactiveMember = (ids) => ids.some((id) => !data.members.get(id) || data.members.get(id).withdrawn)
+
   async function routeComments(method, postId, commentIdRaw, query, init, instance) {
-    if (commentIdRaw !== null ? method !== 'DELETE' : !['GET', 'POST'].includes(method)) {
+    if (commentIdRaw !== null ? !['PATCH', 'DELETE'].includes(method) : !['GET', 'POST'].includes(method)) {
       return problem('RESOURCE_NOT_FOUND', instance)
     }
     const auth = await resolveViewer(new Headers(init.headers), init.signal)
@@ -557,35 +602,40 @@ export function createPostMockServer(options = {}) {
       return new Response(null, { status: 204 })
     }
 
+    if (method === 'PATCH') {
+      // R-4: 본문 400 → 게시글 404 → 댓글 404 → 작성자 아님 403(ADMIN도) → 언급 대상 404 (BE 오류 순서)
+      if (!/^\d+$/.test(commentIdRaw)) return problem('INVALID_INPUT', instance)
+      const patch = readBody(init)
+      if (patch === null) return problem('INVALID_INPUT', instance)
+      const parsed = parseCommentBody(patch)
+      if (parsed.errors) return problem('INVALID_INPUT', instance, parsed.errors)
+      if (!findLive(postId)) return problem('POST_NOT_FOUND', instance)
+      const comment = data.comments.find((c) => c.postId === postId && c.commentId === Number(commentIdRaw) && !c.deleted)
+      if (!comment) return problem('COMMENT_NOT_FOUND', instance)
+      if (comment.memberId !== viewer.memberId) return problem('AUTH_FORBIDDEN', instance)
+      if (hasInactiveMember(parsed.mentions)) return problem('MEMBER_NOT_FOUND', instance)
+      const changed =
+        parsed.content !== comment.content ||
+        parsed.mentions.length !== comment.mentions.length ||
+        parsed.mentions.some((id, i) => id !== comment.mentions[i])
+      if (changed) {
+        // updated_at은 이전 값·created_at보다 항상 커야 한다(수정 여부의 기준)
+        comment.updatedAt = Math.max(now(), comment.updatedAt + 1)
+        comment.content = parsed.content
+        comment.mentions = parsed.mentions
+      }
+      return json(200, commentResponse(comment, viewer), PRIVATE)
+    }
+
     // POST
     const body = readBody(init)
     if (body === null) return problem('INVALID_INPUT', instance)
-    const errors = []
-    let content = null
-    if (body.content === undefined || body.content === null) errors.push({ field: 'content', message: 'content는 필수입니다.' })
-    else if (typeof body.content !== 'string') errors.push({ field: 'content', message: 'content는 문자열이어야 합니다.' })
-    else {
-      content = normalizeNewlines(body.content)
-      const cps = codePoints(content)
-      if (cps.every(isSpaceCp)) errors.push({ field: 'content', message: '댓글은 비어 있을 수 없습니다.' })
-      else if (cps.some((ch) => ch === '\u0000' || /^[\ud800-\udfff]$/.test(ch))) {
-        errors.push({ field: 'content', message: '댓글에 허용되지 않는 문자가 있습니다.' })
-      } else if (cps.length > 500) errors.push({ field: 'content', message: '댓글은 1~500자입니다.' })
-    }
-    const mentions = []
-    if (body.mentionMemberIds !== undefined && body.mentionMemberIds !== null) {
-      if (!Array.isArray(body.mentionMemberIds) || !body.mentionMemberIds.every((v) => Number.isSafeInteger(v) && v > 0)) {
-        errors.push({ field: 'mentionMemberIds', message: 'mentionMemberIds는 양의 정수 배열이어야 합니다.' })
-      } else {
-        for (const id of body.mentionMemberIds) if (!mentions.includes(id)) mentions.push(id)
-      }
-    }
-    if (errors.length) return problem('INVALID_INPUT', instance, errors)
+    const parsed = parseCommentBody(body)
+    if (parsed.errors) return problem('INVALID_INPUT', instance, parsed.errors)
+    const { content, mentions } = parsed
     const post = findLive(postId)
     if (!post) return problem('POST_NOT_FOUND', instance)
-    if (mentions.some((id) => !data.members.get(id) || data.members.get(id).withdrawn)) {
-      return problem('MEMBER_NOT_FOUND', instance)
-    }
+    if (hasInactiveMember(mentions)) return problem('MEMBER_NOT_FOUND', instance)
     const at = Math.max(now(), ...ofPost().map((c) => c.createdAt + 1))
     const comment = {
       commentId: Math.max(0, ...data.comments.map((c) => c.commentId)) + 1,
@@ -595,6 +645,7 @@ export function createPostMockServer(options = {}) {
       mentions,
       deleted: false,
       createdAt: at,
+      updatedAt: at,
     }
     data.comments.push(comment)
     post.commentCount += 1

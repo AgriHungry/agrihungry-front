@@ -36,7 +36,8 @@ const json = (status, body) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...PRIVATE } })
 
 /**
- * @param {{ basePath?: string, log?: any[], authenticate?: Function, createObjectURL?: (b: Blob) => string, revokeObjectURL?: (u: string) => void }} [options]
+ * options.images: 프로필 화면 mock과 나눠 쓰는 memberId → profileImageUrl 표(같은 회원 상태). 없으면 이 서버만의 표.
+ * @param {{ basePath?: string, log?: any[], images?: Map<number, string>, authenticate?: Function, createObjectURL?: (b: Blob) => string, revokeObjectURL?: (u: string) => void }} [options]
  */
 export function createProfileImageMockServer(options = {}) {
   const basePath = new URL(options.basePath ?? '/api/v1', 'http://mock.invalid').pathname.replace(/\/+$/, '')
@@ -45,7 +46,7 @@ export function createProfileImageMockServer(options = {}) {
   const createObjectURL = options.createObjectURL ?? ((blob) => URL.createObjectURL(blob))
   const revokeObjectURL = options.revokeObjectURL ?? ((url) => URL.revokeObjectURL(url))
   /** memberId → profileImageUrl */
-  const images = new Map()
+  const images = options.images ?? new Map()
   const failures = []
 
   /** 다음 M-3 요청을 실패시킨다 (예: { code: 'IMAGE_STORAGE_UNAVAILABLE' }) */

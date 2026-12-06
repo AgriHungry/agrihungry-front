@@ -2,8 +2,10 @@
 /* global __AGRIHUNGRY_DEV_SERVER__ */
 import { computed, defineAsyncComponent, nextTick, ref } from 'vue'
 import { RouterLink, RouterView, START_LOCATION, useRoute, useRouter } from 'vue-router'
-import { authSession, useAuthState } from '@/auth/appSession'
+import { useAuthStore } from '@/stores/auth'
+import LoadingState from '@/components/common/LoadingState.vue'
 import SessionNotice from '@/components/common/SessionNotice.vue'
+import { guardWaiting } from '@/router/guardStatus'
 import NotificationBell from '@/components/notifications/NotificationBell.vue'
 
 const DevFooter = __AGRIHUNGRY_DEV_SERVER__ ? defineAsyncComponent(() => import('@/components/dev/DevFooter.vue')) : null
@@ -12,7 +14,7 @@ const route = useRoute()
 const mainRef = ref(null)
 const announcement = ref('')
 
-const auth = useAuthState()
+const auth = useAuthStore()
 
 // 주요 메뉴 5개(홈·가격·게시판·프로필·알림)는 시안 v2와 같은 이름·순서다. 알림은 NotificationBell이 마지막에 그린다.
 // 같은 <nav> 하나를 CSS로 767px 이하에서는 화면 아래 고정 탭, 768px 이상에서는 상단 메뉴로 보인다(컴포넌트를 두 번 그리지 않는다).
@@ -39,11 +41,11 @@ function navCurrent(item) {
   if (item.home) return null
   return [item.to, ...(item.also ?? [])].some((base) => path.startsWith(`${base}/`)) ? 'true' : null
 }
-const guestItems = computed(() => (auth.value.status === 'authenticated' ? [] : guestNavItems))
+const guestItems = computed(() => (auth.status === 'authenticated' ? [] : guestNavItems))
 
 // 로그아웃 성공 시 버튼이 사라지므로 포커스를 본문으로 옮긴다 (안내는 SessionNotice가 알린다).
 async function onLogout() {
-  const result = await authSession.logout().catch(() => null)
+  const result = await auth.logout().catch(() => null)
   if (result?.ok) {
     await nextTick()
     mainRef.value?.focus()
@@ -103,6 +105,8 @@ router.afterEach(async (to, from, failure) => {
   <div class="container"><SessionNotice /></div>
 
   <main id="main-content" ref="mainRef" class="container app-main" tabindex="-1">
+    <!-- SCRUM-90: 보호된 주소로 첫 진입했고 로그인 상태 복원을 기다리는 동안은 화면이 비어 있으므로 확인 중임을 알린다. -->
+    <LoadingState v-if="guardWaiting" message="로그인 상태를 확인하는 중입니다…" />
     <RouterView />
   </main>
 

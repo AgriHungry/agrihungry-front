@@ -62,12 +62,23 @@ export function isLoginUnconfirmed(state) {
  *   rejected         4xx problem+json(401 제외) → 변경 없음, 세션 유지
  *   unavailable      503 AUTH_STATE_UNAVAILABLE → 변경 없음, 세션 유지
  *   outcome-unknown  503 PASSWORD_CHANGE_OUTCOME_UNKNOWN → 서버가 쿠키를 바꾸지 않았으므로 세션을 유지하고 확인 방법만 안내
- *   uncertain        타임아웃·연결 끊김·그 밖의 응답 → 쿠키 회전 여부를 알 수 없음. 재발급의 불명확 결과처럼 표식을 남기고 세션 종료
+ *   uncertain        타임아웃·연결 끊김·204가 아닌 2xx·그 밖의 응답 → 쿠키 회전 여부를 알 수 없음. 재발급의 불명확 결과처럼 표식을 남기고 세션 종료
  *   unauthorized     401 AUTH_UNAUTHORIZED → 세션 종료
  *   superseded       그 사이 세션이 바뀌어 요청하지 않음
  *   discarded        보낸 뒤 이 탭의 세션이 끝나 응답을 반영하지 않음 (변경됐을 수 있음)
  *   session-lost     access 만료 뒤의 재발급이 실패해 다시 보내지 못함 (변경 없음)
  *   locks-unavailable / storage-unavailable / blocked / unverifiable  요청하지 않음
+ *
+ * 회원 탈퇴(M-6, withdraw): 성공(204)은 서버가 이 회원의 모든 기기 세션을 폐기하고 refresh 쿠키를 지운다. 쿠키를 지우므로 비밀번호 변경과 같이
+ *   잠금 안에서, 쿠키가 이 탭의 로그인 것임을 로그인 순번으로 확인한 뒤에만 보낸다(다른 로그인의 쿠키를 지우지 않게). 쿠키를 회전시키지 않으므로
+ *   재발급 표식은 쓰지 않는다. 자동으로 다시 보내지 않는다(예외: 인증 단계에서 거절된 AUTH_TOKEN_EXPIRED는 공통 재발급 뒤 한 번).
+ *   비밀번호는 요청 본문으로만 쓰고 보관·저장·탭 알림·로그에 넣지 않는다. 서버 로그아웃(A-6)은 보내지 않는다(세션은 이미 폐기됨).
+ *   withdrawn        정확히 204 → 이 탭의 세션을 끝내고(토큰 폐기, 알림 구독은 상태 변화로 종료) 다른 탭에도 알림(session-ended + reason 'withdrawn')
+ *   rejected         4xx problem+json(401 제외) → 탈퇴 안 됨, 세션 유지 (INVALID_CURRENT_PASSWORD·REAUTH_REQUIRED·INVALID_INPUT·429 등. error에 담김)
+ *   unavailable      503 AUTH_STATE_UNAVAILABLE → 탈퇴 여부를 단정할 수 없으나 세션 유지(탈퇴됐다면 다음 요청이 401로 끝낸다)
+ *   uncertain        타임아웃·연결 끊김·204가 아닌 2xx·그 밖의 응답 → 탈퇴 여부를 알 수 없음. 세션 유지, 자동 재시도 없음
+ *   unauthorized     401 AUTH_UNAUTHORIZED → 세션 종료 (이미 탈퇴됐거나 세션이 폐기됨)
+ *   superseded / unverifiable / session-lost / discarded / locks-unavailable / storage-unavailable  요청하지 않음 (changePassword와 같음)
  *
  * 재발급 결과 분류 (RefreshResult.outcome):
  *   ok           새 access token 저장
@@ -91,6 +102,8 @@ export const REFRESH_SAFE_503_CODE = 'AUTH_STATE_UNAVAILABLE'
 export const PASSWORD_OUTCOME_UNKNOWN_CODE = 'PASSWORD_CHANGE_OUTCOME_UNKNOWN'
 /** 다른 탭 알림에서 "새 로그인이 아니라 같은 로그인의 비밀번호 변경"을 나타내는 사유 */
 const PASSWORD_CHANGED = 'password-changed'
+/** 회원 탈퇴(M-6) 성공을 다른 탭에 알리는 사유 */
+const WITHDRAWN = 'withdrawn'
 /** 회전 여부 불명확 표식의 localStorage 키. 값에 토큰·쿠키·계정·세션 식별자를 넣지 않는다. */
 export const REFRESH_BARRIER_KEY = 'agrihungry-auth-refresh-barrier'
 /**
@@ -333,6 +346,7 @@ export function createAuthSession(options) {
   let logoutInflight = null
   let loginInflight = null
   let passwordInflight = null
+  let withdrawalInflight = null
   /**
    * 현재 토큰의 자격 증명이 교체되는 중(이 탭의 M-5, 다른 탭의 M-5를 따라가는 재발급)이면 { token, rejectedBy }.
    * 서버는 커밋 즉시 이전 토큰을 거절하므로, 그 토큰의 401 신호는 교체 결과가 정해질 때까지 보류한다.
@@ -352,7 +366,7 @@ export function createAuthSession(options) {
   /** 화면에 노출하는 상태. 토큰 원문은 포함하지 않는다. */
   let state = Object.freeze({
     status: 'initializing', // 'initializing' | 'anonymous' | 'authenticated'
-    busy: null, // null | 'refreshing' | 'logging-out' | 'logging-in' | 'changing-password'
+    busy: null, // null | 'refreshing' | 'logging-out' | 'logging-in' | 'changing-password' | 'withdrawing'
     notice: null, // null | { kind, cause?, retry?, session? } (session: refresh-unavailable에서 'held' | 'unconfirmed')
     expiresAt: null, // access 만료 예정 시각(ms). 표시용
   })
@@ -370,7 +384,9 @@ export function createAuthSession(options) {
         ? 'logging-out'
         : passwordInflight
           ? 'changing-password'
-          : refreshInflight
+          : withdrawalInflight
+            ? 'withdrawing'
+            : refreshInflight
             ? 'refreshing'
             : null
     if (busy !== state.busy) setState({ busy })
@@ -1155,6 +1171,94 @@ export function createAuthSession(options) {
     return passwordInflight
   }
 
+  /** 잠금 안에서 M-6을 한 번 보내고 결과를 반영한다. gen·lineage: 사용자가 요청한 시점의 세션 세대와 로그인 순번 */
+  async function performWithdrawal(gen, lineage, body) {
+    if (gen !== generation || !accessToken) return { ok: false, outcome: 'superseded' }
+    // 성공 응답이 refresh 쿠키를 지우므로, 지금 쿠키와 이 탭의 토큰이 모두 요청 시점의 로그인 것인지 확인한다.
+    // 알림이 아직 안 온 다른 탭의 로그인 뒤라면 보내지 않는다 (다른 계정의 쿠키를 지우거나 다른 계정에 보내지 않게).
+    const seqAtSend = barrier.readLoginSeq()
+    if (seqAtSend === null || lineage === null) return { ok: false, outcome: 'unverifiable' }
+    if (seqAtSend !== lineage || sessionSeq !== lineage) return { ok: false, outcome: 'superseded' }
+
+    const token = accessToken
+    const hold = holdRejections()
+    const result = await callWithTimeout(passwordTimeoutMs, (signal) =>
+      authClient.post('/members/me/withdrawal', body, {
+        credentials: 'include', // 교차 출처에서도 refresh 쿠키 삭제가 적용되어야 한다
+        signal,
+        headers: { Authorization: `Bearer ${token}` },
+        withStatus: true, // 계약은 정확히 204다. 빈 본문의 200 등 다른 2xx를 완료로 오해하지 않도록 상태 코드를 확인한다.
+      }),
+    )
+    // 비밀번호 변경과 같은 분류: 서버가 만든 problem+json만 "처리되지 않음"으로 본다. 204만 탈퇴 완료이고,
+    // 다른 2xx(중간 장비의 200 등)는 탈퇴 여부를 알 수 없는 응답이다(uncertain: 세션 유지, 자동 재시도 없음).
+    const failure = result.ok
+      ? result.value?.status === 204
+        ? null
+        : { outcome: 'uncertain', error: null }
+      : { ...classifyPasswordFailure(result.error, { timedOut: result.timedOut }), error: result.error }
+    const outcome = failure ? failure.outcome : 'withdrawn'
+
+    if (outcome === 'withdrawn') {
+      if (gen === generation) {
+        endSession({ notice: { kind: 'withdrawn' }, broadcast: true, reason: WITHDRAWN })
+        return { ok: true, outcome }
+      }
+      // 응답을 기다리는 사이 이 탭의 세션이 이미 바뀌었어도(로그아웃·다른 탭의 종료·다른 계정의 로그인) 탈퇴는 서버에서 커밋됐다.
+      // 지금의 세션 상태(다른 로그인일 수 있다)는 끝내지도 알리지도 않고, 완료 안내만 남긴다. 호출자(화면)는 sessionEnded:false를 보고 홈으로 간다.
+      setState({ notice: { kind: 'withdrawn' } })
+      return { ok: true, outcome, sessionEnded: false }
+    }
+    // 응답을 기다리는 사이 세션이 끝났다: 요청이 반영됐는지 이 응답으로는 알 수 없다.
+    if (gen !== generation) return { ok: false, outcome: 'discarded' }
+    if (outcome === 'unauthorized') {
+      endRejectedSession(true)
+      return { ok: false, outcome }
+    }
+    releaseRejections(hold)
+    return { ok: false, outcome, error: failure.error, usedToken: token }
+  }
+
+  async function runWithdrawal(body) {
+    const unavailable = coordinationUnavailable()
+    if (unavailable) return { ok: false, outcome: unavailable }
+    const gen = generation
+    const lineage = sessionSeq
+    const attempt = async () => {
+      const result = await withLock(() => performWithdrawal(gen, lineage, body))
+      return result === LOCK_DENIED ? { ok: false, outcome: 'locks-unavailable' } : result
+    }
+    let result = await attempt()
+    if (result.outcome === 'expired') {
+      // 인증 단계에서 거절됨(요청은 처리되지 않았다): 공통 재발급 뒤 한 번만 다시 보낸다.
+      const refreshed = await refresh({ staleToken: result.usedToken, expectedSeq: lineage })
+      if (!refreshed.ok) {
+        const kept = refreshed.outcome === 'unavailable' || refreshed.outcome === 'superseded'
+        return { ok: false, outcome: kept ? refreshed.outcome : 'session-lost' }
+      }
+      result = await attempt()
+    }
+    const { usedToken, ...publicResult } = result // 토큰은 호출자에게 돌려주지 않는다
+    return publicResult
+  }
+
+  /**
+   * M-6 회원 탈퇴(비밀번호 계정). 진행 중 중복 호출은 같은 결과를 공유한다. 비밀번호는 요청 본문으로만 쓰고 보관하지 않는다.
+   * 본문은 { agreed: true, password }뿐이다. 비밀번호는 다듬지 않고 그대로 보낸다.
+   * @param {{ password: string }} input
+   * @returns {Promise<{ ok: boolean, outcome: string, error?: unknown }>} 분류는 파일 머리말
+   */
+  function withdraw({ password }) {
+    if (withdrawalInflight) return withdrawalInflight
+    if (!accessToken) return Promise.resolve({ ok: false, outcome: 'superseded' })
+    withdrawalInflight = runWithdrawal({ agreed: true, password }).finally(() => {
+      withdrawalInflight = null
+      updateBusy()
+    })
+    updateBusy()
+    return withdrawalInflight
+  }
+
   /**
    * 서버 폐기를 확인하지 못한 상태에서 사용자가 이 탭의 로그인 정보만 지우기로 선택한 경우.
    * 서버 세션은 만료 또는 다음 로그아웃 성공 전까지 남아 있을 수 있다.
@@ -1194,6 +1298,7 @@ export function createAuthSession(options) {
     refresh,
     logout,
     changePassword,
+    withdraw,
     clearLocalSession,
     handleUnauthorized,
     dismissNotice: () => setState({ notice: null }),

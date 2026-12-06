@@ -3,7 +3,8 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { apiClient } from '@/api/client'
 import { describeApiError } from '@/api/errorPresentation'
-import { authSession, useAuthState } from '@/auth/appSession'
+import { authSession } from '@/auth/appSession'
+import { useAuthStore } from '@/stores/auth'
 import { env } from '@/config/env'
 import DevNav from './DevNav.vue'
 
@@ -14,7 +15,13 @@ import DevNav from './DevNav.vue'
  * - 이 화면은 토큰·쿠키 값을 표시하지 않는다. "토큰 보유" 여부만 표시한다.
  */
 const CONTROL = '/__mock-auth'
-const auth = useAuthState()
+const auth = useAuthStore()
+// 개발 확인 화면만 세션 모듈을 직접 본다: 만료 예정 시각은 저장소(Pinia 상태)에 두지 않는 값이다.
+const expiresAt = ref(authSession.getState().expiresAt)
+const stopExpiresAt = authSession.subscribe((next) => {
+  expiresAt.value = next.expiresAt
+})
+onBeforeUnmount(stopExpiresAt)
 const mockState = ref(null)
 const results = reactive([])
 let seq = 0
@@ -36,7 +43,11 @@ const CONTROLS = [
   { action: 'password-unknown', label: '다음 비밀번호 변경 결과 불명(미반영)', hint: '503 PASSWORD_CHANGE_OUTCOME_UNKNOWN, 자동 재시도 없음' },
   { action: 'password-unknown-committed', label: '다음 비밀번호 변경 결과 불명(반영됨)', hint: '이후 보호 요청이 401 → 새 비밀번호 확인 안내' },
   { action: 'password-lost', label: '다음 비밀번호 변경 응답 유실', hint: '코드 없는 502 → 세션 종료, 자동 재발급 차단' },
-  { action: 'reset', label: 'mock 초기화', hint: '세션·가입 계정·대기 설정 삭제' },
+  { action: 'withdrawal-503', label: '다음 회원 탈퇴 503', hint: '탈퇴 안 됨, 세션 유지 + 일시 장애 안내' },
+  { action: 'withdrawal-429', label: '다음 회원 탈퇴 429 (30초)', hint: 'Retry-After 30초 → 남은 시간 안내, 탈퇴 안 됨' },
+  { action: 'withdrawal-reauth', label: '다음 회원 탈퇴 REAUTH_REQUIRED', hint: '비밀번호 없는 소셜 계정 안내, 탈퇴 안 됨' },
+  { action: 'withdrawal-lost', label: '다음 회원 탈퇴 응답 유실', hint: '서버는 탈퇴 확정, FE는 코드 없는 502 → "다시 로그인해 확인" 안내' },
+  { action: 'reset', label: 'mock 초기화', hint: '세션·가입 계정·대기 설정 삭제, 탈퇴한 mock 계정 복구' },
 ]
 
 async function loadMockState() {
@@ -79,7 +90,7 @@ function update(id, status, text) {
 }
 
 const expiresAtText = computed(() =>
-  auth.value.expiresAt ? new Date(auth.value.expiresAt).toLocaleTimeString('ko-KR') : '-',
+  expiresAt.value ? new Date(expiresAt.value).toLocaleTimeString('ko-KR') : '-',
 )
 
 onMounted(() => {

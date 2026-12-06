@@ -2124,19 +2124,69 @@ a.post-article__author {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.post-comment__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
 .post-comment__meta {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   gap: 0 8px;
+  min-width: 0;
 }
 .post-comment__meta span {
   font-size: var(--font-size-small);
   color: var(--color-muted);
 }
+/* 작성자 이름: 프로필 링크(탈퇴한 회원은 글자만). 글줄 밖의 단독 링크라 52px 이상으로 둔다. */
+.post-comments .post-comment__author {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-min);
+  font-weight: 800;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+.post-comments a.post-comment__author {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
 .post-comment__body {
   margin-top: 4px;
   line-height: 1.7;
+}
+.post-comment__mentions a {
+  color: var(--color-primary);
+  font-weight: 700;
+  text-decoration: underline;
+}
+.post-comment__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.post-comment__actions .button,
+.post-comment__edit-buttons .button {
+  min-height: 54px;
+  font-weight: 800;
+}
+.post-comment__actions .post-confirm {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.post-comment__edit {
+  display: grid;
+  gap: 12px;
+  margin-top: 8px;
+}
+.post-comment__edit-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 .mention-options {
   list-style: none;
@@ -2622,6 +2672,98 @@ span.post-sibling {
 .profile-manage .field-message--error {
   font-weight: 700;
 }
+/* D4 → D6: 회원 탈퇴 안내로 가는 링크. 시안은 모래색 바탕의 보조 버튼이라 강조하지 않는다 */
+.profile-withdrawal-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--touch-min);
+  padding: 8px 16px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+  background: var(--color-bg);
+  color: var(--color-muted);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+/* D6 회원 탈퇴 (SCRUM-89): 안내 박스는 크림 바탕, 되돌릴 수 없는 버튼은 꽉 찬 붉은색. 취소가 앞(왼쪽·위)에 온다 */
+.withdrawal {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+.withdrawal-notes {
+  padding: 16px;
+  border: 1px solid var(--color-cream-border);
+  border-radius: var(--radius-card);
+  background: var(--color-cream);
+}
+.withdrawal-notes__title {
+  margin: 0 0 8px;
+  font-size: 1.25rem;
+  line-height: 1.4;
+}
+.withdrawal-notes__list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-left: 1.25em;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.auth-page .withdrawal-agree {
+  align-items: flex-start;
+  padding: 12px 16px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.auth-page .withdrawal-agree input {
+  flex: none;
+  margin-top: 2px;
+}
+.auth-page .withdrawal-agree.is-invalid {
+  border-color: var(--color-error);
+}
+.withdrawal-confirm {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 2px solid var(--color-up-btn);
+  border-radius: var(--radius-card);
+  background: var(--color-error-bg);
+}
+.withdrawal-confirm__title {
+  margin: 0;
+  color: var(--color-error);
+  font-size: 1.25rem;
+  line-height: 1.4;
+}
+.withdrawal-confirm p {
+  margin: 0;
+  font-weight: 700;
+}
+.withdrawal-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.withdrawal-actions .button {
+  min-width: 0;
+  min-height: var(--touch-min);
+  font-size: var(--font-size-base);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 359px) {
+  .withdrawal-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* 탭: 모바일은 2열, 768px 이상은 한 줄 */
 .profile-tabs .chip-list {
   display: grid;

@@ -5,6 +5,7 @@ import { createAuthFetch, readProblemCode } from '@/auth/authFetch'
 import { env } from '@/config/env'
 import { createProfileImageApi } from '@/features/images/imageContract'
 import { createProfileImageMockServer } from './profileImageMockServer'
+import { sharedProfileImages } from './sharedProfileImages'
 
 /**
  * 개발 서버 + VITE_USE_MOCK=true 에서만 쓰는 프로필 이미지 소스 (SCRUM-35).
@@ -34,7 +35,7 @@ export function createMockProfileSource() {
     return { problem: code === 'AUTH_TOKEN_EXPIRED' ? 'AUTH_TOKEN_EXPIRED' : 'AUTH_UNAUTHORIZED' }
   }
 
-  const server = createProfileImageMockServer({ basePath: env.apiBaseUrl, log, authenticate })
+  const server = createProfileImageMockServer({ basePath: env.apiBaseUrl, log, authenticate, images: sharedProfileImages })
   const client = createHttpClient({
     baseUrl: env.apiBaseUrl,
     fetch: createAuthFetch({ session: authSession, fetch: server.fetch }),

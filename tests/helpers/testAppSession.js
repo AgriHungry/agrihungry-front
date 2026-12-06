@@ -1,4 +1,4 @@
-import { readonly, shallowRef } from 'vue'
+import { shallowRef } from 'vue'
 
 /**
  * 렌더링 테스트용 '@/auth/appSession' 대역 (tests/loginUnconfirmedRender.test.mjs가 Vite 플러그인으로 바꿔 끼운다).
@@ -43,8 +43,9 @@ export const authSession = new Proxy(
   },
 )
 
-export function useAuthState() {
-  return readonly(stateRef)
+/** 테스트: 지금 이 대역의 상태 구독자 수 (Pinia 저장소의 세션 구독이 쌓이지 않는지 확인한다) */
+export function listenerCount() {
+  return listeners.size
 }
 
 /** apiClient(src/api/client.js)가 가져가지만 SSR 렌더링에서는 호출되지 않는다 */

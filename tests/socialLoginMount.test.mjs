@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, afterEach, before, beforeEach, describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { createPinia, disposePinia } from 'pinia'
 import { createServer } from 'vite'
 import { MOCK_ACCOUNT, REFRESH_COOKIE } from '../mock-server/authMock.js'
 import { OAUTH_STARTED_KEY, startSocialLogin } from '../src/auth/socialLogin.js'
@@ -13,10 +14,14 @@ import { createBrowser, createMemoryStorage, createTab, delay, settleAuthHarness
 const root = fileURLToPath(new URL('..', import.meta.url))
 const STUB = '\0test-social-mount-session'
 const stubSource = `
-import { readonly, shallowRef } from 'vue'
+import { shallowRef, watch } from 'vue'
 export const state = shallowRef({ status: 'anonymous', busy: null, notice: null })
-export const authSession = {}
-export const useAuthState = () => readonly(state)
+// SCRUM-90: 화면은 Pinia 인증 저장소(src/stores/auth.js)를 거쳐 이 세션을 본다. 저장소가 쓰는 getState·subscribe만 대역으로 둔다.
+export const baseSession = () => ({
+  getState: () => state.value,
+  subscribe: (fn) => watch(state, fn, { flush: 'sync' }),
+})
+export const authSession = baseSession()
 export const takeAuthFlash = () => null
 `
 const LOGIN = '/src/views/auth/LoginView.vue'
@@ -48,6 +53,7 @@ after(async () => {
 })
 
 const apps = []
+const pinias = new Map() // app → pinia (SCRUM-90: 화면이 쓰는 저장소의 세션 구독을 테스트마다 해제한다)
 beforeEach(() => {
   server.control('reset')
   const window = new EventTarget()
@@ -55,7 +61,10 @@ beforeEach(() => {
   globalThis.window = window
 })
 afterEach(async () => {
-  for (const app of apps.splice(0)) app.unmount()
+  for (const app of apps.splice(0)) {
+    app.unmount()
+    disposePinia(pinias.get(app))
+  }
   delete globalThis.window
   await settleAuthHarness()
 })
@@ -82,6 +91,7 @@ async function mount(path, url, { session, replace } = {}) {
     vite.ssrLoadModule(path),
   ])
   for (const key of Object.keys(stub.authSession)) delete stub.authSession[key]
+  Object.assign(stub.authSession, stub.baseSession()) // SCRUM-90: 저장소가 쓰는 getState·subscribe는 항상 있다
   stub.state.value = { status: 'anonymous', busy: null, notice: null }
   if (session) {
     Object.assign(stub.authSession, session)
@@ -102,7 +112,9 @@ async function mount(path, url, { session, replace } = {}) {
   app.config.warnHandler = noop
   const errors = []
   app.config.errorHandler = (error) => errors.push(error)
-  app.use(router)
+  const pinia = createPinia()
+  pinias.set(app, pinia)
+  app.use(pinia).use(router)
   app.provide(Symbol.for('v-scx'), {}) // SSR용으로 컴파일된 setup의 useSSRContext()
   const vm = app.mount({})
   apps.push(app)
@@ -227,6 +239,7 @@ describe('4. 로그인 화면: 표시 지우기', () => {
     globalThis.window.dispatchEvent(restored(true))
     assert.equal(marked(), false)
     app.unmount()
+    disposePinia(pinias.get(app))
     apps.splice(apps.indexOf(app), 1)
     markStarted()
     globalThis.window.dispatchEvent(restored(true))

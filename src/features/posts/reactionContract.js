@@ -11,6 +11,12 @@
  *   POST { content, mentionMemberIds? } → 201 CommentResponse. content: CRLF·CR→LF 후 1~500 코드포인트, 공백만·NUL·짝 없는 서로게이트 400.
  *     언급 중 미존재·탈퇴 회원이 있으면 404 MEMBER_NOT_FOUND(아무것도 저장 안 함).
  *   DELETE /comments/{commentId} → 204, 작성자 또는 ADMIN(403 AUTH_FORBIDDEN), 404 COMMENT_NOT_FOUND.
+ *   PATCH /comments/{commentId} (R-4, SCRUM-87) { content, mentionMemberIds? } → 200 CommentResponse. 본문 규칙은 R-2와 같다.
+ *     작성자 본인만(ADMIN도 403 AUTH_FORBIDDEN). 언급은 요청 값으로 통째로 바뀐다(생략·[]는 모두 삭제), 미존재·탈퇴 회원이 있으면
+ *     404 MEMBER_NOT_FOUND(아무것도 바뀌지 않음). 본문·언급(순서 포함)이 그대로면 edited를 바꾸지 않는다.
+ *   응답에 canEdit(내 댓글이고 삭제 안 됨)·edited·updatedAt(+09:00, 수정 전에는 createdAt과 같음)이 추가됐다. 운영 BE가 아직 옛 응답이면
+ *   세 필드가 없을 수 있어 선택 항목으로 받는다(없으면 canEdit false·edited false·updatedAt = createdAt).
+ *   이후 탈퇴한 회원의 언급은 { memberId: null, nickname: '탈퇴한 회원' }이다(다시 보낼 수 없다).
  * - MemberSearchController (M-14): GET /members?nickname=&size= (회원 전용) → { content: [{ memberId, nickname, profileImageUrl }] }
  *   nickname 앞뒤 공백 제거 후 1~12자(밖이면 400), size 1~10. 닉네임 규칙 밖 문자는 400이 아니라 빈 목록.
  *
@@ -57,17 +63,20 @@ function mentionedNicknames(text, nicknames) {
 }
 
 /**
- * R-2 본문. 선택한 언급 중 본문에 `@닉네임` 토큰이 아직 남아 있는 회원만 보낸다(중복 제거, 처음 순서 유지).
+ * R-2·R-4 본문. 선택한 언급 중 본문에 `@닉네임` 토큰이 아직 남아 있는 회원만 보낸다(중복 제거, 처음 순서 유지).
  * 뒤에 조사·호칭이 붙은 것은 남은 것으로 본다. 닉네임 뒤 글자가 조사와 같으면(`@김` → `@김이`) 구분할 수 없어 조사로 본다.
+ * `pinned`(수정 화면 전용): 처음부터 본문에 토큰이 없던 기존 언급(다른 클라이언트가 보냈거나 그 뒤 닉네임이 바뀐 경우)의 memberId.
+ * 이들은 토큰이 없어도 보낸다(수정하다가 조용히 사라지지 않게). 빼려면 선택에서 직접 뺀다. 기본값은 비어 있어 R-2 규칙은 그대로다.
  * @param {string} content
  * @param {{ memberId: number, nickname: string }[]} selected
+ * @param {number[]} [pinned]
  */
-export function buildCommentBody(content, selected = []) {
+export function buildCommentBody(content, selected = [], pinned = []) {
   const text = normalizeNewlines(content)
   const present = mentionedNicknames(text, selected.map((m) => m.nickname))
   const ids = []
   for (const m of selected) {
-    if (!ids.includes(m.memberId) && present.has(m.nickname)) ids.push(m.memberId)
+    if (!ids.includes(m.memberId) && (present.has(m.nickname) || pinned.includes(m.memberId))) ids.push(m.memberId)
   }
   const body = { content: text }
   if (ids.length) body.mentionMemberIds = ids
@@ -127,7 +136,10 @@ export function assertLikeResult(raw) {
   return raw
 }
 
-/** R-1·R-2 CommentResponse */
+/**
+ * R-1·R-2·R-4 CommentResponse. canEdit·edited·updatedAt은 선택 항목이다(운영 BE가 옛 응답일 수 있다):
+ * 있으면 형식을 검사하고, 없으면 canEdit false·edited false·updatedAt = createdAt으로 채운 사본을 돌려준다.
+ */
 export function assertComment(raw) {
   const base =
     isObject(raw) &&
@@ -141,8 +153,18 @@ export function assertComment(raw) {
   const body = raw?.deleted
     ? raw.author === null && raw.content === null
     : isAuthorSummary(raw?.author) && typeof raw?.content === 'string'
-  if (!base || !body) throw invalid('CommentResponse 형식이 올바르지 않습니다.')
-  return raw
+  const optional =
+    isObject(raw) &&
+    (raw.canEdit === undefined || typeof raw.canEdit === 'boolean') &&
+    (raw.edited === undefined || typeof raw.edited === 'boolean') &&
+    (raw.updatedAt === undefined || isDateTime(raw.updatedAt))
+  if (!base || !body || !optional) throw invalid('CommentResponse 형식이 올바르지 않습니다.')
+  return {
+    ...raw,
+    canEdit: raw.canEdit === true && !raw.deleted,
+    edited: raw.edited === true && !raw.deleted,
+    updatedAt: raw.updatedAt ?? raw.createdAt,
+  }
 }
 
 /** M-14 MemberSearchResponse */
@@ -163,7 +185,7 @@ export function assertMemberSearch(raw) {
   return raw.content
 }
 
-/** 서버 오류 → 댓글 작성 화면 문구 (서버 원문 미표시). null이면 공통 ApiErrorState로 표시 */
+/** 서버 오류 → 댓글 작성·수정 화면 문구 (서버 원문 미표시). null이면 공통 ApiErrorState로 표시 */
 export function describeCommentError(error) {
   if (error?.status === 400 && error.errors?.some((e) => e.field === 'content')) {
     return `댓글을 확인해 주세요. 공백만 입력할 수 없고 ${COMMENT_CONTENT_MAX}자 이하여야 합니다.`
@@ -173,6 +195,7 @@ export function describeCommentError(error) {
   }
   if (error?.code === 'MEMBER_NOT_FOUND') return '언급한 회원 중 찾을 수 없는 회원이 있습니다. 언급을 다시 선택해 주세요.'
   if (error?.code === 'COMMENT_NOT_FOUND') return '이미 삭제되었거나 찾을 수 없는 댓글입니다.'
+  if (error?.code === 'AUTH_FORBIDDEN') return '내가 쓴 댓글만 수정할 수 있습니다.'
   return null
 }
 

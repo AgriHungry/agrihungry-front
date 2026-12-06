@@ -8,8 +8,10 @@ import { createAttachmentManager } from '@/features/images/attachmentManager'
 import { IMAGE_MESSAGES } from '@/features/images/imageContract'
 import EmptyState from '@/components/common/EmptyState.vue'
 import LoadingState from '@/components/common/LoadingState.vue'
-import { useAuthState } from '@/auth/appSession'
+import { useAuthStore } from '@/stores/auth'
+import { registerUnsavedInput } from '@/router/unsavedInput'
 import { waitForAuthSettled } from '@/features/posts/authReady'
+import { hasUnsavedPostInput } from '@/features/posts/draftInput'
 import {
   CATEGORY_LABELS,
   POST_CATEGORIES,
@@ -34,7 +36,7 @@ import { loadPostSource, setPostFlash } from '@/features/posts/postSource'
  */
 const route = useRoute()
 const router = useRouter()
-const auth = useAuthState()
+const auth = useAuthStore()
 
 const isEdit = computed(() => route.name === 'post-edit')
 const postId = computed(() => (isEdit.value ? Number(route.params.postId) : null))
@@ -57,7 +59,17 @@ const fieldErrors = reactive({})
 const submitError = shallowRef(null)
 const submitting = ref(false)
 
-const anonymous = computed(() => auth.value.status === 'anonymous')
+const anonymous = computed(() => auth.status === 'anonymous')
+// SCRUM-90: 쓰던 중(저장 요청 포함) 세션이 끝나면 폼과 입력을 그대로 두고 화면 안에 안내만 더한다. 다시 로그인하면(다른 탭 포함) 이어서 저장할 수 있다.
+const keepForm = ref(false)
+watch(
+  () => auth.status,
+  (status) => {
+    if (status === 'anonymous') keepForm.value = phase.value === 'ready' && hasUnsavedInput()
+    else keepForm.value = false
+  },
+)
+const sessionLost = computed(() => anonymous.value && keepForm.value)
 const UNAUTHORIZED = new ApiError({ kind: 'http', status: 401, code: 'AUTH_UNAUTHORIZED', problem: true })
 const FORBIDDEN = new ApiError({ kind: 'http', status: 403, code: 'AUTH_FORBIDDEN', problem: true })
 const notMine = computed(() => isEdit.value && original.value && !original.value.isMine)
@@ -69,8 +81,16 @@ const contentCount = computed(() => codePointLength(normalizeNewlines(form.conte
 const attachments = shallowRef(null)
 let saved = false
 let unmounted = false
+
+// SCRUM-90: 입력이 남아 있는 동안 세션이 끝나도 라우터가 로그인 화면으로 옮기지 않게 알린다(입력을 말없이 버리지 않음).
+// 저장이 끝난 뒤에만 "입력 없음"이다. 저장 중(제출 직후 만료가 드러나는 순간)에도 입력은 지킨다 (규칙: features/posts/draftInput.js).
+function hasUnsavedInput() {
+  return hasUnsavedPostInput({ saved, isEdit: isEdit.value, original: original.value, form, attachments: attachments.value })
+}
+const unregisterUnsavedInput = registerUnsavedInput(hasUnsavedInput)
 onBeforeUnmount(() => {
   unmounted = true
+  unregisterUnsavedInput()
   attachments.value?.dispose({ cancelTemporaries: !saved })
 })
 
@@ -118,7 +138,7 @@ async function loadOriginal() {
 
 // 비로그인으로 연 수정 화면에서 (다른 탭 등으로) 로그인되면 그때 수정 대상을 불러온다.
 watch(
-  () => auth.value.status,
+  () => auth.status,
   async (status) => {
     if (status !== 'authenticated' || !isEdit.value || original.value || phase.value !== 'ready') return
     phase.value = 'checking'
@@ -209,6 +229,12 @@ async function onSubmit() {
   } catch (err) {
     if (!saved) finishSave?.(false)
     if (unmounted) return
+    // 요청이 거절되기 전에 세션 종료가 먼저 알려진 경우(만료): 오류 화면 대신 폼 위의 안내(post-session-lost)가 보인다.
+    if (isApiError(err) && err.status === 401 && keepForm.value && anonymous.value) {
+      await nextTick()
+      document.getElementById('post-session-lost')?.focus()
+      return
+    }
     applyServerError(err)
     await focusFirstError()
   } finally {
@@ -228,12 +254,19 @@ async function onSubmit() {
       title="게시판은 아직 연결되지 않았습니다"
       description="실제 게시글 API 연결은 준비 중입니다."
     />
-    <ApiErrorState v-else-if="anonymous" :error="UNAUTHORIZED" :retryable="false" />
+    <ApiErrorState v-else-if="anonymous && !keepForm" :error="UNAUTHORIZED" :retryable="false" />
     <ApiErrorState v-else-if="phase === 'load-error'" :error="loadError" :retryable="false" />
     <ApiErrorState v-else-if="notMine" :error="FORBIDDEN" :retryable="false" />
     <LoadingState v-else-if="isEdit && !original" message="글을 불러오는 중입니다…" />
 
     <form v-else class="form panel" novalidate :aria-busy="submitting" @submit.prevent="onSubmit">
+      <div v-if="sessionLost" id="post-session-lost" class="notice" role="alert" tabindex="-1" data-testid="post-session-lost">
+        <p>로그인이 끝났습니다. 쓰던 내용은 이 화면에 그대로 있습니다.</p>
+        <p>
+          <RouterLink :to="{ name: 'login' }" target="_blank" rel="noopener">새 창에서 로그인</RouterLink>한 뒤 이 화면으로 돌아와
+          {{ isEdit ? '수정 저장' : '등록하기' }}를 눌러 주세요.
+        </p>
+      </div>
       <div v-if="submitError" id="post-submit-error" class="post-action-error" tabindex="-1">
         <ApiErrorState :error="submitError" :retryable="false" />
         <p class="field-hint">입력한 내용은 그대로 남아 있습니다. 다시 저장해 주세요.</p>
@@ -318,7 +351,7 @@ async function onSubmit() {
       </fieldset>
 
       <div class="toolbar post-form__actions">
-        <button class="button" type="submit" :disabled="submitting || attachments?.isBusy()">
+        <button class="button" type="submit" :disabled="submitting || sessionLost || attachments?.isBusy()">
           {{ submitting ? '저장 중…' : isEdit ? '수정 저장' : '등록하기' }}
         </button>
         <RouterLink class="button button--secondary" :to="cancelTo">취소</RouterLink>

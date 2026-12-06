@@ -1,6 +1,6 @@
 <script setup>
-import { computed, nextTick, reactive, ref, shallowRef, watch } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { isApiError } from '@/api/ApiError'
 import { checkEmailAvailability, checkNicknameAvailability, setAuthFlash, signup } from '@/auth/appSession'
 import {
@@ -14,18 +14,29 @@ import {
   validateNickname,
   validatePassword,
 } from '@/auth/signup'
+import { REDIRECT_QUERY, redirectFromQuery } from '@/auth/routeGuard'
 import { env } from '@/config/env'
+import { registerUnsavedInput } from '@/router/unsavedInput'
 
 /**
  * A2 회원가입 (A-1 이메일 확인, A-2 닉네임 확인, A-3 가입 → A1 로그인 이동).
  * 비밀번호 조합 규칙은 팀 확인 전이므로 현재 안만 표시한다.
  * 문서 링크와 버전은 빌드 설정이 모두 갖춰졌을 때만 연결한다 (SCRUM-21, docs/signup-document-consent.md).
  */
+const route = useRoute()
 const router = useRouter()
+// SCRUM-90: 로그인 화면에서 넘어온 원래 주소(검증된 값)를 로그인으로 돌아갈 때 이어 준다.
+const loginLocation = computed(() => {
+  const target = redirectFromQuery(route.query)
+  return target ? { path: '/login', query: { [REDIRECT_QUERY]: target } } : '/login'
+})
 const documents = env.signupDocuments
 const documentsInvalid = documents.status === 'invalid'
 
 const form = reactive({ email: '', nickname: '', password: '', terms: false, privacy: false })
+// SCRUM-90: 입력 중인 내용이 있는 동안은, 첫 로딩의 복원이 로그인으로 끝나도 라우터가 이 화면에서 옮기지 않는다(가입 내용을 말없이 버리지 않음).
+const unregisterUnsavedInput = registerUnsavedInput(() => Boolean(form.email.trim() || form.nickname.trim() || form.password || form.terms || form.privacy))
+onBeforeUnmount(unregisterUnsavedInput)
 const touched = reactive({ email: false, nickname: false, password: false, agreements: false })
 const serverErrors = reactive({ email: '', nickname: '', password: '', agreements: '' })
 const formError = ref(documentsInvalid ? SIGNUP_DOCUMENTS_UNAVAILABLE_MESSAGE : '')
@@ -156,7 +167,7 @@ async function onSubmit() {
     await signup(payload)
     form.password = ''
     setAuthFlash('가입이 완료되었습니다. 로그인해 주세요.')
-    await router.push('/login') // 이동이 끝날 때까지 제출 잠금 유지
+    await router.push(loginLocation.value) // 이동이 끝날 때까지 제출 잠금 유지
   } catch (error) {
     for (const item of signupErrorsFrom(error)) {
       if (item.field === 'email' && item.code === 'EMAIL_DUPLICATED') emailCheck.markUnavailable(payload.email)
@@ -325,6 +336,6 @@ const describedBy = (id, message) => (message ? id : undefined)
       </button>
     </form>
 
-    <p class="form-footer">이미 계정이 있나요? <RouterLink to="/login">로그인으로 이동</RouterLink></p>
+    <p class="form-footer">이미 계정이 있나요? <RouterLink :to="loginLocation">로그인으로 이동</RouterLink></p>
   </section>
 </template>

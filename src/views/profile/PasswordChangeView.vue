@@ -3,8 +3,10 @@ import { nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import EmptyState from '@/components/common/EmptyState.vue'
 import LoadingState from '@/components/common/LoadingState.vue'
-import { authSession, useAuthState } from '@/auth/appSession'
+import { useAuthStore } from '@/stores/auth'
+import { navigateAfterPasswordResult } from '@/auth/resultFlow'
 import { isLoginUnconfirmed } from '@/auth/session'
+import { registerPendingResult } from '@/router/unsavedInput'
 import LoginUnconfirmedState from '@/components/common/LoginUnconfirmedState.vue'
 import { describePasswordResult, PASSWORD_MAX_BYTES, validatePasswordChange } from '@/auth/passwordChange'
 import { PASSWORD_MIN_LENGTH } from '@/auth/signup'
@@ -23,7 +25,7 @@ const FIELDS = [
 ]
 
 const router = useRouter()
-const auth = useAuthState()
+const auth = useAuthStore()
 const form = reactive({ currentPassword: '', newPassword: '', confirmPassword: '' })
 const errors = ref({})
 const formError = ref('')
@@ -35,13 +37,17 @@ let unmounted = false
 function clear(names = FIELDS.map((f) => f.name)) {
   for (const name of names) form[name] = ''
 }
+// SCRUM-90: 요청을 보낸 뒤 결과를 이 화면이 처리하는 동안은 세션이 끝나도(결과가 곧 세션 종료일 수 있다) 라우터가 먼저 로그인 화면으로 옮기지 않는다.
+// 결과 처리 뒤의 이동은 아래 onSubmit이 한 번만 한다(이력을 덮어쓰고, 원래 주소를 redirect로 넘긴다. 비밀번호를 바꾼 뒤의 재로그인만 redirect 없이).
+const unregisterPendingResult = registerPendingResult(() => submitting.value)
 onBeforeUnmount(() => {
   unmounted = true
+  unregisterPendingResult()
   clear()
 })
 // 세션이 끝나면(다른 탭의 로그아웃 등) 입력을 남기지 않는다.
 watch(
-  () => auth.value.status,
+  () => auth.status,
   (status) => {
     if (status !== 'authenticated') {
       clear()
@@ -67,16 +73,16 @@ async function onSubmit() {
   if (Object.keys(errors.value).length) return focusFirstError()
   submitting.value = true
   try {
-    const result = await authSession.changePassword({
+    const result = await auth.changePassword({
       currentPassword: form.currentPassword,
       newPassword: form.newPassword,
     })
     const view = describePasswordResult(result)
     clear(view.clear)
-    // 재로그인이 필요한 결과는 화면이 이미 바뀌었어도(비로그인 상태 표시) 로그인으로 보낸다.
-    if (view.kind === 'login') {
-      if (!unmounted) await router.push({ name: 'login' })
-      return
+    // 재로그인이 필요한 결과는 화면이 이미 바뀌었어도(비로그인 상태 표시) 로그인으로 보낸다. 세션이 끝난 그 밖의 결과도 같다(이력 항목을 바꾸고 원래 주소를 넘긴다).
+    if (view.kind === 'login' || view.kind === 'session') {
+      if (!unmounted) await navigateAfterPasswordResult(router, result, view, auth.currentState())
+      if (view.kind === 'login') return
     }
     if (view.kind === 'done') message.value = view.message
     if (view.kind === 'error') {

@@ -19,6 +19,7 @@ import {
 } from '@/features/prices/priceFormat'
 import { describePrediction } from '@/features/prices/predictionView'
 import { usePriceExplorer } from '@/features/prices/usePriceExplorer'
+import { usePriceCatalogStore } from '@/stores/priceCatalog'
 import PostPreviewCards from './PostPreviewCards.vue'
 import PredictionStatus from './PredictionStatus.vue'
 import PriceChart from './PriceChart.vue'
@@ -40,7 +41,8 @@ const ids = { item: useId(), period: useId() }
 const wording = props.source.wording ?? DEFAULT_PRICE_WORDING
 // 개발 mock의 표본 글만 상세 화면이 없다. 나머지 소스의 글은 BE에서 온다.
 const linkPostDetail = props.source.kind !== 'mock'
-const ex = usePriceExplorer(props.source.api, {
+// 지역 목록(I-0)·품목 목록(I-1)은 가격 기준 데이터 저장소가 받아 둔 값을 나눠 쓴다(홈↔가격 화면 이동에서 같은 요청을 반복하지 않음). 나머지 요청은 소스 그대로.
+const ex = usePriceExplorer(usePriceCatalogStore().apiFor(props.source), {
   initialRegion: props.initial.region ?? null,
   initialItemId: props.initial.itemId ?? null,
   initialPeriod: props.initial.period,
