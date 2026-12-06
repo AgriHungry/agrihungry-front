@@ -41,20 +41,24 @@ function onImageChanged() {
         <template #meta>
           <p class="muted">{{ profile.email }} · 가입일 {{ profile.createdAt.slice(0, 10) }}</p>
         </template>
-        <p>
+        <p class="profile-links">
           <RouterLink :to="{ name: 'member-profile', params: { memberId: profile.memberId } }">
             공개 프로필 보기
           </RouterLink>
-          · <RouterLink :to="{ name: 'notifications' }">알림으로 이동</RouterLink>
+          <RouterLink :to="{ name: 'notifications' }">알림으로 이동</RouterLink>
           <!-- 비밀번호가 없는 소셜 전용 계정에는 보이지 않는다 (M-5 PASSWORD_NOT_SET) -->
-          <template v-if="profile.hasPassword !== false">
-            · <RouterLink :to="{ name: 'profile-password' }">비밀번호 변경</RouterLink>
-          </template>
+          <RouterLink v-if="profile.hasPassword !== false" :to="{ name: 'profile-password' }">비밀번호 변경</RouterLink>
         </p>
       </ProfileSummary>
       <ApiErrorState v-if="refreshError" :error="refreshError" @retry="me.refresh" />
-      <ProfileEditForm :api="api" :profile="profile" @saved="onSaved" />
-      <ProfileImageSection @changed="onImageChanged" />
+      <!-- 시안 D4: "프로필 수정하기"를 누르면 사진·별명·소개 수정이 열린다. 접어 두어도 안의 화면은 그대로 만들어져 요청 흐름은 같다. -->
+      <details class="profile-manage">
+        <summary>프로필 수정하기</summary>
+        <div class="profile-manage__body">
+          <ProfileEditForm :api="api" :profile="profile" @saved="onSaved" />
+          <ProfileImageSection @changed="onImageChanged" />
+        </div>
+      </details>
       <ProfileTabPanel
         :api="api"
         :member-id="profile.memberId"

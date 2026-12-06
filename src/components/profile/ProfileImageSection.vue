@@ -178,12 +178,12 @@ async function onRemove() {
           선택 취소
         </button>
         <template v-if="currentUrl">
-          <button v-if="!confirmingRemove" type="button" class="button button--secondary" :disabled="busy" @click="confirmingRemove = true">
+          <button v-if="!confirmingRemove" type="button" class="button button--danger" :disabled="busy" @click="confirmingRemove = true">
             이미지 삭제
           </button>
           <template v-else>
             <span>프로필 이미지를 삭제할까요?</span>
-            <button type="button" class="button" :disabled="busy" @click="onRemove">삭제</button>
+            <button type="button" class="button button--danger-solid" :disabled="busy" @click="onRemove">삭제</button>
             <button type="button" class="button button--secondary" :disabled="busy" @click="confirmingRemove = false">취소</button>
           </template>
         </template>

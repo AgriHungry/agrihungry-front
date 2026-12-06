@@ -46,25 +46,27 @@ const showPager = computed(
     >
       <template #default="{ data: result }">
         <ul class="post-list">
+          <!-- 게시판 목록과 같은 카드: 카드 전체가 누르는 영역이고 링크는 제목 하나다(작성자 이름은 글자로만 보인다). -->
           <li v-for="post in result.content" :key="post.postId" class="post-card">
-            <p class="post-card__meta">
-              <span class="post-badge">{{ CATEGORY_LABELS[post.category] }}</span>
-              <span v-if="post.item">#{{ post.item.name }}</span>
-              <template v-if="showAuthor">
-                <span v-if="post.author.withdrawn || !post.author.memberId">탈퇴한 회원</span>
-                <RouterLink v-else :to="{ name: 'member-profile', params: { memberId: post.author.memberId } }">
-                  {{ post.author.nickname }}
-                </RouterLink>
-              </template>
-              <span>{{ formatPostDateTime(post.createdAt) }}</span>
+            <p class="post-card__badges">
+              <span class="post-badge" :data-category="post.category">{{ CATEGORY_LABELS[post.category] }}</span>
+              <span v-if="post.item" class="post-badge post-badge--item">#{{ post.item.name }}</span>
             </p>
             <RouterLink class="post-card__title" :to="{ name: 'post-detail', params: { postId: post.postId } }">
               {{ post.title }}
             </RouterLink>
             <p v-if="post.excerpt" class="post-card__excerpt">{{ post.excerpt }}</p>
-            <p class="post-card__stats">
-              조회 {{ post.viewCount }} · 좋아요 {{ post.likeCount }} · 댓글 {{ post.commentCount }}
-            </p>
+            <div class="post-card__foot">
+              <p class="post-card__byline">
+                <span v-if="showAuthor" class="post-card__author">
+                  {{ post.author.withdrawn || !post.author.memberId ? '탈퇴한 회원' : post.author.nickname }}
+                </span>
+                <span>{{ formatPostDateTime(post.createdAt) }}</span>
+              </p>
+              <p class="post-card__stats">
+                조회 {{ post.viewCount }} · 좋아요 {{ post.likeCount }} · 댓글 {{ post.commentCount }}
+              </p>
+            </div>
           </li>
         </ul>
       </template>
