@@ -77,3 +77,23 @@ describe('세션 모듈과 라우터 가드는 그대로다', () => {
     assert.match(read('src/router/index.js'), /installAuthGuard\(router, \{ session: authSession,/)
   })
 })
+
+describe('사용자 저장소를 쓰는 화면: 비워진 뒤에도 불러오는 중에 머물지 않는다', () => {
+  it('MyProfilePanel·WithdrawalView·ProfileImageSection이 hasAccountSession이 참이 될 때 다시 불러온다', () => {
+    for (const file of ['src/components/profile/MyProfilePanel.vue', 'src/views/profile/WithdrawalView.vue', 'src/components/profile/ProfileImageSection.vue']) {
+      const source = read(file)
+      assert.match(source, /\(\) => auth\.hasAccountSession,\s*\(ok\) => \{\s*if \(ok/, file)
+      assert.match(source, /ensureLoaded\(\)|loadMe\(\)|load\(\)/, file)
+    }
+  })
+  it('ProfileImageSection은 저장소 값을 복사하지 않고 따른다 (currentUrl·nickname은 저장소에서 계산)', () => {
+    const source = read('src/components/profile/ProfileImageSection.vue')
+    assert.match(source, /const currentUrl = computed\(\(\) => myProfile\.value\?\.profileImageUrl/)
+    assert.match(source, /const nickname = computed\(\(\) => myProfile\.value\?\.nickname/)
+    assert.doesNotMatch(source, /currentUrl\.value = /)
+  })
+  it('내 프로필 화면은 새로 고침이 실패하면(401·404 제외) 예전 정보와 함께 기존 오류 안내(ApiErrorState)와 다시 시도를 보인다', () => {
+    const source = read('src/components/profile/MyProfilePanel.vue')
+    assert.match(source, /<ApiErrorState v-if="refreshError" :error="refreshError" @retry="user\.refresh" \/>/)
+  })
+})

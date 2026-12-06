@@ -19,8 +19,17 @@ export const useAuthStore = defineStore('auth', () => {
   const busy = ref(initial.busy) // null | 'refreshing' | 'logging-out' | 'logging-in' | 'changing-password' | 'withdrawing'
   const notice = shallowRef(initial.notice)
 
+  // 세 값을 한 번에 바꾸는 한 덩어리. 파생 값(아래 computed)은 이것에서 계산한다: status·busy·notice를 하나씩 쓰는 동안
+  // 동기 감시자(connectStores의 flush: 'sync' watch)가 세션이 낸 적 없는 중간 조합을 보는 일이 없다.
+  // (Pinia의 $patch도 키를 하나씩 쓰므로 동기 감시자에게는 같은 문제다 — 그래서 $patch가 아니라 이 방식을 쓴다.)
+  const snapshot = shallowRef({ status: initial.status, busy: initial.busy, notice: initial.notice })
+
   function mirror(next) {
     // 세션이 바꾼 값만 반영한다 (같은 값이면 의존하는 화면이 다시 계산되지 않는다).
+    const s = snapshot.value
+    if (s.status !== next.status || s.busy !== next.busy || s.notice !== next.notice) {
+      snapshot.value = { status: next.status, busy: next.busy, notice: next.notice }
+    }
     if (status.value !== next.status) status.value = next.status
     if (busy.value !== next.busy) busy.value = next.busy
     if (notice.value !== next.notice) notice.value = next.notice
@@ -30,17 +39,17 @@ export const useAuthStore = defineStore('auth', () => {
   mirror(authSession.getState())
   onScopeDispose(unsubscribe)
 
-  const isAuthenticated = computed(() => status.value === 'authenticated')
-  const isInitializing = computed(() => status.value === 'initializing')
-  const isAnonymous = computed(() => status.value === 'anonymous')
-  const isBusy = computed(() => busy.value !== null)
+  const isAuthenticated = computed(() => snapshot.value.status === 'authenticated')
+  const isInitializing = computed(() => snapshot.value.status === 'initializing')
+  const isAnonymous = computed(() => snapshot.value.status === 'anonymous')
+  const isBusy = computed(() => snapshot.value.busy !== null)
   /** 토큰이 없는 탭의 재발급이 일시 장애로 끝나 로그인 여부를 확인하지 못한 상태 */
-  const loginUnconfirmed = computed(() => isLoginUnconfirmed({ status: status.value, notice: notice.value }))
+  const loginUnconfirmed = computed(() => isLoginUnconfirmed({ status: snapshot.value.status, notice: snapshot.value.notice }))
   /**
    * 계정 데이터(내 정보·알림)를 보여 줄 수 있는 세션인지. 로그인 요청이 진행 중이면(다른 계정으로 바뀌는 중일 수 있어) 아니다.
    * 알림 저장소가 쓰는 규칙과 같다.
    */
-  const hasAccountSession = computed(() => status.value === 'authenticated' && busy.value !== 'logging-in')
+  const hasAccountSession = computed(() => snapshot.value.status === 'authenticated' && snapshot.value.busy !== 'logging-in')
 
   return {
     status,

@@ -1,9 +1,10 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import ApiErrorState from '@/components/common/ApiErrorState.vue'
 import AsyncContent from '@/components/common/AsyncContent.vue'
 import { storeToRefs } from 'pinia'
+import { useAuthStore } from '@/stores/auth'
 import { useUserStore } from '@/stores/user'
 import { MY_TABS } from '@/features/profile/profileContract'
 import ProfileEditForm from './ProfileEditForm.vue'
@@ -15,9 +16,18 @@ import ProfileTabPanel from './ProfileTabPanel.vue'
 const props = defineProps({ api: { type: Object, required: true } })
 
 // 내 정보(M-1)는 전역 사용자 저장소에 둔다. 이미 받아 둔 값이 있으면 그대로 보이고 다시 받아 맞춘다(실패해도 값을 유지).
+const auth = useAuthStore()
 const user = useUserStore()
 const { status, profile, error, refreshError } = storeToRefs(user)
 onMounted(() => (user.status === 'success' ? user.refresh() : user.ensureLoaded()))
+// 로그인 요청이 끝나 계정 데이터를 보여 줄 수 있게 되면(다른 계정으로 바뀌어 저장소가 비워진 뒤 포함) 새 계정의 정보를 받는다.
+// 이게 없으면 비워진 저장소(idle)가 다시 채워지지 않아 '불러오는 중'에 머문다.
+watch(
+  () => auth.hasAccountSession,
+  (ok) => {
+    if (ok) user.ensureLoaded()
+  },
+)
 
 const revision = ref(0)
 function onSaved(next) {

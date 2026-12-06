@@ -10,7 +10,8 @@ import { createNotificationStore } from '@/features/notifications/notificationSt
  *
  * - 저장소(=팩토리 인스턴스)는 Pinia 인스턴스마다 하나이므로 구독·SSE·폴링 타이머도 하나다. 저장소가 해제($dispose)되면 함께 정리한다.
  * - 세션이 끝나거나 다른 계정으로 바뀌면 팩토리가 스스로 비운다(세션을 직접 구독한다). 저장소 사이의 연결(connectStores)은 필요 없다.
- * - 값은 getter로 노출한다. 상태 객체는 팩토리 안에 있고 Pinia 상태(`pinia.state`)에는 복제되지 않는다.
+ * - 노출하는 값은 전부 computed(getter)와 함수라 `pinia.state`에는 이 저장소의 상태가 등록되지 않는다(테스트가 확인한다).
+ *   상태 객체는 팩토리 안에 있다. 사용자 저장소는 반대로 `readonly(ref)`를 그대로 내보내 status·profile·error·refreshError가 pinia 상태로 등록된다.
  *
  * @param {string} id
  * @param {() => Parameters<typeof createNotificationStore>[0]} [resolveDeps] 테스트용 주입(api·session·timers·createStream 등)

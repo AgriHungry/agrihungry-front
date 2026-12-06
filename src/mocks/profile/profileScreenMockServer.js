@@ -39,6 +39,8 @@ export function createProfileScreenMockServer(options = {}) {
   const authenticate = options.authenticate ?? (async () => ({ problem: 'AUTH_UNAUTHORIZED' }))
   const log = options.log ?? []
   const accounts = new Map() // memberId → M-1의 본인 전용 값
+  // 프로필 이미지 mock(M-3·M-4)과 나눠 쓰는 memberId → profileImageUrl 표. 있으면 M-1의 profileImageUrl이 이 표를 따른다(같은 회원 상태).
+  const images = options.images ?? null
 
   /** 인증 mock의 회원을 이 mock 데이터에 처음 한 번 추가한다. 표본 팔로우 관계도 함께 만든다. */
   function ensureMember(me) {
@@ -81,7 +83,9 @@ export function createProfileScreenMockServer(options = {}) {
   async function myProfile(viewerId) {
     const response = await readAs(viewerId, `${basePath}/members/${viewerId}`, {})
     const { isMe, isFollowing, joinedAt, ...shared } = await response.json()
-    return { ...shared, ...accounts.get(viewerId) }
+    const own = { ...shared, ...accounts.get(viewerId) }
+    if (images?.has(viewerId)) own.profileImageUrl = images.get(viewerId)
+    return own
   }
 
   async function update(memberId, body, instance) {

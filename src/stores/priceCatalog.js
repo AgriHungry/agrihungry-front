@@ -36,7 +36,7 @@ export function definePriceCatalogStore(id, { now = Date.now, staleMs = CATALOG_
     }
 
     /** 호출자의 signal이 중단되면 이 호출자만 AbortError로 끝나고, 마지막 호출자가 떠나면 공유 요청을 취소한다. */
-    function join(entry, signal) {
+    function join(entry, signal, onAbandoned) {
       if (signal?.aborted) return Promise.reject(abortError())
       entry.waiters += 1
       return new Promise((resolve, reject) => {
@@ -51,7 +51,11 @@ export function definePriceCatalogStore(id, { now = Date.now, staleMs = CATALOG_
         const onAbort = () => {
           if (leave()) {
             reject(abortError())
-            if (entry.waiters === 0) entry.controller.abort()
+            if (entry.waiters === 0) {
+              // 거절이 전파되기를 기다리지 않고 지금 진행 중 목록에서 뺀다: 같은 틱에 같은 키를 다시 요청한 호출자가 취소된 요청에 합류하지 않게 한다.
+              onAbandoned()
+              entry.controller.abort()
+            }
           }
         }
         signal?.addEventListener('abort', onAbort, { once: true })
@@ -73,6 +77,9 @@ export function definePriceCatalogStore(id, { now = Date.now, staleMs = CATALOG_
       const hit = cached(table, key)
       if (hit) return Promise.resolve(hit)
       let entry = inflight.get(key)
+      const forget = () => {
+        if (inflight.get(key) === entry) inflight.delete(key)
+      }
       if (!entry) {
         const controller = new AbortController()
         entry = { waiters: 0, controller, promise: null }
@@ -84,12 +91,9 @@ export function definePriceCatalogStore(id, { now = Date.now, staleMs = CATALOG_
         })()
         entry.promise = promise
         inflight.set(key, entry)
-        const clear = () => {
-          if (inflight.get(key) === entry) inflight.delete(key)
-        }
-        promise.then(clear, clear)
+        promise.then(forget, forget)
       }
-      return join(entry, signal)
+      return join(entry, signal, forget)
     }
 
     const sourceKey = (source) => `${source?.kind ?? 'unknown'}:${source?.scenario ?? ''}`

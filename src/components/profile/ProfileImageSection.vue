@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { storeToRefs } from 'pinia'
 import { RouterLink } from 'vue-router'
 import ApiErrorState from '@/components/common/ApiErrorState.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -18,10 +19,18 @@ const emit = defineEmits(['changed'])
 const auth = useAuthStore()
 const user = useUserStore()
 const source = shallowRef(null)
-const status = ref('idle') // idle | loading | ready | error
-const loadError = shallowRef(null)
-const currentUrl = ref(null)
-const nickname = ref('')
+// 현재 이미지·별명은 사용자 저장소 값을 그대로 따른다 (부모의 새로 고침·다른 화면의 변경이 반영된다).
+// 고른 파일의 미리보기(picked)와 진행 중 업로드(busy)는 저장소와 따로라 저장소가 바뀌어도 덮이지 않는다.
+const { profile: myProfile, error: loadError } = storeToRefs(user)
+const currentUrl = computed(() => myProfile.value?.profileImageUrl ?? null)
+const nickname = computed(() => myProfile.value?.nickname ?? '')
+// 어느 경우에도 '불러오는 중'에 머물지 않는다: 값이 있으면 ready, 오류면 error, 아니면(불러오는 중·세션이 바뀌어 비워짐) loading이고
+// 세션이 다시 계정 데이터를 보여 줄 수 있게 되면(아래 watch) 다시 불러온다.
+const status = computed(() => {
+  if (myProfile.value && source.value) return 'ready'
+  if (loadError.value) return 'error'
+  return 'loading'
+})
 
 const picked = shallowRef(null)
 const pickedPreview = ref(null)
@@ -40,21 +49,10 @@ function setPicked(file) {
   pickedPreview.value = file ? URL.createObjectURL(file) : null
 }
 
-async function load() {
-  if (!source.value || anonymous.value) return
-  status.value = 'loading'
-  loadError.value = null
-  // 내 정보(M-1)는 전역 사용자 저장소가 한 번 받아 둔 값을 쓴다 (내 프로필 화면이 이미 받았으면 요청하지 않는다).
-  await user.ensureLoaded()
+function load() {
   if (anonymous.value) return
-  if (user.profile) {
-    currentUrl.value = user.profile.profileImageUrl
-    nickname.value = user.profile.nickname
-    status.value = 'ready'
-  } else if (user.error) {
-    loadError.value = user.error
-    status.value = 'error'
-  }
+  // 내 정보(M-1)는 전역 사용자 저장소가 한 번 받아 둔 값을 쓴다 (내 프로필 화면이 이미 받았으면 요청하지 않는다).
+  return user.ensureLoaded()
 }
 
 onMounted(async () => {
@@ -62,10 +60,16 @@ onMounted(async () => {
   await waitForAuthSettled(auth)
   load()
 })
+// 로그인 요청이 끝나 계정 데이터를 다시 보여 줄 수 있게 되면(다른 계정으로 바뀌어 저장소가 비워진 뒤 포함) 새 계정의 정보를 받는다.
+watch(
+  () => auth.hasAccountSession,
+  (ok) => {
+    if (ok) load()
+  },
+)
 watch(
   () => auth.status,
   (next) => {
-    if (next === 'authenticated') load()
     if (next === 'anonymous') setPicked(null)
   },
 )
@@ -100,7 +104,6 @@ async function onUpload() {
   message.value = ''
   try {
     const result = await source.value.api.replace(picked.value)
-    currentUrl.value = result.profileImageUrl
     user.patch({ profileImageUrl: result.profileImageUrl })
     setPicked(null)
     message.value = '프로필 이미지를 바꿨습니다.'
@@ -120,7 +123,6 @@ async function onRemove() {
   message.value = ''
   try {
     await source.value.api.remove()
-    currentUrl.value = null
     user.patch({ profileImageUrl: null })
     message.value = '프로필 이미지를 삭제했습니다.'
     emit('changed')
@@ -139,8 +141,8 @@ async function onRemove() {
     <p v-if="source?.notice" class="notice">{{ source.notice }}</p>
 
     <p v-if="anonymous">프로필 이미지를 바꾸려면 <RouterLink :to="{ name: 'login' }">로그인</RouterLink>해 주세요.</p>
-    <p v-else-if="status === 'idle' || status === 'loading'" class="muted" role="status">불러오는 중입니다…</p>
-    <ApiErrorState v-else-if="status === 'error'" :error="loadError" @retry="load" />
+    <p v-else-if="status === 'loading'" class="muted" role="status">불러오는 중입니다…</p>
+    <ApiErrorState v-else-if="status === 'error'" :error="loadError" @retry="user.load" />
 
     <div v-else class="form">
       <div>

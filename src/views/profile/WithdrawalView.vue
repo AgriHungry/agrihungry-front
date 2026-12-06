@@ -34,10 +34,12 @@ function loadMe() {
 onMounted(() => {
   if (auth.status === 'authenticated') loadMe()
 })
+// hasAccountSession: 로그인 요청이 끝나 계정 데이터를 보여 줄 수 있게 되면(다른 계정으로 바뀌어 저장소가 비워진 뒤 포함) 다시 받는다.
+// authenticated인 채 로그인이 진행 중이면 위의 호출이 요청하지 않으므로, 이 감시가 없으면 '불러오는 중'에 머문다.
 watch(
-  () => auth.status,
-  (next) => {
-    if (next === 'authenticated' && !finished.value) loadMe()
+  () => auth.hasAccountSession,
+  (ok) => {
+    if (ok && !finished.value) loadMe()
   },
 )
 
