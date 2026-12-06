@@ -9,7 +9,9 @@ import {
   RESEND_INTERVAL_SECONDS,
   createPasswordResetApi,
   createPasswordResetFlow,
+  isInputError,
   validateResetCode,
+  waitText,
 } from '@/auth/passwordReset'
 import { PASSWORD_MIN_LENGTH } from '@/auth/signup'
 import { registerUnsavedInput } from '@/router/unsavedInput'
@@ -59,22 +61,33 @@ watch(
   },
   { immediate: true },
 )
-const remainingSeconds = computed(() => Math.max(0, Math.ceil((state.value.codeExpiresAt - clock.value) / 1000)))
+// codeKnown이 false(받은 코드를 직접 입력·재전송 응답 유실)이면 남은 시간을 모르므로 보이지도, 막지도 않는다.
+const codeKnown = computed(() => state.value.codeKnown)
+const remainingSeconds = computed(() =>
+  state.value.codeExpiresAt == null ? null : Math.max(0, Math.ceil((state.value.codeExpiresAt - clock.value) / 1000)),
+)
 const resendSeconds = computed(() => Math.max(0, Math.ceil((state.value.resendAt - clock.value) / 1000)))
-const canResend = computed(() => resendSeconds.value === 0 && !busy.value)
+// 안내 문구는 요청 중 여부와 따로 정한다: 요청 중에 비었다가 다시 채워지면 스크린 리더가 매번 다시 읽는다.
+const resendReady = computed(() => resendSeconds.value === 0)
+// 오류 문구와 같은 단위 변환("840초"가 아니라 "14분 뒤")
+const resendWaitText = computed(() => waitText(resendSeconds.value))
+const canResend = computed(() => resendReady.value && !busy.value)
+// 남은 시간이 0이 되면 코드 확인을 막고 다시 보내기를 안내한다(흐름도 같은 때 요청 없이 같은 안내를 한다).
+const timeUp = computed(() => step.value === 'code' && codeKnown.value && state.value.codeUsable && remainingSeconds.value === 0)
 const clockText = computed(() => {
-  const minutes = Math.floor(remainingSeconds.value / 60)
-  const seconds = String(remainingSeconds.value % 60).padStart(2, '0')
+  const left = remainingSeconds.value ?? 0
+  const minutes = Math.floor(left / 60)
+  const seconds = String(left % 60).padStart(2, '0')
   return `${minutes}분 ${seconds}초`
 })
 // 스크린 리더에는 매초 읽히지 않게 눈에 보이는 시간은 숨기고, 1분 이하·끝남일 때 한 번씩만 알린다.
 const timeAnnouncement = computed(() => {
-  if (step.value !== 'code' || !state.value.codeUsable) return ''
-  if (remainingSeconds.value === 0) return '코드 사용 시간이 끝났습니다. 인증 코드를 다시 보내 주세요.'
-  if (remainingSeconds.value <= 60) return '코드 사용 시간이 1분 이하로 남았습니다.'
+  if (step.value !== 'code' || !state.value.codeUsable || !codeKnown.value) return ''
+  // 0초일 때는 눈에 보이는 role="status" 안내(timeUp)가 읽힌다
+  if (remainingSeconds.value > 0 && remainingSeconds.value <= 60) return '코드 사용 시간이 1분 이하로 남았습니다.'
   return ''
 })
-const resendAnnouncement = computed(() => (step.value === 'code' && canResend.value ? '인증 코드를 다시 보낼 수 있습니다.' : ''))
+const resendAnnouncement = computed(() => (step.value === 'code' && resendReady.value ? '인증 코드를 다시 보낼 수 있습니다.' : ''))
 
 const notice = computed(() => {
   switch (state.value.notice) {
@@ -82,8 +95,16 @@ const notice = computed(() => {
       return RESET_MESSAGES.sent
     case 'resent':
       return RESET_MESSAGES.resent
+    case 'returned':
+      return RESET_MESSAGES.returned
+    case 'received':
+      return RESET_MESSAGES.received
+    case 'resend-unsure':
+      return RESET_MESSAGES.resendUnsure
     case 'restart':
       return RESET_MESSAGES.restart
+    case 'restart-unchanged':
+      return RESET_MESSAGES.restartUnchanged
     case 'outcome-unknown':
       return RESET_MESSAGES.outcomeUnknown
     default:
@@ -93,6 +114,8 @@ const notice = computed(() => {
 // 오류와 입력 오류는 한 곳에 보이고 입력칸이 aria-describedby로 가리킨다.
 const localError = ref('')
 const errorMessage = computed(() => localError.value || error.value?.message || '')
+// 입력칸 값 때문에 생긴 오류일 때만 aria-invalid를 붙인다(연결·서버 장애·요청 제한·시간 만료는 입력과 무관).
+const inputInvalid = computed(() => Boolean(localError.value) || isInputError(error.value))
 
 const hasInput = () =>
   Boolean(email.value.trim() || code.value || newPassword.value || confirmPassword.value) ||
@@ -131,12 +154,14 @@ watch(step, (value, previous) => {
   if (value === 'done') return
   focusStep(value)
 })
-// 코드를 새로 받으면(다시 보내기) 입력해 둔 이전 코드를 비운다.
+// 코드를 새로 받으면(다시 보내기) 입력해 둔 이전 코드를 비우고 코드 입력칸으로 포커스를 옮긴다.
+// 횟수 초과·만료로 잠겼던 칸은 같은 갱신에서 풀리고(nextTick 뒤), 눌렀던 다시 보내기 버튼은 잠겨 포커스를 잃기 때문이다.
 watch(
   () => state.value.issue,
   () => {
     code.value = ''
     localError.value = ''
+    focusStep('code')
   },
 )
 watch(
@@ -186,8 +211,13 @@ async function onReset() {
 }
 function onChangeEmail() {
   clearSecrets()
-  flow.restart({ keepEmail: true })
+  flow.changeEmail() // 보낸 코드를 기억한다: 같은 이메일로 다시 요청하면 요청 없이 코드 단계로 돌아온다
   email.value = state.value.email
+}
+function onUseReceivedCode() {
+  if (busy.value) return
+  localError.value = ''
+  if (flow.useReceivedCode(email.value)) email.value = state.value.email
 }
 function onRestart() {
   clearSecrets()
@@ -231,19 +261,34 @@ const describedBy = computed(() => (errorMessage.value ? 'reset-error' : undefin
           inputmode="email"
           required
           :readonly="busy"
-          :aria-invalid="errorMessage ? 'true' : undefined"
+          :aria-invalid="inputInvalid ? 'true' : undefined"
           :aria-describedby="describedBy"
         />
       </div>
       <button class="button button--block" type="submit" :disabled="busy">{{ busy ? '보내는 중…' : '인증 코드 보내기' }}</button>
+      <!-- 429는 방금 보낸 코드 때문일 수 있다(메일함에 유효한 코드가 있을 수 있음): 그 코드를 입력하러 갈 수 있게 한다 -->
+      <button
+        v-if="state.canEnterReceivedCode"
+        class="button button--secondary button--block"
+        type="button"
+        :disabled="busy"
+        data-testid="reset-use-received"
+        @click="onUseReceivedCode"
+      >
+        이미 받은 코드가 있으면 입력하기
+      </button>
     </form>
 
     <!-- 2단계: 코드 -->
     <template v-else-if="step === 'code'">
-      <p class="muted">
-        보낸 곳: 입력하신 이메일 · 코드는 5분 동안 쓸 수 있습니다.
-        <strong aria-hidden="true" data-testid="reset-remaining">남은 시간 {{ clockText }}</strong>
+      <p class="muted" data-testid="reset-sent-to">
+        입력한 이메일: <strong>{{ state.email }}</strong> — 잘못 입력했다면 아래 "이메일 다시 입력"을 눌러 주세요.
       </p>
+      <p class="muted">
+        코드는 받은 지 5분 동안 쓸 수 있습니다.
+        <strong v-if="codeKnown" aria-hidden="true" data-testid="reset-remaining">남은 시간 {{ clockText }}</strong>
+      </p>
+      <p v-if="timeUp" class="form-error" role="status" data-testid="reset-time-up">코드 시간이 지났습니다. 아래 "인증 코드 다시 보내기"를 눌러 주세요.</p>
       <form class="form" novalidate :aria-busy="busy" @submit.prevent="onVerify">
         <div class="field">
           <label for="reset-code">인증 코드 (숫자 {{ CODE_LENGTH }}자리)</label>
@@ -260,11 +305,11 @@ const describedBy = computed(() => (errorMessage.value ? 'reset-error' : undefin
             required
             :readonly="busy"
             :disabled="!state.codeUsable"
-            :aria-invalid="errorMessage ? 'true' : undefined"
+            :aria-invalid="inputInvalid ? 'true' : undefined"
             :aria-describedby="describedBy"
           />
         </div>
-        <button class="button button--block" type="submit" :disabled="busy || !state.codeUsable">{{ busy ? '확인 중…' : '코드 확인' }}</button>
+        <button class="button button--block" type="submit" :disabled="busy || !state.codeUsable || timeUp">{{ busy ? '확인 중…' : '코드 확인' }}</button>
       </form>
 
       <div class="form" data-testid="reset-resend">
@@ -280,7 +325,7 @@ const describedBy = computed(() => (errorMessage.value ? 'reset-error' : undefin
         >
           인증 코드 다시 보내기
         </button>
-        <p v-if="resendSeconds > 0" class="field-hint" aria-hidden="true" data-testid="reset-resend-wait">{{ resendSeconds }}초 뒤에 다시 보낼 수 있습니다.</p>
+        <p v-if="resendSeconds > 0" class="field-hint" aria-hidden="true" data-testid="reset-resend-wait">{{ resendWaitText }}에 다시 보낼 수 있습니다.</p>
         <button class="button button--secondary button--block" type="button" :disabled="busy" @click="onChangeEmail">이메일 다시 입력</button>
       </div>
     </template>
@@ -288,6 +333,20 @@ const describedBy = computed(() => (errorMessage.value ? 'reset-error' : undefin
     <!-- 3단계: 새 비밀번호 -->
     <form v-else-if="step === 'password'" class="form" novalidate :aria-busy="busy" @submit.prevent="onReset">
       <p class="muted">인증이 끝났습니다. 10분 안에 새 비밀번호를 정해 주세요.</p>
+      <!-- 비밀번호 관리자가 어느 계정의 비밀번호인지 알 수 있게 입력한 이메일을 읽기 전용으로 둔다 -->
+      <div class="field">
+        <label for="reset-account-email">이메일 (입력한 주소)</label>
+        <input
+          id="reset-account-email"
+          class="input"
+          type="email"
+          name="username"
+          autocomplete="username"
+          :value="state.email"
+          readonly
+          data-testid="reset-account-email"
+        />
+      </div>
       <div class="field">
         <label for="reset-new-password">새 비밀번호</label>
         <input
@@ -300,7 +359,7 @@ const describedBy = computed(() => (errorMessage.value ? 'reset-error' : undefin
           autocomplete="new-password"
           required
           :readonly="busy"
-          :aria-invalid="fieldErrors.newPassword || (errorMessage && !fieldErrors.confirmPassword) ? 'true' : undefined"
+          :aria-invalid="fieldErrors.newPassword || (inputInvalid && !fieldErrors.confirmPassword) ? 'true' : undefined"
           :aria-describedby="`reset-new-password-hint${fieldErrors.newPassword ? ' reset-new-password-msg' : ''}${describedBy ? ' reset-error' : ''}`"
           @input="fieldErrors = { ...fieldErrors, newPassword: '' }"
         />
@@ -325,6 +384,7 @@ const describedBy = computed(() => (errorMessage.value ? 'reset-error' : undefin
         <p v-if="fieldErrors.confirmPassword" id="reset-confirm-password-msg" class="field-message field-message--error">{{ fieldErrors.confirmPassword }}</p>
       </div>
       <button class="button button--block" type="submit" :disabled="busy">{{ busy ? '바꾸는 중…' : '비밀번호 바꾸기' }}</button>
+      <button class="button button--secondary button--block" type="button" :disabled="busy" @click="onRestart">처음부터 다시 하기</button>
     </form>
 
     <!-- 결과를 알 수 없음: 다시 보내지 않고, 새 비밀번호로 로그인해 보도록 안내한다 -->

@@ -12,8 +12,9 @@ import { validateNewPassword } from './passwordChange.js'
  *  - A-11 200 { resetToken, expiresIn }. RESET_CODE_INVALID·RESET_CODE_EXPIRED(400), 형식 오류 INVALID_INPUT(400).
  *    실패 5회째에 서버가 코드를 지우는데 그때도 응답은 RESET_CODE_INVALID라서 "횟수 초과"는 FE가 이 발급의 실패 횟수를 세어 알린다.
  *    만료 뒤 10분이 지나면 코드 기록이 사라져 RESET_CODE_INVALID로 돌아온다(이때는 우리 시계로 만료를 판단한다).
- *  - A-12 204. RESET_TOKEN_INVALID(400), PASSWORD_RESET_OUTCOME_UNKNOWN(503, 결과 불명), AUTH_STATE_UNAVAILABLE(503).
- *    서버는 토큰을 먼저 소비하고 되살리지 않는다. 쿠키·세션은 건드리지 않으며 자동 로그인도 없다.
+ *  - A-12 204. RESET_TOKEN_INVALID(400), PASSWORD_RESET_OUTCOME_UNKNOWN(503, commit 실패만 결과 불명), AUTH_STATE_UNAVAILABLE(503).
+ *    서버는 토큰을 먼저 소비하고 되살리지 않는다. AUTH_STATE_UNAVAILABLE은 소비 전(Redis)과 소비 뒤(트랜잭션 시작·갱신)에 모두 나며 둘 다 비밀번호는 바뀌지 않는다.
+ *    소비 뒤라면 같은 토큰 재시도는 반드시 RESET_TOKEN_INVALID다. 쿠키·세션은 건드리지 않으며 자동 로그인도 없다.
  *
  * resetToken·코드·비밀번호는 메모리에만 둔다(저장소·주소·로그 금지). 토큰은 이 모듈 안에만 있고 상태에 내보내지 않는다.
  */
@@ -27,7 +28,7 @@ export const RESEND_INTERVAL_SECONDS = 60
 export const DEFAULT_CODE_TTL_SECONDS = 300
 export const PASSWORD_RESET_DONE_FLASH = '비밀번호를 바꿨습니다. 새 비밀번호로 로그인해 주세요.'
 
-/** VITE_PASSWORD_RESET: 정확히 'true'(대소문자·앞뒤 공백 무시)일 때만 켜짐. 기본은 꺼짐. */
+/** VITE_PASSWORD_RESET: 'true'일 때만 켜짐(다른 VITE_* 설정과 같이 대소문자·앞뒤 공백은 무시). 그 밖의 값은 모두 꺼짐. 기본은 꺼짐. */
 export function parsePasswordResetEnabled(value) {
   return String(value ?? '').trim().toLowerCase() === 'true'
 }
@@ -65,10 +66,18 @@ export function waitText(seconds) {
 export const RESET_MESSAGES = Object.freeze({
   sent: '가입된 이메일이면 인증 코드를 보냈습니다. 메일함을 확인해 주세요.',
   resent: '가입된 이메일이면 새 인증 코드를 보냈습니다. 이전 코드는 이제 쓸 수 없습니다.',
+  // 앞선 오류 없이 온 토큰 무효: 같은 토큰으로 이미 바뀌었을 수 있다(응답 유실·다른 탭). 그래서 로그인 확인도 안내한다.
   restart: '인증 시간이 지났거나 이미 쓴 인증입니다. 처음부터 다시 해 주세요. 이미 바뀌었다면 새 비밀번호로 로그인해 보세요.',
+  // 바로 앞 시도가 AUTH_STATE_UNAVAILABLE(BE가 바꾸기 전에 실패)였고 모호한 시도가 없던 뒤의 토큰 무효: 바뀌지 않았다.
+  restartUnchanged: '비밀번호가 바뀌지 않았습니다. 처음부터 다시 해 주세요.',
+  returned: '앞서 보낸 코드를 아직 쓸 수 있습니다. 메일함의 코드를 입력해 주세요.',
+  received: '이미 받은 코드가 있으면 입력해 주세요. 코드는 받은 지 5분 동안 쓸 수 있습니다.',
+  resendUnsure: '새 코드가 이미 보내졌을 수 있습니다. 메일함에 새 코드가 있으면 그 코드를 입력해 주세요. 없으면 잠시 뒤 다시 보내 주세요.',
   emailRequired: '이메일을 입력해 주세요.',
   unavailable: '비밀번호 찾기를 지금은 사용할 수 없습니다. 나중에 다시 이용해 주세요.',
   busy: '서버가 잠시 바쁩니다. 잠시 뒤에 다시 눌러 주세요.',
+  // A-12의 AUTH_STATE_UNAVAILABLE: BE는 토큰을 먼저 소비하므로 같은 토큰 재시도가 RESET_TOKEN_INVALID일 수 있다.
+  busyReset: '서버가 잠시 바쁩니다. 잠시 뒤에 다시 눌러 주세요. 계속 안 되면 처음부터 다시 해 주세요.',
   network: '서버에 연결할 수 없습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.',
   generic: '처리하지 못했습니다. 잠시 뒤에 다시 해 주세요.',
   attemptsExceeded: '코드를 5번 틀려서 이 코드는 더 쓸 수 없습니다. 인증 코드를 다시 받아 주세요.',
@@ -80,6 +89,10 @@ export const RESET_MESSAGES = Object.freeze({
     '비밀번호가 바뀌었는지 확인하지 못했습니다. 바뀌었을 수 있으니 먼저 새 비밀번호로 로그인해 보세요. 로그인이 안 되면 처음부터 다시 해 주세요.',
 })
 
+/** 이 발급의 실패 횟수를 알 수 없을 때(받은 코드를 직접 입력·재전송 응답 유실): 남은 기회를 말하지 않는다. */
+const CODE_INVALID_UNKNOWN_COUNT =
+  '코드가 맞지 않습니다. 메일의 숫자 6자리를 다시 확인해 주세요. 계속 맞지 않으면 인증 코드를 다시 받아 주세요.'
+
 function codeInvalidMessage(failCount) {
   const left = Math.max(0, MAX_CODE_FAILURES - failCount)
   return `코드가 맞지 않습니다. 메일의 숫자 6자리를 다시 확인해 주세요. 남은 기회는 ${left}번입니다.`
@@ -89,21 +102,23 @@ function codeInvalidMessage(failCount) {
  * 단계별 실패 → 화면 문구와 다음 행동.
  * @param {'request'|'verify'|'reset'} step
  * @param {unknown} error
- * @param {{ failCount?: number, codeExpired?: boolean }} [context] verify: 이 발급의 실패 횟수(이번 실패 포함)·우리 시계로 이미 만료됐는지
+ * @param {{ failCount?: number, codeExpired?: boolean, countKnown?: boolean }} [context] verify: 이 발급의 실패 횟수(이번 실패 포함)·우리 시계로 이미 만료됐는지·그 둘을 믿을 수 있는지
  * @returns {{ kind: string, message: string, next: 'retry'|'resend'|'restart'|'login'|'none' }}
  */
-export function describeResetError(step, error, { failCount = 0, codeExpired = false } = {}) {
+export function describeResetError(step, error, { failCount = 0, codeExpired = false, countKnown = true } = {}) {
   if (!isApiError(error)) return { kind: 'generic', message: RESET_MESSAGES.generic, next: 'retry' }
   if (error.kind === 'network') return { kind: 'network', message: RESET_MESSAGES.network, next: 'retry' }
   const code = error.code
   if (code === 'PASSWORD_RESET_UNAVAILABLE') return { kind: 'unavailable', message: RESET_MESSAGES.unavailable, next: 'none' }
   if (error.status === 429) {
     const when = waitText(error.retryAfterSeconds)
-    return { kind: 'rate-limited', message: `요청이 많아 지금은 보낼 수 없습니다. ${when}에 다시 해 주세요.`, next: 'retry' }
+    // 같은 이메일 60초 간격·이메일 3회/15분·IP 20회/시간 중 어느 것인지 알 수 없다. 원인을 단정하지 않는다.
+    return { kind: 'rate-limited', message: `방금 코드를 보냈거나 요청이 많습니다. ${when}에 다시 보낼 수 있습니다.`, next: 'retry' }
   }
   if (step === 'verify') {
     if (code === 'RESET_CODE_EXPIRED') return { kind: 'code-expired', message: RESET_MESSAGES.expired, next: 'resend' }
     if (code === 'RESET_CODE_INVALID') {
+      if (!countKnown) return { kind: 'code-invalid', message: CODE_INVALID_UNKNOWN_COUNT, next: 'retry' }
       if (codeExpired) return { kind: 'code-expired', message: RESET_MESSAGES.expired, next: 'resend' }
       if (failCount >= MAX_CODE_FAILURES) return { kind: 'attempts-exceeded', message: RESET_MESSAGES.attemptsExceeded, next: 'resend' }
       return { kind: 'code-invalid', message: codeInvalidMessage(failCount), next: 'retry' }
@@ -117,10 +132,15 @@ export function describeResetError(step, error, { failCount = 0, codeExpired = f
     if (code === 'RESET_TOKEN_INVALID') return { kind: 'token-invalid', message: RESET_MESSAGES.restart, next: 'restart' }
     if (code === 'PASSWORD_RESET_OUTCOME_UNKNOWN') return { kind: 'outcome-unknown', message: RESET_MESSAGES.outcomeUnknown, next: 'login' }
     if (code === 'INVALID_INPUT') return { kind: 'invalid-input', message: RESET_MESSAGES.invalidPassword, next: 'retry' }
+    if (code === 'AUTH_STATE_UNAVAILABLE') return { kind: 'busy', message: RESET_MESSAGES.busyReset, next: 'retry' }
   }
   if (error.status === 503) return { kind: 'busy', message: RESET_MESSAGES.busy, next: 'retry' }
   return { kind: 'generic', message: RESET_MESSAGES.generic, next: 'retry' }
 }
+
+/** 입력칸의 값 때문에 생긴 오류인지(aria-invalid를 붙일 것인지). 연결·서버 장애·요청 제한은 입력과 무관하다. */
+const INPUT_ERROR_KINDS = new Set(['invalid-input', 'code-invalid', 'attempts-exceeded'])
+export const isInputError = (error) => Boolean(error && INPUT_ERROR_KINDS.has(error.kind))
 
 /** 요청 함수. client는 createHttpClient 결과(공개 API라 인증 래퍼 없이 쓴다). 쿠키는 보내지도 받지도 않는다. */
 export function createPasswordResetApi(client) {
@@ -140,14 +160,27 @@ function ttlSeconds(response) {
   return Number.isFinite(value) && value > 0 ? value : DEFAULT_CODE_TTL_SECONDS
 }
 
+const sameEmail = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase()
+
+/** 응답을 받지 못했거나 읽지 못해 서버가 무엇을 했는지 모르는 실패(연결 실패·응답 해석 실패·예상 밖 오류) */
+function outcomeUnknown(error) {
+  return !isApiError(error) || error.kind === 'network' || error.kind === 'parse'
+}
+
 /**
  * 재설정 흐름. 단계: 'email' → 'code' → 'password' → 'done'. 상태 스냅샷에는 토큰·코드·비밀번호가 없다.
  *  - 요청은 한 번에 하나만 보낸다(busy 중 호출은 무시). 늦게 온 응답과 취소된 요청의 결과는 버린다.
  *  - dispose()는 진행 중 요청을 취소하고 토큰을 지운다. 화면을 떠날 때 부른다.
+ *  - changeEmail()은 코드 단계에서 이메일 단계로 돌아가되 보낸 코드의 상태를 기억한다. 같은 이메일로 다시 요청하고 그 코드가 아직
+ *    유효하면 요청 없이 코드 단계로 돌아온다(서버는 같은 이메일을 60초 안에 429로 막고, 코드는 그대로 유효하다).
+ *  - useReceivedCode()는 429를 받은 이메일 단계에서 "이미 받은 코드"를 입력하러 가게 한다. 이 경우 남은 시간·실패 횟수를 알 수 없다.
  *
- * state: { step, busy, email, codeExpiresAt, resendAt, failCount, codeUsable, issue, error, notice }
+ * state: { step, busy, email, codeExpiresAt, codeKnown, resendAt, failCount, codeUsable, canEnterReceivedCode, issue, error, notice }
  *  - codeExpiresAt·resendAt: 밀리초 시각. issue: 코드를 새로 발급받을 때마다 1씩 늘어난다(화면이 코드 입력칸을 비운다).
- *  - error: { kind, message, next } | null, notice: 'sent' | 'resent' | 'restart' | 'outcome-unknown' | null
+ *  - codeKnown: false면 이 코드의 남은 시간·실패 횟수를 모른다(codeExpiresAt은 null). 화면은 남은 시간을 보이지 않고, 흐름은 FE 추정으로
+ *    입력을 잠그지 않으며 서버 응답만 따른다. 받은 코드를 직접 입력할 때와, 재전송 응답이 유실돼 새 발급 여부를 모를 때가 그렇다.
+ *  - error: { kind, message, next } | null,
+ *    notice: 'sent' | 'resent' | 'returned' | 'received' | 'resend-unsure' | 'restart' | 'restart-unchanged' | 'outcome-unknown' | null
  */
 export function createPasswordResetFlow({ api, now = () => Date.now(), onChange = () => {} }) {
   let token = null
@@ -155,6 +188,12 @@ export function createPasswordResetFlow({ api, now = () => Date.now(), onChange 
   let seq = 0
   let disposed = false
   let state = null
+  // 코드 단계에서 이메일 단계로 돌아갈 때의 코드 상태. 같은 이메일로 다시 요청하면 이것으로 돌아간다.
+  let pending = null
+  // 마지막 429: 어느 이메일이 언제까지 막혔는지(받은 코드를 입력하러 갈 때 재전송 잠금에 쓴다)
+  let limited = null
+  // 지금 토큰으로 보낸 A-12 시도의 결과. 토큰 무효 문구를 고른다: "바뀌지 않았다"는 BE가 바꾸기 전에 실패했다고 알린 경우만 말한다.
+  let attempts = { unavailable: false, ambiguous: false }
   state = initial()
 
   function initial() {
@@ -163,9 +202,11 @@ export function createPasswordResetFlow({ api, now = () => Date.now(), onChange 
       busy: false,
       email: '',
       codeExpiresAt: 0,
+      codeKnown: true,
       resendAt: 0,
       failCount: 0,
       codeUsable: false,
+      canEnterReceivedCode: false,
       issue: state?.issue ?? 0,
       error: null,
       notice: null,
@@ -178,7 +219,7 @@ export function createPasswordResetFlow({ api, now = () => Date.now(), onChange 
   function begin() {
     controller = new AbortController()
     seq += 1
-    set({ busy: true, error: null })
+    set({ busy: true, error: null, canEnterReceivedCode: false })
     return { current: seq, signal: controller.signal }
   }
   const stale = (current) => disposed || current !== seq
@@ -187,6 +228,8 @@ export function createPasswordResetFlow({ api, now = () => Date.now(), onChange 
     controller = null
     set({ busy: false })
   }
+  const pendingUsable = () =>
+    Boolean(pending?.codeUsable) && (!pending.codeKnown || pending.codeExpiresAt == null || now() < pending.codeExpiresAt)
 
   /** A-10: 첫 요청과 "다시 보내기"가 같다. 다시 보내기는 resendAt이 지난 뒤에만 보낸다. */
   async function requestCode(emailInput) {
@@ -199,16 +242,36 @@ export function createPasswordResetFlow({ api, now = () => Date.now(), onChange 
       return false
     }
     if (resend && now() < state.resendAt) return false
+    // 같은 이메일로 보낸 코드가 아직 유효하면 요청하지 않고 코드 단계로 돌아간다(남은 시간·재전송 잠금·실패 횟수 유지).
+    if (!resend && pending && sameEmail(pending.email, email) && pendingUsable()) {
+      const back = pending
+      pending = null
+      set({
+        step: 'code',
+        email,
+        codeExpiresAt: back.codeExpiresAt,
+        codeKnown: back.codeKnown,
+        resendAt: back.resendAt,
+        failCount: back.failCount,
+        codeUsable: true,
+        canEnterReceivedCode: false,
+        error: null,
+        notice: 'returned',
+      })
+      return true
+    }
     const { current, signal } = begin()
     try {
       const response = await api.requestCode(email, signal)
       if (stale(current)) return false
       const at = now()
       token = null
+      pending = null
       set({
         step: 'code',
         email,
         codeExpiresAt: at + ttlSeconds(response) * 1000,
+        codeKnown: true,
         resendAt: at + RESEND_INTERVAL_SECONDS * 1000,
         failCount: 0,
         codeUsable: true,
@@ -221,10 +284,16 @@ export function createPasswordResetFlow({ api, now = () => Date.now(), onChange 
       if (stale(current) || isAbortError(error)) return false
       const described = describeResetError('request', error)
       const patch = { error: described }
-      // 요청 제한은 서버가 알려 준 시간까지 다시 보내기를 잠근다(Retry-After가 없으면 기본 간격).
-      if (resend && isApiError(error) && error.status === 429) {
-        const seconds = Number.isFinite(error.retryAfterSeconds) ? error.retryAfterSeconds : RESEND_INTERVAL_SECONDS
-        patch.resendAt = Math.max(state.resendAt, now() + seconds * 1000)
+      if (isApiError(error) && error.status === 429) {
+        // 요청 제한은 서버가 알려 준 시간까지 다시 보내기를 잠근다(Retry-After가 없으면 기본 간격). 서버는 새 코드를 만들지 않았다.
+        const seconds = error.retryAfterSeconds > 0 ? error.retryAfterSeconds : RESEND_INTERVAL_SECONDS
+        limited = { email, until: now() + seconds * 1000 }
+        if (resend) patch.resendAt = Math.max(state.resendAt, limited.until)
+        // 이 이메일의 코드가 이미 못 쓰는 것으로 알려졌으면 "받은 코드 입력"을 권하지 않는다.
+        else patch.canEnterReceivedCode = !(pending && sameEmail(pending.email, email) && !pendingUsable())
+      } else if (resend && outcomeUnknown(error)) {
+        // 응답이 유실됐다: 서버는 새 코드를 발급했을 수도 있다. 이전 발급의 실패 횟수·만료로 입력을 잠그지 않고 서버 응답을 따른다.
+        Object.assign(patch, { codeKnown: false, codeExpiresAt: null, failCount: 0, codeUsable: true, notice: 'resend-unsure' })
       }
       set(patch)
       return false
@@ -233,9 +302,42 @@ export function createPasswordResetFlow({ api, now = () => Date.now(), onChange 
     }
   }
 
+  /** 429로 막힌 이메일 단계에서 "이미 받은 코드가 있으면 입력하기". 요청은 보내지 않고, 남은 시간·실패 횟수는 알 수 없다. */
+  function useReceivedCode(emailInput) {
+    if (disposed || state.busy || state.step !== 'email') return false
+    const email = String(emailInput ?? state.email).trim()
+    const invalid = validateEmail(email)
+    if (invalid) {
+      set({ error: { kind: 'invalid-input', message: invalid, next: 'retry' } })
+      return false
+    }
+    if (pending && sameEmail(pending.email, email) && !pendingUsable()) return false
+    const lockedUntil = limited && sameEmail(limited.email, email) ? limited.until : now()
+    pending = null
+    token = null
+    set({
+      step: 'code',
+      email,
+      codeExpiresAt: null,
+      codeKnown: false,
+      resendAt: lockedUntil,
+      failCount: 0,
+      codeUsable: true,
+      canEnterReceivedCode: false,
+      error: null,
+      notice: 'received',
+    })
+    return true
+  }
+
   /** A-11 */
   async function verifyCode(codeInput) {
     if (disposed || state.busy || state.step !== 'code' || !state.codeUsable) return false
+    // 우리 시계로 이미 만료됐으면 요청 없이 알린다(서버보다 늦게 만료로 보므로 서버가 아직 유효한 코드를 막지 않는다).
+    if (state.codeKnown && now() >= state.codeExpiresAt) {
+      set({ error: { kind: 'code-expired', message: RESET_MESSAGES.expired, next: 'resend' }, codeUsable: false })
+      return false
+    }
     const invalid = validateResetCode(codeInput)
     if (invalid) {
       set({ error: { kind: 'invalid-input', message: invalid, next: 'retry' } })
@@ -251,13 +353,19 @@ export function createPasswordResetFlow({ api, now = () => Date.now(), onChange 
         return false
       }
       token = received
+      pending = null
+      attempts = { unavailable: false, ambiguous: false }
       set({ step: 'password', codeUsable: false, error: null, notice: null })
       return true
     } catch (error) {
       if (stale(current) || isAbortError(error)) return false
       const countsAsFailure = isApiError(error) && error.code === 'RESET_CODE_INVALID'
       const failCount = state.failCount + (countsAsFailure ? 1 : 0)
-      const described = describeResetError('verify', error, { failCount, codeExpired: now() >= state.codeExpiresAt })
+      const described = describeResetError('verify', error, {
+        failCount,
+        codeExpired: state.codeKnown && now() >= state.codeExpiresAt,
+        countKnown: state.codeKnown,
+      })
       // 만료·횟수 초과는 이 코드를 더 입력해도 소용없다: 다시 보내기로 안내한다.
       set({ failCount, error: described, codeUsable: described.next !== 'resend' })
       return false
@@ -283,15 +391,20 @@ export function createPasswordResetFlow({ api, now = () => Date.now(), onChange 
       const described = describeResetError('reset', error)
       if (described.kind === 'token-invalid') {
         // 토큰은 이미 쓸 수 없다: 처음 단계로 돌아가 안내한다(입력한 이메일은 남는다).
+        // 바로 앞 시도가 BE가 바꾸기 전에 실패한 AUTH_STATE_UNAVAILABLE뿐이었다면 바뀌지 않았다. 그 밖에는 이미 바뀌었을 수 있다.
+        const unchanged = attempts.unavailable && !attempts.ambiguous
         token = null
+        pending = null
         const email = state.email
         state = initial()
-        set({ email, error: null, notice: 'restart' })
+        set({ email, error: null, notice: unchanged ? 'restart-unchanged' : 'restart' })
       } else if (described.kind === 'outcome-unknown') {
         // 토큰은 소비됐고 결과를 모른다: 다시 보내지 않는다. 화면은 로그인 확인 또는 처음부터 다시를 안내한다.
         token = null
         set({ step: 'unknown', error: null, notice: 'outcome-unknown' })
       } else {
+        if (isApiError(error) && error.code === 'AUTH_STATE_UNAVAILABLE') attempts.unavailable = true
+        else if (described.kind !== 'invalid-input') attempts.ambiguous = true // 연결 실패·코드 없는 5xx: 서버가 바꿨는지 모른다
         set({ error: described })
       }
       return false
@@ -300,13 +413,31 @@ export function createPasswordResetFlow({ api, now = () => Date.now(), onChange 
     }
   }
 
-  /** 처음부터 다시(이메일 입력으로). 토큰·진행 중 요청을 버린다. */
+  /** 코드 단계에서 이메일 단계로(이메일 다시 입력). 보낸 코드의 상태는 기억해, 같은 이메일이면 요청 없이 코드 단계로 돌아온다. */
+  function changeEmail() {
+    if (disposed || state.busy || state.step !== 'code') return
+    pending = {
+      email: state.email,
+      codeExpiresAt: state.codeExpiresAt,
+      codeKnown: state.codeKnown,
+      resendAt: state.resendAt,
+      failCount: state.failCount,
+      codeUsable: state.codeUsable,
+    }
+    token = null
+    const email = state.email
+    state = initial()
+    set({ email })
+  }
+
+  /** 처음부터 다시(이메일 입력으로). 토큰·진행 중 요청·기억한 코드를 버린다. */
   function restart({ keepEmail = true } = {}) {
     if (disposed) return
     controller?.abort()
     controller = null
     seq += 1
     token = null
+    pending = null
     const email = keepEmail ? state.email : ''
     state = initial()
     set({ email })
@@ -318,7 +449,8 @@ export function createPasswordResetFlow({ api, now = () => Date.now(), onChange 
     controller = null
     seq += 1
     token = null
+    pending = null
   }
 
-  return { requestCode, verifyCode, resetPassword, restart, dispose, getState: () => state }
+  return { requestCode, useReceivedCode, verifyCode, resetPassword, changeEmail, restart, dispose, getState: () => state }
 }

@@ -148,8 +148,10 @@ async function onSubmit() {
       </button>
     </div>
 
+    <!-- 가입 줄과 같은 "글 + 링크" 줄(.form-footer a). 두 줄은 구분선을 한 번만 긋는다(base.css .form-footer + .form-footer). -->
     <p v-if="auth.status !== 'authenticated' && env.passwordReset" class="form-footer">
-      <RouterLink class="button button--secondary button--block" :to="{ name: 'password-reset' }" data-testid="password-reset-link">비밀번호를 잊으셨나요?</RouterLink>
+      로그인이 안 되나요?
+      <RouterLink :to="{ name: 'password-reset' }" data-testid="password-reset-link">비밀번호를 잊으셨나요?</RouterLink>
     </p>
 
     <p class="form-footer">계정이 없나요? <RouterLink :to="signupLocation">회원가입으로 이동</RouterLink></p>

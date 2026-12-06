@@ -53,7 +53,7 @@ export const env = Object.freeze({
   /** 로그인 화면에 보일 소셜 로그인 버튼 (SCRUM-28). VITE_OAUTH_PROVIDERS의 google·naver만, 기본은 없음. */
   oauthProviders: parseOAuthProviders(import.meta.env.VITE_OAUTH_PROVIDERS),
   /**
-   * 비밀번호 찾기·재설정 화면 (SCRUM-28, A-10~A-12). VITE_PASSWORD_RESET=true일 때만 켜짐. 기본 꺼짐.
+   * 비밀번호 찾기·재설정 화면 (SCRUM-28, A-10~A-12). VITE_PASSWORD_RESET=true일 때만 켜짐(대소문자·앞뒤 공백은 무시, VITE_OAUTH_PROVIDERS와 같은 관례). 기본 꺼짐.
    * 꺼져 있으면 로그인 화면에 링크가 없고 /password-reset은 라우터에 등록되지 않아 "페이지를 찾을 수 없음"이다.
    * 운영 BE는 메일 발송이 꺼져 있어(A-10이 503) 발송이 준비된 뒤에 켠다.
    */

@@ -86,7 +86,8 @@ export const CONTROL_ACTIONS = Object.freeze([
   'pwreset-429', // 다음 A-10: 429 TOO_MANY_REQUESTS + Retry-After 30초 (코드를 만들지 않음)
   'pwreset-expired', // 다음 A-11: 400 RESET_CODE_EXPIRED (코드가 만료됨. 다시 보내기로 새 코드를 받는다)
   'pwreset-token-invalid', // 다음 A-12: 400 RESET_TOKEN_INVALID (토큰 만료·사용됨, 비밀번호는 바뀌지 않음)
-  'pwreset-503', // 다음 A-12: 503 AUTH_STATE_UNAVAILABLE (바뀌지 않음, 같은 토큰으로 다시 시도 가능)
+  'pwreset-503', // 다음 A-12: 503 AUTH_STATE_UNAVAILABLE, 토큰을 소비하기 전의 실패 (바뀌지 않음, 같은 토큰으로 다시 시도 가능)
+  'pwreset-503-consumed', // 다음 A-12: 503 AUTH_STATE_UNAVAILABLE, 토큰을 소비한 뒤 DB 단계의 실패 (바뀌지 않음, 같은 토큰은 RESET_TOKEN_INVALID)
   'pwreset-unknown', // 다음 A-12: 503 PASSWORD_RESET_OUTCOME_UNKNOWN, 실제로는 바뀌지 않음 (토큰은 소비됨)
   'pwreset-unknown-committed', // 다음 A-12: 503 PASSWORD_RESET_OUTCOME_UNKNOWN, 실제로는 바뀜 (새 비밀번호로 로그인됨)
   'reset', // mock 상태 초기화 (탈퇴한 mock 계정도 되살아난다)
@@ -478,6 +479,8 @@ export function createAuthMock(options = {}) {
     if (!proof || Date.now() >= proof.expiresAt || control === 'pwreset-token-invalid') return problem(res, 'RESET_TOKEN_INVALID', instance)
     const user = state.users.get(proof.email)
     if (!user) return problem(res, 'RESET_TOKEN_INVALID', instance)
+    // BE는 증명을 소비한 뒤 DB 단계(트랜잭션 시작·갱신)가 실패해도 AUTH_STATE_UNAVAILABLE을 준다. 비밀번호는 바뀌지 않았고 토큰은 이미 없다.
+    if (control === 'pwreset-503-consumed') return problem(res, 'AUTH_STATE_UNAVAILABLE', instance)
     if (control === 'pwreset-unknown') return problem(res, 'PASSWORD_RESET_OUTCOME_UNKNOWN', instance)
     user.passwordHash = hash(newPassword)
     for (const session of state.sessions.values()) {
@@ -658,6 +661,7 @@ export function createAuthMock(options = {}) {
         break
       case 'pwreset-token-invalid':
       case 'pwreset-503':
+      case 'pwreset-503-consumed':
       case 'pwreset-unknown':
       case 'pwreset-unknown-committed':
         state.queue.pwresetReset.push(action)

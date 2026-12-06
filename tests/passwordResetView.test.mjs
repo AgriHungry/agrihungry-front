@@ -33,6 +33,7 @@ export const setAuthFlash = (message) => globalThis.__resetStub.flashes.push(mes
 const LOGIN = '/src/views/auth/LoginView.vue'
 const RESET = '/src/views/auth/PasswordResetView.vue'
 const PW = 'new-password-1234'
+const EMAIL_FOR_RENDER = MOCK_ACCOUNT.email
 
 async function withVite(vars, run) {
   const saved = Object.fromEntries(Object.keys(vars).map((k) => [k, process.env[k]]))
@@ -110,9 +111,15 @@ describe('설정 꺼짐(기본): 링크 없음, 주소로 들어가도 화면 �
 })
 
 describe('설정 켜짐: VITE_PASSWORD_RESET=true', () => {
-  it('로그인 화면에 "비밀번호를 잊으셨나요?" 링크가 보이고 52px 이상 누르는 요소(.button)다', async () => {
+  it('로그인 화면에 "비밀번호를 잊으셨나요?" 링크가 가입 링크와 같은 이동 줄(.form-footer a, 최소 높이 --touch-min)로 보인다', async () => {
     const html = await withVite({ VITE_PASSWORD_RESET: 'true' }, (vite) => renderSsr(vite, LOGIN, '/login'))
-    assert.match(html, /<a href="\/password-reset"[^>]*class="button button--secondary button--block"[^>]*>비밀번호를 잊으셨나요\?<\/a>/)
+    assert.match(html, /<p class="form-footer">\s*로그인이 안 되나요\?\s*<a href="\/password-reset"[^>]*>비밀번호를 잊으셨나요\?<\/a>\s*<\/p>/)
+    assert.doesNotMatch(html.match(/<a href="\/password-reset"[^>]*>/)[0], /button/, '버튼 클래스와 .form-footer a 규칙이 겹치지 않는다')
+    assert.equal((html.match(/class="form-footer"/g) ?? []).length, 2, '비밀번호 찾기 줄 + 가입 줄')
+    const css = readFileSync(new URL('../src/styles/base.css', import.meta.url), 'utf8')
+    assert.match(css, /\.auth-page \.form-footer a,[\s\S]*?min-height: var\(--touch-min\)/)
+    assert.match(css, /\.auth-page \.form-footer \+ \.form-footer \{[^}]*border-top: 0/, '구분선은 한 번만')
+    assert.match(css, /--touch-min:\s*(5[2-9]|[6-9]\d)px/)
     assert.ok(html.includes('id="login-email"'))
   })
 
@@ -149,9 +156,19 @@ describe('화면 구성 약속 (템플릿 원문)', () => {
     assert.match(source, /:aria-describedby="describedBy"/)
     assert.match(source, /aria-describedby="reset-resend-hint"/)
   })
-  it('남은 시간은 눈에만 보이고(aria-hidden) 스크린 리더에는 정해진 때만 알린다', () => {
-    assert.match(source, /<strong aria-hidden="true" data-testid="reset-remaining">/)
-    assert.match(source, /data-testid="reset-resend-wait"[^>]*>|aria-hidden="true" data-testid="reset-resend-wait"/)
+  it('남은 시간·재전송 대기는 눈에만 보이고(aria-hidden) 스크린 리더에는 정해진 때만 알린다', () => {
+    // 여는 태그 하나를 통째로 잡는다(따옴표 안의 > 는 속성 값). aria-hidden이 같은 태그 안에 있어야 통과한다.
+    const openingTag = (text, testid) =>
+      text.match(new RegExp(`<[a-z]+(?:[^>"']|"[^"]*"|'[^']*')*?data-testid="${testid}"(?:[^>"']|"[^"]*"|'[^']*')*>`))?.[0]
+    for (const testid of ['reset-remaining', 'reset-resend-wait']) {
+      const tag = openingTag(source, testid)
+      assert.ok(tag, testid)
+      assert.match(tag, /\saria-hidden="true"(\s|>)/, testid)
+    }
+    // 이 검사가 aria-hidden 유무를 실제로 가르는지 확인한다
+    assert.match(openingTag('<p v-if="a > 0" class="x" aria-hidden="true" data-testid="t">', 't'), /aria-hidden="true"/)
+    assert.doesNotMatch(openingTag('<p v-if="a > 0" class="x" data-testid="t">', 't'), /aria-hidden/)
+    assert.doesNotMatch(openingTag('<p data-testid="t" class="x">hello aria-hidden="true"</p>', 't'), /aria-hidden/)
   })
   it('토큰·코드·비밀번호를 저장소·주소·콘솔에 쓰지 않는다', () => {
     const logic = readFileSync(new URL('../src/auth/passwordReset.js', import.meta.url), 'utf8')
@@ -413,5 +430,406 @@ describe('화면 동작 (실제 인증 mock 연결)', () => {
     assert.equal(screen.step, 'email')
     assert.equal(screen.code, '')
     assert.equal(screen.email, MOCK_ACCOUNT.email)
+  })
+  describe('SCRUM-28 검토 반영 (화면 동작)', () => {
+    const EMAIL = MOCK_ACCOUNT.email
+    let realNow
+    // 화면 흐름과 인증 mock이 같은 Date.now()를 쓰므로 함께 멈추고 함께 흘린다(60초 재전송 간격·5분 만료를 기다리지 않는다)
+    const freeze = () => {
+      realNow = Date.now
+      const base = realNow()
+      let skew = 0
+      Date.now = () => base + skew
+      return { advance: (ms) => (skew += ms) }
+    }
+    afterEach(() => {
+      if (realNow) Date.now = realNow
+      realNow = undefined
+    })
+    const toPasswordStep = async (screen) => {
+      screen.email = EMAIL
+      await screen.onRequestCode()
+      screen.code = MOCK_RESET_CODE
+      await screen.onVerify()
+      assert.equal(screen.step, 'password')
+    }
+
+    it('#1 코드 단계에서 "이메일 다시 입력" 뒤 같은 이메일: 요청 없이(429 없이) 코드 단계로 돌아오고 그 코드로 이어 갈 수 있다', async () => {
+      const time = freeze()
+      const { screen, errors } = await mount()
+      screen.email = EMAIL
+      await screen.onRequestCode()
+      screen.code = '000000'
+      await screen.onVerify() // 실패 1
+      const before = screen.state
+      time.advance(20_000)
+      screen.onChangeEmail()
+      assert.equal(screen.step, 'email')
+      assert.equal(screen.email, EMAIL)
+      await screen.onRequestCode() // 429가 아니라 코드 단계로 돌아온다
+      assert.equal(counters().pwresetCode, 1, '서버에 다시 요청하지 않는다(보내면 재발급 간격으로 429)')
+      assert.equal(screen.step, 'code')
+      assert.equal(screen.state.notice, 'returned')
+      assert.equal(screen.state.failCount, 1, '실패 횟수 유지')
+      assert.equal(screen.state.resendAt, before.resendAt, '재전송 잠금 유지')
+      assert.equal(screen.state.codeExpiresAt, before.codeExpiresAt, '남은 시간 유지')
+      screen.code = MOCK_RESET_CODE
+      await screen.onVerify()
+      assert.equal(screen.step, 'password', '메일함의 유효한 코드로 이어 갈 수 있다')
+      assert.deepEqual(errors, [])
+    })
+
+    it('#1 화면의 같은 이메일 다시 입력(onRequestCode)도 같다. 다른 이메일은 새로 시작한다', async () => {
+      freeze()
+      const { screen } = await mount()
+      screen.email = EMAIL
+      await screen.onRequestCode()
+      screen.onChangeEmail()
+      await screen.onRequestCode()
+      assert.equal(screen.step, 'code')
+      assert.equal(counters().pwresetCode, 1)
+      screen.onChangeEmail()
+      screen.email = 'someone-else@example.test'
+      await screen.onRequestCode()
+      assert.equal(counters().pwresetCode, 2)
+      assert.equal(screen.state.notice, 'sent')
+      assert.equal(screen.state.email, 'someone-else@example.test')
+    })
+
+    it('#1 새로고침 뒤 다시 요청해 429: 안내하고 "이미 받은 코드가 있으면 입력하기"로 코드 단계에 가서 메일함의 코드를 쓸 수 있다', async () => {
+      freeze()
+      const first = await mount()
+      first.screen.email = EMAIL
+      await first.screen.onRequestCode()
+      first.app.unmount() // 새로고침: 화면 상태가 사라진다
+      apps.splice(apps.indexOf(first.app), 1)
+
+      const { screen } = await mount()
+      screen.email = EMAIL
+      await screen.onRequestCode()
+      assert.equal(counters().pwresetCode, 2)
+      assert.equal(screen.step, 'email')
+      assert.equal(screen.errorMessage, '방금 코드를 보냈거나 요청이 많습니다. 1분 뒤에 다시 보낼 수 있습니다.')
+      assert.equal(screen.state.canEnterReceivedCode, true)
+      screen.onUseReceivedCode()
+      assert.equal(screen.step, 'code')
+      assert.equal(screen.state.codeKnown, false, '남은 시간은 알 수 없다')
+      assert.equal(counters().pwresetCode, 2, '요청 없이 이동')
+      await delay(0)
+      assert.equal(screen.resendWaitText, '1분 뒤', '재전송은 서버가 말한 시간까지 잠긴다')
+      screen.code = MOCK_RESET_CODE
+      await screen.onVerify()
+      assert.equal(screen.step, 'password')
+    })
+
+    it('#2 A-12가 토큰을 소비한 뒤 503: 안내 → 같은 토큰은 토큰 무효 → "비밀번호가 바뀌지 않았습니다. 처음부터 다시 해 주세요."', async () => {
+      const { screen } = await mount()
+      await toPasswordStep(screen)
+      server.control('pwreset-503-consumed')
+      screen.newPassword = PW
+      screen.confirmPassword = PW
+      await screen.onReset()
+      assert.equal(screen.step, 'password')
+      assert.equal(screen.errorMessage, '서버가 잠시 바쁩니다. 잠시 뒤에 다시 눌러 주세요. 계속 안 되면 처음부터 다시 해 주세요.')
+      await screen.onReset()
+      assert.equal(screen.step, 'email')
+      assert.equal(screen.notice, '비밀번호가 바뀌지 않았습니다. 처음부터 다시 해 주세요.')
+      assert.doesNotMatch(screen.notice, /이미 바뀌었다면|로그인/)
+      assert.deepEqual(flashes, [])
+    })
+
+    it('#2 토큰을 소비하기 전의 503은 같은 토큰으로 다시 눌러 바뀐다(기존 변형)', async () => {
+      const { screen } = await mount()
+      await toPasswordStep(screen)
+      server.control('pwreset-503')
+      screen.newPassword = PW
+      screen.confirmPassword = PW
+      await screen.onReset()
+      assert.equal(screen.step, 'password')
+      await screen.onReset()
+      assert.deepEqual(flashes, [PASSWORD_RESET_DONE_FLASH])
+    })
+
+    for (const [label, makeUnusable] of [
+      [
+        '횟수 초과',
+        async (screen) => {
+          for (let i = 0; i < 5; i += 1) {
+            screen.code = '000000'
+            await screen.onVerify()
+          }
+          assert.equal(screen.state.error.kind, 'attempts-exceeded')
+        },
+      ],
+      [
+        '만료',
+        async (screen) => {
+          server.control('pwreset-expired')
+          screen.code = MOCK_RESET_CODE
+          await screen.onVerify()
+          assert.equal(screen.state.error.kind, 'code-expired')
+        },
+      ],
+    ]) {
+      it(`#4 ${label} 뒤 "다시 보내기"가 성공하면 코드 입력칸으로 포커스를 옮긴다`, async () => {
+        const time = freeze()
+        const { screen } = await mount()
+        screen.email = EMAIL
+        await screen.onRequestCode()
+        await makeUnusable(screen)
+        assert.equal(screen.state.codeUsable, false)
+        const focused = []
+        screen.codeRef = { focus: () => focused.push('code') }
+        screen.headingRef = { focus: () => focused.push('heading') }
+        time.advance(61_000)
+        screen.clock = Date.now()
+        await screen.onResend()
+        await delay(0)
+        assert.equal(screen.state.codeUsable, true)
+        assert.equal(screen.state.notice, 'resent')
+        assert.deepEqual(focused, ['code'])
+      })
+    }
+
+    it('#5 코드 확인 요청 중에도 "다시 보낼 수 있습니다" 안내는 비었다가 채워지지 않는다(버튼만 잠긴다)', async () => {
+      const time = freeze()
+      const { screen } = await mount()
+      screen.email = EMAIL
+      await screen.onRequestCode()
+      assert.equal(screen.resendAnnouncement, '')
+      time.advance(61_000)
+      screen.clock = Date.now()
+      const announcement = '인증 코드를 다시 보낼 수 있습니다.'
+      assert.equal(screen.resendAnnouncement, announcement)
+      server.holdRequests('/auth/password-reset/verifications', 2, { maxWaitMs: 100 })
+      screen.code = '000000'
+      const pending = screen.onVerify()
+      await delay(10)
+      assert.equal(screen.busy, true)
+      assert.equal(screen.resendAnnouncement, announcement, '요청 중에도 같은 문구')
+      assert.equal(screen.canResend, false, '버튼은 요청 중 잠긴다')
+      await pending
+      assert.equal(screen.resendAnnouncement, announcement)
+    })
+
+    it('#6 남은 시간이 0이 되면 만료를 알리고 확인을 막는다. 눌러도 요청이 가지 않고 같은 안내를 한다', async () => {
+      const time = freeze()
+      const { screen } = await mount()
+      screen.email = EMAIL
+      await screen.onRequestCode()
+      assert.equal(screen.timeUp, false)
+      time.advance(299_000)
+      screen.clock = Date.now()
+      assert.equal(screen.timeUp, false)
+      assert.equal(screen.timeAnnouncement, '코드 사용 시간이 1분 이하로 남았습니다.')
+      time.advance(1_000)
+      screen.clock = Date.now()
+      assert.equal(screen.remainingSeconds, 0)
+      assert.equal(screen.timeUp, true)
+      screen.code = MOCK_RESET_CODE
+      await screen.onVerify()
+      assert.equal(counters().pwresetVerify, 0, '요청 없이')
+      assert.equal(screen.step, 'code')
+      assert.equal(screen.errorMessage, '코드 사용 시간이 지났습니다. "인증 코드 다시 보내기"를 눌러 새 코드를 받아 주세요.')
+      // 다시 보내면 풀린다
+      time.advance(60_000)
+      screen.clock = Date.now()
+      await screen.onResend()
+      assert.equal(screen.timeUp, false)
+      screen.code = MOCK_RESET_CODE
+      await screen.onVerify()
+      assert.equal(screen.step, 'password')
+    })
+  })
+
+  describe('SCRUM-28 검토 반영 (실제 템플릿을 그린 결과)', () => {
+    /** 실제 템플릿을 SSR로 그린다. run은 그리기 직전에 화면의 setup 상태로 흐름을 진행한다(실제 인증 mock에 요청). */
+    async function renderScreen(run) {
+      server.control('reset') // 같은 이메일의 재발급 간격(60초)·조작 대기열을 렌더마다 비운다
+      return withVite({ VITE_PASSWORD_RESET: 'true' }, async (v) => {
+        const [{ createSSRApp }, { renderToString }, { createRouter, createMemoryHistory }] = await Promise.all([
+          import('vue'),
+          import('vue/server-renderer'),
+          import('vue-router'),
+        ])
+        const stub = await v.ssrLoadModule('@/auth/appSession')
+        stub.state.value = { status: 'anonymous', busy: null, notice: null }
+        const { default: View } = await v.ssrLoadModule(RESET)
+        const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:p(.*)*', component: { render: () => null } }] })
+        await router.push('/password-reset')
+        const app = createSSRApp(View)
+        app.mixin({
+          async serverPrefetch() {
+            // createSSRApp은 루트 컴포넌트를 복사하므로 type 비교 대신 이 화면의 setup 상태인지로 알아본다
+            if (typeof this.$.setupState?.onRequestCode === 'function') await run(this.$.setupState)
+          },
+        })
+        const pinia = createPinia()
+        app.use(pinia).use(router)
+        try {
+          return await renderToString(app)
+        } finally {
+          disposePinia(pinia)
+        }
+      })
+    }
+    const element = (html, pattern) => html.match(new RegExp(`<(?:button|p|input|strong)\\b(?:[^>"']|"[^"]*"|'[^']*')*?${pattern}(?:[^>"']|"[^"]*"|'[^']*')*>`))?.[0]
+    const text = (html) => html.replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ' ').replace(/&quot;/g, '"').replace(/\s+/g, ' ')
+    let realNow
+    afterEach(() => {
+      if (realNow) Date.now = realNow
+      realNow = undefined
+    })
+    const freezeNow = () => {
+      realNow = Date.now
+      const base = realNow()
+      Date.now = () => base
+    }
+    const toCode = async (screen) => {
+      screen.email = 'Typed.Address@example.test'
+      await screen.onRequestCode()
+    }
+
+    it('#10 코드 단계: 입력한 이메일을 그대로 보여 준다(오타를 알아챌 수 있게). 가입 여부는 말하지 않는다', async () => {
+      const html = await renderScreen(toCode)
+      assert.match(html, /2단계 \/ 3단계/)
+      const sentTo = html.match(/data-testid="reset-sent-to"[^>]*>([\s\S]*?)<\/p>/)?.[1] ?? ''
+      assert.match(text(sentTo), /입력한 이메일: Typed\.Address@example\.test/)
+      assert.match(text(sentTo), /이메일 다시 입력/)
+      assert.doesNotMatch(text(html), /가입되지 않|존재하지 않|없는 계정/)
+    })
+
+    it('#3 재전송 대기는 "840초"가 아니라 분으로 보인다(오류 문구와 같은 변환)', async () => {
+      freezeNow()
+      const html = await renderScreen(async (screen) => {
+        await toCode(screen)
+        screen.clock = Date.now() - 780_000 // 대기 840초
+      })
+      const wait = element(html, 'data-testid="reset-resend-wait"')
+      assert.ok(wait, '대기 안내가 보인다')
+      assert.match(wait, /aria-hidden="true"/, '매초 바뀌는 안내는 스크린 리더에서 숨긴다')
+      assert.match(html, /data-testid="reset-resend-wait"[^>]*>14분 뒤에 다시 보낼 수 있습니다\./)
+      assert.doesNotMatch(html, /840초/)
+    })
+
+    it('#7 남은 시간은 aria-hidden으로 눈에만 보이고, 받은 코드를 직접 입력할 때(시간을 모를 때)는 아예 보이지 않는다', async () => {
+      freezeNow()
+      const known = await renderScreen(toCode)
+      assert.match(element(known, 'data-testid="reset-remaining"') ?? '', /aria-hidden="true"/)
+      assert.match(known, /남은 시간 5분 00초/)
+      const unknown = await renderScreen(async (screen) => {
+        screen.email = 'a@example.test'
+        server.control('pwreset-429')
+        await screen.onRequestCode()
+        screen.onUseReceivedCode()
+      })
+      assert.match(unknown, /2단계 \/ 3단계/)
+      assert.doesNotMatch(unknown, /reset-remaining|남은 시간/)
+      assert.match(text(unknown), /코드는 받은 지 5분 동안 쓸 수 있습니다/)
+    })
+
+    it('#6 시간이 다 되면 화면에 만료를 알리고 확인 버튼이 잠긴다. 그 전에는 열려 있다', async () => {
+      freezeNow()
+      const open = await renderScreen(toCode)
+      assert.doesNotMatch(open, /reset-time-up/)
+      assert.doesNotMatch(open.match(/<button[^>]*type="submit"[^>]*>\s*코드 확인\s*<\/button>/)?.[0] ?? 'missing', /disabled|missing/)
+      const over = await renderScreen(async (screen) => {
+        await toCode(screen)
+        screen.clock = Date.now() + 300_000
+      })
+      assert.match(over, /data-testid="reset-time-up"[^>]*role="status"|role="status"[^>]*data-testid="reset-time-up"/)
+      assert.match(text(over), /코드 시간이 지났습니다\. 아래 "인증 코드 다시 보내기"를 눌러 주세요\./)
+      const verify = over.match(/<button[^>]*type="submit"[^>]*>\s*코드 확인\s*<\/button>/)?.[0] ?? ''
+      assert.match(verify, /disabled/)
+    })
+
+    it('#11 입력과 무관한 오류(발송 불가·요청 제한)에는 aria-invalid를 붙이지 않고, 입력 오류에는 붙인다', async () => {
+      for (const control of ['pwreset-unavailable', 'pwreset-429']) {
+        const html = await renderScreen(async (screen) => {
+          server.control(control)
+          screen.email = 'a@example.test'
+          await screen.onRequestCode()
+        })
+        const input = html.match(/<input id="reset-email"[^>]*>/)?.[0] ?? ''
+        assert.ok(input, control)
+        assert.doesNotMatch(input, /aria-invalid/, control)
+        assert.match(input, /aria-describedby="reset-error"/, '오류 문구와의 연결은 그대로')
+        assert.match(html, /role="alert"/)
+      }
+      const invalid = await renderScreen(async (screen) => {
+        screen.email = 'not-an-email'
+        await screen.onRequestCode()
+      })
+      assert.match(invalid.match(/<input id="reset-email"[^>]*>/)?.[0] ?? '', /aria-invalid="true"/)
+    })
+
+    it('#11 코드 단계: 연결·서버 장애·만료에는 붙이지 않고, 틀린 코드에는 붙인다', async () => {
+      const wrong = await renderScreen(async (screen) => {
+        await toCode(screen)
+        screen.code = '000000'
+        await screen.onVerify()
+      })
+      assert.match(wrong.match(/<input id="reset-code"[^>]*>/)?.[0] ?? '', /aria-invalid="true"/)
+      const expired = await renderScreen(async (screen) => {
+        await toCode(screen)
+        server.control('pwreset-expired')
+        screen.code = MOCK_RESET_CODE
+        await screen.onVerify()
+      })
+      assert.doesNotMatch(expired.match(/<input id="reset-code"[^>]*>/)?.[0] ?? '', /aria-invalid/)
+    })
+
+    it('#2 #11 3단계: 503은 입력 오류가 아니므로 비밀번호 칸에 aria-invalid가 없고, 안내와 "처음부터 다시 하기" 버튼이 있다', async () => {
+      const html = await renderScreen(async (screen) => {
+        screen.email = EMAIL_FOR_RENDER
+        await screen.onRequestCode()
+        screen.code = MOCK_RESET_CODE
+        await screen.onVerify()
+        server.control('pwreset-503-consumed')
+        screen.newPassword = PW
+        screen.confirmPassword = PW
+        await screen.onReset()
+      })
+      assert.match(html, /3단계 \/ 3단계/)
+      assert.match(text(html), /계속 안 되면 처음부터 다시 해 주세요/)
+      assert.doesNotMatch(html.match(/<input id="reset-new-password"[^>]*>/)?.[0] ?? '', /aria-invalid/)
+      assert.match(text(html), /처음부터 다시 하기/)
+    })
+
+    it('#14 3단계: 비밀번호 관리자가 계정을 알 수 있게 입력한 이메일을 autocomplete="username" 읽기 전용 칸으로 둔다', async () => {
+      const html = await renderScreen(async (screen) => {
+        screen.email = EMAIL_FOR_RENDER
+        await screen.onRequestCode()
+        screen.code = MOCK_RESET_CODE
+        await screen.onVerify()
+      })
+      const input = html.match(/<input id="reset-account-email"[^>]*>/)?.[0] ?? ''
+      assert.ok(input, '이메일 칸이 있다')
+      assert.match(input, /autocomplete="username"/)
+      assert.match(input, /\breadonly\b/)
+      assert.match(input, /type="email"/)
+      assert.match(input, new RegExp(`value="${EMAIL_FOR_RENDER}"`))
+      assert.match(html, /<label for="reset-account-email">/)
+      assert.equal((html.match(/autocomplete="new-password"/g) ?? []).length, 2)
+      // username 칸은 새 비밀번호 칸보다 앞에 있다(관리자가 짝으로 읽는다)
+      assert.ok(html.indexOf('reset-account-email"') < html.indexOf('id="reset-new-password"'))
+    })
+
+    it('1단계 429: "이미 받은 코드가 있으면 입력하기" 버튼이 보인다. 다른 오류에는 없다', async () => {
+      const limited = await renderScreen(async (screen) => {
+        server.control('pwreset-429')
+        screen.email = 'a@example.test'
+        await screen.onRequestCode()
+      })
+      assert.match(text(limited), /방금 코드를 보냈거나 요청이 많습니다\. 30초 뒤에 다시 보낼 수 있습니다\./)
+      assert.match(limited, /data-testid="reset-use-received"/)
+      assert.match(text(limited), /이미 받은 코드가 있으면 입력하기/)
+      const unavailable = await renderScreen(async (screen) => {
+        server.control('pwreset-unavailable')
+        screen.email = 'a@example.test'
+        await screen.onRequestCode()
+      })
+      assert.doesNotMatch(unavailable, /reset-use-received/)
+    })
   })
 })
