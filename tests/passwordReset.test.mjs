@@ -1,0 +1,528 @@
+import assert from 'node:assert/strict'
+import { after, afterEach, before, beforeEach, describe, it } from 'node:test'
+import { ApiError } from '../src/api/ApiError.js'
+import { createHttpClient } from '../src/api/httpClient.js'
+import { MOCK_ACCOUNT, MOCK_RESET_CODE } from '../mock-server/authMock.js'
+import {
+  DEFAULT_CODE_TTL_SECONDS,
+  MAX_CODE_FAILURES,
+  RESET_MESSAGES,
+  createPasswordResetApi,
+  createPasswordResetFlow,
+  describeResetError,
+  normalizeCode,
+  parsePasswordResetEnabled,
+  validateResetCode,
+  validateResetPassword,
+  waitText,
+} from '../src/auth/passwordReset.js'
+import { settleAuthHarness, startMockServer } from './helpers/authHarness.mjs'
+
+/**
+ * SCRUM-28 비밀번호 찾기·재설정 흐름(A-10~A-12)의 로직. Vue·DOM 없이 흐름 객체와 오류 문구 표, 실제 인증 mock(HTTP)과의 연동을 확인한다.
+ * BE 계약은 agrihungry-back-spring origin/dev의 PasswordReset* 기준이다(README "비밀번호 찾기·재설정").
+ */
+const http = (status, code, extra = {}) =>
+  new ApiError({ kind: 'http', status, code, detail: 'mock-internal: secret detail', title: 'secret title', problem: true, ...extra })
+const network = () => new ApiError({ kind: 'network' })
+
+describe('설정 VITE_PASSWORD_RESET', () => {
+  for (const [value, expected] of [
+    [undefined, false],
+    ['', false],
+    ['false', false],
+    ['1', false],
+    ['yes', false],
+    ['on', false],
+    ['true', true],
+    [' TRUE ', true],
+    ['True', true],
+  ]) {
+    it(`${JSON.stringify(value)} → ${expected}`, () => assert.equal(parsePasswordResetEnabled(value), expected))
+  }
+})
+
+describe('입력 검사', () => {
+  it('코드는 공백·하이픈을 지운 숫자 6자리만 통과한다', () => {
+    assert.equal(normalizeCode(' 123 456 '), '123456')
+    assert.equal(normalizeCode('123-456'), '123456')
+    assert.equal(validateResetCode('123456'), null)
+    assert.equal(validateResetCode('123 456'), null)
+    for (const bad of ['', '12345', '1234567', 'abcdef', '12345a', '１２３４５６']) assert.ok(validateResetCode(bad), bad)
+  })
+  it('새 비밀번호는 가입·변경과 같은 규칙(10자 이상, 72바이트 이하)이고 확인 입력이 같아야 한다', () => {
+    assert.deepEqual(validateResetPassword({ newPassword: 'abcdefghij', confirmPassword: 'abcdefghij' }), {})
+    assert.ok(validateResetPassword({ newPassword: 'short', confirmPassword: 'short' }).newPassword)
+    assert.ok(validateResetPassword({ newPassword: 'a'.repeat(73), confirmPassword: 'a'.repeat(73) }).newPassword)
+    assert.ok(validateResetPassword({ newPassword: 'abcdefghij', confirmPassword: '' }).confirmPassword)
+    assert.ok(validateResetPassword({ newPassword: 'abcdefghij', confirmPassword: 'abcdefghik' }).confirmPassword)
+  })
+  it('대기 시간 문구', () => {
+    assert.equal(waitText(null), '잠시 뒤')
+    assert.equal(waitText(0), '잠시 뒤')
+    assert.equal(waitText(30), '30초 뒤')
+    assert.equal(waitText(61), '2분 뒤')
+    assert.equal(waitText(900), '15분 뒤')
+    assert.equal(waitText(3601), '2시간 뒤')
+  })
+})
+
+describe('오류 코드별 문구와 다음 행동', () => {
+  const cases = [
+    // [단계, 오류, 문맥, kind, next, 문구 조각]
+    ['request', http(503, 'PASSWORD_RESET_UNAVAILABLE'), {}, 'unavailable', 'none', '지금은 사용할 수 없습니다'],
+    ['request', http(429, 'TOO_MANY_REQUESTS', { retryAfterSeconds: 30 }), {}, 'rate-limited', 'retry', '30초 뒤'],
+    ['request', http(429, 'TOO_MANY_REQUESTS', { retryAfterSeconds: 900 }), {}, 'rate-limited', 'retry', '15분 뒤'],
+    ['request', http(429, 'TOO_MANY_REQUESTS'), {}, 'rate-limited', 'retry', '잠시 뒤'],
+    ['request', http(400, 'INVALID_INPUT'), {}, 'invalid-input', 'retry', '이메일 형식'],
+    ['request', http(503, 'AUTH_STATE_UNAVAILABLE'), {}, 'busy', 'retry', '잠시 뒤에 다시'],
+    ['request', network(), {}, 'network', 'retry', '서버에 연결할 수 없습니다'],
+    ['verify', http(400, 'RESET_CODE_INVALID'), { failCount: 1 }, 'code-invalid', 'retry', '남은 기회는 4번'],
+    ['verify', http(400, 'RESET_CODE_INVALID'), { failCount: 4 }, 'code-invalid', 'retry', '남은 기회는 1번'],
+    ['verify', http(400, 'RESET_CODE_INVALID'), { failCount: 5 }, 'attempts-exceeded', 'resend', '5번 틀려서'],
+    ['verify', http(400, 'RESET_CODE_INVALID'), { failCount: 1, codeExpired: true }, 'code-expired', 'resend', '사용 시간이 지났습니다'],
+    ['verify', http(400, 'RESET_CODE_EXPIRED'), { failCount: 0 }, 'code-expired', 'resend', '다시 보내기'],
+    ['verify', http(400, 'INVALID_INPUT'), {}, 'invalid-input', 'retry', '숫자 6자리'],
+    ['verify', http(503, 'AUTH_STATE_UNAVAILABLE'), {}, 'busy', 'retry', '잠시 뒤에 다시'],
+    ['verify', network(), {}, 'network', 'retry', '서버에 연결할 수 없습니다'],
+    ['reset', http(400, 'RESET_TOKEN_INVALID'), {}, 'token-invalid', 'restart', '처음부터 다시'],
+    ['reset', http(503, 'PASSWORD_RESET_OUTCOME_UNKNOWN'), {}, 'outcome-unknown', 'login', '먼저 새 비밀번호로 로그인해 보세요'],
+    ['reset', http(503, 'AUTH_STATE_UNAVAILABLE'), {}, 'busy', 'retry', '잠시 뒤에 다시'],
+    ['reset', http(400, 'INVALID_INPUT'), {}, 'invalid-input', 'retry', '비밀번호 조건'],
+    ['reset', network(), {}, 'network', 'retry', '서버에 연결할 수 없습니다'],
+    ['reset', http(500, null), {}, 'generic', 'retry', '처리하지 못했습니다'],
+    ['reset', new Error('boom'), {}, 'generic', 'retry', '처리하지 못했습니다'],
+  ]
+  for (const [step, error, context, kind, next, snippet] of cases) {
+    it(`${step} ${error.code ?? error.kind ?? error.message} ${JSON.stringify(context)} → ${kind}/${next}`, () => {
+      const view = describeResetError(step, error, context)
+      assert.equal(view.kind, kind)
+      assert.equal(view.next, next)
+      assert.ok(view.message.includes(snippet), view.message)
+      // 서버 원문(detail·title)은 화면 문구에 나오지 않는다
+      assert.doesNotMatch(view.message, /mock-internal|secret/)
+    })
+  }
+  it('계정이 있는지 알려 주는 문구가 없다', () => {
+    for (const [name, text] of Object.entries(RESET_MESSAGES)) {
+      assert.doesNotMatch(text, /가입되지 않|존재하지 않|없는 계정|등록되지 않|찾을 수 없는 이메일/, name)
+    }
+    assert.match(RESET_MESSAGES.sent, /가입된 이메일이면/)
+    assert.match(RESET_MESSAGES.resent, /이전 코드는 이제 쓸 수 없습니다/)
+  })
+})
+
+/** 응답을 직접 정하는 대역 API. 호출 기록과 signal을 남긴다. */
+function fakeApi(handlers = {}) {
+  const calls = { request: [], verify: [], reset: [] }
+  const api = {
+    calls,
+    requestCode: async (email, signal) => {
+      calls.request.push({ email, signal })
+      return (handlers.request ?? (() => ({ expiresIn: 300 })))(email, signal, calls.request.length)
+    },
+    verifyCode: async (email, code, signal) => {
+      calls.verify.push({ email, code, signal })
+      return (handlers.verify ?? (() => ({ resetToken: 'T'.repeat(43), expiresIn: 600 })))(email, code, signal, calls.verify.length)
+    },
+    reset: async (token, password, signal) => {
+      calls.reset.push({ token, password, signal })
+      return (handlers.reset ?? (() => null))(token, password, signal, calls.reset.length)
+    },
+  }
+  return api
+}
+function makeFlow(handlers, clock = { t: 1_000_000 }) {
+  const api = fakeApi(handlers)
+  const states = []
+  const flow = createPasswordResetFlow({ api, now: () => clock.t, onChange: (s) => states.push(s) })
+  return { flow, api, clock, states }
+}
+const EMAIL = 'farmer@example.test'
+const PW = 'new-password-1234'
+const deferred = () => {
+  let resolve
+  let reject
+  const promise = new Promise((res, rej) => ((resolve = res), (reject = rej)))
+  return { promise, resolve, reject }
+}
+
+describe('흐름 (대역 API)', () => {
+  it('성공: 이메일 → 코드 → 새 비밀번호 → 완료. 각 단계의 안내와 시각', async () => {
+    const { flow, api, clock } = makeFlow()
+    assert.equal(flow.getState().step, 'email')
+    assert.equal(await flow.requestCode(` ${EMAIL} `), true)
+    let state = flow.getState()
+    assert.equal(state.step, 'code')
+    assert.equal(state.email, EMAIL)
+    assert.equal(state.notice, 'sent')
+    assert.equal(state.codeExpiresAt, clock.t + 300_000, '코드 5분')
+    assert.equal(state.resendAt, clock.t + 60_000, '재전송 60초')
+    assert.equal(state.failCount, 0)
+    assert.deepEqual(api.calls.request.map((c) => c.email), [EMAIL])
+
+    assert.equal(await flow.verifyCode('123 456'), true)
+    assert.deepEqual(api.calls.verify.map((c) => [c.email, c.code]), [[EMAIL, '123456']])
+    state = flow.getState()
+    assert.equal(state.step, 'password')
+    assert.equal(state.codeUsable, false)
+
+    assert.equal(await flow.resetPassword(PW, PW), true)
+    assert.equal(api.calls.reset[0].token, 'T'.repeat(43))
+    assert.equal(api.calls.reset[0].password, PW)
+    assert.equal(flow.getState().step, 'done')
+  })
+
+  it('상태 스냅샷에는 코드·재설정 토큰·비밀번호가 들어가지 않는다', async () => {
+    const { flow, states } = makeFlow({ verify: () => ({ resetToken: 'SECRET-TOKEN-' + 'x'.repeat(30) }) })
+    await flow.requestCode(EMAIL)
+    await flow.verifyCode('654321')
+    await flow.resetPassword(PW, PW)
+    const dump = JSON.stringify(states)
+    for (const secret of ['SECRET-TOKEN', '654321', PW]) assert.ok(!dump.includes(secret), secret)
+  })
+
+  it('유효하지 않은 이메일은 요청 없이 막는다', async () => {
+    const { flow, api } = makeFlow()
+    assert.equal(await flow.requestCode('not-an-email'), false)
+    assert.equal(api.calls.request.length, 0)
+    assert.equal(flow.getState().step, 'email')
+    assert.ok(flow.getState().error.message)
+  })
+
+  it('A-10 실패는 이메일 단계에 남고, 다시 누르면 보낼 수 있다', async () => {
+    const { flow, api } = makeFlow({ request: (e, s, n) => { if (n === 1) throw http(503, 'PASSWORD_RESET_UNAVAILABLE'); return { expiresIn: 300 } } })
+    assert.equal(await flow.requestCode(EMAIL), false)
+    assert.equal(flow.getState().step, 'email')
+    assert.equal(flow.getState().error.kind, 'unavailable')
+    assert.equal(flow.getState().email, '', '실패한 이메일은 코드 단계로 가지 않는다')
+    assert.equal(await flow.requestCode(EMAIL), true)
+    assert.equal(api.calls.request.length, 2)
+  })
+
+  it('재전송은 60초 동안 잠기고(요청 없음), 지난 뒤 보내면 이전 코드가 무효가 되어 실패 횟수가 0이 된다', async () => {
+    const wrong = makeFlow({ verify: () => { throw http(400, 'RESET_CODE_INVALID') } })
+    await wrong.flow.requestCode(EMAIL)
+    await wrong.flow.verifyCode('000000')
+    assert.equal(wrong.flow.getState().failCount, 1)
+    // 59초: 잠김
+    wrong.clock.t += 59_000
+    assert.equal(await wrong.flow.requestCode(EMAIL), false)
+    assert.equal(wrong.api.calls.request.length, 1, '잠긴 동안은 요청을 보내지 않는다')
+    // 60초: 보낼 수 있다
+    wrong.clock.t += 1_000
+    const issueBefore = wrong.flow.getState().issue
+    assert.equal(await wrong.flow.requestCode(EMAIL), true)
+    const state = wrong.flow.getState()
+    assert.equal(wrong.api.calls.request.length, 2)
+    assert.equal(state.notice, 'resent')
+    assert.equal(state.failCount, 0)
+    assert.equal(state.codeUsable, true)
+    assert.equal(state.issue, issueBefore + 1, '화면이 코드 입력칸을 비우는 신호')
+    assert.equal(state.resendAt, wrong.clock.t + 60_000, '다시 60초 잠금')
+  })
+
+  it('재전송이 429이면 Retry-After까지 더 잠근다', async () => {
+    const { flow, clock } = makeFlow({ request: (e, s, n) => { if (n === 2) throw http(429, 'TOO_MANY_REQUESTS', { retryAfterSeconds: 300 }); return { expiresIn: 300 } } })
+    await flow.requestCode(EMAIL)
+    clock.t += 60_000
+    assert.equal(await flow.requestCode(EMAIL), false)
+    assert.equal(flow.getState().error.kind, 'rate-limited')
+    assert.equal(flow.getState().resendAt, clock.t + 300_000)
+    assert.equal(flow.getState().step, 'code')
+  })
+
+  it('코드 틀림 → 남은 기회 안내, 5번째에 횟수 초과로 이 코드를 잠그고 다시 보내기로 안내한다', async () => {
+    const { flow, api, clock } = makeFlow({ verify: () => { throw http(400, 'RESET_CODE_INVALID') } })
+    await flow.requestCode(EMAIL)
+    for (let i = 1; i < MAX_CODE_FAILURES; i += 1) {
+      assert.equal(await flow.verifyCode('000000'), false)
+      assert.equal(flow.getState().error.kind, 'code-invalid')
+      assert.equal(flow.getState().failCount, i)
+      assert.equal(flow.getState().codeUsable, true)
+    }
+    assert.equal(await flow.verifyCode('000000'), false)
+    let state = flow.getState()
+    assert.equal(state.error.kind, 'attempts-exceeded')
+    assert.equal(state.error.next, 'resend')
+    assert.equal(state.codeUsable, false)
+    const calls = api.calls.verify.length
+    assert.equal(await flow.verifyCode('000000'), false)
+    assert.equal(api.calls.verify.length, calls, '횟수를 넘긴 코드는 더 보내지 않는다')
+    // 다시 받으면 다시 입력할 수 있다
+    clock.t += 60_000
+    assert.equal(await flow.requestCode(EMAIL), true)
+    state = flow.getState()
+    assert.equal(state.codeUsable, true)
+    assert.equal(state.failCount, 0)
+  })
+
+  it('형식이 틀린 코드는 요청도, 실패 횟수도 쓰지 않는다', async () => {
+    const { flow, api } = makeFlow()
+    await flow.requestCode(EMAIL)
+    assert.equal(await flow.verifyCode('12345'), false)
+    assert.equal(api.calls.verify.length, 0)
+    assert.equal(flow.getState().failCount, 0)
+    assert.match(flow.getState().error.message, /숫자 6자리/)
+  })
+
+  it('만료: RESET_CODE_EXPIRED, 또는 만료 뒤 기록이 사라져 RESET_CODE_INVALID가 와도 우리 시계로 만료 안내', async () => {
+    const a = makeFlow({ verify: () => { throw http(400, 'RESET_CODE_EXPIRED') } })
+    await a.flow.requestCode(EMAIL)
+    await a.flow.verifyCode('123456')
+    assert.equal(a.flow.getState().error.kind, 'code-expired')
+    assert.equal(a.flow.getState().codeUsable, false, '만료된 코드는 다시 입력하게 하지 않는다')
+    assert.equal(a.flow.getState().failCount, 0)
+
+    const b = makeFlow({ verify: () => { throw http(400, 'RESET_CODE_INVALID') } })
+    await b.flow.requestCode(EMAIL)
+    b.clock.t += 11 * 60_000
+    await b.flow.verifyCode('123456')
+    assert.equal(b.flow.getState().error.kind, 'code-expired')
+  })
+
+  it('중복 제출 방지: 요청 중에는 같은 단계의 호출을 무시한다', async () => {
+    const gate = deferred()
+    const { flow, api } = makeFlow({ verify: () => gate.promise })
+    await flow.requestCode(EMAIL)
+    const first = flow.verifyCode('123456')
+    assert.equal(flow.getState().busy, true)
+    assert.equal(await flow.verifyCode('123456'), false)
+    assert.equal(await flow.requestCode(EMAIL), false)
+    gate.resolve({ resetToken: 'T'.repeat(43) })
+    assert.equal(await first, true)
+    assert.equal(api.calls.verify.length, 1)
+    assert.equal(flow.getState().busy, false)
+
+    const gate2 = deferred()
+    api.reset = async (...args) => {
+      api.calls.reset.push(args)
+      return gate2.promise
+    }
+    const a = flow.resetPassword(PW, PW)
+    assert.equal(await flow.resetPassword(PW, PW), false)
+    gate2.resolve(null)
+    assert.equal(await a, true)
+    assert.equal(api.calls.reset.length, 1)
+  })
+
+  it('화면을 떠나면(dispose) 진행 중 요청을 취소하고 늦은 응답은 버린다', async () => {
+    const gate = deferred()
+    const { flow, api, states } = makeFlow({ verify: () => gate.promise })
+    await flow.requestCode(EMAIL)
+    const pending = flow.verifyCode('123456')
+    const { signal } = api.calls.verify[0]
+    assert.equal(signal.aborted, false)
+    flow.dispose()
+    assert.equal(signal.aborted, true)
+    const before = states.length
+    gate.resolve({ resetToken: 'T'.repeat(43) }) // 늦게 온 성공 응답
+    assert.equal(await pending, false)
+    assert.equal(states.length, before, '상태를 바꾸지 않는다')
+    assert.equal(flow.getState().step, 'code')
+    assert.equal(await flow.resetPassword(PW, PW), false)
+    assert.equal(api.calls.reset.length, 0, '토큰은 버려졌다')
+  })
+
+  it('취소된 요청의 AbortError는 오류 안내가 되지 않는다', async () => {
+    const { flow } = makeFlow({ request: () => { throw Object.assign(new Error('aborted'), { name: 'AbortError' }) } })
+    assert.equal(await flow.requestCode(EMAIL), false)
+    assert.equal(flow.getState().error, null)
+    assert.equal(flow.getState().busy, false)
+  })
+
+  it('A-12: 비밀번호 규칙·확인 불일치는 요청 없이 칸별로 알린다(토큰 유지)', async () => {
+    const { flow, api } = makeFlow()
+    await flow.requestCode(EMAIL)
+    await flow.verifyCode('123456')
+    const short = await flow.resetPassword('short', 'short')
+    assert.ok(short.fields.newPassword)
+    const mismatch = await flow.resetPassword(PW, PW + 'x')
+    assert.ok(mismatch.fields.confirmPassword)
+    assert.equal(api.calls.reset.length, 0)
+    assert.equal(flow.getState().step, 'password')
+    assert.equal(await flow.resetPassword(PW, PW), true)
+  })
+
+  it('A-12 토큰 무효: 이메일 단계로 돌아가 처음부터 다시 안내(이메일은 남고 토큰은 버려진다)', async () => {
+    const { flow, api } = makeFlow({ reset: () => { throw http(400, 'RESET_TOKEN_INVALID') } })
+    await flow.requestCode(EMAIL)
+    await flow.verifyCode('123456')
+    assert.equal(await flow.resetPassword(PW, PW), false)
+    const state = flow.getState()
+    assert.equal(state.step, 'email')
+    assert.equal(state.notice, 'restart')
+    assert.equal(state.email, EMAIL)
+    assert.equal(await flow.resetPassword(PW, PW), false)
+    assert.equal(api.calls.reset.length, 1)
+  })
+
+  it('A-12 결과 불명: 다시 보내지 않고 로그인 확인·처음부터 다시를 안내한다', async () => {
+    const { flow, api } = makeFlow({ reset: () => { throw http(503, 'PASSWORD_RESET_OUTCOME_UNKNOWN') } })
+    await flow.requestCode(EMAIL)
+    await flow.verifyCode('123456')
+    assert.equal(await flow.resetPassword(PW, PW), false)
+    assert.equal(flow.getState().step, 'unknown')
+    assert.equal(flow.getState().notice, 'outcome-unknown')
+    assert.equal(await flow.resetPassword(PW, PW), false)
+    assert.equal(api.calls.reset.length, 1, '자동으로 다시 보내지 않는다')
+    flow.restart()
+    assert.equal(flow.getState().step, 'email')
+    assert.equal(flow.getState().email, EMAIL)
+  })
+
+  it('A-12 503(AUTH_STATE_UNAVAILABLE)·연결 실패는 같은 단계에서 다시 시도할 수 있다', async () => {
+    for (const failure of [http(503, 'AUTH_STATE_UNAVAILABLE'), network()]) {
+      const { flow, api } = makeFlow({ reset: (t, p, s, n) => { if (n === 1) throw failure; return null } })
+      await flow.requestCode(EMAIL)
+      await flow.verifyCode('123456')
+      assert.equal(await flow.resetPassword(PW, PW), false)
+      assert.equal(flow.getState().step, 'password')
+      assert.equal(flow.getState().error.next, 'retry')
+      assert.equal(await flow.resetPassword(PW, PW), true)
+      assert.equal(api.calls.reset[0].token, api.calls.reset[1].token)
+    }
+  })
+
+  it('이메일 다시 입력(restart): 진행 중 요청 취소·토큰 폐기, 상태는 이메일 단계', async () => {
+    const gate = deferred()
+    const { flow, api } = makeFlow({ verify: () => gate.promise })
+    await flow.requestCode(EMAIL)
+    const pending = flow.verifyCode('123456')
+    flow.restart()
+    assert.equal(api.calls.verify[0].signal.aborted, true)
+    gate.resolve({ resetToken: 'T'.repeat(43) })
+    await pending
+    assert.equal(flow.getState().step, 'email')
+    assert.equal(flow.getState().busy, false)
+    assert.equal(await flow.resetPassword(PW, PW), false)
+    assert.equal(api.calls.reset.length, 0)
+  })
+
+  it('expiresIn이 없거나 이상하면 코드 수명은 5분', async () => {
+    for (const body of [null, {}, { expiresIn: 'x' }, { expiresIn: -1 }]) {
+      const { flow, clock } = makeFlow({ request: () => body })
+      await flow.requestCode(EMAIL)
+      assert.equal(flow.getState().codeExpiresAt, clock.t + DEFAULT_CODE_TTL_SECONDS * 1000)
+    }
+  })
+})
+
+describe('흐름 (실제 인증 mock, HTTP)', () => {
+  let server
+  let api
+  before(async () => {
+    server = await startMockServer()
+    // 같은 출처 요청 모양 그대로: 공통 HTTP 클라이언트 + 쿠키 없는 fetch
+    const requests = []
+    server.requests = requests
+    const client = createHttpClient({
+      baseUrl: `${server.origin}/api/v1`,
+      fetch: async (url, init) => {
+        const response = await fetch(url, init)
+        requests.push({ url: String(url), credentials: init?.credentials, setCookie: response.headers.get('set-cookie'), status: response.status })
+        return response
+      },
+    })
+    api = createPasswordResetApi(client)
+  })
+  after(() => server.close())
+  beforeEach(() => {
+    server.control('reset')
+    server.requests.length = 0
+  })
+  afterEach(settleAuthHarness)
+
+  const login = (email, password) =>
+    fetch(`${server.origin}/api/v1/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) })
+
+  it('성공: 새 비밀번호로 로그인되고 이전 비밀번호는 거절된다. 쿠키는 보내지도 받지도 않는다', async () => {
+    const flow = createPasswordResetFlow({ api })
+    assert.equal(await flow.requestCode(MOCK_ACCOUNT.email), true)
+    assert.equal(await flow.verifyCode(MOCK_RESET_CODE), true)
+    assert.equal(await flow.resetPassword(PW, PW), true)
+    assert.equal(flow.getState().step, 'done')
+    assert.equal((await login(MOCK_ACCOUNT.email, PW)).status, 200)
+    assert.equal((await login(MOCK_ACCOUNT.email, MOCK_ACCOUNT.password)).status, 401)
+    const reset = server.requests.filter((r) => r.url.includes('/password-reset'))
+    assert.equal(reset.length, 3)
+    for (const r of reset) {
+      assert.equal(r.credentials, 'omit')
+      assert.equal(r.setCookie, null)
+    }
+    assert.equal(reset[2].status, 204)
+  })
+
+  it('가입하지 않은 이메일도 A-10은 같은 202이고 어떤 코드도 맞지 않는다(계정 여부를 알리지 않음)', async () => {
+    const known = await api.requestCode(MOCK_ACCOUNT.email)
+    const unknown = await api.requestCode('nobody@example.test')
+    assert.deepEqual(known, unknown)
+    await assert.rejects(api.verifyCode('nobody@example.test', MOCK_RESET_CODE), (e) => e.code === 'RESET_CODE_INVALID')
+  })
+
+  it('코드 틀림 5번 → 이후 맞는 코드도 RESET_CODE_INVALID, 다시 보내기(60초 뒤)로 복구', async () => {
+    const clock = { t: Date.now() }
+    const flow = createPasswordResetFlow({ api, now: () => clock.t })
+    await flow.requestCode(MOCK_ACCOUNT.email)
+    for (let i = 0; i < MAX_CODE_FAILURES; i += 1) await flow.verifyCode('000000')
+    assert.equal(flow.getState().error.kind, 'attempts-exceeded')
+    // 서버도 이 코드를 지웠다
+    await assert.rejects(api.verifyCode(MOCK_ACCOUNT.email, MOCK_RESET_CODE), (e) => e.code === 'RESET_CODE_INVALID')
+    // FE 잠금이 풀리는 60초 전에 보내면 서버가 429(Retry-After)로 막는다
+    await assert.rejects(api.requestCode(MOCK_ACCOUNT.email), (e) => e.status === 429 && e.retryAfterSeconds > 0)
+  })
+
+  it('조작 항목: 발송 불가 503·요청 제한 429·코드 만료·토큰 무효·재설정 503·결과 불명', async () => {
+    const flow = () => createPasswordResetFlow({ api })
+    server.control('pwreset-unavailable')
+    let f = flow()
+    assert.equal(await f.requestCode(MOCK_ACCOUNT.email), false)
+    assert.equal(f.getState().error.kind, 'unavailable')
+
+    server.control('pwreset-429')
+    f = flow()
+    assert.equal(await f.requestCode(MOCK_ACCOUNT.email), false)
+    assert.equal(f.getState().error.kind, 'rate-limited')
+    assert.match(f.getState().error.message, /30초 뒤/)
+
+    f = flow()
+    await f.requestCode('limit-a@example.test')
+    server.control('pwreset-expired')
+    await f.verifyCode(MOCK_RESET_CODE)
+    assert.equal(f.getState().error.kind, 'code-expired')
+
+    for (const [action, kind, step] of [
+      ['pwreset-token-invalid', 'token-invalid', 'email'],
+      ['pwreset-unknown', 'outcome-unknown', 'unknown'],
+      ['pwreset-unknown-committed', 'outcome-unknown', 'unknown'],
+    ]) {
+      server.control('reset')
+      f = flow()
+      await f.requestCode(MOCK_ACCOUNT.email)
+      await f.verifyCode(MOCK_RESET_CODE)
+      server.control(action)
+      assert.equal(await f.resetPassword(PW, PW), false, action)
+      assert.equal(f.getState().step, step, action)
+      assert.ok(describeResetError('reset', http(503, kind === 'token-invalid' ? 'RESET_TOKEN_INVALID' : 'PASSWORD_RESET_OUTCOME_UNKNOWN')).kind === kind)
+      const changed = (await login(MOCK_ACCOUNT.email, PW)).status === 200
+      assert.equal(changed, action === 'pwreset-unknown-committed', `${action}: 반영 여부`)
+    }
+
+    server.control('reset')
+    f = flow()
+    await f.requestCode(MOCK_ACCOUNT.email)
+    await f.verifyCode(MOCK_RESET_CODE)
+    server.control('pwreset-503')
+    assert.equal(await f.resetPassword(PW, PW), false)
+    assert.equal(f.getState().step, 'password')
+    assert.equal(f.getState().error.kind, 'busy')
+    assert.equal(await f.resetPassword(PW, PW), true, '같은 토큰으로 다시 시도하면 바뀐다')
+  })
+
+  it('토큰은 일회용이다: 두 번째 사용은 RESET_TOKEN_INVALID', async () => {
+    await api.requestCode(MOCK_ACCOUNT.email)
+    const { resetToken } = await api.verifyCode(MOCK_ACCOUNT.email, MOCK_RESET_CODE)
+    await api.reset(resetToken, PW)
+    await assert.rejects(api.reset(resetToken, PW + 'x'), (e) => e.code === 'RESET_TOKEN_INVALID')
+  })
+})

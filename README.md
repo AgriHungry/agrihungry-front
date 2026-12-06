@@ -42,6 +42,7 @@ npm run dev                # http://localhost:5173
 | `VITE_PRICE_API` | 비어 있음(꺼짐) | `live`이면 홈·가격 화면이 실제 가격·관련 글 API(I-0~I-4, P-1)를 호출 (SCRUM-47). 개발 서버에서 `VITE_USE_MOCK=true`이면 mock이 우선 |
 | `VITE_NOTIFICATION_STREAM` | 비어 있음(켜짐) | 알림 SSE(N-5, SCRUM-74). `off`면 연결하지 않고 미읽음 수 폴링만. 개발 서버에서 `VITE_USE_MOCK=true`이면 연결하지 않음. [알림 SSE](docs/scrum74-notification-sse.md) |
 | `VITE_OAUTH_PROVIDERS` | 비어 있음(버튼 없음) | 로그인 화면의 소셜 로그인 버튼 (SCRUM-28). `google`, `naver`를 쉼표로. [소셜 로그인과 콜백](docs/scrum28-oauth-callback.md) |
+| `VITE_PASSWORD_RESET` | 비어 있음(꺼짐) | 비밀번호 찾기·재설정 화면(`/password-reset`, A-10~A-12)과 로그인 화면의 링크 (SCRUM-28). 정확히 `true`일 때만 켜짐. **운영 BE는 메일 발송이 꺼져 있어(`PASSWORD_RESET_MAIL_ENABLED=false`, A-10이 503) 기본 꺼짐**이며 발송이 준비된 뒤에 켭니다. 아래 "비밀번호 찾기·재설정" |
 | `VITE_SIGNUP_EFFECTIVE_DATE` | 비어 있음(시행 전) | 가입 문서 v1을 공개 배포한 KST 날짜 (SCRUM-21). 잘못된 값·원문 작성일 이전은 빌드 실패 |
 | `VITE_SIGNUP_DOCUMENT_VERSION`, `VITE_SIGNUP_TERMS_URL`, `VITE_SIGNUP_PRIVACY_URL` | 비어 있음(꺼짐) | 가입 문서 버전 기록 연결 (SCRUM-21). 셋 다 설정해야 켜지고 일부·위험한 URL, 시행일이 없거나 시행일 전인 저장소 문서는 빌드 실패. BE 확인·설정 뒤에만 설정. [가입 문서 동의 연결](docs/signup-document-consent.md) |
 | `AGRIHUNGRY_DEV_API_PROXY_TARGET` | 비어 있음(꺼짐) | 개발 서버 전용 `/api` 프록시 대상 로컬 BE origin. `VITE_` 값이 아니라 번들에 들어가지 않음 (아래 "로컬 BE 연결") |
@@ -152,6 +153,7 @@ Vercel CLI 변환 라이브러리 `@vercel/routing-utils` 6.6.1이 이 `source`�
 | 기능군 | 경로 | 화면 |
 | --- | --- | --- |
 | A 가입/로그인 | `/login`, `/signup` | 로그인(A-4)·회원가입(A-1~A-3) 폼. 로그인 상태면 메뉴에 `로그아웃`(A-6) |
+| A 가입/로그인 | `/password-reset` | 비밀번호 찾기·재설정(A-10~A-12). `VITE_PASSWORD_RESET=true`일 때만 등록되고 꺼져 있으면 404 화면 |
 | A 가입/로그인 | `/auth/oauth/callback` | 소셜 로그인 콜백 (A-8 도착, [소셜 로그인과 콜백](docs/scrum28-oauth-callback.md)) |
 | B 홈/가격 | `/`, `/prices` | B1 홈·B2 가격 (아래 "홈·가격 화면" 참고) |
 | C 게시판 | `/board`, `/board/posts/:postId`, `/board/new`, `/board/posts/:postId/edit` | 목록(P-1)·상세(P-2)·작성(P-4)·수정(P-5)·삭제(P-6). mock on이면 개발 mock, 그 외 실제 BE (아래 "게시판 화면" 참고) |
@@ -499,7 +501,7 @@ API 명세 v2 §1(A-1~A-6)과 "FE 재발급 기준안"을 구현했습니다. �
   저장소의 문서 v1(`/legal/v1/terms`, `/legal/v1/privacy`)은 2026-12-04에 작성했고, 시행일은 공개 배포 때 `VITE_SIGNUP_EFFECTIVE_DATE`로 정합니다.
   `TERMS_VERSION_MISMATCH`는
   새로고침 안내 + 동의 해제 + 제출 차단입니다(자동 재전송 없음). [가입 문서 동의 연결](docs/signup-document-consent.md)
-- 소셜 로그인은 시작 버튼(기본 꺼짐)과 콜백 화면까지 있습니다([소셜 로그인과 콜백](docs/scrum28-oauth-callback.md)). 소셜 가입(A-9)·이메일 확인·비밀번호 재설정은 없습니다. 회원 탈퇴는 비밀번호 계정만 있습니다(아래).
+- 소셜 로그인은 시작 버튼(기본 꺼짐)과 콜백 화면까지 있습니다([소셜 로그인과 콜백](docs/scrum28-oauth-callback.md)). 소셜 가입(A-9)·이메일 확인은 없습니다. 비밀번호 찾기·재설정은 화면이 있지만 기본 꺼짐입니다(아래). 회원 탈퇴는 비밀번호 계정만 있습니다(아래).
 
 ### 비밀번호 변경 (M-5, SCRUM-28) — `/profile/password`
 
@@ -519,6 +521,43 @@ API 명세 v2 §1(A-1~A-6)과 "FE 재발급 기준안"을 구현했습니다. �
 - 서버는 커밋 즉시 이전 access를 거절하므로, 응답을 기다리는 동안 그 토큰의 401(같은 탭의 다른 요청, 같은 로그인의 다른 탭 알림)은 보류합니다. 새 토큰을 받으면 버리고, 받지 못하면 적용합니다.
   명시 로그아웃 알림은 보류하지 않으며, 세션이 끝난 뒤 도착한 M-5 응답은 반영하지 않습니다.
 - 탭 알림은 `session-started`(`reason: 'password-changed'`, 순번)이며 토큰·비밀번호는 없습니다. 바로 이전 순번의 세션을 가진 탭(또는 그 변경 도중 401로 잃은 탭)만 따라오고, 로그아웃·정보 지우기한 탭은 되살리지 않습니다.
+
+### 비밀번호 찾기·재설정 (A-10~A-12, SCRUM-28) — `/password-reset`, 기본 꺼짐
+
+**설정:** `VITE_PASSWORD_RESET=true`(`.env.example` 참고, 정확히 `true`만 켜짐, 빌드 때 정해짐). 꺼져 있으면 로그인 화면에 링크가 없고 `/password-reset`은 라우터에 등록되지 않아 "페이지를 찾을 수 없습니다" 화면이 나옵니다.
+**운영은 메일 발송이 꺼져 있어(BE `PASSWORD_RESET_MAIL_ENABLED=false`) A-10이 503 `PASSWORD_RESET_UNAVAILABLE`이므로 기본 꺼짐으로 둡니다.** 가입 문서 v1에도 "재설정(이메일 발송) 기능은 현재 제공하지 않습니다"가 있어(`src/legal/*`, 바꾸지 않음) 발송이 준비되고 문서가 바뀐 뒤에 켭니다.
+(꺼짐 빌드에도 화면 코드 조각은 번들에 있으나 어디에서도 연결되지 않습니다.)
+
+흐름(한 화면, 단계마다 제목·첫 입력으로 포커스 이동, 안내는 `role="status"`, 오류는 `role="alert"`+`aria-describedby`):
+① 이메일 → `POST /auth/password-reset/codes` ② 6자리 코드(`inputmode="numeric"`, `autocomplete="one-time-code"`) → `POST …/verifications`
+③ 새 비밀번호 + 확인 → `PATCH /auth/password-reset` ④ 로그인 화면으로 이동, "비밀번호를 바꿨습니다. 새 비밀번호로 로그인해 주세요."(가입 완료 안내와 같은 방식, 메모리 전달, 주소에 값 없음).
+자동 로그인은 없고 요청에 쿠키를 보내지 않습니다(`credentials: 'omit'`). 새 비밀번호 규칙은 비밀번호 변경과 같습니다(10자 이상, 72바이트 이하).
+
+- 코드 5분·발급별 실패 5회·재전송 간격 60초·재전송하면 이전 코드 무효·resetToken 10분 일회용(Notion D07, BE `PasswordResetStore`·`AuthRateLimiter` 기준). 남은 시간은 눈에만 보이고(`aria-hidden`) 스크린 리더에는 1분 이하·끝남일 때만 알립니다. 다시 보내기는 60초 동안 잠기며 요청도 보내지 않습니다.
+- 안내는 계정이 있는지 알려 주지 않습니다(A-10은 가입 여부와 무관하게 같은 202): "가입된 이메일이면 인증 코드를 보냈습니다."
+- 코드·새 비밀번호·재설정 토큰은 메모리에만 있고(토큰은 `createPasswordResetFlow` 안에만, 화면 상태에 없음) 저장소·주소·로그에 쓰지 않습니다. 화면을 떠나면 진행 중 요청을 취소하고 입력·토큰을 지우며, 늦은 응답은 버립니다. 요청 중 같은 단계의 중복 제출은 무시합니다.
+  입력 중에는 `unsavedInput`에 등록해 로그인 복원이 끝나도 라우터가 이 화면에서 옮기지 않습니다. 로그인 상태에서는 로그인·가입처럼 홈으로 보냅니다(`guestOnly`).
+
+| 상황 (서버 코드) | 화면 문구 요지 | 다음 행동 |
+| --- | --- | --- |
+| A-10 503 `PASSWORD_RESET_UNAVAILABLE` | 비밀번호 찾기를 지금은 사용할 수 없습니다. 나중에 다시 이용해 주세요 | 없음 |
+| 429 (+`Retry-After`) | 요청이 많아 지금은 보낼 수 없습니다. N초·분 뒤에 다시 해 주세요 | 다시 보내기는 그 시간까지 잠김 |
+| A-11 `RESET_CODE_INVALID` | 코드가 맞지 않습니다. 남은 기회는 N번입니다 | 다시 입력 |
+| 같은 발급에서 5번 틀림(FE가 셈) | 코드를 5번 틀려서 이 코드는 더 쓸 수 없습니다 | 인증 코드 다시 받기 |
+| A-11 `RESET_CODE_EXPIRED`(또는 만료 뒤 `RESET_CODE_INVALID`) | 코드 사용 시간이 지났습니다. "인증 코드 다시 보내기"를 눌러 주세요 | 다시 보내기 |
+| 형식이 틀린 코드 (FE 검사 / 400 `INVALID_INPUT`) | 인증 코드는 숫자 6자리입니다 | 요청 없음·실패 횟수 불산입 |
+| A-12 `RESET_TOKEN_INVALID` | 인증 시간이 지났거나 이미 쓴 인증입니다. 처음부터 다시 해 주세요 (이미 바뀌었다면 새 비밀번호로 로그인해 보세요) | 이메일 단계로 |
+| A-12 `PASSWORD_RESET_OUTCOME_UNKNOWN` | 바뀌었는지 확인하지 못했습니다. 먼저 새 비밀번호로 로그인해 보세요. 안 되면 처음부터 다시 | 자동 재전송 없음 |
+| 503 `AUTH_STATE_UNAVAILABLE` 등 | 서버가 잠시 바쁩니다. 잠시 뒤에 다시 눌러 주세요 | 같은 단계에서 다시 |
+| 연결 실패 | 서버에 연결할 수 없습니다. 인터넷 연결을 확인하고 다시 눌러 주세요 | 같은 단계에서 다시 |
+
+BE 계약과 지시서의 차이(BE 코드를 따름): (1) "실패 횟수 초과"를 알리는 별도 오류 코드가 없다. 5번째 실패에 서버가 코드를 지우지만 응답은 그때도 `RESET_CODE_INVALID`이고 이후도 같으므로, FE가 발급별 실패를 세어 안내한다(다른 탭·기기의 시도는 알 수 없다).
+(2) A-11에는 요청 제한(429)이 없고, 429는 A-10에만 온다(이메일 3회/15분·IP 20회/시간·같은 이메일 60초). (3) A-12의 `AUTH_STATE_UNAVAILABLE`은 토큰을 이미 소비한 뒤에도 날 수 있다(BE는 소비한 토큰을 되살리지 않음). 같은 토큰으로 다시 시도하게 하고, `RESET_TOKEN_INVALID`가 오면 "처음부터"로 안내한다.
+
+**개발 mock**(`VITE_USE_MOCK=true`): 인증 mock이 A-10~A-12를 처리합니다. 계정이 있는 이메일(`mock-farmer@example.test` 등)의 인증 코드는 항상 `123456`이고(실제 메일 없음), 없는 이메일은 같은 202를 받지만 어떤 코드도 맞지 않습니다(BE와 같음).
+틀린 코드 5번 → 횟수 초과, 같은 이메일을 60초 안에 다시 보내면 429(`Retry-After`). `/dev/auth`의 버튼: 다음 코드 요청 503(발송 불가)·429(30초), 다음 코드 확인 만료, 다음 재설정 토큰 무효·503·결과 불명(미반영/반영됨).
+화면은 `VITE_PASSWORD_RESET=true VITE_USE_MOCK=true npm run dev`(PowerShell: `$env:VITE_PASSWORD_RESET='true'; $env:VITE_USE_MOCK='true'; npm.cmd run dev`)로 확인합니다. mock은 `src/` 밖에 있어 번들에 들어가지 않습니다(`check:build`가 조작 이름·mock 오류 본문을 검사).
+테스트: `tests/passwordReset.test.mjs`(흐름·오류 문구·실제 mock 연동), `tests/passwordResetView.test.mjs`(설정 꺼짐·켜짐, 라우트 등록, 화면 마운트 동작).
 
 ### 회원 탈퇴 (M-6, SCRUM-89) — `/profile/withdrawal`
 
@@ -562,7 +601,7 @@ refresh는 `HttpOnly; SameSite=Lax; Path=/api/v1/auth` mock 쿠키입니다. 이
 
 `/dev/auth`의 버튼: access 만료시키기, 다음 재발급 3초 지연·503·코드 없는 503·응답 유실(서버는 회전, 응답은 10초 뒤), 서버에서 먼저 회전(→ REUSED),
 서버 세션 모두 폐기, 다음 로그아웃 503, 다음 로그인 503,
-다음 비밀번호 변경의 3초 지연·재로그인 필요·503·결과 불명(미반영/반영됨)·응답 유실, 다음 회원 탈퇴의 503·429(30초)·REAUTH_REQUIRED·응답 유실, 초기화(탈퇴한 계정도 복구). 화면에 mock 서버의 호출 수(refresh 등)·세션·요청 기록(경로·상태만)이 표시됩니다. 토큰·쿠키 값은 어디에도 표시하지 않습니다.
+다음 비밀번호 변경의 3초 지연·재로그인 필요·503·결과 불명(미반영/반영됨)·응답 유실, 다음 회원 탈퇴의 503·429(30초)·REAUTH_REQUIRED·응답 유실, 비밀번호 찾기·재설정(A-10~A-12)의 발송 불가·429·만료·토큰 무효·503·결과 불명, 초기화(탈퇴한 계정도 복구). 화면에 mock 서버의 호출 수(refresh 등)·세션·요청 기록(경로·상태만)이 표시됩니다. 토큰·쿠키 값은 어디에도 표시하지 않습니다.
 조작 경로 `POST /__mock-auth/control`은 `Content-Type: application/json`과 같은 Origin 요청만 받습니다.
 
 두 탭 확인 예:

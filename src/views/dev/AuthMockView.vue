@@ -47,6 +47,13 @@ const CONTROLS = [
   { action: 'withdrawal-429', label: '다음 회원 탈퇴 429 (30초)', hint: 'Retry-After 30초 → 남은 시간 안내, 탈퇴 안 됨' },
   { action: 'withdrawal-reauth', label: '다음 회원 탈퇴 REAUTH_REQUIRED', hint: '비밀번호 없는 소셜 계정 안내, 탈퇴 안 됨' },
   { action: 'withdrawal-lost', label: '다음 회원 탈퇴 응답 유실', hint: '서버는 탈퇴 확정, FE는 코드 없는 502 → "다시 로그인해 확인" 안내' },
+  { action: 'pwreset-unavailable', label: '다음 비밀번호 찾기 코드 요청 503 (발송 불가)', hint: 'A-10 503 PASSWORD_RESET_UNAVAILABLE, 운영과 같은 상태 안내' },
+  { action: 'pwreset-429', label: '다음 비밀번호 찾기 코드 요청 429 (30초)', hint: 'A-10 429 + Retry-After 30초, 코드를 만들지 않음' },
+  { action: 'pwreset-expired', label: '다음 코드 확인 만료', hint: 'A-11 RESET_CODE_EXPIRED → 다시 보내기 안내. 코드 틀림·횟수 초과는 틀린 코드를 5번 입력(정답 123456, 계정이 있는 이메일만)' },
+  { action: 'pwreset-token-invalid', label: '다음 비밀번호 재설정 토큰 무효', hint: 'A-12 RESET_TOKEN_INVALID → 처음부터 다시 안내' },
+  { action: 'pwreset-503', label: '다음 비밀번호 재설정 503', hint: 'A-12 AUTH_STATE_UNAVAILABLE, 바뀌지 않음·같은 화면에서 다시 시도' },
+  { action: 'pwreset-unknown', label: '다음 비밀번호 재설정 결과 불명(미반영)', hint: 'A-12 PASSWORD_RESET_OUTCOME_UNKNOWN, 로그인 확인 안내' },
+  { action: 'pwreset-unknown-committed', label: '다음 비밀번호 재설정 결과 불명(반영됨)', hint: '새 비밀번호로 로그인하면 성공' },
   { action: 'reset', label: 'mock 초기화', hint: '세션·가입 계정·대기 설정 삭제, 탈퇴한 mock 계정 복구' },
 ]
 
