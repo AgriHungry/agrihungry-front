@@ -6,12 +6,13 @@ import EmptyState from '@/components/common/EmptyState.vue'
 import LoadingState from '@/components/common/LoadingState.vue'
 import LoginUnconfirmedState from '@/components/common/LoginUnconfirmedState.vue'
 import WithdrawalPanel from '@/components/profile/WithdrawalPanel.vue'
-import { authSession, useAuthState } from '@/auth/appSession'
+import { authSession } from '@/auth/appSession'
+import { useAuthStore } from '@/stores/auth'
 import { createGuardedWithdraw, createPendingTracker } from '@/auth/resultFlow'
 import { isLoginUnconfirmed } from '@/auth/session'
 import { registerPendingResult } from '@/router/unsavedInput'
-import { useProfile } from '@/composables/useProfile'
-import { loadProfileSource } from '@/features/profile/profileSource'
+import { storeToRefs } from 'pinia'
+import { useUserStore } from '@/stores/user'
 import { createWithdrawalCompletion, withdrawalAvailability, WITHDRAWAL_TEXT } from '@/features/profile/withdrawal'
 import { WITHDRAWN_DONE_TEXT } from '@/auth/sessionNoticeView'
 
@@ -21,21 +22,20 @@ import { WITHDRAWN_DONE_TEXT } from '@/auth/sessionNoticeView'
  * 탈퇴가 끝나면 세션은 이미 정리돼 있고(session.withdraw), 홈으로 보낸다. 완료 안내는 세션 안내 영역이 한 번 알린다.
  */
 const router = useRouter()
-const auth = useAuthState()
-const source = shallowRef(null)
-const me = useProfile((params) => source.value.api.getMe(params))
-const { status, profile, error } = me
+const auth = useAuthStore()
+// 내 정보(M-1: hasPassword)는 전역 사용자 저장소에서 가져온다. 이미 받아 둔 값이 있으면 다시 요청하지 않는다.
+const user = useUserStore()
+const { status, profile, error } = storeToRefs(user)
 const finished = shallowRef(false)
 
-async function loadMe() {
-  source.value ??= await loadProfileSource()
-  await me.load()
+function loadMe() {
+  return user.ensureLoaded()
 }
 onMounted(() => {
-  if (auth.value.status === 'authenticated') loadMe()
+  if (auth.status === 'authenticated') loadMe()
 })
 watch(
-  () => auth.value.status,
+  () => auth.status,
   (next) => {
     if (next === 'authenticated' && !finished.value) loadMe()
   },
@@ -59,7 +59,7 @@ onBeforeUnmount(() => {
   completion.dispose()
 })
 // 탈퇴가 끝난 경우는 completion이 홈으로 보낸다. 세션이 다른 이유로 끝난 결과(401·세션 소실)는 결과 처리 뒤 로그인 화면으로 옮긴다(이력을 덮어쓰고 redirect를 넘긴다).
-const withdraw = createGuardedWithdraw({ completion, router, getState: () => authSession.getState(), tracker })
+const withdraw = createGuardedWithdraw({ completion, router, getState: () => auth.currentState(), tracker })
 </script>
 
 <template>

@@ -1,4 +1,5 @@
 import { createApp } from 'vue'
+import { createPinia } from 'pinia'
 import App from './App.vue'
 import router from './router'
 // 웹 글꼴 Pretendard(OFL): 저장소와 함께 배포하며 글자 조각(unicode-range)별로 필요한 것만 받는다. 라이선스: public/licenses/Pretendard-OFL.txt
@@ -7,8 +8,15 @@ import './styles/base.css'
 
 import { authSession } from './auth/appSession'
 import { browserSessionStorage, startAppSession } from './auth/socialLogin'
+import { connectStores } from './stores/connect'
 
-createApp(App).use(router).mount('#app')
+// Pinia(SCRUM-90): 로그인 상태·내 정보·알림·가격 기준 데이터 저장소. 앱을 만들 때 한 번 등록한다.
+// 라우터 가드는 컴포넌트 밖에서 세션 모듈의 getState/subscribe만 읽으므로 저장소를 쓰지 않는다(pinia 인스턴스를 넘길 곳이 없다).
+const pinia = createPinia()
+const app = createApp(App).use(pinia).use(router)
+// 저장소 사이의 연결(세션이 끝나면 내 정보를 비움)은 마운트 전에, 한 곳에서 맺는다.
+connectStores(pinia)
+app.mount('#app')
 
 // 첫 로딩: 공통 재발급 함수로 refresh 쿠키의 세션을 복원한다 (쿠키가 없으면 비로그인).
 // 소셜 로그인 콜백 주소로 들어온 경우는 콜백 화면이 시작한다 (SCRUM-28).

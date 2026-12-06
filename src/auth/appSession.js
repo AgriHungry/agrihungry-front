@@ -1,4 +1,3 @@
-import { readonly, shallowRef } from 'vue'
 import { createHttpClient } from '@/api/httpClient'
 import { env } from '@/config/env'
 import { createAuthFetch } from './authFetch'
@@ -8,6 +7,8 @@ import { browserSessionStorage } from './socialLogin'
 
 /**
  * 앱 전역 인증 세션 (브라우저 탭마다 하나).
+ *
+ * 화면이 보는 로그인 상태는 이 모듈이 아니라 Pinia 저장소(src/stores/auth.js의 useAuthStore)가 이 세션을 비춰 준다 (SCRUM-90. 예전의 화면용 상태 함수는 없어졌다).
  *
  * authClient는 인증 래퍼를 거치지 않는다. A-1~A-6과 공개 가입 API만 이 클라이언트로 호출하므로
  * 로그인·재발급·로그아웃 실패가 다시 재발급으로 들어가지 않는다.
@@ -19,17 +20,8 @@ export const authSession = createAuthSession({ authClient })
 /** createHttpClient({ fetch })에 넣는 인증 fetch. apiClient가 사용한다. */
 export const authFetch = createAuthFetch({ session: authSession })
 
-const stateRef = shallowRef(authSession.getState())
-authSession.subscribe((next) => {
-  stateRef.value = next
-})
 // 로그인 상태가 끝나면(로그아웃·만료·다른 탭의 종료) 소셜 로그인용으로 저장해 둔 복귀 주소는 맞지 않게 된다 (SCRUM-90).
 clearLoginRedirectWhenSessionEnds(authSession, browserSessionStorage())
-
-/** 화면용 세션 상태 (토큰 원문 없음) */
-export function useAuthState() {
-  return readonly(stateRef)
-}
 
 /** A-1 */
 export function checkEmailAvailability(email, signal) {

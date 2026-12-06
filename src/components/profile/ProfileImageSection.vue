@@ -2,7 +2,8 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import ApiErrorState from '@/components/common/ApiErrorState.vue'
-import { useAuthState } from '@/auth/appSession'
+import { useAuthStore } from '@/stores/auth'
+import { useUserStore } from '@/stores/user'
 import { waitForAuthSettled } from '@/features/posts/authReady'
 import { IMAGE_ACCEPT_ATTR, describeImageError, precheckImageFile } from '@/features/images/imageContract'
 import { loadProfileImageSource } from '@/features/profile/profileImageSource'
@@ -14,7 +15,8 @@ import { loadProfileImageSource } from '@/features/profile/profileImageSource'
  * - 실패해도 고른 파일과 현재 이미지는 그대로 둔다(다시 올리기 가능).
  */
 const emit = defineEmits(['changed'])
-const auth = useAuthState()
+const auth = useAuthStore()
+const user = useUserStore()
 const source = shallowRef(null)
 const status = ref('idle') // idle | loading | ready | error
 const loadError = shallowRef(null)
@@ -30,7 +32,7 @@ const message = ref('')
 const busy = ref(false)
 const confirmingRemove = ref(false)
 
-const anonymous = computed(() => auth.value.status === 'anonymous')
+const anonymous = computed(() => auth.status === 'anonymous')
 
 function setPicked(file) {
   if (pickedPreview.value) URL.revokeObjectURL(pickedPreview.value)
@@ -42,13 +44,15 @@ async function load() {
   if (!source.value || anonymous.value) return
   status.value = 'loading'
   loadError.value = null
-  try {
-    const me = await source.value.api.getMe()
-    currentUrl.value = me.profileImageUrl
-    nickname.value = me.nickname
+  // 내 정보(M-1)는 전역 사용자 저장소가 한 번 받아 둔 값을 쓴다 (내 프로필 화면이 이미 받았으면 요청하지 않는다).
+  await user.ensureLoaded()
+  if (anonymous.value) return
+  if (user.profile) {
+    currentUrl.value = user.profile.profileImageUrl
+    nickname.value = user.profile.nickname
     status.value = 'ready'
-  } catch (err) {
-    loadError.value = err
+  } else if (user.error) {
+    loadError.value = user.error
     status.value = 'error'
   }
 }
@@ -59,7 +63,7 @@ onMounted(async () => {
   load()
 })
 watch(
-  () => auth.value.status,
+  () => auth.status,
   (next) => {
     if (next === 'authenticated') load()
     if (next === 'anonymous') setPicked(null)
@@ -97,6 +101,7 @@ async function onUpload() {
   try {
     const result = await source.value.api.replace(picked.value)
     currentUrl.value = result.profileImageUrl
+    user.patch({ profileImageUrl: result.profileImageUrl })
     setPicked(null)
     message.value = '프로필 이미지를 바꿨습니다.'
     emit('changed')
@@ -116,6 +121,7 @@ async function onRemove() {
   try {
     await source.value.api.remove()
     currentUrl.value = null
+    user.patch({ profileImageUrl: null })
     message.value = '프로필 이미지를 삭제했습니다.'
     emit('changed')
   } catch (err) {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, afterEach, before, beforeEach, describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { createPinia, disposePinia } from 'pinia'
 import { createServer } from 'vite'
 import { MOCK_ACCOUNT } from '../mock-server/authMock.js'
 import { createBrowser, createChannelHub, createLockManager, createTab, delay, flushChannelDeliveries, settleAuthHarness, startMockServer } from './helpers/authHarness.mjs'
@@ -23,7 +24,6 @@ const HELD_NOTICE = '이 탭의 로그인은 그대로 두었습니다'
 let server
 let vite
 let stub
-let notifications
 let renderPath
 
 before(async () => {
@@ -47,19 +47,17 @@ before(async () => {
       },
     ],
   })
-  const [App, Notifications, PasswordChange, stubModule, appNotifications, { createSSRApp }, { renderToString }, { createRouter, createMemoryHistory }] =
+  const [App, Notifications, PasswordChange, stubModule, { createSSRApp }, { renderToString }, { createRouter, createMemoryHistory }] =
     await Promise.all([
       vite.ssrLoadModule('/src/App.vue'),
       vite.ssrLoadModule('/src/views/notifications/NotificationsView.vue'),
       vite.ssrLoadModule('/src/views/profile/PasswordChangeView.vue'),
       vite.ssrLoadModule(stubPath),
-      vite.ssrLoadModule('/src/features/notifications/appNotifications.js'),
       import('vue'),
       import('vue/server-renderer'),
       import('vue-router'),
     ])
   stub = stubModule
-  notifications = appNotifications.notificationStore
   const empty = { render: () => null }
   renderPath = async (path) => {
     const router = createRouter({
@@ -79,13 +77,17 @@ before(async () => {
     router.push(path)
     await router.isReady()
     const app = createSSRApp(App.default)
-    app.use(router)
-    return renderToString(app)
+    // SCRUM-90: 화면이 Pinia 저장소를 쓰므로 렌더링마다 새 pinia를 꽂고, 끝나면 해제한다(알림은 로그인 상태에서 미읽음 수 조회 타이머를 건다).
+    const pinia = createPinia()
+    app.use(pinia).use(router)
+    try {
+      return await renderToString(app)
+    } finally {
+      disposePinia(pinia)
+    }
   }
 })
 after(async () => {
-  // 앱 전역 알림 상태는 로그인 상태에서 미읽음 수 조회 타이머를 건다. 렌더링만 확인하므로 정리한다.
-  notifications?.dispose()
   await vite?.close()
   await server?.close()
 })

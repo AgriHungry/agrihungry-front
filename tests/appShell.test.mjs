@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { after, afterEach, before, beforeEach, describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { createPinia, disposePinia } from 'pinia'
 import { createServer } from 'vite'
 import { MOCK_ACCOUNT } from '../mock-server/authMock.js'
 import { createBrowser, createChannelHub, createLockManager, createTab, flushChannelDeliveries, settleAuthHarness, startMockServer } from './helpers/authHarness.mjs'
@@ -19,7 +20,6 @@ const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8'
 let server
 let vite
 let stub
-let notifications
 let renderPath
 
 before(async () => {
@@ -43,16 +43,14 @@ before(async () => {
       },
     ],
   })
-  const [App, stubModule, appNotifications, { createSSRApp }, { renderToString }, { createRouter, createMemoryHistory }] = await Promise.all([
+  const [App, stubModule, { createSSRApp }, { renderToString }, { createRouter, createMemoryHistory }] = await Promise.all([
     vite.ssrLoadModule('/src/App.vue'),
     vite.ssrLoadModule(stubPath),
-    vite.ssrLoadModule('/src/features/notifications/appNotifications.js'),
     import('vue'),
     import('vue/server-renderer'),
     import('vue-router'),
   ])
   stub = stubModule
-  notifications = appNotifications.notificationStore
   const empty = { render: () => null }
   renderPath = async (path) => {
     const router = createRouter({
@@ -71,12 +69,17 @@ before(async () => {
     router.push(path)
     await router.isReady()
     const app = createSSRApp(App.default)
-    app.use(router)
-    return renderToString(app)
+    // SCRUM-90: 화면이 Pinia 저장소를 쓰므로 렌더링마다 새 pinia를 꽂고, 끝나면 해제한다(알림 폴링 타이머·세션 구독 정리).
+    const pinia = createPinia()
+    app.use(pinia).use(router)
+    try {
+      return await renderToString(app)
+    } finally {
+      disposePinia(pinia)
+    }
   }
 })
 after(async () => {
-  notifications?.dispose()
   await vite?.close()
   await server?.close()
 })

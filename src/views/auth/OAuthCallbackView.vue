@@ -1,7 +1,8 @@
 <script setup>
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { authSession, useAuthState } from '@/auth/appSession'
+import { authSession } from '@/auth/appSession'
+import { useAuthStore } from '@/stores/auth'
 import { goAfterSocialLogin } from '@/auth/loginFlow'
 import { clearLoginRedirect } from '@/auth/loginRedirect'
 import { browserSessionStorage, isNamedStatus, parseOAuthStatus, runOAuthCallback } from '@/auth/socialLogin'
@@ -14,7 +15,7 @@ import LoginUnconfirmedState from '@/components/common/LoginUnconfirmedState.vue
  */
 const route = useRoute()
 const router = useRouter()
-const auth = useAuthState()
+const auth = useAuthStore()
 const rawStatus = route.query.status
 const initial = parseOAuthStatus(rawStatus)
 /**
@@ -49,11 +50,14 @@ async function goHome() {
 }
 
 // 503 뒤의 다시 시도(이 화면 또는 위쪽 안내의 버튼)가 끝나면 화면을 맞춘다.
-watch(auth, async (state) => {
-  if (view.value !== 'UNAVAILABLE' || state.busy !== null) return
-  if (state.status === 'authenticated') await goHome()
-  else if (!authSession.isExternalLoginPending()) await show('FAILED')
-})
+watch(
+  () => [auth.status, auth.busy, auth.notice],
+  async () => {
+    if (view.value !== 'UNAVAILABLE' || auth.busy !== null) return
+    if (auth.status === 'authenticated') await goHome()
+    else if (!auth.isExternalLoginPending()) await show('FAILED')
+  },
+)
 
 onMounted(async () => {
   let result

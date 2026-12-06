@@ -1,7 +1,8 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { authSession, takeAuthFlash, useAuthState } from '@/auth/appSession'
+import { takeAuthFlash } from '@/auth/appSession'
+import { useAuthStore } from '@/stores/auth'
 import { goAfterEmailLogin } from '@/auth/loginFlow'
 import { saveLoginRedirect } from '@/auth/loginRedirect'
 import { REDIRECT_QUERY, redirectFromQuery } from '@/auth/routeGuard'
@@ -12,7 +13,7 @@ import { env } from '@/config/env'
 /** A1 로그인 (A-4)·소셜 로그인 시작 (A-7, 설정한 제공자만). 비밀번호 재설정 화면은 연결하지 않는다. */
 const route = useRoute()
 const router = useRouter()
-const auth = useAuthState()
+const auth = useAuthStore()
 
 // SCRUM-90: 가드가 보낸 경우 원래 가려던 곳(검증된 앱 내부 경로). 없으면 기존 목적지(홈).
 const redirectTarget = computed(() => redirectFromQuery(route.query))
@@ -28,7 +29,7 @@ const passwordError = ref('')
 const errorRef = ref(null)
 
 // 첫 로딩·재발급·로그인 중에 페이지를 떠나면 진행 중인 A-5가 끊겨 요청 중 표식이 남는다.
-const socialDisabled = computed(() => submitting.value || auth.value.status === 'initializing' || auth.value.busy !== null)
+const socialDisabled = computed(() => submitting.value || auth.status === 'initializing' || auth.busy !== null)
 
 let stopWatchingRestore = null
 onMounted(() => {
@@ -59,7 +60,7 @@ async function onSubmit() {
   }
   submitting.value = true
   try {
-    await authSession.login({ email: email.value.trim(), password: password.value })
+    await auth.login({ email: email.value.trim(), password: password.value })
     clearOAuthStarted(browserSessionStorage()) // 끝내지 않은 소셜 로그인 시도는 이 로그인으로 대체됐다
     password.value = ''
     // 원래 가려던 곳이 있으면 로그인 화면 자리를 그곳으로 바꾼다(뒤로 가기가 로그인 폼으로 돌아오지 않음). 없으면 기존대로 홈.
