@@ -125,7 +125,7 @@ W39 완료 기준과 WBS 마일스톤은 **[D] 통합 환경 + 시연 계정**�
 
 | # | 동작 | 기대 화면 | 기대 API | 오류·종료 조건 | 현재 근거 | 미구현·미검증 |
 | --- | --- | --- | --- | --- | --- | --- |
-| A1 | `/signup`에서 이메일·닉네임 중복 확인 | 사용 가능 안내 | A-1/A-2 200 `{available:true, reason:null}` | 중복이면 `DUPLICATED` 안내, 30회/분 초과 429 `Retry-After` | [R] SCRUM-23 브라우저 보고 #1 (BE `7c86aba`) | [D] 검증 증거 없음 |
+| A1 | `/signup`에서 이메일·닉네임 입력칸을 벗어나 중복 확인(`중복 확인` 버튼은 SCRUM-92에서 뺌) | 사용 가능 안내 | A-1/A-2 200 `{available:true, reason:null}` | 중복이면 `DUPLICATED` 안내, 30회/분 초과 429 `Retry-After` | [R] SCRUM-23 브라우저 보고 #1 (BE `7c86aba`, 버튼이 있던 화면) | [D] 검증 증거 없음. 버튼을 뺀 화면은 브라우저 증거 없음 |
 | A2 | 약관 동의 후 가입 | `/login` 이동 + "가입이 완료되었습니다. 로그인해 주세요." | A-3 201 + `Location` | 필수 약관 미동의 400 `TERMS_REQUIRED`, 중복 409 | [R] 위 보고 #1; 큐 9·24·SCRUM-50 보고도 [R]로 가입 사용 | 약관 최종 문구·버전 팀 확인(API v2) |
 | A3 | B 계정 로그인 | `/` 홈 이동, 메뉴에 로그아웃 | A-4 200 `{accessToken,tokenType,expiresIn}` + `refresh_token` HttpOnly·SameSite=Lax·Path=`/api/v1/auth`(HTTPS면 Secure) | 잘못된 비밀번호 401 `AUTH_INVALID_CREDENTIALS`, 5회/15분 초과 429 | [R] 쿠키 속성(Secure=false, 로컬 HTTP). [H] Node TLS에서 Secure·HttpOnly·SameSite 헤더 확인 | **브라우저에서 Secure 쿠키 저장·전송 미검증**([H]는 브라우저 아님) |
 | A4 | 새로고침 | 로그인 유지 | A-5 200, 쿠키 회전 | 쿠키 없음 401 → 안내 없이 비로그인. 허용 외 Origin 403 `AUTH_FORBIDDEN` | [R] 보고 #3·#4. [H] 허용/비허용 Origin 결과 | 30분 실제 만료(검증은 TTL 30~40s로 단축) |
