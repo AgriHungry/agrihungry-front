@@ -20,6 +20,7 @@ export class ApiError extends Error {
     errors = [],
     problem = false,
     url = null,
+    retryAfterSeconds = null,
     cause,
   }) {
     // message는 개발자용 요약이다. 서버 detail을 넣지 않는다.
@@ -37,6 +38,8 @@ export class ApiError extends Error {
     /** 본문이 유효한 problem+json 객체였는지 */
     this.problem = problem
     this.url = url
+    /** 응답의 Retry-After(초, 0 이상 정수). 헤더가 없거나 해석할 수 없으면 null (교차 출처에서는 서버가 노출해야 읽힌다) */
+    this.retryAfterSeconds = retryAfterSeconds
   }
 }
 

@@ -49,6 +49,9 @@ const PROBLEMS = {
   // detail에 내부 정보를 일부러 넣어 화면이 서버 원문을 노출하지 않는지 확인한다.
   AUTH_STATE_UNAVAILABLE: [503, 'Service Unavailable', 'mock-internal: redis unavailable'],
   PASSWORD_CHANGE_OUTCOME_UNKNOWN: [503, 'Service Unavailable', 'mock-internal: commit outcome unknown'],
+  // M-6: 비밀번호가 없는 소셜 전용 계정, 재인증 토큰(M-15~M-18은 BE에 없어 어떤 값이든 거절)
+  REAUTH_REQUIRED: [400, 'Bad Request', '본인 재인증이 필요합니다.'],
+  REAUTH_TOKEN_INVALID: [400, 'Bad Request', '재인증 정보가 올바르지 않거나 만료되었습니다.'],
 }
 
 export const CONTROL_ACTIONS = Object.freeze([
@@ -67,7 +70,11 @@ export const CONTROL_ACTIONS = Object.freeze([
   'password-unknown-committed', // 다음 M-5: 503 PASSWORD_CHANGE_OUTCOME_UNKNOWN, 실제로는 변경됨 (쿠키 유지)
   'password-lost', // 다음 M-5: 변경·쿠키 회전은 끝났지만 FE는 코드 없는 502만 받음 (응답 유실)
   'password-slow', // 다음 M-5: 변경을 먼저 확정하고 3초 늦게 응답 (그동안 이전 access는 401)
-  'reset', // mock 상태 초기화
+  'withdrawal-503', // 다음 M-6: 503 AUTH_STATE_UNAVAILABLE (탈퇴하지 않음)
+  'withdrawal-429', // 다음 M-6: 429 TOO_MANY_REQUESTS + Retry-After 30초 (탈퇴하지 않음)
+  'withdrawal-reauth', // 다음 M-6: 400 REAUTH_REQUIRED (비밀번호 없는 소셜 전용 계정처럼, 탈퇴하지 않음)
+  'withdrawal-lost', // 다음 M-6: 탈퇴는 확정(세션 폐기)했지만 FE는 코드 없는 502만 받음 (응답 유실)
+  'reset', // mock 상태 초기화 (탈퇴한 mock 계정도 되살아난다)
 ])
 
 const hash = (value) => createHash('sha256').update(String(value)).digest('hex')
@@ -121,13 +128,14 @@ export function createAuthMock(options = {}) {
   function reset() {
     state = {
       users: new Map(),
+      withdrawnMembers: new Set(), // 탈퇴한 회원 ID (이메일·닉네임은 users에서 풀려 같은 값으로 다시 가입할 수 있다)
       nextMemberId: 100,
       sessions: new Map(),
       refreshIndex: new Map(), // hash(refresh) → sessionId (현재·소비된 토큰 모두)
       accessTokens: new Map(), // access → { sessionId, expiresAt }
       nextSessionNo: 1,
-      queue: { refresh: [], logout: [], login: [], password: [] },
-      counters: { login: 0, refresh: 0, logout: 0, me: 0, password: 0 },
+      queue: { refresh: [], logout: [], login: [], password: [], withdrawal: [] },
+      counters: { login: 0, refresh: 0, logout: 0, me: 0, password: 0, withdrawal: 0 },
       events: [],
     }
     addUser(MOCK_ACCOUNT)
@@ -323,6 +331,56 @@ export function createAuthMock(options = {}) {
     return { status: 200, code: null }
   }
 
+  /**
+   * M-6 회원 탈퇴 (BE WithdrawalController·WithdrawalService 기준). 인증(401) → 본문 검사(400 INVALID_INPUT) → 증명 방식별 처리:
+   * reauthToken은 어떤 값이든 REAUTH_TOKEN_INVALID(M-15~M-18 미구현), 비밀번호 없는 계정은 REAUTH_REQUIRED, 비밀번호는 공백을 다듬지 않고 그대로
+   * 대조(72바이트 초과는 불일치). 성공은 본문 없는 204 + refresh 쿠키 삭제이고, 그 회원의 모든 세션을 폐기한다. 오류 응답은 쿠키를 건드리지 않는다.
+   * 탈퇴한 계정은 로그인(A-4)·재발급(A-5)·보호 요청이 모두 거절되고, 같은 이메일·닉네임으로 다시 가입할 수 있다(이전 회원과 이어지지 않음).
+   */
+  async function handleWithdrawal(req, res, instance) {
+    state.counters.withdrawal += 1
+    const body = await readJson(req)
+    const auth = authenticate(req)
+    if (auth.code) return problem(res, auth.code, instance)
+    const input = body && typeof body === 'object' && !Array.isArray(body) ? body : {}
+    const { agreed, password, reauthToken } = input
+    const has = (value) => value !== undefined && value !== null
+    const errors = []
+    if (agreed !== true) errors.push({ field: 'agreed', message: '탈퇴에 동의해 주세요.' })
+    const validProof = (value) => typeof value === 'string' && value.length >= 1 && value.length <= 1000
+    if (has(password) && !validProof(password)) errors.push({ field: 'password', message: '비밀번호 길이가 올바르지 않습니다.' })
+    if (has(reauthToken) && !validProof(reauthToken)) errors.push({ field: 'reauthToken', message: '재인증 정보 길이가 올바르지 않습니다.' })
+    if (has(password) === has(reauthToken)) errors.push({ field: 'singleProof', message: 'password와 reauthToken 중 하나만 보내 주세요.' })
+    if (errors.length) return problem(res, 'INVALID_INPUT', instance, { errors })
+    const control = state.queue.withdrawal.shift()
+    if (control === 'withdrawal-503') return problem(res, 'AUTH_STATE_UNAVAILABLE', instance)
+    if (has(reauthToken)) return problem(res, 'REAUTH_TOKEN_INVALID', instance)
+    const user = [...state.users.values()].find((u) => u.memberId === auth.memberId)
+    if (!user) return problem(res, 'AUTH_UNAUTHORIZED', instance)
+    if (control === 'withdrawal-reauth' || user.passwordHash === null) return problem(res, 'REAUTH_REQUIRED', instance)
+    if (control === 'withdrawal-429') {
+      return problem(res, 'TOO_MANY_REQUESTS', instance, { headers: { 'Retry-After': '30' } })
+    }
+    if (Buffer.byteLength(password) > 72 || user.passwordHash !== hash(password)) {
+      return problem(res, 'INVALID_CURRENT_PASSWORD', instance)
+    }
+
+    // 커밋: 계정 비활성화(이메일·닉네임 해제), 모든 기기의 세션 폐기
+    state.users.delete(user.email.toLowerCase())
+    state.withdrawnMembers.add(user.memberId)
+    for (const session of state.sessions.values()) {
+      if (session.memberId === user.memberId && !session.revoked) revoke(session, 'withdrawn')
+    }
+    if (control === 'withdrawal-lost') {
+      res.statusCode = 502
+      res.setHeader('Content-Type', 'text/html')
+      res.end('<html><body>502 Bad Gateway (mock proxy)</body></html>')
+      return { status: 502, code: null }
+    }
+    send(res, 204, undefined, { 'Set-Cookie': clearRefreshCookie(), 'Cache-Control': 'no-store' })
+    return { status: 204, code: null }
+  }
+
   async function handleLogout(req, res, instance) {
     state.counters.logout += 1
     const rejected = cookieRequestRejected(req)
@@ -372,7 +430,7 @@ export function createAuthMock(options = {}) {
       followerCount: 0,
       email: user.email,
       socialProviders: [],
-      hasPassword: true,
+      hasPassword: user.passwordHash !== null,
       role: 'USER',
       createdAt: iso(user.createdAt),
     })
@@ -449,6 +507,7 @@ export function createAuthMock(options = {}) {
       queued: { ...state.queue },
       events: state.events.slice(-15),
       signedUpUsers: [...state.users.values()].filter((u) => !u.seeded).length,
+      withdrawnMembers: state.withdrawnMembers.size,
     }
   }
 
@@ -476,6 +535,12 @@ export function createAuthMock(options = {}) {
       case 'password-lost':
       case 'password-slow':
         state.queue.password.push(action)
+        break
+      case 'withdrawal-503':
+      case 'withdrawal-429':
+      case 'withdrawal-reauth':
+      case 'withdrawal-lost':
+        state.queue.withdrawal.push(action)
         break
       case 'rotate-elsewhere':
         for (const s of state.sessions.values()) if (!s.revoked) rotate(s)
@@ -520,6 +585,7 @@ export function createAuthMock(options = {}) {
       else if (method === 'POST' && path === '/auth/logout') result = await handleLogout(req, res, pathname)
       else if (method === 'GET' && path === '/members/me') result = handleMe(req, res, pathname)
       else if (method === 'PATCH' && path === '/members/me/password') result = await handlePasswordChange(req, res, pathname)
+      else if (method === 'POST' && path === '/members/me/withdrawal') result = await handleWithdrawal(req, res, pathname)
       else if (method === 'GET' && path === '/members/email-availability') {
         result = await handleAvailability('email', url.searchParams.get('email'), res, pathname)
       } else if (method === 'GET' && path === '/members/nickname-availability') {

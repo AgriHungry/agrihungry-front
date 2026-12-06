@@ -98,6 +98,13 @@ const routes = [
     component: () => import('@/views/profile/PasswordChangeView.vue'),
     meta: { title: '비밀번호 변경', group: 'D' },
   },
+  // SCRUM-89: D6 회원 탈퇴(M-6). 로그인 필요: 화면이 로그인 상태를 확인해 비로그인에는 로그인 안내만 보인다(D5와 같은 방식).
+  {
+    path: '/profile/withdrawal',
+    name: 'profile-withdrawal',
+    component: () => import('@/views/profile/WithdrawalView.vue'),
+    meta: { title: '회원 탈퇴', group: 'D' },
+  },
   // SCRUM-38: 공개 프로필(M-7). memberId는 1 이상 정수만.
   {
     path: '/members/:memberId([1-9]\\d{0,14})',

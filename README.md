@@ -499,7 +499,7 @@ API 명세 v2 §1(A-1~A-6)과 "FE 재발급 기준안"을 구현했습니다. �
   저장소의 문서 v1(`/legal/v1/terms`, `/legal/v1/privacy`)은 2026-12-04에 작성했고, 시행일은 공개 배포 때 `VITE_SIGNUP_EFFECTIVE_DATE`로 정합니다.
   `TERMS_VERSION_MISMATCH`는
   새로고침 안내 + 동의 해제 + 제출 차단입니다(자동 재전송 없음). [가입 문서 동의 연결](docs/signup-document-consent.md)
-- 소셜 로그인은 시작 버튼(기본 꺼짐)과 콜백 화면까지 있습니다([소셜 로그인과 콜백](docs/scrum28-oauth-callback.md)). 소셜 가입(A-9)·이메일 확인·비밀번호 재설정·탈퇴 화면은 없습니다.
+- 소셜 로그인은 시작 버튼(기본 꺼짐)과 콜백 화면까지 있습니다([소셜 로그인과 콜백](docs/scrum28-oauth-callback.md)). 소셜 가입(A-9)·이메일 확인·비밀번호 재설정은 없습니다. 회원 탈퇴는 비밀번호 계정만 있습니다(아래).
 
 ### 비밀번호 변경 (M-5, SCRUM-28) — `/profile/password`
 
@@ -520,11 +520,36 @@ API 명세 v2 §1(A-1~A-6)과 "FE 재발급 기준안"을 구현했습니다. �
   명시 로그아웃 알림은 보류하지 않으며, 세션이 끝난 뒤 도착한 M-5 응답은 반영하지 않습니다.
 - 탭 알림은 `session-started`(`reason: 'password-changed'`, 순번)이며 토큰·비밀번호는 없습니다. 바로 이전 순번의 세션을 가진 탭(또는 그 변경 도중 401로 잃은 탭)만 따라오고, 로그아웃·정보 지우기한 탭은 되살리지 않습니다.
 
+### 회원 탈퇴 (M-6, SCRUM-89) — `/profile/withdrawal`
+
+내 프로필의 `프로필 수정하기`를 펼친 맨 아래 `회원 탈퇴 안내 보기`(눈에 띄지 않는 보조 버튼, 시안 D4). 화면: 탈퇴하면 생기는 일 안내 → `위 내용을 확인했고 탈퇴에 동의합니다` → `현재 비밀번호` →
+`탈퇴하기`(위험 색) → 화면 안 확인 단계(`취소`가 앞, `네, 탈퇴합니다`) → 요청. 폼의 `취소`는 프로필로, 확인 단계의 `취소`(Esc 포함)는 폼으로 돌아갑니다(입력 유지).
+`POST /members/me/withdrawal` + Bearer + `{"agreed": true, "password": "<현재 비밀번호>"}`(공백을 다듬지 않음), `credentials: 'include'`. 한 번만 보내며 자동 재시도는 없습니다.
+M-1의 `hasPassword`가 `false`인 소셜 전용 계정은 BE에 재인증 탈퇴(M-15~M-18)가 없어 폼 대신 "지금은 이 화면에서 탈퇴할 수 없다"는 안내만 보입니다.
+
+| 응답 | 처리 |
+| --- | --- |
+| 204 | 이 탭의 로그인 정리(토큰 폐기·알림 SSE 종료, 서버 로그아웃 요청 없음), 다른 탭에도 종료 알림(`reason: 'withdrawn'`), 홈으로 이동 + "탈퇴가 완료되었습니다" |
+| 400 `INVALID_CURRENT_PASSWORD` | 비밀번호 칸 오류(칸을 비움), 동의 표시 유지 |
+| 400 `REAUTH_REQUIRED` | 소셜 계정 안내(탈퇴할 수 없음) |
+| 400 `INVALID_INPUT` / 그 밖의 4xx | 칸별 안내 또는 "탈퇴는 처리되지 않았습니다" |
+| 429 `TOO_MANY_REQUESTS` | `Retry-After`가 있으면 남은 시간("30초 뒤"), 없으면 "잠시 후" |
+| 503 `AUTH_STATE_UNAVAILABLE` | 일시 장애 안내(탈퇴 여부를 단정하지 않음 — 이미 처리됐다면 다음 요청이 401로 로그인이 풀림) |
+| 401 | 기존 세션 종료 흐름(안내는 세션 안내 영역). `AUTH_TOKEN_EXPIRED`는 공통 재발급 뒤 한 번만 다시 보냄 |
+| 타임아웃(15초)·연결 끊김·코드 없는 5xx | 탈퇴 여부를 알 수 없음 → 자동 재시도 없이 "로그아웃한 뒤 다시 로그인해 확인" 안내, 세션 유지 |
+
+재발급·로그인·비밀번호 변경과 같은 Web Locks 안에서, 로그인 순번이 이 탭의 로그인과 같을 때만 보냅니다(성공 응답이 공유 refresh 쿠키를 지우므로). 잠금·저장소가 없으면 보내지 않습니다.
+인증 mock의 M-6은 BE 규칙(`agreed` JSON `true`만, 비밀번호 1~1000자·72바이트 초과는 불일치, `reauthToken`은 항상 `REAUTH_TOKEN_INVALID`)을 따르고, 성공하면 그 계정의 모든 세션을 폐기하며
+이후 로그인·재발급이 실패합니다. 같은 이메일로 다시 가입할 수 있습니다.
+
+**mock 계정 복구:** mock 상태는 개발 서버 프로세스 메모리에 있어 **브라우저 새로고침으로는 돌아오지 않습니다.** 탈퇴한 `mock-farmer@example.test` 등은 `/dev/auth`의 `mock 초기화` 버튼
+(또는 `POST /__mock-auth/control` `{"action":"reset"}`)이나 개발 서버 재시작으로 되살립니다. 탈퇴 오류 확인은 `/dev/auth`의 `다음 회원 탈퇴 503·429·REAUTH_REQUIRED·응답 유실`을 쓰세요.
+
 ### 인증 mock 확인 — `/dev/auth`
 
 `VITE_USE_MOCK=true npm run dev`(PowerShell: `$env:VITE_USE_MOCK='true'; npm.cmd run dev`)에서만 동작합니다.
 Vite 개발 서버 미들웨어(`mock-server/authMock.js`)가 `${VITE_API_BASE_URL}`의 `/auth/login|refresh|logout`, `/members`, `/members/email-availability`,
-`/members/nickname-availability`, `/members/me`, `/members/me/password`와 조작 경로 `/__mock-auth/*`를 처리합니다. 세션은 개발 서버 메모리에 있어 같은 브라우저의 탭들이 공유하고,
+`/members/nickname-availability`, `/members/me`, `/members/me/password`, `/members/me/withdrawal`와 조작 경로 `/__mock-auth/*`를 처리합니다. 세션은 개발 서버 메모리에 있어 같은 브라우저의 탭들이 공유하고,
 refresh는 `HttpOnly; SameSite=Lax; Path=/api/v1/auth` mock 쿠키입니다. 이 미들웨어는 `src/` 밖에 있어 번들에 들어가지 않고, mock off·`vite build`·`vite preview`에서는 연결되지 않습니다
 (VITE_API_BASE_URL이 절대 URL이면 요청이 개발 서버로 오지 않으므로 mock이 동작하지 않습니다).
 
@@ -537,7 +562,7 @@ refresh는 `HttpOnly; SameSite=Lax; Path=/api/v1/auth` mock 쿠키입니다. 이
 
 `/dev/auth`의 버튼: access 만료시키기, 다음 재발급 3초 지연·503·코드 없는 503·응답 유실(서버는 회전, 응답은 10초 뒤), 서버에서 먼저 회전(→ REUSED),
 서버 세션 모두 폐기, 다음 로그아웃 503, 다음 로그인 503,
-다음 비밀번호 변경의 3초 지연·재로그인 필요·503·결과 불명(미반영/반영됨)·응답 유실, 초기화. 화면에 mock 서버의 호출 수(refresh 등)·세션·요청 기록(경로·상태만)이 표시됩니다. 토큰·쿠키 값은 어디에도 표시하지 않습니다.
+다음 비밀번호 변경의 3초 지연·재로그인 필요·503·결과 불명(미반영/반영됨)·응답 유실, 다음 회원 탈퇴의 503·429(30초)·REAUTH_REQUIRED·응답 유실, 초기화(탈퇴한 계정도 복구). 화면에 mock 서버의 호출 수(refresh 등)·세션·요청 기록(경로·상태만)이 표시됩니다. 토큰·쿠키 값은 어디에도 표시하지 않습니다.
 조작 경로 `POST /__mock-auth/control`은 `Content-Type: application/json`과 같은 Origin 요청만 받습니다.
 
 두 탭 확인 예:

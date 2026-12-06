@@ -10,6 +10,9 @@ const REAUTH_TEXT = {
     '비밀번호 변경 결과를 확인하지 못했습니다. 자동으로 다시 시도하지 않습니다. 새 비밀번호로 로그인해 확인하고, 안 되면 기존 비밀번호로 로그인해 주세요.',
 }
 
+/** 회원 탈퇴 완료 안내 (이 탭). 홈으로 이동한 뒤 세션 안내 영역(role=status)이 한 번 알린다 */
+export const WITHDRAWN_DONE_TEXT = '탈퇴가 완료되었습니다. 이용해 주셔서 감사합니다.'
+
 const LOGOUT_FAILED_TEXT = {
   uncertain: '로그아웃 처리 여부를 확인하지 못했습니다. 다시 시도해 주세요.',
   unverifiable: '로그인 상태를 확인할 수 없어 로그아웃 요청을 보내지 않았습니다. 서버의 로그인 세션은 아직 유지됩니다.',
@@ -66,7 +69,9 @@ export function describeSessionNotice(notice) {
         text:
           notice.cause === 'password-changed'
             ? '다른 탭에서 비밀번호를 변경해 이 탭도 로그아웃되었습니다. 새 비밀번호로 로그인해 주세요.'
-            : '다른 탭에서 로그인이 종료되어 이 탭도 로그아웃되었습니다.',
+            : notice.cause === 'withdrawn'
+              ? '다른 탭에서 회원 탈퇴를 완료해 이 탭도 로그아웃되었습니다.'
+              : '다른 탭에서 로그인이 종료되어 이 탭도 로그아웃되었습니다.',
         login: true,
       }
     case 'replaced-elsewhere':
@@ -80,6 +85,8 @@ export function describeSessionNotice(notice) {
       }
     case 'startup-unknown':
       return { tone: 'warn', text: '로그인 상태를 확인하지 못했습니다. 필요하면 다시 로그인해 주세요.', login: true }
+    case 'withdrawn':
+      return { tone: 'info', text: WITHDRAWN_DONE_TEXT }
     case 'logged-out':
       return { tone: 'info', text: '로그아웃했습니다.' }
     case 'local-cleared':

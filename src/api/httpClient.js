@@ -77,6 +77,16 @@ export function parseProblem(text, contentType) {
   }
 }
 
+/** Retry-After(초 정수 또는 HTTP 날짜)를 남은 초로 바꾼다. 없거나 해석할 수 없으면 null */
+export function parseRetryAfter(value, nowMs = Date.now()) {
+  if (typeof value !== 'string' || !value.trim()) return null
+  const text = value.trim()
+  if (/^\d{1,9}$/.test(text)) return Number(text)
+  if (!/^[A-Za-z]{3},/.test(text)) return null
+  const at = Date.parse(text)
+  return Number.isNaN(at) ? null : Math.max(0, Math.ceil((at - nowMs) / 1000))
+}
+
 /**
  * 표준 HeadersInit(Headers·[key,value][]·객체)을 대소문자 구분 없이 합친다.
  * 우선순위: 요청 headers > 클라이언트 기본 headers > 내장 Accept. source 사이에서 같은 이름은 덧붙이지 않고 덮어쓴다.
@@ -174,6 +184,7 @@ export function createHttpClient(options = {}) {
         status: response.status,
         url,
         problem: problem !== null,
+        retryAfterSeconds: parseRetryAfter(response.headers.get('retry-after')),
         ...(problem ?? {}),
       })
     }

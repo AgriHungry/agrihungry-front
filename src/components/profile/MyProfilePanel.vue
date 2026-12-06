@@ -57,6 +57,8 @@ function onImageChanged() {
         <div class="profile-manage__body">
           <ProfileEditForm :api="api" :profile="profile" @saved="onSaved" />
           <ProfileImageSection @changed="onImageChanged" />
+          <!-- 시안 D4: 수정 화면 맨 아래의 눈에 띄지 않는 보조 버튼. 비밀번호가 없는 계정에는 이 화면에서 못 한다는 안내가 나온다. -->
+          <RouterLink :to="{ name: 'profile-withdrawal' }" class="profile-withdrawal-link">회원 탈퇴 안내 보기</RouterLink>
         </div>
       </details>
       <ProfileTabPanel
