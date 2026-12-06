@@ -90,7 +90,16 @@ async function newRouter() {
 async function mountSignup() {
   const [{ createRenderer }, { default: View }] = await Promise.all([import('vue'), vite.ssrLoadModule(SIGNUP)])
   const router = await newRouter()
-  globalThis.document = { querySelector: () => null } // focusFirstError (router 생성 뒤에 둬야 vue-router가 브라우저로 착각하지 않는다)
+  // focusFirstError가 찾는 시점의 오류 표시 항목을 기록한다 (router 생성 뒤에 둬야 vue-router가 브라우저로 착각하지 않는다)
+  const focusLog = []
+  let screen
+  globalThis.document = {
+    querySelector: () => {
+      const invalid = ['email', 'nickname', 'password'].filter((name) => screen[`${name}Message`]?.tone === 'error')
+      focusLog.push({ invalid, emailRequests: calls.email.length, signups: calls.signup.length })
+      return null
+    },
+  }
   const app = createRenderer(nodeOps).createApp({ ...View, ssrRender: undefined, render: () => null })
   app.config.warnHandler = noop
   const errors = []
@@ -98,9 +107,10 @@ async function mountSignup() {
   app.use(router)
   app.provide(Symbol.for('v-scx'), {})
   const vm = app.mount({})
-  const screen = vm.$.setupState
+  screen = vm.$.setupState
   return {
     screen,
+    focusLog,
     router,
     errors,
     unmount: () => app.unmount(),
@@ -169,7 +179,7 @@ describe('가입 화면 초기 모습: 중복 확인 버튼이 없다', () => {
     assert.match(html, /<p id="signup-nickname-msg" class="field-message field-message--slot" aria-live="polite">/)
   })
 
-  it('입력칸은 입력 순서(이메일 → 닉네임 → 비밀번호) 바로 다음에 가입하기가 오고, 탭을 멈추는 다른 요소가 사이에 없다', async () => {
+  it('입력칸은 입력 순서(이메일 → 닉네임 → 비밀번호) 뒤에 약관 체크박스가 오고 그 뒤에 가입하기가 온다. 양수 tabindex는 없다', async () => {
     const html = await render()
     const focusables = [...html.matchAll(/<(input|button|a)\b([^>]*)>/g)]
       .map(([, tag, attrs]) => ({ tag, id: /id="([^"]*)"/.exec(attrs)?.[1] ?? /type="([^"]*)"/.exec(attrs)?.[1] ?? /name="([^"]*)"/.exec(attrs)?.[1] }))
@@ -258,6 +268,90 @@ describe('가입 화면: 입력칸을 벗어나면(blur) 확인한다', () => {
   }))
 })
 
+describe('가입 화면: 다른 항목에 오류가 있어도 안내가 약속한 재확인을 한다', () => {
+  const failOnce = (kind = 'email') => {
+    let failing = true
+    const fail = (list) => async (value) => {
+      list.push(value)
+      if (failing) throw await apiError({ kind: 'network' })
+      return AVAILABLE
+    }
+    stub.checkEmail = fail(calls.email)
+    stub.checkNickname = fail(calls.nickname)
+    return { recover: () => (failing = false) }
+  }
+  const settle = () => new Promise((r) => setTimeout(r, 0))
+
+  it('확인 실패 상태 + 비밀번호 오류: 가입하기가 재확인을 보내고 가입은 보내지 않으며, 성공하면 포커스는 비밀번호로 간다', withScreen(async ({ screen, fill, focusLog }) => {
+    const { recover } = failOnce()
+    await fill({ password: 'x' })
+    screen.checkEmail()
+    screen.checkNickname()
+    await settle()
+    assert.equal(screen.emailMessage.tone, 'error')
+    assert.deepEqual([calls.email.length, calls.nickname.length], [1, 1])
+
+    recover()
+    await screen.onSubmit()
+    assert.deepEqual([calls.email.length, calls.nickname.length], [2, 2], '재확인 요청이 간다')
+    assert.equal(calls.signup.length, 0, '가입 요청은 가지 않는다')
+    assert.equal(screen.submitting, false)
+    assert.equal(screen.emailMessage.tone, 'ok')
+    assert.equal(screen.nicknameMessage.tone, 'ok')
+    assert.equal(focusLog.length, 1)
+    assert.deepEqual(focusLog[0].invalid, ['password'], '재확인 결과가 나온 뒤, 실제로 막은 항목만 오류로 남는다')
+    assert.equal(focusLog[0].emailRequests, 2, '포커스는 재확인이 끝난 뒤 옮긴다')
+  }))
+
+  it('재확인이 다시 실패하면 안내가 유지되고 가입은 가지 않으며, 포커스는 첫 오류인 이메일로 간다', withScreen(async ({ screen, fill, focusLog }) => {
+    failOnce()
+    await fill({ password: 'x' })
+    await screen.onSubmit()
+    assert.equal(calls.email.length, 1)
+    assert.equal(calls.signup.length, 0)
+    assert.equal(screen.submitting, false)
+    assert.match(screen.emailMessage.text, /'가입하기'를 누르면 다시 확인합니다\./)
+    assert.deepEqual(focusLog[0].invalid, ['email', 'nickname', 'password'])
+    await screen.onSubmit()
+    assert.equal(calls.email.length, 2, '다시 누르면 또 확인한다')
+  }))
+
+  it('재확인을 기다리는 동안 제출은 잠기고 중복 제출은 요청을 늘리지 않는다', withScreen(async ({ screen, fill }) => {
+    let release
+    stub.checkEmail = (value) => (calls.email.push(value), new Promise((r) => (release = () => r(AVAILABLE))))
+    await fill({ password: 'x' })
+    const first = screen.onSubmit()
+    assert.equal(screen.submitting, true)
+    await screen.onSubmit()
+    assert.deepEqual([calls.email.length, calls.nickname.length], [1, 1])
+    release()
+    await first
+    assert.equal(screen.submitting, false)
+    assert.equal(calls.signup.length, 0)
+  }))
+
+  it('형식이 틀린 이메일·닉네임은 다른 항목 오류가 있어도 확인 요청을 보내지 않고, 맞는 쪽만 확인한다', withScreen(async ({ screen, fill }) => {
+    await fill({ email: 'not-an-email', nickname: '가', password: 'x' })
+    await screen.onSubmit()
+    assert.deepEqual([calls.email, calls.nickname, calls.signup], [[], [], []])
+
+    await fill({ email: 'ok@example.test', nickname: '가' })
+    await screen.onSubmit()
+    assert.deepEqual([calls.email, calls.nickname], [['ok@example.test'], []])
+  }))
+
+  it('이미 확인된 값(사용 가능·사용 불가)은 다른 항목 오류로 제출해도 다시 묻지 않는다', withScreen(async ({ screen, fill, focusLog }) => {
+    stub.checkNickname = async (value) => (calls.nickname.push(value), DUPLICATED)
+    await fill({ password: 'x' })
+    await screen.onSubmit()
+    assert.deepEqual([calls.email.length, calls.nickname.length], [1, 1])
+    await screen.onSubmit()
+    assert.deepEqual([calls.email.length, calls.nickname.length], [1, 1])
+    assert.equal(calls.signup.length, 0)
+    assert.deepEqual(focusLog.at(-1).invalid, ['nickname', 'password'])
+  }))
+})
+
 describe('가입 화면: 확인하지 않고 제출해도 빠지지 않는다', () => {
   it('확인 없이 가입하기를 누르면 두 값을 제출 전에 확인한 뒤 가입한다', withScreen(async ({ screen, fill, router }) => {
     await fill()
@@ -329,4 +423,81 @@ describe('가입 화면: 확인하지 않고 제출해도 빠지지 않는다', 
     await screen.onSubmit()
     assert.equal(calls.email.length, 2, '두 번째 제출도 다시 확인한다')
   }))
+})
+
+describe('가입 화면: 실제로 그려진 입력칸의 blur로 확인이 시작된다', () => {
+  // 템플릿을 클라이언트 렌더 함수로 컴파일해(SFC의 setup과 함께) 기록용 렌더러에 그린다. 실제 브라우저·DOM이 아니다.
+  async function mountRendered() {
+    const [{ createRenderer }, Vue, { compile }, { parse }, { default: View }] = await Promise.all([
+      import('vue'),
+      import('vue'),
+      import('@vue/compiler-dom'),
+      import('@vue/compiler-sfc'),
+      vite.ssrLoadModule(SIGNUP),
+    ])
+    const source = readFileSync(new URL('../src/views/auth/SignupView.vue', import.meta.url), 'utf8')
+    const { code } = compile(parse(source).descriptor.template.content, { mode: 'function', hoistStatic: false })
+    const compiled = new Function('Vue', code)(Vue)
+    // <script setup>의 바인딩은 인스턴스 프록시로 바로 읽히지 않으므로, with(_ctx)가 setupState를 직접 보게 한다
+    const render = (ctx, cache) => {
+      const state = ctx.$.setupState
+      return compiled(new Proxy({}, { has: (_, key) => typeof key === 'string' && key in state, get: (_, key) => state[key] }), cache)
+    }
+    const router = await newRouter()
+    // v-model(vModelText)이 포커스 중인 칸을 알아보려고 쓰는 전역. 이 테스트 안에서만 둔다
+    globalThis.Document = class { activeElement = null }
+    globalThis.ShadowRoot = class {}
+    globalThis.document = { querySelector: () => null }
+    const node = (tag) => ({ tag, props: {}, children: [], parent: null, listeners: {}, addEventListener(type, fn) { this.listeners[type] = fn }, removeEventListener() {}, getRootNode: () => new globalThis.Document() })
+    const ops = {
+      ...nodeOps,
+      createElement: node,
+      createText: (text) => ({ text, props: {}, children: [] }),
+      insert: (child, parent) => ((child.parent = parent), parent.children.push?.(child)),
+      patchProp: (el, key, _prev, next) => (el.props[key] = next),
+      setElementText: (el, text) => (el.text = text),
+    }
+    const app = createRenderer(ops).createApp({ ...View, ssrRender: undefined, render })
+    app.config.warnHandler = noop
+    const errors = []
+    app.config.errorHandler = (error) => errors.push(error)
+    app.use(router)
+    app.provide(Symbol.for('v-scx'), {})
+    const rootEl = node('root')
+    const vm = app.mount(rootEl)
+    const all = []
+    ;(function walk(n) {
+      all.push(n)
+      n.children?.forEach(walk)
+    })(rootEl)
+    return { vm, screen: vm.$.setupState, byId: (id) => all.find((n) => n.props?.id === id), errors, unmount: () => app.unmount() }
+  }
+
+  it('이메일·닉네임 입력칸의 blur가 확인 요청을 보내고, 형식이 틀리면 보내지 않는다', async () => {
+    const view = await mountRendered()
+    try {
+      const email = view.byId('signup-email')
+      const nickname = view.byId('signup-nickname')
+      assert.ok(email && nickname, '입력칸이 렌더됐다')
+      assert.equal(typeof email.props.onBlur, 'function')
+      Object.assign(view.screen.form, { email: 'not-an-email', nickname: '가' })
+      await nextTick()
+      email.props.onBlur()
+      nickname.props.onBlur()
+      assert.deepEqual([calls.email, calls.nickname], [[], []])
+
+      Object.assign(view.screen.form, { email: 'blur@example.test', nickname: '블러농부' })
+      await nextTick()
+      email.props.onBlur()
+      nickname.props.onBlur()
+      await new Promise((r) => setTimeout(r, 0))
+      assert.deepEqual([calls.email, calls.nickname], [['blur@example.test'], ['블러농부']])
+      assert.equal(view.screen.emailMessage.tone, 'ok')
+      assert.deepEqual(view.errors, [])
+    } finally {
+      view.unmount()
+      delete globalThis.Document
+      delete globalThis.ShadowRoot
+    }
+  })
 })

@@ -148,7 +148,22 @@ async function onSubmit() {
   if (submitting.value || signupBlocked.value) return // 중복 제출·가입 불가 상태 방지
   formError.value = ''
   Object.assign(touched, { email: true, nickname: true, password: true, agreements: true })
-  if (Object.values(errors.value).some(Boolean)) return focusFirstError()
+  if (Object.values(errors.value).some(Boolean)) {
+    // 다른 항목에 오류가 있어 가입 요청은 보내지 않는다. 다만 확인 실패 안내가 약속한 재확인은 여기서도 한다.
+    // 형식이 맞는 값만 확인하고(이미 확인된 값은 캐시, 진행 중이면 공유), 결과가 나온 뒤 첫 오류 항목으로 간다.
+    const recheck = []
+    if (!errors.value.email) recheck.push(emailCheck.check(normalizedEmail.value))
+    if (!errors.value.nickname) recheck.push(nicknameCheck.check(form.nickname))
+    if (recheck.length) {
+      submitting.value = true // 기다리는 동안 중복 제출을 막는다
+      try {
+        await Promise.all(recheck)
+      } finally {
+        submitting.value = false // 입력칸 잠금을 풀어야 포커스를 옮길 수 있다
+      }
+    }
+    return focusFirstError()
+  }
 
   submitting.value = true
   const payload = {
