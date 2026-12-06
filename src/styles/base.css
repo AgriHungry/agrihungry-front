@@ -633,18 +633,6 @@ sup {
   width: 100%;
   min-height: var(--touch-min);
 }
-.field-row {
-  display: flex;
-  gap: 8px;
-}
-.field-row .input {
-  flex: 1;
-  min-width: 0;
-}
-.field-row .button {
-  flex: none;
-  white-space: nowrap;
-}
 .field-hint,
 .field-message {
   margin: 0;
@@ -779,16 +767,6 @@ sup {
   min-height: 54px;
   background: var(--color-surface);
   font-size: var(--font-size-base);
-}
-.auth-page .field-row {
-  gap: 8px;
-}
-.auth-page .field-row .button {
-  min-width: 96px;
-  min-height: 54px;
-  border-color: var(--color-border-strong);
-  background: var(--color-sand);
-  color: var(--color-text);
 }
 .auth-page .field-message {
   font-weight: 700;

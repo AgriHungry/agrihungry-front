@@ -101,8 +101,8 @@ function availabilityMessage(state, label) {
         tone: 'error',
         text:
           isApiError(state.error) && state.error.status === 429
-            ? '요청이 너무 많습니다. 잠시 후 다시 확인해 주세요.'
-            : `${label}을(를) 확인하지 못했습니다. 다시 확인해 주세요.`,
+            ? "요청이 너무 많습니다. 잠시 뒤 '가입하기'를 누르면 다시 확인합니다."
+            : `${label}을 확인하지 못했습니다. '가입하기'를 누르면 다시 확인합니다.`,
       }
     default:
       return null
@@ -203,22 +203,19 @@ const describedBy = (id, message) => (message ? id : undefined)
       <fieldset class="form-fields" :disabled="submitting">
         <div class="field">
           <label for="signup-email">이메일</label>
-          <div class="field-row">
-            <input
-              id="signup-email"
-              v-model="form.email"
-              class="input"
-              type="email"
-              name="email"
-              autocomplete="email"
-              inputmode="email"
-              required
-              :aria-invalid="emailMessage?.tone === 'error' ? 'true' : undefined"
-              :aria-describedby="describedBy('signup-email-msg', emailMessage)"
-              @blur="checkEmail"
-            />
-            <button class="button button--secondary" type="button" @click="checkEmail">중복 확인</button>
-          </div>
+          <input
+            id="signup-email"
+            v-model="form.email"
+            class="input"
+            type="email"
+            name="email"
+            autocomplete="email"
+            inputmode="email"
+            required
+            :aria-invalid="emailMessage?.tone === 'error' ? 'true' : undefined"
+            :aria-describedby="describedBy('signup-email-msg', emailMessage)"
+            @blur="checkEmail"
+          />
           <!-- 메시지 줄을 항상 남겨 blur 확인 중 레이아웃이 밀려 제출 클릭을 놓치지 않게 한다 -->
           <p
             id="signup-email-msg"
@@ -232,22 +229,19 @@ const describedBy = (id, message) => (message ? id : undefined)
 
         <div class="field">
           <label for="signup-nickname">닉네임</label>
-          <div class="field-row">
-            <input
-              id="signup-nickname"
-              v-model="form.nickname"
-              class="input"
-              type="text"
-              name="nickname"
-              autocomplete="nickname"
-              maxlength="12"
-              required
-              :aria-invalid="nicknameMessage?.tone === 'error' ? 'true' : undefined"
-              :aria-describedby="`signup-nickname-hint${nicknameMessage ? ' signup-nickname-msg' : ''}`"
-              @blur="checkNickname"
-            />
-            <button class="button button--secondary" type="button" @click="checkNickname">중복 확인</button>
-          </div>
+          <input
+            id="signup-nickname"
+            v-model="form.nickname"
+            class="input"
+            type="text"
+            name="nickname"
+            autocomplete="nickname"
+            maxlength="12"
+            required
+            :aria-invalid="nicknameMessage?.tone === 'error' ? 'true' : undefined"
+            :aria-describedby="`signup-nickname-hint${nicknameMessage ? ' signup-nickname-msg' : ''}`"
+            @blur="checkNickname"
+          />
           <p id="signup-nickname-hint" class="field-hint">한글·영문·숫자 2~12자</p>
           <p
             id="signup-nickname-msg"
