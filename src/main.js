@@ -1,6 +1,8 @@
 import { createApp } from 'vue'
 import App from './App.vue'
 import router from './router'
+// 웹 글꼴 Pretendard(OFL): 저장소와 함께 배포하며 글자 조각(unicode-range)별로 필요한 것만 받는다. 라이선스: public/licenses/Pretendard-OFL.txt
+import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css'
 import './styles/base.css'
 
 import { authSession } from './auth/appSession'

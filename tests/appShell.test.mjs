@@ -1,0 +1,233 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { after, afterEach, before, beforeEach, describe, it } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { createServer } from 'vite'
+import { MOCK_ACCOUNT } from '../mock-server/authMock.js'
+import { createBrowser, createChannelHub, createLockManager, createTab, flushChannelDeliveries, settleAuthHarness, startMockServer } from './helpers/authHarness.mjs'
+
+/**
+ * SCRUM-86 2단계: 공통 틀(주요 메뉴 5개·계정 동작·알림 단일 컴포넌트)과 틀 CSS 규칙.
+ * 실제 App.vue를 Vite SSR로 렌더링하고(세션 자리에는 실제 session.js 탭을 꽂는다. loginUnconfirmedRender.test.mjs와 같은 방식),
+ * 767px 이하 하단 탭/768px 이상 상단 메뉴 같은 화면 폭 동작은 CSS 규칙 원문을 검사한다. 실제 폭별 측정은 브라우저로 따로 한다(인수 기록).
+ */
+const root = fileURLToPath(new URL('..', import.meta.url))
+const stubPath = fileURLToPath(new URL('./helpers/testAppSession.js', import.meta.url)).replaceAll('\\', '/')
+const credentials = { email: MOCK_ACCOUNT.email, password: MOCK_ACCOUNT.password }
+const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+
+let server
+let vite
+let stub
+let notifications
+let renderPath
+
+before(async () => {
+  server = await startMockServer()
+  vite = await createServer({
+    root,
+    configFile: `${root}/vite.config.js`,
+    logLevel: 'error',
+    appType: 'custom',
+    server: { middlewareMode: true, hmr: false, ws: false },
+    plugins: [
+      {
+        name: 'test-app-session',
+        enforce: 'pre',
+        resolveId(source, importer) {
+          if (importer && importer.replaceAll('\\', '/') === stubPath) return null
+          const normalized = source.replaceAll('\\', '/')
+          if (normalized === '@/auth/appSession' || /\/src\/auth\/appSession(\.js)?$/.test(normalized)) return stubPath
+          return null
+        },
+      },
+    ],
+  })
+  const [App, stubModule, appNotifications, { createSSRApp }, { renderToString }, { createRouter, createMemoryHistory }] = await Promise.all([
+    vite.ssrLoadModule('/src/App.vue'),
+    vite.ssrLoadModule(stubPath),
+    vite.ssrLoadModule('/src/features/notifications/appNotifications.js'),
+    import('vue'),
+    import('vue/server-renderer'),
+    import('vue-router'),
+  ])
+  stub = stubModule
+  notifications = appNotifications.notificationStore
+  const empty = { render: () => null }
+  renderPath = async (path) => {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/', name: 'home', component: empty },
+        { path: '/login', component: empty },
+        { path: '/signup', component: empty },
+        { path: '/prices', component: empty },
+        { path: '/board', component: empty },
+        { path: '/profile', component: empty },
+        { path: '/notifications', component: empty },
+        { path: '/:pathMatch(.*)*', component: empty },
+      ],
+    })
+    router.push(path)
+    await router.isReady()
+    const app = createSSRApp(App.default)
+    app.use(router)
+    return renderToString(app)
+  }
+})
+after(async () => {
+  notifications?.dispose()
+  await vite?.close()
+  await server?.close()
+})
+beforeEach(() => server.control('reset'))
+afterEach(() => settleAuthHarness())
+
+async function guestSession() {
+  const browser = createBrowser(server.origin)
+  const tab = createTab(browser, { hub: createChannelHub(), locks: createLockManager() })
+  await tab.session.initialize()
+  stub.useTestSession(tab.session)
+}
+async function loggedInSession() {
+  const browser = createBrowser(server.origin)
+  const tab = createTab(browser, { hub: createChannelHub(), locks: createLockManager() })
+  await tab.session.login(credentials)
+  await flushChannelDeliveries()
+  stub.useTestSession(tab.session)
+}
+
+const header = (html) => html.slice(html.indexOf('<header'), html.indexOf('</header>'))
+const section = (html, label) => {
+  const start = html.indexOf(`aria-label="${label}"`)
+  return html.slice(start, html.indexOf('</nav>', start))
+}
+const texts = (html) => [...html.matchAll(/>([^<>]+)</g)].map((m) => m[1].trim()).filter(Boolean)
+
+describe('공통 틀: 주요 메뉴와 계정 동작', () => {
+  it('비로그인: 주요 메뉴는 홈·가격·게시판·프로필·알림 순서, 계정에는 로그인·회원가입만 있다', async () => {
+    await guestSession()
+    const html = header(await renderPath('/prices'))
+    assert.deepEqual(texts(section(html, '주요 메뉴')), ['홈', '가격', '게시판', '프로필', '알림'])
+    assert.deepEqual(texts(section(html, '계정')), ['로그인', '회원가입'])
+    assert.ok(!html.includes('로그아웃'))
+  })
+
+  it('로그인: 주요 메뉴는 그대로이고 계정에는 로그아웃만 있다', async () => {
+    await loggedInSession()
+    const html = header(await renderPath('/prices'))
+    assert.deepEqual(texts(section(html, '주요 메뉴')), ['홈', '가격', '게시판', '프로필', '알림'])
+    assert.deepEqual(texts(section(html, '계정')), ['로그아웃'])
+    assert.ok(!html.includes('>로그인<') && !html.includes('>회원가입<'))
+  })
+
+  it('현재 위치는 aria-current로 표시되고 한 곳뿐이다', async () => {
+    await guestSession()
+    const html = header(await renderPath('/board'))
+    const current = [...html.matchAll(/<a[^>]*aria-current="page"[^>]*>/g)]
+    assert.equal(current.length, 1)
+    assert.match(current[0][0], /href="\/board"/)
+  })
+
+  it('하위 화면(글 상세·작성, 프로필 하위, 다른 회원)에서는 그 메뉴가 aria-current="true"로 켜지고 홈은 켜지지 않는다', async () => {
+    await guestSession()
+    const currents = async (path) => {
+      const html = section(header(await renderPath(path)), '주요 메뉴')
+      return [...html.matchAll(/<a[^>]*aria-current="([^"]+)"[^>]*href="([^"]+)"[^>]*>|<a[^>]*href="([^"]+)"[^>]*aria-current="([^"]+)"[^>]*>/g)].map((m) => `${m[2] ?? m[3]}=${m[1] ?? m[4]}`)
+    }
+    assert.deepEqual(await currents('/board/posts/1'), ['/board=true'])
+    assert.deepEqual(await currents('/board/new'), ['/board=true'])
+    assert.deepEqual(await currents('/board/posts/1/edit'), ['/board=true'])
+    assert.deepEqual(await currents('/profile/password'), ['/profile=true'])
+    assert.deepEqual(await currents('/members/5'), ['/profile=true'])
+    assert.deepEqual(await currents('/profile?tab=followers'), ['/profile=page'])
+    assert.deepEqual(await currents('/'), ['/=page'])
+    assert.deepEqual(await currents('/nope'), [])
+    assert.deepEqual(await currents('/boardroom'), [], '접두 글자만 같은 경로는 하위 화면이 아니다')
+  })
+
+  it('브랜드 링크 이름에 부제가 함께 이어서 읽히도록 같은 링크 안에 있다', async () => {
+    await guestSession()
+    const brand = header(await renderPath('/')).match(/<a[^>]*class="(?:[^"]* )?brand"[^>]*>(.*?)<\/a>/s)[1]
+    assert.match(brand.replace(/<[^>]+>/g, ''), /^agrimate \S+$/)
+    assert.match(brand, /class="brand-sub"/)
+  })
+
+  it('본문 바로가기·본문 영역·상태 안내가 유지된다', async () => {
+    await guestSession()
+    const html = await renderPath('/')
+    assert.match(html, /<a class="skip-link" href="#main-content">본문 바로가기<\/a>/)
+    assert.match(html, /<main id="main-content"[^>]*tabindex="-1"/)
+    assert.match(html, /role="status" aria-live="polite"/)
+  })
+
+  it('개발 서버에서는 개발 진단 푸터가 메뉴 밖(header 바깥)에 보이고, 개발용 상태 확인 링크는 메뉴에 없다', async () => {
+    await guestSession()
+    const html = await renderPath('/')
+    assert.ok(html.includes('data-testid="env-api-base"'), '개발 서버: 개발 진단 푸터')
+    assert.ok(!header(html).includes('env-api-base'))
+    assert.ok(!section(html, '주요 메뉴').includes('DEV'))
+    assert.ok(!section(html, '계정').includes('DEV'))
+  })
+
+  it('알림 컴포넌트는 화면에 한 번만 그려지고 주요 메뉴 nav도 하나다 (하단 탭·상단 메뉴가 같은 요소)', async () => {
+    await loggedInSession()
+    const html = await renderPath('/')
+    assert.equal((html.match(/data-testid="notification-bell"/g) ?? []).length, 1)
+    assert.equal((html.match(/aria-label="주요 메뉴"/g) ?? []).length, 1)
+    assert.equal((read('src/App.vue').match(/<NotificationBell/g) ?? []).length, 1)
+  })
+
+  it('알림 컴포넌트는 보여 주기만 하고 구독·요청을 만들지 않는다 (구독 수는 앱 전역 store 하나로 변함 없음)', () => {
+    const bell = read('src/components/notifications/NotificationBell.vue')
+    assert.ok(!/\b(fetch|EventSource|onMounted|setInterval|setTimeout|\.start\(|subscribe|openStream)\b/.test(bell.replace(/<template>[\s\S]*<\/template>/, '')))
+    assert.ok(!/\.(start|refresh|connect|subscribe)\(/.test(bell))
+  })
+})
+
+describe('공통 틀 CSS 규칙', () => {
+  const css = read('src/styles/base.css')
+  const block = (re) => {
+    const m = css.match(re)
+    assert.ok(m, `${re} 규칙이 있어야 한다`)
+    return m[0]
+  }
+
+  it('767px 이하: 주요 메뉴는 화면 아래 고정, 탭 56px 이상, 아래 안전 여백, 본문 아래 여백', () => {
+    const mobile = block(/@media \(max-width: 767px\) \{\n  #app \{[\s\S]*?\n\}\n\n\/\* 768px 이상/)
+    assert.match(mobile, /#app \{\s*padding-bottom: calc\(var\(--tabbar-height\) \+ env\(safe-area-inset-bottom/)
+    assert.match(mobile, /\.main-nav \{\s*position: fixed;[\s\S]*?bottom: 0;[\s\S]*?env\(safe-area-inset-bottom/)
+    assert.match(mobile, /grid-template-columns: repeat\(5, minmax\(0, 1fr\)\)/)
+    assert.match(mobile, /\.main-nav \.nav-link \{[\s\S]*?min-height: 56px/)
+    assert.match(mobile, /\.main-nav \.nav-link\.is-active \{[\s\S]*?font-weight: 800/)
+    assert.match(read('index.html'), /viewport-fit=cover/)
+  })
+
+  it('768px 이상: 상단 한 줄(줄바꿈 없음), 1200px 이상은 시안 PC 폭 1152px', () => {
+    assert.match(block(/\.header-inner \{[^}]*\}/), /flex-wrap: nowrap/)
+    assert.match(css, /@media \(min-width: 768px\) \{[\s\S]*?\.main-nav \.nav-icon \{\s*display: none;/)
+    assert.match(css, /@media \(min-width: 1200px\) \{\s*:root \{\s*--container-max: 1152px;/)
+  })
+
+  it('14px 하한: small·sub·sup과 버튼·입력은 기본 축소 글자 크기를 쓰지 않는다', () => {
+    assert.match(block(/\nsmall,\nsub,\nsup \{[^}]*\}/), /font-size: var\(--font-size-small\)/)
+    assert.match(block(/\nbutton,\ninput,\nselect,\ntextarea \{[^}]*\}/), /font: inherit/)
+  })
+
+  it('지역·품목 상자는 767px 이하에서 세로로 쌓인다', () => {
+    assert.match(css, /@media \(max-width: 767px\) \{\s*\.price-controls \.field \{\s*flex-basis: 100%;/)
+  })
+
+  it('새 애니메이션을 넣지 않고 움직임 줄이기 설정을 유지한다', () => {
+    assert.match(css, /@media \(prefers-reduced-motion: reduce\)/)
+    const shell = css.slice(css.indexOf('/* header / nav'), css.indexOf('/* main / footer */'))
+    assert.ok(!/animation|transition|@keyframes/.test(shell), '틀 규칙에 전환·애니메이션이 없다')
+  })
+
+  it('글꼴: Pretendard를 npm 고정 버전으로 가져오고 font-family 맨 앞에 둔다', () => {
+    const pkg = JSON.parse(read('package.json'))
+    assert.match(pkg.dependencies.pretendard, /^\d+\.\d+\.\d+$/, '정확한 버전 고정')
+    assert.match(read('src/main.js'), /pretendard\/dist\/web\/variable\/pretendardvariable-dynamic-subset\.css/)
+    assert.match(css, /font-family: 'Pretendard Variable', Pretendard,/)
+  })
+})

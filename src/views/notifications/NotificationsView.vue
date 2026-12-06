@@ -106,15 +106,13 @@ async function openTarget(row) {
               :class="{ 'is-unread': !row.item.read }"
               :data-notification-id="row.item.notificationId"
             >
-              <span v-if="!row.item.read" class="unread-dot" aria-hidden="true"></span>
               <div class="notification-body">
                 <p class="notification-meta">
                   <span class="notification-type">{{ TYPE_LABELS[row.item.type] ?? '알림' }}</span>
-                  <time :datetime="row.item.createdAt">{{ formatNotificationTime(row.item.createdAt) }}</time>
-                  <span class="visually-hidden">{{ row.item.read ? '읽음' : '읽지 않음' }}</span>
+                  <span class="notification-state" :class="{ 'notification-state--unread': !row.item.read }">{{ row.item.read ? '읽음' : '읽지 않음' }}</span>
                 </p>
                 <p class="notification-message">{{ row.item.message }}</p>
-
+                <p class="notification-time"><time :datetime="row.item.createdAt">{{ formatNotificationTime(row.item.createdAt) }}</time></p>
                 <p v-if="row.error" class="notification-note notification-note--error" role="alert">
                   {{ row.error.message }}
                 </p>
@@ -171,41 +169,53 @@ async function openTarget(row) {
 </template>
 
 <style scoped>
+/* E1 알림 (시안 v2): 안 읽은 알림은 크림 바탕 + 테라코타 테두리 + 굵은 글자, 읽은 알림은 흰 카드. 색은 :root 변수만 쓴다. */
+.notifications-page {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  max-width: 896px;
+  margin-inline: auto;
+  min-width: 0;
+}
 .notifications-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px 12px;
   flex-wrap: wrap;
+}
+.notifications-head .page-title {
+  margin: 0;
+  font-size: 1.5rem;
+  line-height: 1.3;
+}
+.notifications-page .page-description {
+  margin: 0;
+  font-weight: 700;
+  color: var(--color-text-sub);
 }
 .notification-list {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 8px;
+  gap: 12px;
 }
 .notification-item {
-  display: flex;
-  gap: 10px;
-  padding: 12px 14px;
+  display: block;
+  padding: 16px;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-card);
 }
 .notification-item.is-unread {
-  border-color: var(--color-primary);
-}
-.unread-dot {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  margin-top: 10px;
-  border-radius: 50%;
-  background: var(--color-primary);
+  background: var(--color-cream);
+  border-color: var(--color-accent);
 }
 .notification-body {
-  flex: 1;
+  display: grid;
+  gap: 6px;
   min-width: 0;
 }
 .notification-body p {
@@ -213,19 +223,48 @@ async function openTarget(row) {
 }
 .notification-meta {
   display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 8px;
-  font-size: 0.85rem;
-  color: var(--color-muted);
+  font-size: var(--font-size-small);
 }
 .notification-type {
+  padding: 2px 10px;
+  border-radius: var(--radius);
+  background: var(--color-primary-tint);
+  color: var(--color-primary-dark);
+  font-weight: 800;
+}
+.notification-state {
+  color: var(--color-muted);
   font-weight: 600;
+}
+.notification-state--unread {
+  padding: 2px 10px;
+  border-radius: var(--radius);
+  background: var(--color-error-bg);
+  color: var(--color-error);
+  font-weight: 800;
+}
+.notification-state--unread::before {
+  content: '\25CF\00a0';
+  content: '\25CF\00a0' / '';
 }
 .notification-message {
   overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.is-unread .notification-message {
+  font-weight: 800;
+}
+.notification-time {
+  font-size: var(--font-size-small);
+  font-weight: 600;
+  color: var(--color-muted);
 }
 .notification-note {
   margin-top: 4px !important;
-  font-size: 0.85rem;
+  font-size: var(--font-size-small);
   color: var(--color-muted);
 }
 .notification-note--error {
@@ -233,18 +272,47 @@ async function openTarget(row) {
 }
 .notification-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
-  margin-top: 8px;
+  margin-top: 4px;
 }
 .notification-actions:empty {
   display: none;
 }
 .notification-more {
-  margin-top: 16px;
+  margin-top: 4px;
   text-align: center;
 }
 .notification-end {
+  margin: 0;
   color: var(--color-muted);
-  font-size: 0.9rem;
+  font-size: var(--font-size-small);
+  font-weight: 600;
+}
+/* 태블릿 768px~: 흰 큰 카드 안에 알림을 담는다(시안 PC E1). 안의 상태 카드는 겹테두리를 없앤다. */
+@media (min-width: 768px) {
+  .notifications-page {
+    padding: 32px;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-card);
+  }
+  .notifications-head {
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .notifications-head .page-title {
+    font-size: 1.625rem;
+  }
+  .notification-item {
+    background: var(--color-bg);
+  }
+  .notification-item.is-unread {
+    background: var(--color-cream);
+  }
+  .notifications-page :deep(.state) {
+    background: none;
+    border: 0;
+  }
 }
 </style>

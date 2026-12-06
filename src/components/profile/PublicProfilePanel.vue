@@ -42,7 +42,7 @@ function onHeaderFollow() {
         <template #meta>
           <p class="muted">가입일 {{ profile.joinedAt }}</p>
         </template>
-        <p v-if="profile.isMe"><RouterLink :to="{ name: 'profile' }">내 프로필 관리</RouterLink></p>
+        <p v-if="profile.isMe" class="profile-links"><RouterLink :to="{ name: 'profile' }">내 프로필 관리</RouterLink></p>
         <FollowButton
           v-else-if="authenticated"
           :api="api"
@@ -51,7 +51,7 @@ function onHeaderFollow() {
           :following="profile.isFollowing"
           @changed="onHeaderFollow"
         />
-        <p v-else><RouterLink :to="{ name: 'login' }">로그인하고 팔로우</RouterLink></p>
+        <p v-else class="profile-links"><RouterLink :to="{ name: 'login' }">로그인하고 팔로우</RouterLink></p>
       </ProfileSummary>
       <ApiErrorState v-if="refreshError" :error="refreshError" @retry="member.refresh" />
       <ProfileTabPanel

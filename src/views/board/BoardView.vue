@@ -98,8 +98,14 @@ function clearFilters() {
 const itemName = (itemId) => items.value.find((i) => i.itemId === itemId)?.name ?? `품목 ${itemId}`
 const emptyTitle = computed(() => {
   if (nav.value.outOfRange && (data.value?.totalElements ?? 0) > 0) return '이 페이지에는 글이 없습니다'
-  return hasFilter.value ? '조건에 맞는 글이 없습니다' : '아직 등록된 글이 없습니다'
+  return hasFilter.value ? '찾으시는 게시글이 없어요' : '아직 등록된 글이 없습니다'
 })
+// 시안 E3: 조건에 맞는 글이 없을 때만 다음 행동을 알려 준다.
+const emptyDescription = computed(() =>
+  hasFilter.value && !(nav.value.outOfRange && (data.value?.totalElements ?? 0) > 0)
+    ? '다른 단어로 찾아보시거나 선택한 품목·분류를 풀어 보세요.'
+    : undefined,
+)
 const showPager = computed(
   () => (status.value === 'success' || status.value === 'empty') && (data.value?.totalPages ?? 0) > 0,
 )
@@ -108,11 +114,8 @@ const showPager = computed(
 <template>
   <section class="board" aria-labelledby="board-title">
     <div class="board-head">
-      <div>
-        <p class="page-eyebrow">C 게시판</p>
-        <h1 id="board-title" class="page-title">게시판</h1>
-      </div>
-      <RouterLink v-if="sourceState === 'ready'" class="button" :to="{ name: 'post-new', query: listQuery }">
+      <h1 id="board-title" class="page-title">게시판</h1>
+      <RouterLink v-if="sourceState === 'ready'" class="button board-write" :to="{ name: 'post-new', query: listQuery }">
         글쓰기
       </RouterLink>
     </div>
@@ -131,125 +134,150 @@ const showPager = computed(
     <template v-else>
       <p v-if="source?.notice" class="notice notice--sample">{{ source.notice }}</p>
 
-      <form class="board-filters panel" role="search" aria-label="게시글 검색" @submit.prevent="onSearch">
-        <div class="chip-list" role="group" aria-label="카테고리">
-          <button
-            type="button"
-            class="chip"
-            :class="{ 'is-active': !filters.category }"
-            :aria-pressed="!filters.category"
-            @click="apply({ category: null })"
-          >
-            전체
-          </button>
-          <button
-            v-for="c in POST_CATEGORIES"
-            :key="c"
-            type="button"
-            class="chip"
-            :class="{ 'is-active': filters.category === c }"
-            :aria-pressed="filters.category === c"
-            @click="apply({ category: c })"
-          >
-            {{ CATEGORY_LABELS[c] }}
-          </button>
-        </div>
-        <div class="board-filters__row">
-          <label>
-            품목
-            <select v-model="itemFilter" class="input" :disabled="itemsFailed">
-              <option :value="null">전체 품목</option>
-              <option
-                v-if="filters.itemId && !items.some((i) => i.itemId === filters.itemId)"
-                :value="filters.itemId"
-              >
-                {{ itemName(filters.itemId) }}
-              </option>
-              <option v-for="i in items" :key="i.itemId" :value="i.itemId">{{ i.name }}</option>
-            </select>
+      <!-- 시안 C1: 모바일은 검색 → 카테고리·품목·정렬 → 글 목록 순서, 1200px 이상은 왼쪽 필터 + 오른쪽 검색·목록. -->
+      <div class="board-layout">
+        <form class="board-search" role="search" aria-label="게시글 검색" @submit.prevent="onSearch">
+          <label class="board-search__keyword">
+            <span class="visually-hidden">검색어 (제목·본문)</span>
+            <input
+              v-model="keywordInput"
+              class="input"
+              type="search"
+              name="keyword"
+              autocomplete="off"
+              placeholder="제목이나 내용으로 글 찾기"
+            />
           </label>
-          <label>
-            정렬
-            <select v-model="sortFilter" class="input">
-              <option v-for="s in POST_SORTS" :key="s" :value="s">{{ SORT_LABELS[s] }}</option>
-            </select>
-          </label>
-          <label class="board-filters__keyword">
-            검색어 (제목·본문)
-            <input v-model="keywordInput" class="input" type="search" name="keyword" autocomplete="off" />
-          </label>
-          <button type="submit" class="button">검색</button>
-          <button v-if="hasFilter" type="button" class="button button--secondary" @click="clearFilters">
+          <button type="submit" class="button board-search__submit">검색</button>
+          <button v-if="hasFilter" type="button" class="button button--secondary board-search__clear" @click="clearFilters">
             조건 지우기
           </button>
-        </div>
-        <p v-if="itemsFailed" class="field-hint">품목 목록을 불러오지 못해 품목 필터를 쓸 수 없습니다.</p>
-      </form>
+        </form>
 
-      <p v-if="data && showPager" class="muted" aria-live="polite">
-        총 {{ data.totalElements }}건 · {{ nav.page }} / {{ nav.lastPage }}페이지
-      </p>
-
-      <AsyncContent
-        :status="status"
-        :data="data"
-        :error="error"
-        loading-message="글을 불러오는 중입니다…"
-        :empty-title="emptyTitle"
-        error-title="글을 불러오지 못했습니다"
-        @retry="pager.retry"
-      >
-        <template #default="{ data: page }">
-          <ul class="post-list">
-            <li v-for="post in page.content" :key="post.postId" class="post-card">
-              <p class="post-card__meta">
-                <span class="post-badge">{{ CATEGORY_LABELS[post.category] }}</span>
-                <span v-if="post.item">#{{ post.item.name }}</span>
-                <span>{{ post.author.withdrawn ? '탈퇴한 회원' : post.author.nickname }}</span>
-                <span>{{ formatPostDateTime(post.createdAt) }}</span>
-                <span v-if="post.edited">(수정됨)</span>
-              </p>
-              <RouterLink
-                class="post-card__title"
-                :to="{ name: 'post-detail', params: { postId: post.postId }, query: listQuery }"
+        <div class="board-side">
+          <div class="board-side__block">
+            <p class="board-side__title" aria-hidden="true">카테고리</p>
+            <div class="chip-list board-categories" role="group" aria-label="카테고리">
+              <button
+                type="button"
+                class="chip"
+                :class="{ 'is-active': !filters.category }"
+                :aria-pressed="!filters.category"
+                @click="apply({ category: null })"
               >
-                {{ post.title }}
-              </RouterLink>
-              <p v-if="post.excerpt" class="post-card__excerpt">{{ post.excerpt }}</p>
-              <p class="post-card__stats">
-                조회 {{ post.viewCount }} · 좋아요 {{ post.likeCount }} · 댓글 {{ post.commentCount }}
-              </p>
-            </li>
-          </ul>
-        </template>
-        <template #empty-actions>
-          <button
-            v-if="nav.outOfRange && (data?.totalElements ?? 0) > 0"
-            type="button"
-            class="button button--secondary"
-            @click="goPage(nav.lastPage)"
-          >
-            마지막 페이지로 이동
-          </button>
-          <button v-else-if="hasFilter" type="button" class="button button--secondary" @click="clearFilters">
-            조건 지우기
-          </button>
-        </template>
-      </AsyncContent>
+                전체
+              </button>
+              <button
+                v-for="c in POST_CATEGORIES"
+                :key="c"
+                type="button"
+                class="chip"
+                :class="{ 'is-active': filters.category === c }"
+                :aria-pressed="filters.category === c"
+                @click="apply({ category: c })"
+              >
+                {{ CATEGORY_LABELS[c] }}
+              </button>
+            </div>
+          </div>
+          <div class="board-side__block board-selects">
+            <label>
+              품목
+              <select v-model="itemFilter" class="input" :disabled="itemsFailed">
+                <option :value="null">전체 품목</option>
+                <option
+                  v-if="filters.itemId && !items.some((i) => i.itemId === filters.itemId)"
+                  :value="filters.itemId"
+                >
+                  {{ itemName(filters.itemId) }}
+                </option>
+                <option v-for="i in items" :key="i.itemId" :value="i.itemId">{{ i.name }}</option>
+              </select>
+            </label>
+            <label>
+              정렬
+              <select v-model="sortFilter" class="input">
+                <option v-for="s in POST_SORTS" :key="s" :value="s">{{ SORT_LABELS[s] }}</option>
+              </select>
+            </label>
+            <p v-if="itemsFailed" class="field-hint">품목 목록을 불러오지 못해 품목 필터를 쓸 수 없습니다.</p>
+          </div>
+        </div>
 
-      <nav v-if="showPager" class="toolbar board-pager" aria-label="페이지 이동">
-        <button type="button" class="button button--secondary" :disabled="!nav.canFirst" @click="goPage(1)">처음</button>
-        <button type="button" class="button button--secondary" :disabled="!nav.canPrev" @click="goPage(nav.prevPage)">
-          이전
-        </button>
-        <span aria-current="page">{{ nav.page }} / {{ nav.lastPage }}</span>
-        <button type="button" class="button button--secondary" :disabled="!nav.canNext" @click="goPage(nav.nextPage)">
-          다음
-        </button>
-        <button type="button" class="button button--secondary" :disabled="!nav.canLast" @click="goPage(nav.lastPage)">
-          마지막
-        </button>
-      </nav>
+        <div class="board-results">
+          <p v-if="data && showPager" class="board-count" aria-live="polite">
+            총 {{ data.totalElements }}건 · {{ nav.page }} / {{ nav.lastPage }}페이지
+          </p>
+
+          <AsyncContent
+            :status="status"
+            :data="data"
+            :error="error"
+            loading-message="글을 불러오는 중입니다…"
+            :empty-title="emptyTitle"
+            :empty-description="emptyDescription"
+            error-title="글을 불러오지 못했습니다"
+            @retry="pager.retry"
+          >
+            <template #default="{ data: page }">
+              <ul class="post-list">
+                <!-- 카드 전체가 누르는 영역: 링크는 제목 하나이고, 늘려 둔 ::after가 카드를 덮는다. 읽히는 이름은 글 제목 그대로다. -->
+                <li v-for="post in page.content" :key="post.postId" class="post-card">
+                  <div class="post-card__top">
+                    <p class="post-card__badges">
+                      <span class="post-badge" :data-category="post.category">{{ CATEGORY_LABELS[post.category] }}</span>
+                      <span v-if="post.item" class="post-badge post-badge--item">#{{ post.item.name }}</span>
+                    </p>
+                    <span v-if="post.thumbnailUrl" class="post-card__photo">사진 첨부</span>
+                  </div>
+                  <RouterLink
+                    class="post-card__title"
+                    :to="{ name: 'post-detail', params: { postId: post.postId }, query: listQuery }"
+                  >
+                    {{ post.title }}
+                  </RouterLink>
+                  <p v-if="post.excerpt" class="post-card__excerpt">{{ post.excerpt }}</p>
+                  <div class="post-card__foot">
+                    <p class="post-card__byline">
+                      <span class="post-card__author">{{ post.author.withdrawn ? '탈퇴한 회원' : post.author.nickname }}</span>
+                      <span>{{ formatPostDateTime(post.createdAt) }}</span>
+                      <span v-if="post.edited">(수정됨)</span>
+                    </p>
+                    <p class="post-card__stats">
+                      조회 {{ post.viewCount }} · 좋아요 {{ post.likeCount }} · 댓글 {{ post.commentCount }}
+                    </p>
+                  </div>
+                </li>
+              </ul>
+            </template>
+            <template #empty-actions>
+              <button
+                v-if="nav.outOfRange && (data?.totalElements ?? 0) > 0"
+                type="button"
+                class="button button--secondary"
+                @click="goPage(nav.lastPage)"
+              >
+                마지막 페이지로 이동
+              </button>
+              <button v-else-if="hasFilter" type="button" class="button" @click="clearFilters">조건 지우기</button>
+            </template>
+          </AsyncContent>
+
+          <nav v-if="showPager" class="toolbar board-pager" aria-label="페이지 이동">
+            <button type="button" class="button button--secondary" :disabled="!nav.canFirst" @click="goPage(1)">처음</button>
+            <button type="button" class="button button--secondary" :disabled="!nav.canPrev" @click="goPage(nav.prevPage)">
+              이전
+            </button>
+            <span aria-current="page">{{ nav.page }} / {{ nav.lastPage }}</span>
+            <button type="button" class="button button--secondary" :disabled="!nav.canNext" @click="goPage(nav.nextPage)">
+              다음
+            </button>
+            <button type="button" class="button button--secondary" :disabled="!nav.canLast" @click="goPage(nav.lastPage)">
+              마지막
+            </button>
+          </nav>
+        </div>
+      </div>
     </template>
   </section>
 </template>

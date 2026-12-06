@@ -171,7 +171,7 @@ const router = createRouter({
 
 router.afterEach((to) => {
   const title = to.meta.title
-  document.title = title ? `${title} | AgriHungry` : 'AgriHungry'
+  document.title = title ? `${title} | agrimate` : 'agrimate'
 })
 
 export default router

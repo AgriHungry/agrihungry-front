@@ -1,28 +1,44 @@
 <script setup>
-import { computed, nextTick, ref } from 'vue'
-import { RouterLink, RouterView, START_LOCATION, useRouter } from 'vue-router'
+/* global __AGRIHUNGRY_DEV_SERVER__ */
+import { computed, defineAsyncComponent, nextTick, ref } from 'vue'
+import { RouterLink, RouterView, START_LOCATION, useRoute, useRouter } from 'vue-router'
 import { authSession, useAuthState } from '@/auth/appSession'
 import SessionNotice from '@/components/common/SessionNotice.vue'
 import NotificationBell from '@/components/notifications/NotificationBell.vue'
-import { env, IS_DEV_SERVER, isMockEnabled, mockEntryPath } from '@/config/env'
 
+const DevFooter = __AGRIHUNGRY_DEV_SERVER__ ? defineAsyncComponent(() => import('@/components/dev/DevFooter.vue')) : null
 const router = useRouter()
+const route = useRoute()
 const mainRef = ref(null)
 const announcement = ref('')
 
 const auth = useAuthState()
 
-// 로그인 상태면 로그인·회원가입 대신 로그아웃을 보여준다.
+// 주요 메뉴 5개(홈·가격·게시판·프로필·알림)는 시안 v2와 같은 이름·순서다. 알림은 NotificationBell이 마지막에 그린다.
+// 같은 <nav> 하나를 CSS로 767px 이하에서는 화면 아래 고정 탭, 768px 이상에서는 상단 메뉴로 보인다(컴포넌트를 두 번 그리지 않는다).
+// 로그인 상태면 상단 오른쪽에 로그인·회원가입 대신 로그아웃을 보여준다.
 const baseNavItems = [
-  { to: '/', label: '홈' },
-  { to: '/prices', label: '가격' },
-  { to: '/board', label: '게시판' },
-  { to: '/profile', label: '프로필' },
+  { to: '/', label: '홈', home: true, icon: 'M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 22V12h6v10' },
+  { to: '/prices', label: '가격', icon: 'M3 3v18h18M19 9l-5 5-4-4-3 3' },
+  { to: '/board', label: '게시판', icon: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z' },
+  // 다른 회원의 프로필(/members/…)도 프로필 메뉴에 속한다(시안 D1~D6이 한 메뉴).
+  { to: '/profile', label: '프로필', also: ['/members'], icon: 'M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z' },
 ]
 const guestNavItems = [
   { to: '/login', label: '로그인' },
   { to: '/signup', label: '회원가입' },
 ]
+
+// 현재 위치: 같은 화면(경로가 정확히 같음)이면 aria-current="page", 그 메뉴의 하위 화면(글 상세·작성, 프로필 하위 등)이면 aria-current="true".
+// "page"는 이 링크가 가리키는 바로 그 쪽을 뜻하므로, 하위 화면에서는 "현재 위치가 이 메뉴 안에 있다"를 뜻하는 "true"를 쓴다(WAI-ARIA 1.2 aria-current).
+// 두 경우 모두 같은 모양(is-active)으로 보인다. 홈(/)은 정확히 같을 때만 켠다. query·hash 차이는 보지 않는다.
+const trimPath = (path) => (path.length > 1 ? path.replace(/\/+$/, '') : path)
+function navCurrent(item) {
+  const path = trimPath(route.path)
+  if (path === item.to) return 'page'
+  if (item.home) return null
+  return [item.to, ...(item.also ?? [])].some((base) => path.startsWith(`${base}/`)) ? 'true' : null
+}
 const guestItems = computed(() => (auth.value.status === 'authenticated' ? [] : guestNavItems))
 
 // 로그아웃 성공 시 버튼이 사라지므로 포커스를 본문으로 옮긴다 (안내는 SessionNotice가 알린다).
@@ -38,7 +54,7 @@ async function onLogout() {
 // 최초 진입과 query/hash만 바뀌는 이동(예: mock 시나리오 전환)에서는 포커스를 옮기지 않는다.
 router.afterEach(async (to, from, failure) => {
   if (failure || from === START_LOCATION || to.path === from.path) return
-  announcement.value = `${to.meta.title ?? 'AgriHungry'} 화면으로 이동했습니다.`
+  announcement.value = `${to.meta.title ?? 'agrimate'} 화면으로 이동했습니다.`
   await nextTick()
   mainRef.value?.focus()
 })
@@ -49,16 +65,26 @@ router.afterEach(async (to, from, failure) => {
 
   <header class="app-header">
     <div class="container header-inner">
-      <RouterLink to="/" class="brand">AgriHungry</RouterLink>
-      <nav aria-label="주요 메뉴">
+      <!-- 브랜드 링크 이름은 "agrimate 들녘"으로 이어서 읽힌다(사이의 공백은 일반 글줄 안의 띄어쓰기). -->
+      <RouterLink to="/" class="brand"><span class="brand-text"><span class="brand-name">agrimate</span> <span class="brand-sub">들녘</span></span></RouterLink>
+      <nav class="main-nav" aria-label="주요 메뉴">
         <ul class="nav-list">
           <li v-for="item in baseNavItems" :key="item.to">
-            <RouterLink :to="item.to" class="nav-link" exact-active-class="is-active">
-              {{ item.label }}
+            <RouterLink v-slot="{ href, navigate }" :to="item.to" custom>
+              <a :href="href" class="nav-link tab-link" :class="{ 'is-active': navCurrent(item) }" :aria-current="navCurrent(item) ?? undefined" @click="navigate">
+                <svg class="nav-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">
+                  <path :d="item.icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <span class="nav-text">{{ item.label }}</span>
+              </a>
             </RouterLink>
           </li>
-          <!-- 알림: 종 아이콘 + 미읽음 수 (SCRUM-50 / E1) -->
+          <!-- 알림: 종 아이콘 + 미읽음 수 (SCRUM-50 / E1). 화면에 하나만 둔다. -->
           <li><NotificationBell /></li>
+        </ul>
+      </nav>
+      <nav class="account-nav" aria-label="계정">
+        <ul class="nav-list">
           <li v-for="item in guestItems" :key="item.to">
             <RouterLink :to="item.to" class="nav-link" exact-active-class="is-active">
               {{ item.label }}
@@ -68,15 +94,6 @@ router.afterEach(async (to, from, failure) => {
             <button type="button" class="nav-link nav-button" :disabled="auth.busy === 'logging-out'" @click="onLogout">
               {{ auth.busy === 'logging-out' ? '로그아웃 중…' : '로그아웃' }}
             </button>
-          </li>
-          <li v-if="mockEntryPath">
-            <RouterLink
-              :to="mockEntryPath"
-              class="nav-link nav-link--dev"
-              exact-active-class="is-active"
-            >
-              DEV 상태 확인
-            </RouterLink>
           </li>
         </ul>
       </nav>
@@ -89,16 +106,8 @@ router.afterEach(async (to, from, failure) => {
     <RouterView />
   </main>
 
-  <!-- 개발 진단(API 경로·모드·mock)은 개발 서버에서만 보인다. 빌드 결과물에서는 IS_DEV_SERVER가 false라 렌더되지 않는다. -->
-  <footer v-if="IS_DEV_SERVER" class="app-footer">
-    <div class="container footer-inner">
-      <span>API 기본 경로: <code data-testid="env-api-base">{{ env.apiBaseUrl }}</code></span>
-      <span>모드: <code data-testid="env-mode">{{ env.mode }}</code></span>
-      <span>
-        mock: <code data-testid="env-mock">{{ isMockEnabled ? 'on' : 'off' }}</code>
-      </span>
-    </div>
-  </footer>
+  <!-- 개발 진단 푸터와 개발용 상태 확인 링크는 개발 서버에서만 보인다. 빌드에서는 __AGRIHUNGRY_DEV_SERVER__가 false로 치환돼 이 컴포넌트 코드가 번들에서 빠진다. -->
+  <DevFooter v-if="DevFooter" />
 
   <p class="visually-hidden" role="status" aria-live="polite">{{ announcement }}</p>
 </template>

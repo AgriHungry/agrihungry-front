@@ -153,7 +153,7 @@ async function onDelete() {
 
 <template>
   <section class="post-detail" aria-labelledby="post-title">
-    <p class="board-back"><RouterLink :to="listTo">← 목록으로</RouterLink></p>
+    <p class="board-back"><RouterLink :to="listTo">← 게시판 목록으로</RouterLink></p>
     <p v-if="flash" class="notice" role="status">{{ flash }}</p>
 
     <EmptyState
@@ -173,22 +173,79 @@ async function onDelete() {
     >
       <template #default="{ data: p }">
         <article class="panel post-article">
-          <p class="post-card__meta">
-            <span class="post-badge">{{ CATEGORY_LABELS[p.category] }}</span>
-            <RouterLink v-if="p.item" :to="{ name: 'board', query: { itemId: String(p.item.itemId) } }">
-              #{{ p.item.name }}
-            </RouterLink>
-          </p>
-          <h1 id="post-title" class="page-title">{{ p.title }}</h1>
-          <p class="post-card__meta">
-            <span v-if="p.author.withdrawn || !p.author.memberId">탈퇴한 회원</span>
-            <RouterLink v-else :to="{ name: 'member-profile', params: { memberId: p.author.memberId } }">
-              {{ p.author.nickname }}
-            </RouterLink>
-            <span>{{ formatPostDateTime(p.createdAt) }}</span>
-            <span v-if="p.edited">수정됨 {{ formatPostDateTime(p.updatedAt) }}</span>
-          </p>
-          <p class="post-card__stats">조회 {{ p.viewCount }} · 좋아요 {{ p.likeCount }} · 댓글 {{ p.commentCount }}</p>
+          <div class="post-article__head">
+            <p class="post-card__badges">
+              <span class="post-badge" :data-category="p.category">{{ CATEGORY_LABELS[p.category] }}</span>
+              <RouterLink
+                v-if="p.item"
+                class="post-badge post-badge--item"
+                :to="{ name: 'board', query: { itemId: String(p.item.itemId) } }"
+              >
+                #{{ p.item.name }}
+              </RouterLink>
+            </p>
+            <h1 id="post-title" class="page-title">{{ p.title }}</h1>
+
+            <div class="post-article__who">
+              <div class="post-article__byline">
+                <span v-if="p.author.withdrawn || !p.author.memberId" class="post-article__author">탈퇴한 회원</span>
+                <RouterLink
+                  v-else
+                  class="post-article__author"
+                  :to="{ name: 'member-profile', params: { memberId: p.author.memberId } }"
+                >
+                  {{ p.author.nickname }}
+                </RouterLink>
+                <span class="post-article__date">{{ formatPostDateTime(p.createdAt) }}</span>
+                <span v-if="p.edited" class="post-article__date">수정됨 {{ formatPostDateTime(p.updatedAt) }}</span>
+              </div>
+              <!-- 시안 C2·C3: 내 글이면 수정·삭제를 글쓴이 줄 옆에 둔다 (모바일 시안의 아래 시트 대신 화면 안에 그대로 보인다). -->
+              <div v-if="p.isMine || p.canDelete" class="post-actions" role="group" aria-label="내 글 관리">
+                <RouterLink
+                  v-if="p.isMine"
+                  class="button button--secondary"
+                  :to="{ name: 'post-edit', params: { postId: p.postId }, query: listQuery }"
+                >
+                  수정하기
+                </RouterLink>
+                <button
+                  v-if="p.canDelete && !confirming"
+                  type="button"
+                  class="button button--danger"
+                  @click="askDelete"
+                >
+                  삭제하기
+                </button>
+              </div>
+            </div>
+            <p class="post-card__stats">조회 {{ p.viewCount }} · 좋아요 {{ p.likeCount }} · 댓글 {{ p.commentCount }}</p>
+          </div>
+
+          <div
+            v-if="confirming"
+            ref="confirmRef"
+            class="post-confirm"
+            role="alertdialog"
+            aria-labelledby="delete-confirm-text"
+            tabindex="-1"
+          >
+            <div id="delete-confirm-text">
+              <p class="post-confirm__title">이 글을 삭제할까요?</p>
+              <p class="post-confirm__message">삭제한 글은 되돌릴 수 없습니다.</p>
+            </div>
+            <div class="post-confirm__buttons">
+              <button type="button" class="button button--secondary" :disabled="deleting" @click="confirming = false">
+                취소
+              </button>
+              <button type="button" class="button button--danger-solid" :disabled="deleting" @click="onDelete">
+                {{ deleting ? '삭제 중…' : '삭제하기' }}
+              </button>
+            </div>
+          </div>
+          <div v-if="deleteError" class="post-action-error">
+            <ApiErrorState :error="deleteError" :retryable="false" />
+          </div>
+
           <div class="post-content">{{ p.content }}</div>
 
           <ul v-if="p.images.length" class="post-gallery" aria-label="첨부 이미지">
@@ -198,7 +255,7 @@ async function onDelete() {
             </li>
           </ul>
 
-          <div class="toolbar post-reactions">
+          <div class="post-reactions">
             <button
               v-if="isAuthenticated"
               type="button"
@@ -219,7 +276,7 @@ async function onDelete() {
             </button>
           </div>
           <p class="visually-hidden" role="status">{{ likes.state.message }}</p>
-          <p v-if="shareMessage" class="field-hint" role="status">{{ shareMessage }}</p>
+          <p v-if="shareMessage" class="field-hint post-share-message" role="status">{{ shareMessage }}</p>
           <input
             v-if="shareFallback"
             class="input"
@@ -231,40 +288,6 @@ async function onDelete() {
           />
           <div v-if="likes.state.error" class="post-action-error">
             <ApiErrorState :error="likes.state.error" :retryable="false" />
-          </div>
-
-          <div v-if="p.isMine || p.canDelete" class="toolbar post-actions">
-            <RouterLink
-              v-if="p.isMine"
-              class="button button--secondary"
-              :to="{ name: 'post-edit', params: { postId: p.postId }, query: listQuery }"
-            >
-              수정
-            </RouterLink>
-            <button v-if="p.canDelete && !confirming" type="button" class="button button--secondary" @click="askDelete">
-              삭제
-            </button>
-          </div>
-          <div
-            v-if="confirming"
-            ref="confirmRef"
-            class="post-confirm"
-            role="alertdialog"
-            aria-labelledby="delete-confirm-text"
-            tabindex="-1"
-          >
-            <p id="delete-confirm-text">이 글을 삭제할까요? 삭제한 글은 되돌릴 수 없습니다.</p>
-            <div class="toolbar">
-              <button type="button" class="button" :disabled="deleting" @click="onDelete">
-                {{ deleting ? '삭제 중…' : '삭제' }}
-              </button>
-              <button type="button" class="button button--secondary" :disabled="deleting" @click="confirming = false">
-                취소
-              </button>
-            </div>
-          </div>
-          <div v-if="deleteError" class="post-action-error">
-            <ApiErrorState :error="deleteError" :retryable="false" />
           </div>
         </article>
 

@@ -118,6 +118,7 @@ async function onSubmit() {
     </form>
 
     <div v-if="auth.status !== 'authenticated' && env.oauthProviders.length" class="social-login" role="group" aria-label="소셜 로그인">
+      <p class="social-login__title" aria-hidden="true">간편 로그인</p>
       <button
         v-for="provider in env.oauthProviders"
         :key="provider.id"
