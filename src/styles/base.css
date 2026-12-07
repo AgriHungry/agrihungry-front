@@ -3864,15 +3864,11 @@ span.post-sibling {
 .profile-manage > summary::-webkit-details-marker {
   display: none;
 }
-.profile-manage > summary::after {
-  content: '+';
-  content: '+' / '';
-  font-size: 1.5rem;
-  line-height: 1;
-}
 .profile-manage[open] > summary::after {
   content: '\2212';
   content: '\2212' / '';
+  font-size: 1.5rem;
+  line-height: 1;
 }
 .profile-manage__body {
   display: grid;
@@ -4161,11 +4157,8 @@ span.post-sibling {
 .member-row__text .muted {
   color: var(--color-text-sub);
 }
-.member-row .status-badge {
-  border: 0;
-  background: var(--color-cream);
+.member-row__me {
   color: var(--color-dev);
-  font-weight: 800;
 }
 .member-row .button--small {
   min-width: 92px;
@@ -4207,6 +4200,292 @@ span.post-sibling {
   .profile-tabs .chip-list {
     grid-template-columns: repeat(4, auto);
     justify-content: start;
+  }
+}
+
+/* 시안 v2 D1~D6 (SCRUM-103): 프로필·회원정보의 새 부품. 폭에 따른 배치는 아래 두 @media가 정한다. */
+/* 카드의 팔로잉·팔로워 버튼 */
+.profile-follows {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.profile-follows a,
+.profile-password-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: var(--touch-min);
+  padding: 8px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-weight: 800;
+  text-decoration: none;
+}
+.profile-summary .profile-links--primary a {
+  flex: 1;
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+}
+.follow-control .button:not(.button--secondary, [aria-disabled='true'])::before {
+  margin-inline-end: 0.3em;
+  content: '+';
+  content: '+' / '';
+}
+.profile-summary .profile-stats {
+  padding-top: 0;
+  border-top: 0;
+}
+/* "프로필 수정하기"는 접혀 있을 때 위 카드의 마지막 버튼으로 보인다(카드와 이어 붙인다). */
+.profile-page--mine > .profile-summary {
+  border-bottom: 0;
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+}
+.profile-page--mine > .profile-manage {
+  margin-top: -16px;
+  border-top: 0;
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
+}
+.profile-manage > summary {
+  justify-content: center;
+  margin: 0 16px 16px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+}
+.profile-unsaved {
+  margin: 0;
+  color: var(--color-dev);
+  font-weight: 700;
+  text-align: center;
+}
+.profile-logout {
+  width: 100%;
+  border-color: var(--color-border-strong);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-weight: 800;
+}
+/* D4 사진 */
+.profile-photo__current,
+.profile-photo__preview {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+.profile-photo p {
+  margin: 0;
+}
+.profile-photo__pick {
+  position: relative;
+  display: grid;
+}
+.profile-photo__pick input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.profile-manage .form .field .profile-photo__pick label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--touch-min);
+  border-color: var(--color-primary);
+  background: var(--color-surface);
+  color: var(--color-primary);
+  font-weight: 800;
+  pointer-events: none;
+}
+.profile-photo__pick input:focus-visible + label {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.profile-photo__pick input:disabled + label {
+  opacity: 0.45;
+}
+.profile-photo__actions {
+  flex-wrap: wrap;
+  justify-content: center;
+  margin: 0;
+}
+
+@media (min-width: 768px) {
+  /* 넓은 화면은 지금 배치다: 새 화면 제목·위 줄은 읽히게만 남긴다. */
+  .profile-page__title,
+  .profile-quiet-topbar {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+  .profile-manage .profile-edit-topbar {
+    display: none;
+  }
+}
+@media (min-width: 1200px) {
+  /* 왼쪽 카드와 수정 버튼 사이가 오른쪽 목록 높이만큼 벌어지지 않게 마지막 줄이 남는 높이를 받는다. */
+  .profile-page .profile-page--mine {
+    grid-template-rows: repeat(5, auto) 1fr;
+  }
+  .profile-page .profile-page--mine > .profile-tabs {
+    grid-row: 1 / span 6;
+  }
+  .profile-page .profile-page--mine > .profile-logout {
+    align-self: start;
+  }
+}
+
+@media (max-width: 767px) {
+  /* flex: 위 줄(sticky)이 화면 전체 높이에서 고정되게 한다(grid 칸 안에서는 고정되지 않는다). */
+  .profile-screen {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .profile-page.profile-screen > .auth-topbar {
+    margin-top: -16px;
+  }
+  .profile-page__title {
+    margin: 0;
+    font-size: 1.375rem;
+    font-weight: 800;
+    line-height: 1.3;
+  }
+  /* D1·D2: 첫 화면에 카드와 탭이 들어오는 밀도 */
+  .profile-page--mine {
+    gap: 12px;
+  }
+  .profile-page--mine > .profile-manage {
+    margin-top: -12px;
+  }
+  .profile-summary {
+    gap: 10px;
+    padding: 16px;
+  }
+  .profile-head {
+    gap: 8px;
+  }
+  .profile-summary .avatar {
+    width: 64px;
+    height: 64px;
+  }
+  /* 숫자 링크는 ::after가 칸 전체(54px 이상)를 누르는 영역으로 만들므로 글자 높이만 차지한다. */
+  .profile-summary .profile-stats dd a {
+    min-height: 0;
+  }
+  .profile-tabs {
+    gap: 12px;
+  }
+  .profile-tabs .chip-list--three {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .profile-tabs .chip {
+    padding-inline: 4px;
+    border-radius: var(--radius);
+    word-break: keep-all;
+  }
+  /* 글 카드: 게시판 목록(C1)의 모바일 밀도와 같다. */
+  .profile-tabs .post-list .post-card {
+    gap: 4px;
+    padding: 12px 16px;
+  }
+  .profile-tabs .post-list .post-card__title {
+    margin-block: -10px;
+    font-size: 1.0625rem;
+  }
+  .profile-tabs .post-card__excerpt {
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+    font-size: 1rem;
+    color: var(--color-text-sub);
+  }
+  .profile-tabs .post-card__foot {
+    justify-content: flex-start;
+    gap: 0 8px;
+    padding-top: 0;
+  }
+  .profile-tabs .post-card__foot p {
+    font-size: var(--font-size-small);
+  }
+  /* D3 회원 줄: 버튼은 오른쪽에 둔다. */
+  .member-row {
+    flex-wrap: nowrap;
+    padding: 10px 12px;
+  }
+  .member-row__text {
+    flex-basis: 0;
+  }
+  .member-row .follow-control {
+    flex: none;
+    max-width: 45%;
+  }
+
+  /* D4 프로필 수정: 열린 동안 위 줄이 헤더·하단 탭과 나머지 내용을 대신한다. */
+  #app:has(.profile-manage[open]) > .app-header {
+    display: none;
+  }
+  #app:has(.profile-manage[open]) {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .profile-page--mine:has(> .profile-manage[open]) > :not(.profile-manage) {
+    display: none;
+  }
+  .profile-page--mine > .profile-manage[open] {
+    margin-top: -16px;
+    border: 0;
+    background: none;
+  }
+  .profile-manage[open] > summary {
+    display: none;
+  }
+  .profile-manage__body {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 0;
+  }
+  .profile-manage__body > .auth-topbar {
+    margin: 0 -16px;
+  }
+  .profile-manage .panel {
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+  /* 구역 제목은 시안에 없다. 읽히게만 남긴다. */
+  .profile-manage .panel h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+  .profile-edit__actions {
+    display: none;
+  }
+  .profile-withdrawal-link {
+    margin-top: 24px;
+  }
+
+  /* D6: 시안의 큰 버튼 */
+  .withdrawal-actions .button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 56px;
+    font-weight: 800;
   }
 }
 

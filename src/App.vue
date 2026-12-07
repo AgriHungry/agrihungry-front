@@ -79,7 +79,7 @@ router.afterEach(async (to, from, failure) => {
 <template>
   <a class="skip-link" href="#main-content">본문 바로가기</a>
 
-  <!-- meta.focused(글 상세·작성·수정, 로그인·가입·비밀번호 찾기·소셜 가입): 767px 이하에서는 화면의 위 줄("← 뒤로")이 헤더·하단 탭을 대신한다 (SCRUM-100·101). -->
+  <!-- meta.focused(글 상세·작성·수정, 로그인·가입·비밀번호 찾기·소셜 가입, 회원 프로필·비밀번호 변경·탈퇴): 767px 이하에서는 화면의 위 줄("← 뒤로")이 헤더·하단 탭을 대신한다 (SCRUM-100·101·103). -->
   <header class="app-header" :class="{ 'app-header--focused': route.meta.focused }">
     <div class="container">
       <div class="header-inner">

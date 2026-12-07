@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import ApiErrorState from '@/components/common/ApiErrorState.vue'
 import AsyncContent from '@/components/common/AsyncContent.vue'
@@ -15,11 +15,14 @@ const props = defineProps({
   memberId: { type: Number, required: true },
   authenticated: { type: Boolean, required: true },
 })
+/** viewer: 보고 있는 프로필이 본인인지 (조회 전·실패는 null). 화면의 제목이 쓴다. */
+const emit = defineEmits(['viewer'])
 
 const route = useRoute()
 const member = useProfile((params) => props.api.getMember(props.memberId, params))
 const { status, profile, error, refreshError } = member
 onMounted(member.load)
+watch(profile, (next) => emit('viewer', next ? next.isMe : null))
 
 const revision = ref(0)
 function onHeaderFollow() {
@@ -51,13 +54,14 @@ function onHeaderFollow() {
           :following="profile.isFollowing"
           @changed="onHeaderFollow"
         />
-        <p v-else class="profile-links"><RouterLink :to="{ name: 'login' }">로그인하고 팔로우</RouterLink></p>
+        <p v-else class="profile-links profile-links--primary"><RouterLink :to="{ name: 'login' }">로그인하고 팔로우</RouterLink></p>
       </ProfileSummary>
       <ApiErrorState v-if="refreshError" :error="refreshError" @retry="member.refresh" />
       <ProfileTabPanel
         :api="api"
         :member-id="memberId"
         :tabs="PUBLIC_TABS"
+        :counts="{ followers: profile.followerCount, followings: profile.followingCount }"
         :authenticated="authenticated"
         :own="profile.isMe"
         :revision="revision"
