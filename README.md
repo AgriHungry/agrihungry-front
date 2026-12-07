@@ -155,6 +155,7 @@ Vercel CLI 변환 라이브러리 `@vercel/routing-utils` 6.6.1이 이 `source`�
 | A 가입/로그인 | `/login`, `/signup` | 로그인(A-4)·회원가입(A-1~A-3) 폼. 로그인 상태면 메뉴에 `로그아웃`(A-6) |
 | A 가입/로그인 | `/password-reset` | 비밀번호 찾기·재설정(A-10~A-12). 기본으로 등록되고 `VITE_PASSWORD_RESET=false`이면 등록되지 않아 404 화면 |
 | A 가입/로그인 | `/auth/oauth/callback` | 소셜 로그인 콜백 (A-8 도착, [소셜 로그인과 콜백](docs/scrum28-oauth-callback.md)) |
+| A 가입/로그인 | `/auth/oauth/signup` | 소셜 최초 가입 (A-9, 이메일 확인 A-13·A-14, [소셜 가입](docs/scrum28-social-signup.md)) |
 | B 홈/가격 | `/`, `/prices` | B1 홈·B2 가격 (아래 "홈·가격 화면" 참고) |
 | C 게시판 | `/board`, `/board/posts/:postId`, `/board/new`, `/board/posts/:postId/edit` | 목록(P-1)·상세(P-2)·작성(P-4)·수정(P-5)·삭제(P-6). mock on이면 개발 mock, 그 외 실제 BE (아래 "게시판 화면" 참고) |
 | D 프로필 | `/profile`, `/members/:memberId` | 내 프로필·공개 프로필·팔로우 (아래 "프로필·팔로우 화면" 참고) |
@@ -501,7 +502,7 @@ API 명세 v2 §1(A-1~A-6)과 "FE 재발급 기준안"을 구현했습니다. �
   저장소의 문서 v1(`/legal/v1/terms`, `/legal/v1/privacy`)은 2026-12-04에 작성했고, 시행일은 공개 배포 때 `VITE_SIGNUP_EFFECTIVE_DATE`로 정합니다.
   `TERMS_VERSION_MISMATCH`는
   새로고침 안내 + 동의 해제 + 제출 차단입니다(자동 재전송 없음). [가입 문서 동의 연결](docs/signup-document-consent.md)
-- 소셜 로그인은 시작 버튼(기본 꺼짐)과 콜백 화면까지 있습니다([소셜 로그인과 콜백](docs/scrum28-oauth-callback.md)). 소셜 가입(A-9)·이메일 확인은 없습니다. 비밀번호 찾기·재설정은 화면이 있지만 기본 꺼짐입니다(아래). 회원 탈퇴는 비밀번호 계정만 있습니다(아래).
+- 소셜 로그인은 시작 버튼(기본 꺼짐)과 콜백 화면까지 있습니다([소셜 로그인과 콜백](docs/scrum28-oauth-callback.md)). 소셜 최초 가입(A-9)과 가입 이메일 확인(A-13·A-14) 화면은 콜백 뒤에 있습니다([소셜 가입](docs/scrum28-social-signup.md)). 실제 제공자·BE와 맞물린 확인은 하지 않았습니다. 비밀번호 찾기·재설정은 화면이 있지만 기본 꺼짐입니다(아래). 회원 탈퇴는 비밀번호 계정만 있습니다(아래).
 
 ### 비밀번호 변경 (M-5, SCRUM-28) — `/profile/password`
 

@@ -38,8 +38,8 @@ A-7의 429(IP당 30회/분)·503 `OAUTH_UNAVAILABLE`은 브라우저가 이동 �
 | `status` | 동작 |
 | --- | --- |
 | `SUCCESS` | A-5로 로그인 상태를 만들고 `/`로 `replace`(이메일 로그인 성공과 같은 곳). 표시가 있는데 503 `AUTH_STATE_UNAVAILABLE`이면 "로그인 상태를 확인하지 못했습니다" + **다시 시도**. 그 밖의 실패는 실패 안내 + 로그인 링크 |
-| `NEED_PROFILE` | "추가 정보 입력 가입은 아직 준비 중" 안내 + 로그인·이메일 회원가입 링크 |
-| `NEED_EMAIL_VERIFICATION` | "이메일 확인은 아직 준비 중" 안내 + 로그인 링크 |
+| `NEED_PROFILE` | 소셜 가입 화면 `/auth/oauth/signup`의 닉네임·약관 단계로 `replace` 이동 ([소셜 가입](scrum28-social-signup.md)) |
+| `NEED_EMAIL_VERIFICATION` | 같은 화면의 이메일 입력 단계(A-13·A-14 뒤 닉네임·약관)로 `replace` 이동 |
 | `EMAIL_CONFLICT` | 같은 이메일의 기존 계정 안내 + 이메일 로그인 링크 |
 | `FAILED` | 실패 안내 + 로그인 화면 링크 |
 | 없음, 모르는 값, 중복 | 첫 로딩 복원 결과가 로그인 상태면 `/`로 `replace`, 아니면 실패 안내 (새로고침·뒤로 가기로 query가 지워진 주소) |
@@ -95,9 +95,14 @@ bfcache에서 로그인 화면이 복원될 때(`pageshow`의 `persisted`), 이�
 
 되돌리기: FE는 `VITE_OAUTH_PROVIDERS`를 비워 재배포하고, BE는 `OAUTH_*_ENABLED=false`.
 
+## 가입 화면으로 넘길 때
+
+`NEED_*`는 주소를 지운 뒤(위 규칙 그대로) 이동 직전에 메모리의 일회용 표시(`setSocialSignupEntry`)만 남기고 `router.replace`한다.
+주소·`sessionStorage`에는 아무것도 넣지 않는다. 이동하는 동안 "가입 화면으로 이동하는 중…"이 보이고, 가입 화면 파일을 못 열면
+실패 안내로 끝난다(표시도 지운다). 로그인한 탭이면 라우터가 가입 화면을 열지 않는다(`guestOnly`). 가입 증명은 HttpOnly 쿠키라 이 화면은 읽지 않는다.
+
 ## 아직 없는 것
 
-- A-9 소셜 가입(HTTP가 BE에 없음). `NEED_PROFILE`의 가입 증명 쿠키는 쓰지 않는다.
-- A-13·A-14 이메일 확인.
+- 소셜 가입 화면의 실제 BE·제공자와 맞물린 확인(SCRUM-52). 동작과 한계는 [소셜 가입](scrum28-social-signup.md).
 - 계정 연결 표시, 비밀번호 재설정·탈퇴 화면.
 - 배포 환경의 실제 제공자 확인(SCRUM-52).

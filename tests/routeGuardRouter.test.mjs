@@ -83,8 +83,8 @@ describe('라우트 목록 배선 (소스 확인: 라우터는 브라우저 hist
   it('보호한 라우트는 정확히 글쓰기·글 수정·프로필·비밀번호 변경·탈퇴·알림이다', () => {
     assert.deepEqual(names('requiresAuth').sort(), ['notifications', 'post-edit', 'post-new', 'profile', 'profile-password', 'profile-withdrawal'])
   })
-  it('로그인한 사용자를 돌려보내는 라우트는 로그인·가입·비밀번호 찾기(SCRUM-28, 설정을 켠 때만 등록)뿐이다 (소셜 콜백·가입 문서·공개 화면은 해당 없음)', () => {
-    assert.deepEqual(names('guestOnly').sort(), ['login', 'password-reset', 'signup'])
+  it('로그인한 사용자를 돌려보내는 라우트는 로그인·가입·소셜 가입(SCRUM-28)·비밀번호 찾기(설정을 켠 때만 등록)뿐이다 (소셜 콜백·가입 문서·공개 화면은 해당 없음)', () => {
+    assert.deepEqual(names('guestOnly').sort(), ['login', 'password-reset', 'signup', 'social-signup'])
   })
   it('가드는 라우터에 설치돼 있고 개발 전용 라우트(/dev/*)에는 로그인 조건이 없다', () => {
     assert.match(source, /installAuthGuard\(router, \{ session: authSession, hasUnsavedInput, hasPendingResult, onWaitChange: setGuardWaiting \}\)/)
