@@ -24,6 +24,7 @@ import PostPreviewCards from './PostPreviewCards.vue'
 import PredictionStatus from './PredictionStatus.vue'
 import PriceChart from './PriceChart.vue'
 import PriceTable from './PriceTable.vue'
+import RegionPicker from './RegionPicker.vue'
 
 /**
  * B1 홈·B2 가격 공통 가격 영역: 지역·품목·기간 선택, 최신 가격, 기간 차트, 예측 상태, 관련 글 2개.
@@ -128,19 +129,7 @@ const pricesLink = computed(() => ({
 
     <div v-else class="price-main">
       <div class="price-controls panel">
-        <fieldset class="field field--regions region-group">
-          <legend>지역</legend>
-          <button
-            v-for="r in ex.regions.data"
-            :key="r.regionCode"
-            type="button"
-            class="region-chip"
-            :aria-pressed="r.regionCode === ex.regionCode.value ? 'true' : 'false'"
-            @click="r.regionCode !== ex.regionCode.value && ex.selectRegion(r.regionCode)"
-          >
-            {{ r.name }}
-          </button>
-        </fieldset>
+        <RegionPicker :regions="ex.regions.data" :selected="ex.regionCode.value" @select="ex.selectRegion" />
         <div class="field field--item">
           <label :for="ids.item">품목</label>
           <select

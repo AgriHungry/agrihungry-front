@@ -8,6 +8,7 @@ import SessionNotice from '@/components/common/SessionNotice.vue'
 import { guardWaiting } from '@/router/guardStatus'
 import { hasPendingResult, hasUnsavedInput } from '@/router/unsavedInput'
 import NotificationBell from '@/components/notifications/NotificationBell.vue'
+import { BOARD_PATH, BOARD_SEARCH_HASH } from '@/features/posts/boardSearch'
 
 const DevFooter = __AGRIHUNGRY_DEV_SERVER__ ? defineAsyncComponent(() => import('@/components/dev/DevFooter.vue')) : null
 const router = useRouter()
@@ -44,6 +45,13 @@ function navCurrent(item) {
 }
 const guestItems = computed(() => (auth.status === 'authenticated' ? [] : guestNavItems))
 
+// "글 검색"은 새 검색 기능이 아니라 게시판의 검색어 입력으로 가는 링크다 (SCRUM-98). 이미 게시판 목록이면 지금 필터를 유지한다.
+const searchTo = computed(() => ({
+  path: BOARD_PATH,
+  query: trimPath(route.path) === BOARD_PATH ? route.query : {},
+  hash: BOARD_SEARCH_HASH,
+}))
+
 // 로그아웃 성공 시 버튼이 사라지므로 포커스를 본문으로 옮긴다 (안내는 SessionNotice가 알린다).
 // 로그인이 필요한 화면에서는 가드가 로그인 화면으로 옮기고, 아래 afterEach가 포커스와 이동 안내를 맡는다(여기서는 옮기지 않는다).
 // 작성 중인 입력·결과 처리 중이라 가드가 옮기지 않는 경우는 그 화면에 머무르므로 여기서 포커스를 옮긴다.
@@ -58,9 +66,11 @@ async function onLogout() {
 
 // 다른 화면(path)으로 이동하면 본문으로 포커스를 옮기고 스크린리더에 페이지 이름을 알린다.
 // 최초 진입과 query/hash만 바뀌는 이동(예: mock 시나리오 전환)에서는 포커스를 옮기지 않는다.
+// "글 검색"으로 온 이동은 알리기만 하고, 포커스는 게시판이 검색어 입력에 둔다(입력은 게시판 준비 뒤에 생긴다).
 router.afterEach(async (to, from, failure) => {
   if (failure || from === START_LOCATION || to.path === from.path) return
   announcement.value = `${to.meta.title ?? 'agrimate'} 화면으로 이동했습니다.`
+  if (to.path === BOARD_PATH && to.hash === BOARD_SEARCH_HASH) return
   await nextTick()
   mainRef.value?.focus()
 })
@@ -70,39 +80,50 @@ router.afterEach(async (to, from, failure) => {
   <a class="skip-link" href="#main-content">본문 바로가기</a>
 
   <header class="app-header">
-    <div class="container header-inner">
-      <!-- 브랜드 링크 이름은 "agrimate 들녘"으로 이어서 읽힌다(사이의 공백은 일반 글줄 안의 띄어쓰기). -->
-      <RouterLink to="/" class="brand"><span class="brand-text"><span class="brand-name">agrimate</span> <span class="brand-sub">들녘</span></span></RouterLink>
-      <nav class="main-nav" aria-label="주요 메뉴">
-        <ul class="nav-list">
-          <li v-for="item in baseNavItems" :key="item.to">
-            <RouterLink v-slot="{ href, navigate }" :to="item.to" custom>
-              <a :href="href" class="nav-link tab-link" :class="{ 'is-active': navCurrent(item) }" :aria-current="navCurrent(item) ?? undefined" @click="navigate">
-                <svg class="nav-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">
-                  <path :d="item.icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-                </svg>
-                <span class="nav-text">{{ item.label }}</span>
-              </a>
-            </RouterLink>
-          </li>
-          <!-- 알림: 종 아이콘 + 미읽음 수 (SCRUM-50 / E1). 화면에 하나만 둔다. -->
-          <li><NotificationBell /></li>
-        </ul>
-      </nav>
-      <nav class="account-nav" aria-label="계정">
-        <ul class="nav-list">
-          <li v-for="item in guestItems" :key="item.to">
-            <RouterLink :to="item.to" class="nav-link" exact-active-class="is-active">
-              {{ item.label }}
-            </RouterLink>
-          </li>
-          <li v-if="auth.status === 'authenticated'">
-            <button type="button" class="nav-link nav-button" :disabled="auth.busy === 'logging-out'" @click="onLogout">
-              {{ auth.busy === 'logging-out' ? '로그아웃 중…' : '로그아웃' }}
-            </button>
-          </li>
-        </ul>
-      </nav>
+    <div class="container">
+      <div class="header-inner">
+        <!-- 브랜드 링크 이름은 "agrimate 들녘"으로 이어서 읽힌다(사이의 공백은 일반 글줄 안의 띄어쓰기). 로고 마크 글자는 CSS 장식이다. -->
+        <RouterLink to="/" class="brand"><span class="brand-mark" aria-hidden="true"></span><span class="brand-text"><span class="brand-name">agrimate</span> <span class="brand-sub">들녘</span></span></RouterLink>
+        <nav class="main-nav" aria-label="주요 메뉴">
+          <ul class="nav-list">
+            <li v-for="item in baseNavItems" :key="item.to">
+              <RouterLink v-slot="{ href, navigate }" :to="item.to" custom>
+                <a :href="href" class="nav-link tab-link" :class="{ 'is-active': navCurrent(item) }" :aria-current="navCurrent(item) ?? undefined" @click="navigate">
+                  <svg class="nav-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">
+                    <path :d="item.icon" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                  <span class="nav-text">{{ item.label }}</span>
+                </a>
+              </RouterLink>
+            </li>
+            <!-- 알림: 종 아이콘 + 미읽음 수 (SCRUM-50 / E1). 화면에 하나만 둔다. -->
+            <li><NotificationBell /></li>
+          </ul>
+        </nav>
+        <!-- RouterLink의 기본 aria-current가 붙지 않게 custom으로 그린다(현재 위치 표시는 주요 메뉴 한 곳). -->
+        <RouterLink v-slot="{ href, navigate }" :to="searchTo" custom>
+          <a :href="href" class="header-search" @click="navigate">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+              <path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+            </svg>
+            <span class="header-search__text">글 검색</span>
+          </a>
+        </RouterLink>
+        <nav class="account-nav" aria-label="계정">
+          <ul class="nav-list">
+            <li v-for="item in guestItems" :key="item.to">
+              <RouterLink :to="item.to" class="nav-link" :class="item.to === '/login' ? 'header-login' : 'header-signup'" exact-active-class="is-active">
+                {{ item.label }}
+              </RouterLink>
+            </li>
+            <li v-if="auth.status === 'authenticated'">
+              <button type="button" class="nav-link nav-button header-logout" :disabled="auth.busy === 'logging-out'" @click="onLogout">
+                {{ auth.busy === 'logging-out' ? '로그아웃 중…' : '로그아웃' }}
+              </button>
+            </li>
+          </ul>
+        </nav>
+      </div>
     </div>
   </header>
 

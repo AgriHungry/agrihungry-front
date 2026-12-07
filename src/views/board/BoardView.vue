@@ -16,6 +16,7 @@ import {
   toListQuery,
 } from '@/features/posts/postContract'
 import { loadPostSource, takePostFlash } from '@/features/posts/postSource'
+import { BOARD_SEARCH_HASH } from '@/features/posts/boardSearch'
 
 /**
  * C 게시판 목록 (P-1). 필터·정렬·페이지는 주소 query가 기준이다 (/board?category=PEST&itemId=1&keyword=..&sort=..&page=2).
@@ -54,6 +55,18 @@ watch(
     keywordInput.value = filters.value.keyword ?? ''
     load()
   },
+)
+
+// 헤더의 "글 검색"으로 온 경우(SCRUM-98): 입력이 그려진 뒤 초점을 두고 hash를 지운다. 필터(query)는 그대로다.
+const searchInput = ref(null)
+watch(
+  [() => route.hash, searchInput],
+  ([hash, input]) => {
+    if (route.name !== 'board' || hash !== BOARD_SEARCH_HASH || !input) return
+    input.focus()
+    router.replace({ query: route.query, hash: '' })
+  },
+  { flush: 'post' },
 )
 
 onMounted(async () => {
@@ -140,6 +153,7 @@ const showPager = computed(
           <label class="board-search__keyword">
             <span class="visually-hidden">검색어 (제목·본문)</span>
             <input
+              ref="searchInput"
               v-model="keywordInput"
               class="input"
               type="search"

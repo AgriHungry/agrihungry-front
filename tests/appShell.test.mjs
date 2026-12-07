@@ -149,6 +149,22 @@ describe('공통 틀: 주요 메뉴와 계정 동작', () => {
     assert.deepEqual(await currents('/boardroom'), [], '접두 글자만 같은 경로는 하위 화면이 아니다')
   })
 
+  it('"글 검색"은 게시판 검색으로 가는 링크이고, 게시판에서는 필터를 유지하며 aria-current를 늘리지 않는다 (SCRUM-98)', async () => {
+    await guestSession()
+    const search = async (path) => {
+      const found = [...header(await renderPath(path)).matchAll(/<a[^>]*class="header-search"[^>]*>.*?<\/a>/gs)]
+      assert.equal(found.length, 1)
+      assert.ok(!found[0][0].includes('aria-current'))
+      assert.deepEqual(texts(found[0][0]), ['글 검색'])
+      return found[0][0].match(/href="([^"]+)"/)[1]
+    }
+    assert.equal(await search('/prices?region=3211'), '/board#search')
+    assert.equal(await search('/board'), '/board#search')
+    assert.equal(await search('/board?category=PEST'), '/board?category=PEST#search')
+    await loggedInSession()
+    assert.equal(await search('/'), '/board#search')
+  })
+
   it('브랜드 링크 이름에 부제가 함께 이어서 읽히도록 같은 링크 안에 있다', async () => {
     await guestSession()
     const brand = header(await renderPath('/')).match(/<a[^>]*class="(?:[^"]* )?brand"[^>]*>(.*?)<\/a>/s)[1]
