@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { ApiError } from '../src/api/ApiError.js'
 import { createHttpClient } from '../src/api/httpClient.js'
-import { createAuthFetch } from '../src/auth/authFetch.js'
+import { mockEnv } from '../src/mocks/mockTransport.js'
+import { createAuthInterceptors } from '../src/auth/authInterceptors.js'
 import { createAuthSession } from '../src/auth/session.js'
 import { createNotificationApi } from '../src/features/notifications/notificationApi.js'
 import { createNotificationStore } from '../src/features/notifications/notificationStore.js'
@@ -201,13 +202,27 @@ describe('SSE 해석', () => {
     assert.deepEqual([0, 3, 40].map((a) => retryDelay(a, { random: () => 0 })), [500, 4000, 15000])
   })
 
-  it('요청은 GET + Accept: text/event-stream이고 URL에 query(토큰)가 없다', () => {
+  it('요청은 GET + Accept: text/event-stream이고 URL에 query(토큰)가 없다', async () => {
     const calls = []
-    const signal = new AbortController().signal
-    createStreamRequest({ baseUrl: 'https://api.example.test/api/v1/', fetch: (...args) => calls.push(args) })(signal)
+    const controller = new AbortController()
+    const client = createHttpClient({
+      baseUrl: 'https://api.example.test/api/v1/',
+      env: mockEnv((...args) => {
+        calls.push(args)
+        return new Promise((_, reject) => args[1].signal.addEventListener('abort', () => reject(args[1].signal.reason)))
+      }),
+    })
+    const pending = createStreamRequest({ client })(controller.signal)
     const [url, init] = calls[0]
     assert.equal(url, 'https://api.example.test/api/v1/notifications/stream')
-    assert.deepEqual(init, { method: 'GET', headers: { Accept: 'text/event-stream' }, cache: 'no-store', signal })
+    assert.equal(init.method, 'GET')
+    assert.deepEqual([...init.headers], [['accept', 'text/event-stream']])
+    assert.equal(init.cache, 'no-store')
+    assert.equal(init.body, undefined)
+    assert.equal(init.signal.aborted, false)
+    controller.abort()
+    assert.equal(init.signal.aborted, true, '호출자의 취소가 전송까지 전달된다')
+    await assert.rejects(pending, (e) => e.name === 'AbortError')
   })
 })
 
@@ -323,7 +338,7 @@ describe('스트림 연결·재연결', () => {
 
   for (const [label, respond] of [
     ['503 AUTH_STATE_UNAVAILABLE', (r) => r.respond(problem(503, 'AUTH_STATE_UNAVAILABLE'))],
-    ['재발급 503(인증 래퍼의 ApiError)', (r) => r.fail(new ApiError({ kind: 'http', status: 503, code: 'AUTH_STATE_UNAVAILABLE' }))],
+    ['재발급 503(인증 interceptor의 ApiError)', (r) => r.fail(new ApiError({ kind: 'http', status: 503, code: 'AUTH_STATE_UNAVAILABLE' }))],
     ['502 게이트웨이', (r) => r.respond(new Response('bad gateway', { status: 502 }))],
     ['404', (r) => r.respond(problem(404, 'RESOURCE_NOT_FOUND'))],
     ['200 HTML(SPA fallback)', (r) => r.respond(new Response('<html>', { status: 200, headers: { 'Content-Type': 'text/html' } }))],
@@ -654,7 +669,7 @@ describe('알림 상태와 스트림', () => {
 })
 
 /**
- * 실제 session.js·authFetch·httpClient·notificationApi·store·stream을 연결하고 서버만 대역으로 둔다.
+ * 실제 session.js·authInterceptors·httpClient(Axios)·notificationApi·store·stream을 연결하고 서버만 대역으로 둔다.
  * Web Locks·localStorage는 메모리 대역이다.
  */
 async function setupApp() {
@@ -688,7 +703,7 @@ async function setupApp() {
     return new Response(JSON.stringify({ count: 0 }), { headers: { 'Content-Type': 'application/json' } })
   }
   const memory = new Map()
-  const authClient = createHttpClient({ baseUrl: '/api/v1', fetch: serverFetch })
+  const authClient = createHttpClient({ baseUrl: '/api/v1', env: mockEnv(serverFetch) })
   const session = createAuthSession({
     authClient,
     channel: null,
@@ -699,15 +714,15 @@ async function setupApp() {
       removeItem: (k) => memory.delete(k),
     },
   })
-  const authFetch = createAuthFetch({ session, fetch: serverFetch })
+  const client = createHttpClient({ baseUrl: '/api/v1', env: mockEnv(serverFetch), interceptors: createAuthInterceptors({ session }) })
   const timers = fakeTimers()
   const store = createNotificationStore({
-    api: createNotificationApi(createHttpClient({ baseUrl: '/api/v1', fetch: authFetch })),
+    api: createNotificationApi(client),
     session,
     timers,
     createStream: (handlers) =>
       createNotificationStream({
-        request: createStreamRequest({ baseUrl: '/api/v1', fetch: authFetch }),
+        request: createStreamRequest({ client }),
         timers,
         now: timers.now,
         random: () => 1,
@@ -726,7 +741,7 @@ async function setupApp() {
   return { state, session, store, timers, expire }
 }
 
-describe('인증 세션과 스트림 (실제 session.js·authFetch)', () => {
+describe('인증 세션과 스트림 (실제 session.js·authInterceptors)', () => {
   it('로그인하면 Bearer 헤더로 연결하고, 만료(401 AUTH_TOKEN_EXPIRED)는 재발급 한 번 뒤 새 토큰으로 다시 연다', async () => {
     const { state, store, expire } = await setupApp()
     assert.deepEqual(state.streamAuth, ['Bearer token-1'])

@@ -3,6 +3,7 @@ import { describe, it } from 'node:test'
 import { effectScope } from 'vue'
 import { ApiError } from '../src/api/ApiError.js'
 import { createHttpClient } from '../src/api/httpClient.js'
+import { mockEnv } from '../src/mocks/mockTransport.js'
 import { MAX_PAGE_NUMBER, normalizePageResponse, pageNavigation, toPageNumber } from '../src/api/pagination.js'
 import { usePageList } from '../src/composables/usePageList.js'
 import { createMockApiServer } from '../src/mocks/api/mockApiServer.js'
@@ -11,7 +12,7 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 function setup({ counts, delayMs = 0, path = '/posts', size = 10 } = {}) {
   const server = createMockApiServer({ counts, delayMs })
-  const client = createHttpClient({ fetch: server.fetch })
+  const client = createHttpClient({ env: mockEnv(server.fetch) })
   const scope = effectScope()
   const list = scope.run(() =>
     usePageList(({ page, size: s, signal }) => client.get(path, { query: { page, size: s }, signal }), {

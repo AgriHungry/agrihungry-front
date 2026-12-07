@@ -1,14 +1,17 @@
+import axios from 'axios'
 import { ApiError, isAbortError } from './ApiError.js'
 
 /**
- * 재사용 가능한 HTTP 클라이언트 (API 명세 v2 §0 공통 계약).
+ * 공통 HTTP 클라이언트 (API 명세 v2 §0 공통 계약). Axios 인스턴스 위에 만든다 (SCRUM-95).
  *
  * - 성공 응답은 리소스를 직접 반환한다. 204/205 또는 빈 본문은 null. JSON이 아닌 2xx 본문은 ApiError(kind 'parse').
- * - 실패는 ApiError로 던진다. problem+json의 status·code·errors를 보존한다.
- * - 표준 fetch 옵션(signal, credentials, headers)을 그대로 전달한다.
+ * - 실패는 ApiError로 던진다. problem+json의 status·code·errors를 보존한다. AxiosError는 밖으로 내보내지 않는다
+ *   (AxiosError.config에는 Authorization 헤더와 요청 본문이 들어 있다).
+ * - signal 취소는 Axios의 CanceledError가 아니라 호출자 signal의 AbortError로 던진다.
+ * - 인증(SCRUM-23)은 interceptors 옵션(src/auth/authInterceptors.js)으로 인스턴스에 연결한다.
  *
- * 인증(SCRUM-23)은 이 파일을 바꾸지 않고 fetch 옵션 래퍼(src/auth/authFetch.js)로 연결한다.
- * fetch 구현이 ApiError를 던지면 network 오류로 감싸지 않고 그대로 전달한다.
+ * 어댑터는 Axios의 'fetch' 어댑터로 고정한다. 브라우저 기본인 XHR 어댑터는 같은 출처 요청에서 쿠키를 뺄 수 없고
+ * (비밀번호 재설정의 credentials 'omit'), 응답을 스트림으로 읽을 수 없다(알림 SSE). Node(테스트)에서도 같은 어댑터를 탄다.
  */
 
 const ACCEPT = 'application/json, application/problem+json'
@@ -47,6 +50,7 @@ function isPlainBody(body) {
     (typeof FormData !== 'undefined' && body instanceof FormData) ||
     (typeof Blob !== 'undefined' && body instanceof Blob) ||
     (typeof URLSearchParams !== 'undefined' && body instanceof URLSearchParams) ||
+    (typeof ReadableStream !== 'undefined' && body instanceof ReadableStream) ||
     body instanceof ArrayBuffer ||
     ArrayBuffer.isView(body)
   )
@@ -103,98 +107,161 @@ export function mergeHeaders(...sources) {
   return merged
 }
 
+/** credentials(fetch 표기) → Axios withCredentials. true는 'include', false는 'omit', 지정하지 않으면 'same-origin'. */
+function toWithCredentials(credentials) {
+  if (credentials === 'include') return true
+  if (credentials === 'omit') return false
+  return undefined
+}
+
+/**
+ * Headers → Axios 요청 헤더. false는 "이 헤더를 보내지도 채우지도 않는다"는 Axios의 표기다.
+ * - Content-Type: 없으면 false. 그대로 두면 Axios가 POST·PUT·PATCH에 x-www-form-urlencoded를 붙인다.
+ *   (FormData의 multipart boundary와 Blob·URLSearchParams의 형식은 전송 계층이 직접 정한다)
+ * - User-Agent: 없으면 false. fetch 어댑터가 'axios/x'를 넣으면 이를 허용하는 브라우저에서는 CORS 사전 요청 대상이 늘어난다.
+ */
+function toAxiosHeaders(headers) {
+  const result = Object.fromEntries(headers)
+  for (const name of ['content-type', 'user-agent']) if (!headers.has(name)) result[name] = false
+  return result
+}
+
+/** 취소된 요청이 던질 값. fetch와 같이 호출자 signal의 reason(기본 AbortError)이다. */
+export function abortReason(signal) {
+  return signal?.reason ?? new DOMException('The operation was aborted.', 'AbortError')
+}
+
+/** 응답 본문(responseType에 따라 문자열·Blob·ReadableStream)을 문자열로 읽는다. */
+export async function readBodyText(data) {
+  if (typeof data === 'string') return data
+  if (data === undefined || data === null) return ''
+  return new Response(data).text()
+}
+
+/** Axios 응답의 헤더 값. 없으면 null */
+export function responseHeader(response, name) {
+  const value = response.headers?.[name]
+  return typeof value === 'string' ? value : null
+}
+
+/** instance.request()의 실패를 호출자에게 던질 값(ApiError 또는 AbortError)으로 바꾼다. HTTP 응답이 있으면 그 응답을 돌려준다. */
+function failureOf(error, { signal, url }) {
+  if (signal?.aborted) {
+    const reason = abortReason(signal)
+    return { error: isAbortError(reason) ? reason : new ApiError({ kind: 'network', url, cause: reason }) }
+  }
+  // 인증 interceptor가 이미 ApiError로 판정한 실패(재발급 실패)는 그대로 전달한다.
+  if (error instanceof ApiError || isAbortError(error)) return { error }
+  if (axios.isCancel(error)) return { error: abortReason() }
+  if (axios.isAxiosError(error)) {
+    if (error.response) return { response: error.response }
+    // cause에는 AxiosError(요청 설정 포함)가 아니라 그 원인만 남긴다.
+    return { error: new ApiError({ kind: 'network', url, cause: error.cause }) }
+  }
+  return { error: new ApiError({ kind: 'network', url, cause: error }) }
+}
+
+async function httpError(response, { signal, url }) {
+  let text
+  try {
+    text = await readBodyText(response.data)
+  } catch (error) {
+    if (signal?.aborted) return abortReason(signal)
+    return new ApiError({ kind: 'network', status: response.status, url, cause: error })
+  }
+  const problem = parseProblem(text, responseHeader(response, 'content-type'))
+  return new ApiError({
+    kind: 'http',
+    status: response.status,
+    url,
+    problem: problem !== null,
+    retryAfterSeconds: parseRetryAfter(responseHeader(response, 'retry-after')),
+    ...(problem ?? {}),
+  })
+}
+
 /**
  * @param {{
  *   baseUrl?: string,
- *   fetch?: typeof fetch,
  *   headers?: HeadersInit,
  *   credentials?: RequestCredentials,
+ *   env?: import('axios').AxiosRequestConfig['env'],
+ *   interceptors?: (instance: import('axios').AxiosInstance) => void,
  * }} [options]
+ *   env: Axios fetch 어댑터가 쓸 fetch·Request·Response. 개발 mock·테스트가 전송만 바꿀 때 지정한다 (src/mocks/mockTransport.js).
+ *   interceptors: 만든 인스턴스에 interceptor를 다는 함수 (인증: createAuthInterceptors).
  */
 export function createHttpClient(options = {}) {
-  const {
-    baseUrl = '/api/v1',
-    fetch: fetchImpl = (...args) => globalThis.fetch(...args),
-    headers: defaultHeaders,
-    credentials,
-  } = options
+  const { baseUrl = '/api/v1', headers: defaultHeaders, credentials, env, interceptors } = options
+
+  const instance = axios.create({
+    adapter: 'fetch',
+    env,
+    // Axios의 XSRF 쿠키 → 헤더 복사는 이 API 계약에 없다.
+    withXSRFToken: false,
+    // 본문 직렬화와 응답 해석은 아래에서 계약대로 직접 한다 (Axios 기본 변환을 쓰지 않는다).
+    transformRequest: [(data) => data],
+    transformResponse: [(data) => data],
+  })
+  interceptors?.(instance)
+
+  /** 요청 하나의 URL과 Axios 설정을 만든다. 잘못된 header 이름 등은 여기서 던져진다. */
+  function prepare(method, path, init) {
+    const { query, body, headers, signal, credentials: reqCredentials } = init
+    const url = buildUrl(baseUrl, path, query)
+    const finalHeaders = mergeHeaders(defaultHeaders, headers)
+
+    let data
+    if (body !== undefined) {
+      if (isPlainBody(body)) {
+        data = body
+      } else {
+        data = JSON.stringify(body)
+        if (!finalHeaders.has('Content-Type')) finalHeaders.set('Content-Type', 'application/json')
+      }
+    }
+
+    const config = {
+      method,
+      url,
+      data,
+      signal,
+      headers: toAxiosHeaders(finalHeaders),
+      withCredentials: toWithCredentials(reqCredentials ?? credentials),
+    }
+    return { url, config }
+  }
 
   /**
    * @param {string} method
    * @param {string} path
    * responseType 'blob'(SCRUM-35): 2xx 본문을 Blob으로 돌려준다(인증 이미지 미리보기 등). Accept는 호출자가 정하고,
    * 실패 응답은 JSON과 같은 규칙(problem+json → ApiError)으로 처리한다.
-   * FormData·Blob 본문은 Content-Type을 붙이지 않는다. multipart 경계(boundary)는 fetch가 직접 정한다.
+   * FormData·Blob 본문은 Content-Type을 붙이지 않는다. multipart 경계(boundary)는 전송 계층이 직접 정한다.
    * withStatus true(SCRUM-89): 2xx(JSON·빈 본문)를 { status, data }로 감싸 돌려준다. 204와 "빈 본문의 200"을 구분해야 하는 호출자용이며,
    * 지정하지 않으면 반환값은 그대로다(기존 호출부 무변경). blob 응답과 실패(ApiError)에는 영향이 없다.
    * @param {{ query?: object, body?: unknown, headers?: HeadersInit, signal?: AbortSignal, credentials?: RequestCredentials, responseType?: 'json' | 'blob', withStatus?: boolean }} [init]
    */
   async function request(method, path, init = {}) {
-    const { query, body, headers, signal, credentials: reqCredentials, responseType = 'json', withStatus = false } = init
-    const url = buildUrl(baseUrl, path, query)
-    const finalHeaders = mergeHeaders(defaultHeaders, headers)
-
-    let payload
-    if (body !== undefined) {
-      if (isPlainBody(body)) {
-        payload = body
-      } else {
-        payload = JSON.stringify(body)
-        if (!finalHeaders.has('Content-Type')) finalHeaders.set('Content-Type', 'application/json')
-      }
-    }
+    const { signal, responseType = 'json', withStatus = false } = init
+    const { url, config } = prepare(method, path, init)
 
     let response
     try {
-      response = await fetchImpl(url, {
-        method,
-        headers: finalHeaders,
-        body: payload,
-        signal,
-        credentials: reqCredentials ?? credentials,
-      })
+      response = await instance.request({ ...config, responseType: responseType === 'blob' ? 'blob' : 'text' })
     } catch (error) {
-      if (isAbortError(error)) throw error
-      // fetch 래퍼(예: 인증 재발급 래퍼)가 이미 ApiError로 판정한 실패는 그대로 전달한다.
-      if (error instanceof ApiError) throw error
-      throw new ApiError({ kind: 'network', url, cause: error })
+      const failure = failureOf(error, { signal, url })
+      if (failure.response) throw await httpError(failure.response, { signal, url })
+      throw failure.error
     }
 
-    const contentType = response.headers.get('content-type')
-    if (responseType === 'blob' && response.ok) {
-      try {
-        return await response.blob()
-      } catch (error) {
-        if (isAbortError(error)) throw error
-        throw new ApiError({ kind: 'network', status: response.status, url, cause: error })
-      }
-    }
-    let text = ''
-    if (response.status !== 204 && response.status !== 205) {
-      try {
-        text = await response.text()
-      } catch (error) {
-        if (isAbortError(error)) throw error
-        throw new ApiError({ kind: 'network', status: response.status, url, cause: error })
-      }
-    }
-
-    if (!response.ok) {
-      const problem = parseProblem(text, contentType)
-      throw new ApiError({
-        kind: 'http',
-        status: response.status,
-        url,
-        problem: problem !== null,
-        retryAfterSeconds: parseRetryAfter(response.headers.get('retry-after')),
-        ...(problem ?? {}),
-      })
-    }
+    if (responseType === 'blob') return response.data
 
     const done = (data) => (withStatus ? { status: response.status, data } : data)
+    const text = response.status === 204 || response.status === 205 ? '' : response.data
     if (!text) return done(null)
     // API는 JSON만 반환한다. 2xx인데 JSON이 아니면(SPA fallback HTML, 잘못된 기본 경로 등) 응답 오류로 본다.
-    if (!isJsonContentType(contentType)) {
+    if (!isJsonContentType(responseHeader(response, 'content-type'))) {
       throw new ApiError({ kind: 'parse', status: response.status, url })
     }
     try {
@@ -204,9 +271,39 @@ export function createHttpClient(options = {}) {
     }
   }
 
+  /**
+   * 본문을 조각 단위로 읽는 GET (알림 SSE). HTTP 오류 상태는 던지지 않고 돌려준다. 연결 실패·재발급 실패·취소만 던진다.
+   * signal은 응답을 받은 뒤에도 본문 읽기를 끊는다.
+   * @param {string} path
+   * @param {{ headers?: HeadersInit, signal?: AbortSignal, cache?: RequestCache }} [init]
+   * @returns {Promise<{ ok: boolean, status: number, headers: { get(name: string): string | null }, body: ReadableStream | null }>}
+   */
+  async function stream(path, init = {}) {
+    const { signal, cache } = init
+    const { url, config } = prepare('GET', path, init)
+    const result = (response, ok) => ({
+      ok,
+      status: response.status,
+      headers: { get: (name) => responseHeader(response, name.toLowerCase()) },
+      body: ok ? response.data : null,
+    })
+
+    try {
+      const response = await instance.request({ ...config, responseType: 'stream', fetchOptions: cache ? { cache } : undefined })
+      return result(response, true)
+    } catch (error) {
+      const failure = failureOf(error, { signal, url })
+      if (!failure.response) throw failure.error
+      // 오류 응답의 본문은 쓰지 않는다. 인증 interceptor가 이미 읽었으면 문자열이다.
+      failure.response.data?.cancel?.().catch(() => {})
+      return result(failure.response, false)
+    }
+  }
+
   return {
     baseUrl,
     request,
+    stream,
     get: (path, init) => request('GET', path, init),
     post: (path, body, init) => request('POST', path, { ...init, body }),
     put: (path, body, init) => request('PUT', path, { ...init, body }),

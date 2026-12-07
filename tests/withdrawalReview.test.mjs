@@ -3,6 +3,7 @@ import { after, afterEach, before, beforeEach, describe, it } from 'node:test'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { ApiError } from '../src/api/ApiError.js'
 import { createHttpClient } from '../src/api/httpClient.js'
+import { mockEnv } from '../src/mocks/mockTransport.js'
 import {
   createWithdrawalCompletion,
   createWithdrawalFlow,
@@ -37,7 +38,7 @@ function interceptM6(browser, handler) {
 }
 
 describe('지적 1: 공용 클라이언트 withStatus는 덧붙인 옵션이고 기존 동작은 그대로다', () => {
-  const clientFor = (response) => createHttpClient({ fetch: async () => response() })
+  const clientFor = (response) => createHttpClient({ env: mockEnv(async () => response()) })
   const json = (status, body) => () => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
   const cases = [
     ['204', () => new Response(null, { status: 204 }), 204, null],

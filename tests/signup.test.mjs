@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { after, afterEach, before, beforeEach, describe, it } from 'node:test'
 import { ApiError } from '../src/api/ApiError.js'
 import { createHttpClient } from '../src/api/httpClient.js'
+import { mockEnv } from '../src/mocks/mockTransport.js'
 import {
   createAvailabilityCheck,
   loginErrorMessage,
@@ -23,7 +24,7 @@ let server
 let client
 before(async () => {
   server = await startMockServer({ availabilityDelayMs: 10, slowAvailabilityDelayMs: 120 })
-  client = createHttpClient({ fetch: createBrowser(server.origin).fetch })
+  client = createHttpClient({ env: mockEnv(createBrowser(server.origin).fetch) })
 })
 after(() => server.close())
 beforeEach(() => server.control('reset'))

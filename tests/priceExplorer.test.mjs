@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { effectScope } from 'vue'
 import { createHttpClient } from '../src/api/httpClient.js'
+import { mockEnv } from '../src/mocks/mockTransport.js'
 import { createPriceApi } from '../src/features/prices/priceApi.js'
 import { usePriceExplorer } from '../src/features/prices/usePriceExplorer.js'
 import { createPriceMockServer, defaultMockBaseDate } from '../src/mocks/price/priceMockServer.js'
@@ -11,7 +12,7 @@ const BASE_DATE = '2026-11-28'
 
 function setup({ scenario = 'normal', delayFor, initial = {}, postsMode = 'item' } = {}) {
   const server = createPriceMockServer({ scenario, baseDate: BASE_DATE, delayFor })
-  const api = createPriceApi(createHttpClient({ fetch: server.fetch }))
+  const api = createPriceApi(createHttpClient({ env: mockEnv(server.fetch) }))
   const scope = effectScope()
   const ex = scope.run(() => usePriceExplorer(api, { today: TODAY, postsMode, immediate: false, ...initial }))
   return { server, ex, scope }
@@ -239,7 +240,7 @@ describe('usePriceExplorer', () => {
       return base.fetch(url, init)
     }
     const scope = effectScope()
-    const api = createPriceApi(createHttpClient({ fetch }))
+    const api = createPriceApi(createHttpClient({ env: mockEnv(fetch) }))
     const ex = scope.run(() => usePriceExplorer(api, { today: TODAY, immediate: false, initialItemId: 3 }))
     ex.start()
     await settled(ex)

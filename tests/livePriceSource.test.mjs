@@ -4,6 +4,7 @@ import { effectScope } from 'vue'
 import { ApiError } from '../src/api/ApiError.js'
 import { describeApiError } from '../src/api/errorPresentation.js'
 import { createHttpClient } from '../src/api/httpClient.js'
+import { mockEnv } from '../src/mocks/mockTransport.js'
 import { LIVE_PRICE_NOTICE, createLivePriceSource } from '../src/features/prices/livePriceSource.js'
 import { createPriceApi } from '../src/features/prices/priceApi.js'
 import { withPriceContract } from '../src/features/prices/priceContract.js'
@@ -116,7 +117,7 @@ function fakeBackend(override = () => null) {
 
 function setup(override, postsMode = 'item') {
   const backend = fakeBackend(override)
-  const source = createLivePriceSource({ client: createHttpClient({ baseUrl: BASE, fetch: backend.fetch }) })
+  const source = createLivePriceSource({ client: createHttpClient({ baseUrl: BASE, env: mockEnv(backend.fetch) }) })
   const scope = effectScope()
   const ex = scope.run(() => usePriceExplorer(source.api, { today: TODAY, postsMode, immediate: false }))
   return { backend, source, ex, scope }
@@ -267,7 +268,7 @@ describe('createLivePriceSource (SCRUM-47)', () => {
 describe('withPriceContract', () => {
   const okApi = () => {
     const backend = fakeBackend()
-    return withPriceContract(createPriceApi(createHttpClient({ baseUrl: BASE, fetch: backend.fetch })))
+    return withPriceContract(createPriceApi(createHttpClient({ baseUrl: BASE, env: mockEnv(backend.fetch) })))
   }
   const apiReturning = (body) =>
     withPriceContract({

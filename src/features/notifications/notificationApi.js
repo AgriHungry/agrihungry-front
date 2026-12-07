@@ -2,7 +2,7 @@ import { normalizeNotification, normalizeNotificationPage, parseUnreadCount } fr
 import { ApiError } from '../../api/ApiError.js'
 
 /**
- * 사용자 알림 API (N-1~N-4). 모두 본인 인증 필수이므로 인증 래퍼가 연결된 클라이언트(apiClient)를 넘긴다.
+ * 사용자 알림 API (N-1~N-4). 모두 본인 인증 필수이므로 인증 interceptor가 연결된 클라이언트(apiClient)를 넘긴다.
  * N-5(SSE) 스트림은 JSON 응답이 아니므로 notificationStream.js가 다룬다.
  *
  * @param {ReturnType<typeof import('../../api/httpClient.js').createHttpClient>} client

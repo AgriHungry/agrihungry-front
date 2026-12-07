@@ -47,7 +47,7 @@ export function isApiError(error) {
   return error instanceof ApiError
 }
 
-/** fetch 취소(AbortController.abort())로 발생한 오류인지 */
+/** 요청 취소(AbortController.abort())로 발생한 오류인지 */
 export function isAbortError(error) {
   return error?.name === 'AbortError'
 }

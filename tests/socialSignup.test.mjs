@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { describe, it } from 'node:test'
 import { ApiError } from '../src/api/ApiError.js'
 import { createHttpClient } from '../src/api/httpClient.js'
+import { mockEnv } from '../src/mocks/mockTransport.js'
 import {
   RESEND_INTERVAL_SECONDS,
   SOCIAL_MESSAGES,
@@ -43,13 +44,13 @@ describe('요청 형태 (credentials include, JSON 본문)', () => {
     const seen = []
     const client = createHttpClient({
       baseUrl: '/api/v1',
-      fetch: async (url, init) => {
+      env: mockEnv(async (url, init) => {
         seen.push({ url, method: init.method, credentials: init.credentials, type: init.headers.get('content-type'), body: JSON.parse(init.body) })
         return new Response(url.endsWith('/codes') ? JSON.stringify({ expiresIn: 300 }) : null, {
           status: url.endsWith('/codes') ? 202 : 204,
           headers: url.endsWith('/codes') ? { 'content-type': 'application/json' } : {},
         })
-      },
+      }),
     })
     const api = createSocialSignupApi(client)
     // 본문에 더 얹힌 값(이메일·제공자·증명)은 A-9에서 보내지 않는다

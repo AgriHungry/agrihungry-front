@@ -7,6 +7,7 @@ import { after, afterEach, describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
 import { createHttpClient } from '../src/api/httpClient.js'
+import { mockEnv } from '../src/mocks/mockTransport.js'
 import { SIGNUP_DOCUMENTS_OUTDATED_MESSAGE, signupAgreements, signupErrorsFrom } from '../src/auth/signup.js'
 import { SIGNUP_DOCUMENT_ENV, resolveSignupDocuments, signupDocumentsProblemMessage } from '../src/auth/signupDocuments.js'
 import { EFFECTIVE_DATE_ENV, SIGNUP_DOCUMENT_BUNDLE, kstDate, scheduleBundle } from '../src/legal/signupDocumentBundle.js'
@@ -134,7 +135,7 @@ describe('A-3 요청 본문과 오류', () => {
     })
     async function start(options) {
       server = await startMockServer(options)
-      const client = createHttpClient({ fetch: createBrowser(server.origin).fetch })
+      const client = createHttpClient({ env: mockEnv(createBrowser(server.origin).fetch) })
       return (documents) =>
         client.post('/members', {
           email: 'new@example.test',

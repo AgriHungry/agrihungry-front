@@ -2,14 +2,15 @@ import assert from 'node:assert/strict'
 import { after, afterEach, before, beforeEach, describe, it } from 'node:test'
 import { ApiError, isAbortError } from '../src/api/ApiError.js'
 import { createHttpClient } from '../src/api/httpClient.js'
-import { createAuthFetch } from '../src/auth/authFetch.js'
+import { mockEnv } from '../src/mocks/mockTransport.js'
+import { createAuthInterceptors } from '../src/auth/authInterceptors.js'
 import { createAuthSession, isLoginUnconfirmed, LOGIN_SEQ_KEY, REFRESH_BARRIER_KEY } from '../src/auth/session.js'
 import { MOCK_ACCOUNT, MOCK_ACCOUNT_2, REFRESH_COOKIE } from '../mock-server/authMock.js'
 import { createBrowser, createChannelHub, createLockManager, createMemoryStorage, createTab, delay, flushChannelDeliveries, settleAuthHarness, startMockServer } from './helpers/authHarness.mjs'
 
 /**
  * SCRUM-23 인증 세션 회귀 테스트.
- * 실제 session.js·authFetch.js·httpClient.js를 개발용 인증 mock 미들웨어(HTTP, HttpOnly 쿠키)에 연결해 확인한다.
+ * 실제 session.js·authInterceptors.js·httpClient.js(Axios)를 개발용 인증 mock 미들웨어(HTTP, HttpOnly 쿠키)에 연결해 확인한다.
  * 실제 백엔드(W07/W08) 동작 검증이 아니다.
  */
 let server
@@ -118,9 +119,9 @@ describe('AUTH_TOKEN_EXPIRED 재발급과 원 요청 재전송', () => {
         headers: { 'Content-Type': 'application/problem+json' },
       })
     }
-    const session = createAuthSession({ authClient: createHttpClient({ fetch: stub }), locks: createLockManager(), channel: null, storage: createMemoryStorage() })
+    const session = createAuthSession({ authClient: createHttpClient({ env: mockEnv(stub) }), locks: createLockManager(), channel: null, storage: createMemoryStorage() })
     await session.login({ email: 'a@b.c', password: 'x' })
-    const api = createHttpClient({ fetch: createAuthFetch({ session, fetch: stub }) })
+    const api = createHttpClient({ env: mockEnv(stub), interceptors: createAuthInterceptors({ session }) })
     await assert.rejects(api.get('/members/me'), (e) => e.status === 401 && e.code === 'AUTH_TOKEN_EXPIRED')
     assert.equal(meCalls, 2)
     assert.equal(refreshCalls, 1)
@@ -142,9 +143,9 @@ describe('AUTH_TOKEN_EXPIRED 재발급과 원 요청 재전송', () => {
       }
       return Response.json({ ok: true })
     }
-    const session = createAuthSession({ authClient: createHttpClient({ fetch: stub }), locks: createLockManager(), channel: null, storage: createMemoryStorage() })
+    const session = createAuthSession({ authClient: createHttpClient({ env: mockEnv(stub) }), locks: createLockManager(), channel: null, storage: createMemoryStorage() })
     await session.login({ email: 'a@b.c', password: 'x' })
-    const api = createHttpClient({ fetch: createAuthFetch({ session, fetch: stub }) })
+    const api = createHttpClient({ env: mockEnv(stub), interceptors: createAuthInterceptors({ session }) })
     const form = new FormData()
     form.append('file', new Blob(['img']), 'a.png')
     assert.deepEqual(await api.put('/members/me/profile-image', form), { ok: true })
@@ -155,10 +156,10 @@ describe('AUTH_TOKEN_EXPIRED 재발급과 원 요청 재전송', () => {
 
     // 스트림은 재전송할 수 없으므로 원래 401을 그대로 돌려준다
     expired = true
-    const authFetch = createAuthFetch({ session, fetch: stub })
     const stream = new ReadableStream({ start: (c) => c.close() })
-    const res = await authFetch('/api/v1/upload', { method: 'POST', body: stream, duplex: 'half' })
-    assert.equal(res.status, 401)
+    await assert.rejects(api.post('/upload', stream), (e) => e.status === 401 && e.code === 'AUTH_TOKEN_EXPIRED')
+    assert.equal(seen.length, 3, '스트림 본문은 한 번만 보낸다')
+    assert.equal(seen[2].body, stream)
   })
 
   it('재발급을 기다리는 중 취소된 요청만 AbortError로 끝나고 공유 재발급과 다른 요청은 계속된다', async () => {
@@ -306,7 +307,7 @@ describe('여러 탭: Web Locks 직렬화와 BroadcastChannel 종료 알림', ()
       if (path.endsWith('/auth/refresh')) await new Promise((r) => (release = r))
       return Response.json({ accessToken: `late-${path}`, tokenType: 'Bearer', expiresIn: 1800 })
     }
-    const session = createAuthSession({ authClient: createHttpClient({ fetch: stub }), locks: createLockManager(), channel: hub.create(), storage: createMemoryStorage() })
+    const session = createAuthSession({ authClient: createHttpClient({ env: mockEnv(stub) }), locks: createLockManager(), channel: hub.create(), storage: createMemoryStorage() })
     await session.login({ email: 'a@b.c', password: 'x' })
     const other = hub.create()
     const pending = session.refresh()
@@ -535,7 +536,7 @@ describe('503과 회전 여부 불명확', () => {
     }
     const hub = createChannelHub()
     const locks = createLockManager()
-    const session = createAuthSession({ authClient: createHttpClient({ fetch: stub }), locks, channel: hub.create(), storage: createMemoryStorage() })
+    const session = createAuthSession({ authClient: createHttpClient({ env: mockEnv(stub) }), locks, channel: hub.create(), storage: createMemoryStorage() })
     await session.login({ email: 'a@b.c', password: 'x' })
     let unlock
     const holder = locks.request('agrihungry-auth-session', () => new Promise((r) => (unlock = r))) // 다른 탭이 로그아웃 중
@@ -571,7 +572,7 @@ describe('A-6 로그아웃 실패', () => {
       if (String(url).endsWith('/auth/logout')) throw new TypeError('Failed to fetch')
       return Response.json({ accessToken: 'tok', tokenType: 'Bearer', expiresIn: 1800 })
     }
-    const session = createAuthSession({ authClient: createHttpClient({ fetch: stub }), locks: createLockManager(), channel: null, storage: createMemoryStorage() })
+    const session = createAuthSession({ authClient: createHttpClient({ env: mockEnv(stub) }), locks: createLockManager(), channel: null, storage: createMemoryStorage() })
     await session.login({ email: 'a@b.c', password: 'x' })
     assert.deepEqual(await session.logout(), { ok: false, cause: 'uncertain' })
     assert.equal(session.getState().status, 'authenticated')
@@ -603,9 +604,9 @@ describe('코드 리뷰 후속 회귀', () => {
     for (const end of ['local-clear', 'broadcast']) {
       gated = false
       const hub = createChannelHub()
-      const session = createAuthSession({ authClient: createHttpClient({ fetch: stub }), locks: createLockManager(), channel: hub.create(), storage: createMemoryStorage() })
+      const session = createAuthSession({ authClient: createHttpClient({ env: mockEnv(stub) }), locks: createLockManager(), channel: hub.create(), storage: createMemoryStorage() })
       await session.login({ email: 'a@b.c', password: 'x' })
-      const api = createHttpClient({ fetch: createAuthFetch({ session, fetch: stub }) })
+      const api = createHttpClient({ env: mockEnv(stub), interceptors: createAuthInterceptors({ session }) })
       const pending = api.get('/members/me')
       await delay(5)
       if (end === 'local-clear') session.clearLocalSession()

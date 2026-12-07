@@ -3,13 +3,14 @@ import { describe, it } from 'node:test'
 import { ApiError } from '../src/api/ApiError.js'
 import { describeApiError } from '../src/api/errorPresentation.js'
 import { createHttpClient } from '../src/api/httpClient.js'
+import { mockEnv } from '../src/mocks/mockTransport.js'
 import { createMockApiServer } from '../src/mocks/api/mockApiServer.js'
 
 /** mock 서버에서 실제 problem+json 응답을 받아 ApiError를 만든다 */
 async function errorFor(rule, path = '/members/me') {
   const server = createMockApiServer()
   server.failNext({ path, ...rule })
-  const client = createHttpClient({ fetch: server.fetch })
+  const client = createHttpClient({ env: mockEnv(server.fetch) })
   return client.get(path).catch((e) => e)
 }
 
@@ -37,7 +38,7 @@ describe('describeApiError: 401 / 403 / 404 / 503 구분', () => {
 
   it('404 POST_NOT_FOUND (실제 mock 경로) → 리소스 없음', async () => {
     const server = createMockApiServer()
-    const error = await createHttpClient({ fetch: server.fetch }).get('/posts/9999').catch((e) => e)
+    const error = await createHttpClient({ env: mockEnv(server.fetch) }).get('/posts/9999').catch((e) => e)
     const d = describeApiError(error)
     assert.equal(d.kind, 'notFound')
     assert.equal(d.code, 'POST_NOT_FOUND')
@@ -71,7 +72,7 @@ describe('describeApiError: 401 / 403 / 404 / 503 구분', () => {
 
   it('검증 오류의 errors는 fieldErrors로 보존한다', async () => {
     const server = createMockApiServer()
-    const error = await createHttpClient({ fetch: server.fetch })
+    const error = await createHttpClient({ env: mockEnv(server.fetch) })
       .get('/posts', { query: { page: 0 } })
       .catch((e) => e)
     const d = describeApiError(error)

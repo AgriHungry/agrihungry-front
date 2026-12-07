@@ -138,7 +138,7 @@ OAuth(A-7/A-8)와 M-1은 아직 없습니다. 이 프록시 경유로 로컬 HTT
   응답은 Vercel 404이고, `httpClient`는 `ApiError` `kind: 'http'`, `status: 404`(Problem Details 아님)로 처리합니다. 화면은 열리지만
   가입·로그인·refresh, `VITE_PRICE_API=live`의 가격 요청은 모두 실패합니다. Vercel 404 본문 형식은 확인하지 않았습니다.
 - **절대 URL이면** 브라우저가 BE를 교차 origin으로 호출합니다. BE `CORS_ALLOWED_ORIGINS`·Origin 검사에 FE origin이 정확히 있어야 하고,
-  refresh 쿠키(`SameSite=Lax`)는 FE와 API가 같은 사이트(같은 등록 도메인의 하위 도메인)일 때만 fetch에 붙습니다.
+  refresh 쿠키(`SameSite=Lax`)는 FE와 API가 같은 사이트(같은 등록 도메인의 하위 도메인)일 때만 요청에 붙습니다.
   `*.vercel.app` Preview 주소와 커스텀 API 도메인은 다른 사이트라 Preview에서는 refresh가 동작하지 않으며, Preview URL은 배포마다 바뀌어
   정확 일치 Origin 목록과도 맞지 않습니다(15 D26·D28, 41-7 미결).
 
@@ -182,7 +182,7 @@ Vercel CLI 변환 라이브러리 `@vercel/routing-utils` 6.6.1이 이 `source`�
 
 ## API 계약 확인 (mock, SCRUM-60)
 
-`npm run dev` + `VITE_USE_MOCK=true`에서 확인합니다. 화면은 운영과 같은 `createHttpClient`를 쓰고 `fetch`만 개발 mock 서버
+`npm run dev` + `VITE_USE_MOCK=true`에서 확인합니다. 화면은 운영과 같은 `createHttpClient`(Axios)를 쓰고 전송만 개발 mock 서버
 (`src/mocks/api/mockApiServer.js`, 약 0.6초 지연)로 바꿉니다. 각 화면 아래 **요청 기록**에 실제로 보낸 URL과 응답 상태가 표시됩니다.
 요청 경로는 `VITE_API_BASE_URL`을 따릅니다 (예: `/review/api`로 실행하면 `GET /review/api/members/7/followers?...`).
 
@@ -295,7 +295,7 @@ BE `PostController`·`PostRequestParser`·`PostResponses`(P-1·P-2·P-4·P-5·P-
 | 실행 방식 | 데이터 |
 | --- | --- |
 | `npm run dev` + `VITE_USE_MOCK=true` | 개발 mock (`src/mocks/post/`, 브라우저 메모리). 실제 BE를 부르지 않음 |
-| 그 외 (mock off 개발 서버, `build`·`preview`·배포) | 실제 BE: 앱 기본 `apiClient`(`VITE_API_BASE_URL` + 인증 래퍼). 알림(SCRUM-50)과 같은 방식. mock 모듈은 번들에서 제거(`check:build`) |
+| 그 외 (mock off 개발 서버, `build`·`preview`·배포) | 실제 BE: 앱 기본 `apiClient`(`VITE_API_BASE_URL` + 인증 인터셉터). 알림(SCRUM-50)과 같은 방식. mock 모듈은 번들에서 제거(`check:build`) |
 
 실제 BE 확인 (로컬): `$env:VITE_USE_MOCK='false'; $env:AGRIHUNGRY_DEV_API_PROXY_TARGET='http://localhost:8080'; npm.cmd run dev` (위 "로컬 BE 연결").
 프록시 없이 mock만 끄면 `/api/v1/posts`가 SPA HTML로 와서 '응답을 처리할 수 없습니다'가 표시됩니다(가짜 데이터로 대체하지 않음).
@@ -313,7 +313,7 @@ BE `PostController`·`PostRequestParser`·`PostResponses`(P-1·P-2·P-4·P-5·P-
 | 작성·수정 | 로그인 필수(비로그인은 '로그인이 필요합니다' + 로그인 이동). 수정은 `isMine`일 때만 폼을 열고, 저장은 바뀐 필드만 PATCH(품목 해제는 `itemId: null`). D09: CRLF·CR→LF, 코드포인트 기준 제목 1~100·본문 1~5000, 공백만 거부(앞뒤 공백은 유지) |
 | 오류 | 404 `POST_NOT_FOUND`·403 `AUTH_FORBIDDEN`·401·503은 공통 `ApiErrorState` 문구(서버 원문 미표시) + `게시판 목록으로`. 400 `errors[]`·404 `ITEM_NOT_FOUND`는 해당 필드에 정해진 문구. 실패해도 입력값 유지 |
 
-mock 구성: `src/mocks/post/postMockServer.js`(게시글 24건, fetch 대역) + `mockPostSource.js`. 앱과 같은 `createHttpClient` + `createAuthFetch(authSession)`을 쓰고
+mock 구성: `src/mocks/post/postMockServer.js`(게시글 24건, fetch 모양의 처리 함수) + `mockPostSource.js`. 앱과 같은 `createHttpClient` + `createAuthInterceptors(authSession)`을 쓰고
 전송만 mock으로 바꿉니다. 게시글 mock은 토큰을 해석하지 않고 Authorization을 개발 인증 mock의 `GET /members/me`에 물어 memberId·role을 얻습니다.
 SCRUM-60 `mockApiServer.js`(`/dev/api-pages`의 P-1·P-2)는 바꾸지 않았습니다. 작성·수정·삭제는 탭 메모리에만 남습니다(새로고침 시 초기화).
 
@@ -338,7 +338,7 @@ BE `agrihungry-back-spring` SCRUM-32 소스(`PostImageController`·`PostImageSer
 | 기능 | API | FE 동작 |
 | --- | --- | --- |
 | 게시글 이미지 임시 업로드 | P-3 `POST /post-images` multipart `file` | 고르면 바로 업로드. 선택 순서대로 자리를 먼저 만들고 동시에 올림(늦게 끝나도 자리 유지). 최대 5장(실패 항목 제외), 넘는 파일은 올리지 않고 안내 |
-| 미리보기 | `GET /post-images/{id}/preview` (Bearer) | 공통 클라이언트 `responseType: 'blob'` → `URL.createObjectURL`. 응답 `url`(API origin 절대 주소)이 아니라 `VITE_API_BASE_URL` + imageId로 요청해 인증 래퍼(재발급·1회 재전송)를 그대로 씀. 빼기·화면 종료 시 `revokeObjectURL` |
+| 미리보기 | `GET /post-images/{id}/preview` (Bearer) | 공통 클라이언트 `responseType: 'blob'` → `URL.createObjectURL`. 응답 `url`(API origin 절대 주소)이 아니라 `VITE_API_BASE_URL` + imageId로 요청해 인증 인터셉터(재발급·1회 재전송)를 그대로 씀. 빼기·화면 종료 시 `revokeObjectURL` |
 | 취소 | P-9 `DELETE /post-images/{id}` | 업로드 완료 항목 빼기 → P-9. 404(만료·이미 취소)는 조용히 끝, 그 밖의 실패는 첨부에서 빼고 "24시간 뒤 자동 삭제" 안내. 업로드 중 빼기는 요청 중단. 저장하지 않고 화면을 떠나면 임시 업로드를 P-9로 취소(최선 노력). 저장 응답 전에 떠나면 저장이 실패한 경우에만 취소 |
 | 첨부·재배치·해제 | P-4/P-5 `imageIds` | 화면 순서 = position. ↑/↓ 버튼으로 순서 변경. P-4는 첨부가 있을 때만, P-5는 id·순서가 바뀐 경우에만 보냄(빈 배열 = 모두 해제). 업로드 중·실패 항목이 있으면 저장을 막음. 404 `IMAGE_NOT_FOUND`(만료 등)는 이미지 칸 문구, 다른 입력은 유지 |
 | 첨부 이미지 표시 | P-2 `images[].url` (공개 `/content` 또는 레거시 공개 URL) | `<img src>` 그대로. `url`이 null(BE `public-base-url` 미설정)이면 자리만 표시 |
@@ -350,7 +350,7 @@ BE `agrihungry-back-spring` SCRUM-32 소스(`PostImageController`·`PostImageSer
 
 - 파일 규칙: JPEG·PNG·WebP, 장당 20,000,000바이트(같은 값 허용). FE 사전 검사(크기, 선언 형식이 비어 있지 않고 세 형식이 아닌 경우)는 안내용이며
   최종 판단은 서버 시그니처 판정(400 `INVALID_IMAGE`)·크기(413 `IMAGE_TOO_LARGE`)입니다. 선언 형식이 비어 있는 파일은 서버에 맡깁니다.
-- multipart: `FormData`에 `file` 하나만 넣고 `Content-Type`을 지정하지 않습니다(`httpClient`가 FormData에는 붙이지 않음, boundary는 fetch가 정함). 테스트로 고정.
+- multipart: `FormData`에 `file` 하나만 넣고 `Content-Type`을 지정하지 않습니다(`httpClient`가 FormData에는 붙이지 않음, boundary는 브라우저가 정함). 테스트로 고정.
 - 오류 문구는 `describeImageError`·`describeCommentError`의 고정 문구만 쓰고 서버 `detail`은 표시하지 않습니다.
 - mock: 게시글 mock이 P-3·P-9·preview·content·imageIds·P-7·P-8·R-1~R-3·M-14를, `src/mocks/profile/`이 M-1(이미지 필드)·M-3·M-4를 흉내 냅니다.
   첨부·프로필 이미지 주소는 탭 메모리 Blob의 object URL입니다(mock 가정, 실제 BE는 `/content`·공개 버킷 URL). 23번 글에 언급·삭제 자리·탈퇴 작성자 댓글이 있습니다.
@@ -386,13 +386,13 @@ BE `agrihungry-back-spring` origin/dev `424d449`의 `ProfileController`·`Follow
 - `src/components/common/AsyncContent.vue` — status에 따라 위 세 화면과 정상 slot을 전환
 - `src/composables/useAsyncData.js` — `status`, `data`, `error`, `run`, `retry` 제공
 - `src/config/env.js` — 공개 환경 변수 단일 진입점 (`env.apiBaseUrl`, `isMockEnabled`, `mockEntryPath`)
-- `src/api/httpClient.js` — `createHttpClient({ baseUrl, fetch, headers, credentials })`, `get/post/put/patch/delete`.
+- `src/api/httpClient.js` — `createHttpClient({ baseUrl, headers, credentials, env, interceptors })`, `get/post/put/patch/delete`·`stream` (Axios, 아래 "HTTP 클라이언트: Axios" 절).
   headers는 표준 HeadersInit(Headers·튜플·객체)이며 이름 대소문자와 무관하게 요청 > 클라이언트 기본 > 내장 Accept 순으로 덮어씀
   (한 source 안의 중복 이름은 Headers 표준대로 ", "로 합쳐짐, 잘못된 이름은 TypeError로 거부).
   JSON 직접 반환, 204·빈 본문은 `null`, 오류는 `ApiError`(HTTP status, problem+json `code`·`errors` 보존),
   네트워크 오류는 `kind: 'network'`, 취소는 원래 `AbortError`. 상대·절대 기본 경로, `query`(null 생략·배열 반복), `signal` 지원
-- `src/api/client.js` — `VITE_API_BASE_URL` 기본 클라이언트 (`apiClient`). `fetch` 옵션으로 인증 래퍼(`src/auth/authFetch.js`) 연결.
-  fetch 구현이 `ApiError`를 던지면 network 오류로 감싸지 않고 그대로 전달 (그 외 동작은 기존과 같음)
+- `src/api/client.js` — `VITE_API_BASE_URL` 기본 클라이언트 (`apiClient`). `interceptors` 옵션으로 인증 인터셉터(`src/auth/authInterceptors.js`) 연결.
+  인터셉터가 던진 `ApiError`(재발급 실패)는 network 오류로 감싸지 않고 그대로 전달
 - `src/api/errorPresentation.js` — `describeApiError(error)`: 401/403/404/503 등 화면 분류·고정 문구·재시도 여부·세션 의미
 - `src/components/common/ApiErrorState.vue` — API 오류 공통 상태 화면 (`AsyncContent`가 `ApiError`를 받으면 자동 사용)
 - `src/api/pagination.js`, `src/composables/usePageList.js` — 1부터 시작하는 번호 목록 (처음/이전/다음/마지막, 범위 밖 빈 페이지).
@@ -418,6 +418,8 @@ const { status, data, error, retry } = useAsyncData(() => fetchSomething())
 `npm test` (`tests/*.test.mjs`, Node 내장 테스트):
 
 - `httpClient` — 기본 경로·절대 경로·query 인코딩, JSON/204/빈 본문, problem+json status·code·errors 보존, 비JSON·잘못된 오류 본문, 네트워크 오류, AbortSignal
+- `axiosHttpClient` — 전송을 바꾸지 않은 운영 설정(Axios fetch 어댑터)으로 테스트 안의 HTTP 서버를 호출: 서버가 받는 헤더·본문, `credentials`, Bearer 부착, 만료 재발급 뒤 1회 재전송,
+  재시도하지 않는 경우, `ApiError` 변환(problem+json·비JSON·연결 끊김), 취소, 스트림을 조각으로 읽기·취소 시 연결 종료
 - `errorPresentation` — mock problem+json으로 401/403/404/503 분류·재시도·세션 의미, 서버 detail 미노출
 - `pagination` — 처음/이전/다음/마지막, 범위 밖 빈 content, 빈 목록, 실패 후 재시도, 빠른 연속 이동
 - `cursorList` — 알림·팔로워 첫/다음/마지막/빈 목록, nextCursor 그대로 전달, 실패 페이지 재시도, 중복 조작, 목록 혼합 방지, 팔로잉 재사용
@@ -425,7 +427,7 @@ const { status, data, error, retry } = useAsyncData(() => fetchSomething())
 - `priceExplorer` — 지역→카탈로그·개요→기간 가격·예측·관련 글, 사라진 품목 대체, 빠른 지역·기간 변경 시 늦은 응답 무시, 미수집·결측·오류 재시도·예측
 - `buildIsolation` — `NODE_ENV=development VITE_USE_MOCK=true` 빌드 + `check:build` 통과, 누출된 표식이 있으면 `check:build`가 실패하는지,
   개발 프록시 대상을 설정한 빌드도 통과하고 대상 주소가 번들에 없는지(있으면 `check:build` 실패, 주소 원문 미출력)
-- `authSession` — 실제 `session.js`·`authFetch.js`·`httpClient.js`를 HTTP로 띄운 인증 mock + 브라우저 쿠키 저장소 대역 + Web Locks·BroadcastChannel 대역(두 탭)에 연결:
+- `authSession` — 실제 `session.js`·`authInterceptors.js`·`httpClient.js`를 HTTP로 띄운 인증 mock + 브라우저 쿠키 저장소 대역 + Web Locks·BroadcastChannel 대역(두 탭)에 연결:
   메모리 보관·HttpOnly 쿠키, A-5/A-6 credentials·JSON `{}`, 한 탭 Promise 공유, 동시 만료 1회 재발급·1회 재전송, 재전송 최대 1회,
   FormData 재전송·스트림 미재전송, 대기 중 취소, 두 탭 동시 만료(잠금 있음/없음 대조), 갱신 중 로그아웃, 종료 뒤 늦은 응답, REUSED 전파,
   Web Locks 미지원, 503 유지·재시도, 코드 없는 503·타임아웃 차단, 첫 로딩, 로그아웃 503·연결 실패
@@ -438,7 +440,7 @@ const { status, data, error, retry } = useAsyncData(() => fetchSomething())
 - `livePostSource` — 실제 BE 모드: P-1 query 이름·기본값 생략·공개 요청(Authorization 없음), P-2 Bearer, P-4 JSON 본문(imageIds 없음), P-5 바뀐 필드만, P-6 204,
   ProblemDetail status·code·errors 보존, BE 레코드와 다른 응답·SPA HTML은 parse 오류, I-1 404여도 게시글 API 동작
 - `postMockContract` — 게시글 mock의 PostSummary·PostDetail 필드, page 1부터·범위 밖·400, 필터·검색·정렬(동률 처리), 이전/다음(전체 순서·끝 null),
-  비회원/작성자/ADMIN 권한 표시, 401·403·404·503, 작성 201·Location·LF 정규화, 수정 생략/해제, 삭제 후 재연결, 품목이 가격 mock I-1과 같음, 인증 래퍼 재발급 1회 재전송
+  비회원/작성자/ADMIN 권한 표시, 401·403·404·503, 작성 201·Location·LF 정규화, 수정 생략/해제, 삭제 후 재연결, 품목이 가격 mock I-1과 같음, 인증 인터셉터 재발급 1회 재전송
 - `postImageLifecycle` (SCRUM-35) — FormData Content-Type 미지정·boundary, blob 응답·오류, 미리보기 Bearer·재발급 재전송, 사전 검사와 서버 판단(400·413·503),
   선택 순서 유지·재배치, 최대 5장, object URL 생성·해제, P-9 취소(404 무시·실패 안내), 업로드 중 취소, 폼 종료 정리, 만료 미리보기 404,
   P-4/P-5 imageIds(첨부·재배치·해제·만료·남의 이미지 404), 프로필 M-3·M-4(교체·삭제·400·413·503·응답 형식)
@@ -467,8 +469,8 @@ API 명세 v2 §1(A-1~A-6)과 "FE 재발급 기준안"을 구현했습니다. �
   비로그인 탭은 새 쿠키로 세션을 가져오고, 이전 세션 토큰을 가진 탭은 그 로그인을 끝냅니다(다른 계정 상태를 이어 쓰지 않음).
   그 로그인 뒤의 쿠키로 이미 세션을 얻은 탭은 늦게 도착한 알림을 무시합니다(localStorage `agrihungry-auth-login-seq`, 잠금 안에서만 증가하는 정수).
 - 만료 응답을 받은 요청의 토큰이 이미 지워졌다면(로그아웃·다른 탭 종료·이 탭 정보 지우기) 재발급하지 않습니다(세션 부활 방지).
-- `src/auth/authFetch.js` — `apiClient`의 fetch 래퍼. 401 `AUTH_TOKEN_EXPIRED`에서만 재발급 후 원 요청을 **한 번만** 다시 보냅니다.
-  401 `AUTH_UNAUTHORIZED`는 세션 종료. 로그인·재발급·로그아웃은 래퍼 없는 별도 클라이언트(`authClient`)라 재귀하지 않습니다.
+- `src/auth/authInterceptors.js` — `apiClient`의 Axios 인터셉터. 401 `AUTH_TOKEN_EXPIRED`에서만 재발급 후 원 요청을 **한 번만** 다시 보냅니다.
+  401 `AUTH_UNAUTHORIZED`는 세션 종료. 로그인·재발급·로그아웃은 인터셉터 없는 별도 클라이언트(`authClient`)라 재귀하지 않습니다.
 - 한 탭: 진행 중 재발급 Promise 공유. 여러 탭: Web Locks(`agrihungry-auth-session`)로 재발급·명시적 로그아웃 직렬화.
   잠금을 얻은 뒤 세션 세대·토큰을 다시 확인하고, 세션이 끝난 뒤 도착한 응답은 버립니다(로그아웃을 되살리지 않음).
 - 토큰을 가진 탭의 재발급(만료 응답·`다시 시도`)은 쿠키가 같은 로그인의 것일 때만 보냅니다(로그인 순번이 같거나 그 사이 비밀번호 변경만 있었음,
@@ -666,43 +668,54 @@ refresh는 `HttpOnly; SameSite=Lax; Path=/api/v1/auth` mock 쿠키입니다. 이
 
 Pinia 저장소(`src/stores/`: 로그인 상태·내 정보·알림·가격 기준 데이터)는 세션 모듈을 감싸 비추는 층입니다. 구조와 새 화면에서 쓰는 법은 [Pinia 저장소 구조](docs/scrum90-pinia-stores.md).
 
-## HTTP 클라이언트: Axios 대신 fetch 래퍼를 쓰는 이유 (SCRUM-95)
+## HTTP 클라이언트: Axios (SCRUM-95)
 
-이 저장소는 Axios 없이 브라우저 표준 `fetch`를 감싼 자체 클라이언트를 씁니다. 강사 피드백(F1310)에서 이 점이 지적되었고, 2026-12-07에 Axios로 바꾸지 않고 래퍼를 유지하기로 정했습니다. 아래는 그 사유입니다.
+공통 요청 계층은 [Axios](https://axios-http.com/) 1.22.0(`package.json`에 고정) 인스턴스 위에 있습니다. 화면·저장소는 Axios를 직접 부르지 않고
+`createHttpClient`가 만든 클라이언트(`get/post/put/patch/delete`, 알림용 `stream`)를 씁니다.
 
-### 무엇을 쓰는가
+### 구성
 
-- `src/api/httpClient.js` — `createHttpClient({ baseUrl, fetch, headers, credentials })`. `get/post/put/patch/delete`를 제공하며 API 명세 v2 §0 공통 계약을 한 곳에서 지킵니다.
-  성공하면 본문(JSON)을 그대로 반환하고(204·빈 본문은 `null`), 실패하면 problem+json의 `status`·`code`·`errors`를 보존한 `ApiError`를 던집니다. `signal`·`credentials`·`headers`는 표준 fetch 옵션 그대로 넘깁니다.
-- `src/api/ApiError.js` — 오류 하나의 형태(`kind`: `http`·`network`·`parse`). 취소(`AbortError`)는 감싸지 않고 그대로 던집니다.
-- `src/api/client.js` — 앱 기본 클라이언트 `apiClient`. 기본 경로는 `VITE_API_BASE_URL`, `fetch` 옵션에 인증 래퍼를 연결합니다.
-- `src/auth/authFetch.js` — 인증 fetch 래퍼(`createAuthFetch`). `httpClient.js`를 고치지 않고 `fetch` 옵션으로 끼웁니다.
-
-### Axios가 흔히 맡는 일은 어디서 하는가
-
-| Axios에서 흔한 기능 | 이 저장소 |
+| 파일 | 하는 일 |
 | --- | --- |
-| 기본 경로·쿼리 조립 | `httpClient.js`의 `baseUrl`, `buildUrl` (null·undefined 생략, 배열은 같은 키 반복) |
-| JSON 직렬화·응답 해석 | `httpClient.js` (객체 본문은 `JSON.stringify` + `Content-Type`, 2xx가 JSON이 아니면 `kind: 'parse'`) |
-| 오류 정규화 | `httpClient.js` + `ApiError.js` (problem+json, `Retry-After` 초 환산 포함), 화면 문구는 `src/api/errorPresentation.js` |
-| 인증 헤더 부착 | `authFetch.js` (메모리의 access token이 있으면 `Authorization: Bearer`) |
-| 401 재발급 뒤 한 번 재시도 | `authFetch.js` (`AUTH_TOKEN_EXPIRED`일 때만 `session.refresh` 후 한 번, 다시 보낼 수 없는 스트림 본문은 재전송하지 않음) |
-| 요청 취소 | 호출자의 `AbortSignal`을 fetch에 그대로 전달, 재발급 대기 중 취소는 `authFetch.js`의 `raceAbort` |
-| 요청 타임아웃 | 없음 (재발급 요청에만 8초 제한이 `src/auth/session.js`에 있음) |
-| 업로드 진행률 | 없음 |
-| 인터셉터 | 없음 (`fetch` 옵션으로 래퍼를 겹쳐 연결) |
+| `src/api/httpClient.js` | `createHttpClient({ baseUrl, headers, credentials, env, interceptors })`. `axios.create`로 인스턴스를 만들고 API 명세 v2 §0 공통 계약(경로·query 조립, JSON 직렬화, 응답 해석, 오류 변환)을 지킵니다 |
+| `src/auth/authInterceptors.js` | `createAuthInterceptors({ session })`. 인스턴스에 요청·응답 인터셉터를 답니다 |
+| `src/api/client.js` | 앱 기본 클라이언트 `apiClient` = `VITE_API_BASE_URL` + 인증 인터셉터 |
+| `src/auth/appSession.js` | `authClient`: 인터셉터가 없는 클라이언트. 인증 API(A-1~A-6)와 공개 API에 써서 재발급이 재귀하지 않습니다 |
+| `src/mocks/mockTransport.js` | 개발 mock·테스트가 전송만 바꿀 때 쓰는 `env` 옵션(`mockEnv(handler)`). 인스턴스·인터셉터·어댑터·오류 변환은 운영과 같습니다 |
 
-### 유지하는 사유
+- **어댑터는 `fetch`로 고정합니다**(`adapter: 'fetch'`, Axios가 제공하는 어댑터). 브라우저 기본인 XHR 어댑터는 같은 출처 요청에서 쿠키를 뺄 수 없어
+  비밀번호 재설정의 `credentials: 'omit'`을 지킬 수 없고, 응답 본문을 스트림으로 읽을 수 없습니다. 테스트(Node)도 같은 어댑터를 탑니다.
+- `credentials`는 Axios `withCredentials`로 옮깁니다: `'include'` → `true`(refresh 쿠키), `'omit'` → `false`, 지정하지 않으면 `same-origin`.
+- Axios 기본 동작 중 계약에 없는 것은 끕니다: XSRF 쿠키 → 헤더 복사, `User-Agent: axios/…`, 본문이 있는 메서드의 기본 `Content-Type`, 기본 본문·응답 변환.
+  `FormData`에는 `Content-Type`을 붙이지 않습니다(multipart boundary는 브라우저가 정함).
+- 요청 타임아웃은 두지 않습니다. 제한 시간이 필요한 곳(재발급·로그아웃·비밀번호 변경 등)은 `src/auth/session.js`가 `AbortSignal`로 겁니다. 업로드 진행률은 쓰지 않습니다.
 
-- 런타임 의존성이 `pinia`·`pretendard`·`vue`·`vue-router` 4개이고 HTTP 라이브러리가 없습니다(`package.json`). 번들 크기 차이는 측정하지 않았습니다.
-- 필요한 기능(위 표)이 이미 작은 코드로 구현되어 있고, 래퍼를 직접 검증하는 테스트가 `tests/httpClient.test.mjs`에 23건 있습니다(`npm test`로 확인). `authFetch.js`는 `tests/authSession.test.mjs`·`tests/codelessUnauthorized.test.mjs`에서 실제 `createHttpClient`와 연결해 확인합니다.
-- 인증 재발급 규칙(어떤 401 코드에서만, 한 번만, 다중 탭 잠금과 함께)이 이 저장소의 세션 모듈에 묶여 있습니다. Axios를 쓰더라도 인터셉터 안에 같은 규칙을 다시 옮겨 써야 하므로 교체만으로 줄어드는 코드가 없습니다.
-- 인증 API(A-1~A-6)는 래퍼 없는 `authClient`로 호출해 재발급이 재귀하지 않도록 나눴습니다(`src/auth/appSession.js`).
+### 인터셉터가 하는 일
 
-### 한계와 전환 조건
+- 요청: 메모리의 access token이 있으면 `Authorization: Bearer`를 붙입니다. 호출자가 준 `Authorization`은 바꾸지 않습니다.
+- 응답(오류): 이 인터셉터가 토큰을 붙인 요청의 401만 봅니다.
+  - `AUTH_TOKEN_EXPIRED`에서만 `session.refresh` 뒤 원 요청을 **정확히 한 번** 다시 보냅니다. 동시 요청은 재발급 하나를 공유합니다(`session.js`).
+  - `AUTH_UNAUTHORIZED`는 재발급하지 않고 `session.handleUnauthorized`로 알립니다(다시 보낸 요청의 것도).
+  - 재발급이 실패하면 `503 AUTH_STATE_UNAVAILABLE`(일시 장애, 로그인 유지) 또는 `401 AUTH_UNAUTHORIZED` `ApiError`.
+  - 재발급을 기다리다 취소하면 그 요청만 끝나고 공유 재발급은 계속됩니다. 다시 보낼 수 없는 본문(`ReadableStream`)은 원래 401을 그대로 돌려줍니다.
 
-- 업로드 진행률, 요청 타임아웃 옵션, 인터셉터 생태계, 자동 재시도 같은 Axios의 기능은 이 래퍼에 없습니다. 지금 화면에는 이런 요구가 없습니다.
-- 이런 요구가 생기면 래퍼를 늘릴지 Axios로 바꿀지 다시 검토합니다.
+### 오류 변환
+
+`AxiosError`는 밖으로 내보내지 않습니다(요청 설정에 토큰·본문이 들어 있음). 화면이 받는 형태는 `src/api/ApiError.js` 하나입니다.
+
+| 상황 | 결과 |
+| --- | --- |
+| 2xx가 아닌 응답 | `kind: 'http'`, HTTP `status`, problem+json이면 `code`·`errors` 등, `Retry-After` 초 |
+| 응답을 받지 못함·본문을 받다가 끊김 | `kind: 'network'`, `status: 0` |
+| 2xx인데 JSON이 아님 | `kind: 'parse'` |
+| 호출자의 `AbortSignal` 취소 | Axios `CanceledError`가 아니라 그 signal의 `AbortError` |
+
+화면 문구는 `src/api/errorPresentation.js`가 정합니다.
+
+### 알림 스트림(SSE)
+
+N-5(`src/features/notifications/notificationStream.js`)도 Axios로 읽습니다. `client.stream()`이 `responseType: 'stream'`(fetch 어댑터)으로 받은
+`ReadableStream`을 조각 단위로 읽고, 인증 헤더·만료 재발급 1회는 같은 인터셉터가 처리합니다. 취소·재연결 규칙은 바뀌지 않았습니다([알림 SSE](docs/scrum74-notification-sse.md)).
 
 ## 공통 틀과 웹 글꼴 (SCRUM-86 2단계)
 

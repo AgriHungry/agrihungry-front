@@ -159,7 +159,7 @@ export function describeSignupError(error) {
 }
 
 /**
- * 요청 함수. client는 createHttpClient 결과(공개 API라 인증 래퍼 없이 쓴다). 가입 증명 쿠키를 보내기 위해 credentials는 include다.
+ * 요청 함수. client는 createHttpClient 결과(공개 API라 인증 interceptor 없이 쓴다). 가입 증명 쿠키를 보내기 위해 credentials는 include다.
  * 본문은 JSON(client가 Content-Type을 붙인다)이며 이메일(A-13)·코드(A-14)·닉네임과 동의(A-9)만 담긴다.
  */
 export function createSocialSignupApi(client) {
