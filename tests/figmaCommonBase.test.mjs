@@ -156,6 +156,21 @@ describe('지역 칩 접기', () => {
   })
 })
 
+/** base.css의 max-width: 767px 구간 전부 */
+const mobileRules = () => read('src/styles/base.css').match(/@media \(max-width: 767px\) \{[\s\S]*?\n\}/g).join('\n')
+
+describe('모바일 가격 화면', () => {
+  it('기간 선택 글자는 좁은 폭에서 줄을 바꾸지 않는다', () => {
+    assert.match(mobileRules(), /\.period-chip \{\s*padding: 8px 2px;\s*white-space: nowrap;/)
+  })
+
+  it('빈 상태 아이콘은 줄표이고 CSS에 제어 문자가 없다', () => {
+    const css = read('src/styles/base.css')
+    assert.match(css, /\.state--empty::before \{[^}]*content: '\\2014';\s*content: '\\2014' \/ '';/)
+    assert.doesNotMatch(css, /[\u0000-\u0008\u000b-\u000c\u000e-\u001f\u007f-\u009f]/)
+  })
+})
+
 describe('홈 히어로', () => {
   it('h1은 하나이고, 바로가기 2개와 장식 일러스트가 있으며 보조 문장은 지역 이름을 나열하지 않는다', async () => {
     const [{ createSSRApp }, { renderToString }, { createRouter, createMemoryHistory }, { default: HomeView }] = await Promise.all([
@@ -176,6 +191,16 @@ describe('홈 히어로', () => {
     assert.match(html, /href="\/board" class="[^"]*home-hero__link--board/)
     const description = html.match(/<p class="page-description">([^<]*)<\/p>/)[1]
     assert.doesNotMatch(description, /춘천|강릉|청주|전주|포항/)
+    // 고정 문구라 품목 이름·개수를 쓰지 않는다
+    assert.doesNotMatch(description, /배추|무·|양파|사과|[0-9]/)
+  })
+
+  it('767px 이하에서는 일러스트를 숨기고 바로가기 2개를 나란히 둔다', () => {
+    const mobile = mobileRules()
+    assert.match(mobile, /\.home-hero__art \{\s*display: none;/)
+    assert.match(mobile, /\.home-hero__stage \{\s*grid-template-areas: 'prices board';/)
+    assert.match(mobile, /\.price-explorer--home > \.notice--live \{\s*order: 1;/)
+    assert.match(mobile, /\.price-explorer--home \.price-controls \.field--item:not\(\.is-needed\) \{\s*display: none;/)
   })
 
   it('움직임은 움직임 줄이기 설정이 없을 때만 넣고 반복하지 않는다', () => {

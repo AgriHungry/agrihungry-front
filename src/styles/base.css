@@ -577,8 +577,8 @@ textarea {
 .state--empty::before {
   background: var(--color-sand);
   color: var(--color-text-sub);
-  content: '4';
-  content: '4' / '';
+  content: '\2014';
+  content: '\2014' / '';
 }
 .state[data-state='preview']::before,
 .state[data-state='login-required']::before,
@@ -1282,6 +1282,52 @@ sup {
   }
 }
 
+/* 모바일 기준(SCRUM-98 후속, 시안 v2 B1): 히어로는 일러스트 없이 출처·제목·보조 문장·나란한 바로가기만 두어
+ * 390×844 첫 화면에 지역 칩과 첫 품목 가격이 보이게 한다. */
+@media (max-width: 767px) {
+  .home-hero {
+    margin: -12px 0 12px;
+    padding-bottom: 12px;
+  }
+  .home-hero::before {
+    background: linear-gradient(to bottom, var(--color-primary-dark) 600px, var(--color-primary) 100%);
+  }
+  .home-hero__source {
+    margin-bottom: 8px;
+  }
+  .home-hero .page-title {
+    margin-bottom: 4px;
+    font-size: 1.25rem;
+  }
+  .home-hero .page-description {
+    margin-bottom: 10px;
+    font-size: var(--font-size-small);
+  }
+  .home-hero__art {
+    display: none;
+  }
+  .home-hero__stage {
+    grid-template-areas: 'prices board';
+  }
+  .home-hero__link {
+    min-height: var(--touch-min);
+    padding: 4px;
+  }
+  /* 가격 화면(홈 포함) 문장은 낱말 중간에서 줄을 바꾸지 않는다. */
+  .price-page {
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
+  /* 홈: 출처는 히어로와 각 가격 영역에 있으므로 실제 API 안내는 아래로 보낸다. 개발·합성 안내(.notice--sample)는 위에 둔다. */
+  .price-explorer--home > .notice--live {
+    order: 1;
+  }
+  /* 홈: 최신 가격 줄에서 모든 품목을 고를 수 있으면 품목 상자를 두지 않는다. */
+  .price-explorer--home .price-controls .field--item:not(.is-needed) {
+    display: none;
+  }
+}
+
 .notice--sample {
   margin: 0;
   border-left-color: var(--color-dev);
@@ -1545,6 +1591,13 @@ sup {
 .period-chip:focus-within {
   outline: 3px solid var(--color-focus);
   outline-offset: 2px;
+}
+/* 좁은 폭: 좌우 여백을 줄여 "3개월"·"6개월"이 두 줄로 꺾이지 않게 한다. 높이(52px)는 그대로다. */
+@media (max-width: 767px) {
+  .period-chip {
+    padding: 8px 2px;
+    white-space: nowrap;
+  }
 }
 
 /* 요약 카드 세 장 (B2): 최근 값 · 이전보다 · 기간 최저·최고 */
