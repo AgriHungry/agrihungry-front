@@ -75,7 +75,7 @@ async function openTarget(row) {
 
     <LoginUnconfirmedState v-else-if="isLoginUnconfirmed(auth)" />
 
-    <div v-else-if="auth.status !== 'authenticated'" class="state" role="status" data-state="login-required">
+    <div v-else-if="auth.status !== 'authenticated'" class="state state--login" role="status" data-state="login-required">
       <p class="state-title">로그인이 필요합니다</p>
       <p class="state-message">로그인하면 내 알림을 확인할 수 있습니다.</p>
       <div class="state-actions"><RouterLink to="/login" class="button">로그인으로 이동</RouterLink></div>
@@ -289,6 +289,32 @@ async function openTarget(row) {
   color: var(--color-muted);
   font-size: var(--font-size-small);
   font-weight: 600;
+}
+/* 767px 이하 (SCRUM-104, 시안 v2 E1): 낮은 카드로 쌓는다. 누르는 영역은 44px 이상이다. */
+@media (max-width: 767px) {
+  .notifications-page {
+    gap: 10px;
+  }
+  .notifications-head .page-title {
+    font-size: 1.25rem;
+  }
+  .notification-list {
+    gap: 10px;
+  }
+  .notification-item {
+    padding: 12px;
+  }
+  .notification-body {
+    gap: 4px;
+  }
+  .notification-message {
+    font-weight: 700;
+    line-height: 1.5;
+  }
+  .notification-actions .button {
+    min-height: 44px;
+    padding-block: 8px;
+  }
 }
 /* 태블릿 768px~: 흰 큰 카드 안에 알림을 담는다(시안 PC E1). 안의 상태 카드는 겹테두리를 없앤다. */
 @media (min-width: 768px) {

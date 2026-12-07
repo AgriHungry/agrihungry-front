@@ -25,7 +25,7 @@ const info = computed(() => describeApiError(props.error))
       :retryable="retryable && info.retryable"
       @retry="emit('retry')"
     >
-      <RouterLink v-if="info.action" :to="info.action.to" class="button button--secondary">
+      <RouterLink v-if="info.action" :to="info.action.to" class="button">
         {{ info.action.label }}
       </RouterLink>
     </ErrorState>
