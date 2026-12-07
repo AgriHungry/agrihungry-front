@@ -3,6 +3,11 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowReactive, s
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { isAbortError } from '@/api/ApiError'
 import ApiErrorState from '@/components/common/ApiErrorState.vue'
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import PostManageSheet from '@/components/board/PostManageSheet.vue'
+import PostPhotoViewer from '@/components/board/PostPhotoViewer.vue'
+import FollowButton from '@/components/profile/FollowButton.vue'
+import { loadProfileSource } from '@/features/profile/profileSource'
 import AsyncContent from '@/components/common/AsyncContent.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -18,6 +23,8 @@ import { loadPostSource, setPostFlash, takePostFlash } from '@/features/posts/po
  * C 게시글 상세 (P-2, 선택 인증). 이전 글 = 더 오래된 글, 다음 글 = 더 새로운 글 (없으면 비활성).
  * 목록 필터 query를 그대로 받아 목록 복귀·이전/다음 이동·수정 화면에 넘긴다.
  * 수정 링크는 isMine, 삭제 버튼은 canDelete일 때만 보인다. 최종 권한은 서버가 판단한다(403 AUTH_FORBIDDEN 표시).
+ * SCRUM-100: 767px 이하의 내 글은 위 줄의 "내 글 관리" 시트에서 수정·삭제한다. 삭제는 어느 폭에서나 가운데 확인 창을 거친다.
+ * 팔로우(M-12·M-13)는 로그인 상태에서 탈퇴하지 않은 다른 회원의 글에만 보이고, 초기 상태는 P-2 author.isFollowing이다.
  * SCRUM-35: 첨부 이미지(공개 /content 주소), 좋아요 P-7·P-8, 댓글 R-1~R-4(PostComments), 공유(주소 복사·기기 공유, BE API 없음).
  */
 const route = useRoute()
@@ -81,6 +88,7 @@ onMounted(async () => {
 // 이전/다음 이동(같은 화면, postId만 바뀜)과 로그인 상태 변화(isMine·canDelete가 viewer 기준) 때 다시 불러온다.
 watch(postId, () => {
   if (route.name !== 'post-detail') return
+  managing.value = false
   confirming.value = false
   deleteError.value = null
   shareMessage.value = ''
@@ -144,21 +152,57 @@ onBeforeUnmount(() => countController?.abort())
 watch(
   () => auth.status,
   (next, prev) => {
-    if (prev !== 'initializing' && next !== 'initializing' && next !== prev) load()
+    if (prev !== 'initializing' && next !== 'initializing' && next !== prev) {
+      // isMine·canDelete가 바뀌므로 열린 시트·확인 창은 닫는다.
+      managing.value = false
+      if (!deleting.value) confirming.value = false
+      load()
+    }
   },
 )
 
-// 삭제 (P-6)
+// 팔로우: 프로필 화면과 같은 FollowButton·데이터 소스를 쓴다. 비로그인·내 글·탈퇴한 작성자, 값이 없으면 그리지 않는다.
+const profileApi = shallowRef(null)
+const canFollow = (p) =>
+  isAuthenticated.value &&
+  !p.isMine &&
+  !p.author.withdrawn &&
+  Boolean(p.author.memberId) &&
+  typeof p.author.isFollowing === 'boolean'
+watch(
+  () => Boolean(post.value && canFollow(post.value)),
+  async (needed) => {
+    if (needed && !profileApi.value) profileApi.value = (await loadProfileSource()).api
+  },
+)
+function onFollowChanged({ memberId, isFollowing }) {
+  if (post.value?.author.memberId !== memberId) return
+  post.value = { ...post.value, author: { ...post.value.author, isFollowing } }
+}
+
+// 삭제 (P-6). 767px 이하는 "내 글 관리" 시트에서, 768px 이상은 화면 안의 버튼에서 확인 창을 연다.
+const managing = ref(false)
 const confirming = ref(false)
 const deleting = ref(false)
 const deleteError = shallowRef(null)
-const confirmRef = ref(null)
+const manageButton = ref(null)
+let opener = null // 확인 창을 닫은 뒤 초점을 돌려놓을 버튼
 
-async function askDelete() {
-  deleteError.value = null
-  confirming.value = true
+async function closeSheet() {
+  managing.value = false
   await nextTick()
-  confirmRef.value?.focus()
+  manageButton.value?.focus()
+}
+function askDelete(from) {
+  deleteError.value = null
+  opener = from ?? manageButton.value
+  managing.value = false
+  confirming.value = true
+}
+async function cancelDelete() {
+  confirming.value = false
+  await nextTick()
+  opener?.focus()
 }
 async function onDelete() {
   if (deleting.value) return
@@ -170,7 +214,7 @@ async function onDelete() {
     await router.replace(listTo.value)
   } catch (err) {
     deleteError.value = err
-    confirming.value = false
+    await cancelDelete()
   } finally {
     deleting.value = false
   }
@@ -179,7 +223,25 @@ async function onDelete() {
 
 <template>
   <section class="post-detail" aria-labelledby="post-title">
-    <p class="board-back"><RouterLink :to="listTo">← 게시판 목록으로</RouterLink></p>
+    <!-- 시안 C2·C3의 위 줄. 768px 이상에서는 "← 게시판 목록으로" 링크만 보인다. -->
+    <div class="post-topbar">
+      <p class="board-back">
+        <RouterLink :to="listTo">
+          <span class="only-wide">← 게시판 목록으로</span><span class="only-narrow">← 뒤로</span>
+        </RouterLink>
+      </p>
+      <p class="post-topbar__title only-narrow">게시글 보기</p>
+      <button
+        v-if="status === 'success' && post?.isMine"
+        ref="manageButton"
+        type="button"
+        class="button post-topbar__action only-narrow"
+        aria-haspopup="dialog"
+        @click="managing = true"
+      >
+        내 글 관리
+      </button>
+    </div>
     <p v-if="flash" class="notice" role="status">{{ flash }}</p>
 
     <EmptyState
@@ -213,6 +275,15 @@ async function onDelete() {
             <h1 id="post-title" class="page-title">{{ p.title }}</h1>
 
             <div class="post-article__who">
+              <img
+                v-if="p.author.profileImageUrl && !p.author.withdrawn"
+                class="avatar avatar--small"
+                :src="p.author.profileImageUrl"
+                alt=""
+              />
+              <span v-else class="avatar avatar--small avatar--empty" aria-hidden="true">{{
+                p.author.withdrawn ? '' : [...p.author.nickname][0]
+              }}</span>
               <div class="post-article__byline">
                 <span v-if="p.author.withdrawn || !p.author.memberId" class="post-article__author">탈퇴한 회원</span>
                 <RouterLink
@@ -222,11 +293,27 @@ async function onDelete() {
                 >
                   {{ p.author.nickname }}
                 </RouterLink>
-                <span class="post-article__date">{{ formatPostDateTime(p.createdAt) }}</span>
+                <span class="post-article__date">{{ formatPostDateTime(p.createdAt) }}<span class="only-narrow"> · 조회 {{ p.viewCount }}</span></span>
                 <span v-if="p.edited" class="post-article__date">수정됨 {{ formatPostDateTime(p.updatedAt) }}</span>
               </div>
-              <!-- 시안 C2·C3: 내 글이면 수정·삭제를 글쓴이 줄 옆에 둔다 (모바일 시안의 아래 시트 대신 화면 안에 그대로 보인다). -->
-              <div v-if="p.isMine || p.canDelete" class="post-actions" role="group" aria-label="내 글 관리">
+              <FollowButton
+                v-if="profileApi && canFollow(p)"
+                :key="`${p.postId}-${p.author.memberId}`"
+                class="post-article__follow"
+                :api="profileApi"
+                :member-id="p.author.memberId"
+                :nickname="p.author.nickname"
+                :following="p.author.isFollowing"
+                @changed="onFollowChanged"
+              />
+              <!-- 768px 이상의 수정·삭제. 767px 이하의 내 글은 위 줄의 "내 글 관리" 시트를 쓴다(남의 글을 지울 수 있는 경우는 여기 남는다). -->
+              <div
+                v-if="p.isMine || p.canDelete"
+                class="post-actions"
+                :class="{ 'post-actions--mine': p.isMine }"
+                role="group"
+                :aria-label="p.isMine ? '내 글 관리' : '글 관리'"
+              >
                 <RouterLink
                   v-if="p.isMine"
                   class="button button--secondary"
@@ -235,51 +322,28 @@ async function onDelete() {
                   수정하기
                 </RouterLink>
                 <button
-                  v-if="p.canDelete && !confirming"
+                  v-if="p.canDelete"
                   type="button"
                   class="button button--danger"
-                  @click="askDelete"
+                  aria-haspopup="dialog"
+                  @click="askDelete($event.currentTarget)"
                 >
                   삭제하기
                 </button>
               </div>
             </div>
-            <p class="post-card__stats">조회 {{ p.viewCount }} · 좋아요 {{ p.likeCount }} · 댓글 {{ p.commentCount }}</p>
+            <p class="post-card__stats post-article__stats">
+              조회 {{ p.viewCount }}<span class="post-article__counts"> · 좋아요 {{ p.likeCount }} · 댓글 {{ p.commentCount }}</span>
+            </p>
           </div>
 
-          <div
-            v-if="confirming"
-            ref="confirmRef"
-            class="post-confirm"
-            role="alertdialog"
-            aria-labelledby="delete-confirm-text"
-            tabindex="-1"
-          >
-            <div id="delete-confirm-text">
-              <p class="post-confirm__title">이 글을 삭제할까요?</p>
-              <p class="post-confirm__message">삭제한 글은 되돌릴 수 없습니다.</p>
-            </div>
-            <div class="post-confirm__buttons">
-              <button type="button" class="button button--secondary" :disabled="deleting" @click="confirming = false">
-                취소
-              </button>
-              <button type="button" class="button button--danger-solid" :disabled="deleting" @click="onDelete">
-                {{ deleting ? '삭제 중…' : '삭제하기' }}
-              </button>
-            </div>
-          </div>
           <div v-if="deleteError" class="post-action-error">
             <ApiErrorState :error="deleteError" :retryable="false" />
           </div>
 
           <div class="post-content">{{ p.content }}</div>
 
-          <ul v-if="p.images.length" class="post-gallery" aria-label="첨부 이미지">
-            <li v-for="(img, i) in p.images" :key="img.imageId">
-              <img v-if="img.url" :src="img.url" :alt="`첨부 이미지 ${i + 1}`" loading="lazy" />
-              <span v-else class="muted">이미지를 표시할 수 없습니다</span>
-            </li>
-          </ul>
+          <PostPhotoViewer v-if="p.images.length" :key="p.postId" :images="p.images" />
 
           <div class="post-reactions">
             <button
@@ -339,6 +403,22 @@ async function onDelete() {
         </nav>
       </template>
     </AsyncContent>
+
+    <PostManageSheet
+      v-if="managing && post"
+      :edit-to="post.isMine ? { name: 'post-edit', params: { postId: post.postId }, query: listQuery } : null"
+      :can-delete="post.canDelete"
+      @delete="askDelete()"
+      @close="closeSheet"
+    />
+    <ConfirmDialog
+      v-if="confirming"
+      title="이 게시글을 삭제할까요?"
+      message="삭제하면 게시판에서 사라지며 다시 되돌릴 수 없어요."
+      :busy="deleting"
+      @cancel="cancelDelete"
+      @confirm="onDelete"
+    />
 
     <p v-if="status === 'error'" class="board-back">
       <RouterLink :to="listTo" class="button button--secondary">게시판 목록으로</RouterLink>

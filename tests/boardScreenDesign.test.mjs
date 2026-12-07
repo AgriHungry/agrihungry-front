@@ -34,11 +34,13 @@ describe('게시판 글 카드', () => {
   })
 })
 
-describe('삭제 확인은 화면 안 확인 UI를 그대로 쓴다', () => {
+describe('삭제 확인은 가운데 확인 창을 쓴다 (SCRUM-100, 시안 C5)', () => {
   it('window.confirm 없이 alertdialog를 쓰고, 취소가 삭제하기보다 앞에 있다', () => {
-    assert.doesNotMatch(detail, /window\.confirm|\bconfirm\(/)
-    assert.match(detail, /role="alertdialog"/)
-    assert.ok(detail.indexOf('confirming = false') < detail.indexOf('@click="onDelete"'))
+    const dialog = read('src/components/common/ConfirmDialog.vue')
+    assert.doesNotMatch(detail + dialog, /window\.confirm/)
+    assert.match(detail, /<ConfirmDialog\s+v-if="confirming"[\s\S]*?@cancel="cancelDelete"\s+@confirm="onDelete"/)
+    assert.match(dialog, /role="alertdialog"/)
+    assert.ok(dialog.indexOf('@click="cancel"') < dialog.indexOf('@click="confirm"'))
   })
 })
 

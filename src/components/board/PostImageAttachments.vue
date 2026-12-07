@@ -16,6 +16,7 @@ const props = defineProps({
 
 const items = computed(() => props.manager.state.items)
 const remaining = computed(() => props.manager.remaining())
+const used = computed(() => POST_IMAGE_MAX - remaining.value) // 실패한 항목은 장수에 넣지 않는다
 
 const STATUS_LABEL = {
   uploading: '올리는 중…',
@@ -33,18 +34,20 @@ function onPick(event) {
 
 <template>
   <div class="field post-images">
-    <label for="post-images-input">이미지 (선택, 최대 {{ POST_IMAGE_MAX }}장)</label>
+    <p id="post-images-title" class="post-images__title">사진 올리기 ({{ used }} / {{ POST_IMAGE_MAX }}장)</p>
+    <!-- 파일 입력은 화면에서만 숨기고(키보드 초점 유지) "+ 사진 추가" 라벨이 버튼 모양을 맡는다. -->
     <input
       id="post-images-input"
-      class="input"
+      class="visually-hidden post-images__input"
       type="file"
       multiple
       :accept="IMAGE_ACCEPT_ATTR"
       :disabled="disabled || remaining === 0"
       :aria-invalid="error ? 'true' : undefined"
-      aria-describedby="post-images-hint post-images-msg"
+      aria-describedby="post-images-title post-images-hint post-images-msg"
       @change="onPick"
     />
+    <label for="post-images-input" class="button button--secondary post-images__add">+ 사진 추가</label>
     <p id="post-images-hint" class="field-hint">
       JPEG·PNG·WebP, 한 장 20MB(20,000,000바이트) 이하. 형식은 서버가 최종 확인합니다.
       올린 이미지는 글을 저장할 때까지 24시간 보관됩니다. 남은 자리 {{ remaining }}장.
@@ -89,10 +92,10 @@ function onPick(event) {
                 type="button"
                 class="button button--secondary"
                 :disabled="disabled"
-                :aria-label="`${index + 1}번째 이미지 빼기`"
+                :aria-label="`${index + 1}번째 사진 지우기`"
                 @click="manager.remove(item.key)"
               >
-                {{ item.status === 'uploading' ? '업로드 취소' : '빼기' }}
+                {{ item.status === 'uploading' ? '업로드 취소' : '지우기' }}
               </button>
             </template>
             <button
@@ -112,6 +115,23 @@ function onPick(event) {
 </template>
 
 <style scoped>
+.post-images__title {
+  margin: 0;
+  font-weight: 800;
+}
+.post-images__add {
+  justify-self: start;
+  align-self: flex-start;
+  border-style: dashed;
+}
+.post-images__input:focus-visible + .post-images__add {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.post-images__input:disabled + .post-images__add {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 .post-images__list {
   list-style: none;
   padding: 0;
