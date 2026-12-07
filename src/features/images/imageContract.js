@@ -147,7 +147,7 @@ const idPath = (imageId) => {
 }
 
 /**
- * 게시글 이미지 API (P-3·P-9·미리보기). client는 앱과 같은 createHttpClient(+ 인증 래퍼) 결과.
+ * 게시글 이미지 API (P-3·P-9·미리보기). client는 앱과 같은 createHttpClient(+ 인증 interceptor) 결과.
  *
  * 미리보기는 응답 url(설정한 API origin의 절대 주소)을 직접 부르지 않고 imageId로 같은 클라이언트 경로를 만든다.
  * Bearer를 붙이는 대상이 VITE_API_BASE_URL로 고정되고, 만료 시 공통 재발급·1회 재전송도 그대로 적용된다.

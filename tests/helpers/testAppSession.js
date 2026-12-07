@@ -49,6 +49,6 @@ export function listenerCount() {
 }
 
 /** apiClient(src/api/client.js)가 가져가지만 SSR 렌더링에서는 호출되지 않는다 */
-export function authFetch() {
-  return Promise.reject(new Error('testAppSession: 렌더링 테스트에서는 API를 호출하지 않는다'))
+export function authInterceptors(instance) {
+  instance.interceptors.request.use(() => Promise.reject(new Error('testAppSession: 렌더링 테스트에서는 API를 호출하지 않는다')))
 }

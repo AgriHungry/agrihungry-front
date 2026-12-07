@@ -1,7 +1,7 @@
 # SCRUM-90 (1/2) 라우터 인증 가드
 
 로그인이 필요한 라우트(`meta.requiresAuth: true`)는 비로그인으로 들어가면 `/login?redirect=원래주소`로 가고, 로그인하면 원래 주소(쿼리·해시 포함)로 돌아옵니다.
-Pinia·Axios는 이 작업에 없습니다(2/2에서 Pinia, Axios는 도입하지 않고 fetch 래퍼를 유지: README "HTTP 클라이언트" 절). 세션 모듈(`src/auth/session.js`)은 읽기만 합니다.
+Pinia·Axios는 이 작업에 없습니다(Pinia는 2/2, Axios는 SCRUM-95: README "HTTP 클라이언트: Axios" 절). 세션 모듈(`src/auth/session.js`)은 읽기만 합니다.
 
 - 판단: `src/auth/routeGuard.js`(`decideRouteAccess` 순수 함수, `safeRedirectTarget`, `installAuthGuard`). 라우터 연결은 `src/router/index.js` 한 줄.
 - 보호한 라우트: 글쓰기, 글 수정, 프로필, 비밀번호 변경, 회원 탈퇴, 알림. 로그인·가입은 `meta.guestOnly`(로그인 상태면 redirect 또는 홈).

@@ -1,9 +1,10 @@
 // SCRUM-31: 게시글 개발 mock(P-1·P-2·P-4·P-5·P-6)이 BE PostController·PostResponses 계약과 맞는지 확인한다.
-// 실제 앱 클라이언트 구성(createHttpClient + createPostApi, 인증은 createAuthFetch)으로 호출한다. 실제 BE 연동 검증이 아니다.
+// 실제 앱 클라이언트 구성(createHttpClient + createPostApi, 인증은 createAuthInterceptors)으로 호출한다. 실제 BE 연동 검증이 아니다.
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { createHttpClient } from '../src/api/httpClient.js'
-import { createAuthFetch } from '../src/auth/authFetch.js'
+import { mockEnv } from '../src/mocks/mockTransport.js'
+import { createAuthInterceptors } from '../src/auth/authInterceptors.js'
 import { createPostApi } from '../src/features/posts/postApi.js'
 import { parseListQuery } from '../src/features/posts/postContract.js'
 import { MOCK_POST_ITEMS, MOCK_POST_MEMBERS, createPostMockServer } from '../src/mocks/post/postMockServer.js'
@@ -32,7 +33,7 @@ function setup() {
   const server = createPostMockServer({ authenticate, now: () => NOW })
   const as = (token) =>
     createPostApi(
-      createHttpClient({ fetch: server.fetch, headers: token ? { Authorization: `Bearer ${token}` } : undefined }),
+      createHttpClient({ env: mockEnv(server.fetch), headers: token ? { Authorization: `Bearer ${token}` } : undefined }),
     )
   return { server, guest: as(null), as }
 }
@@ -269,14 +270,14 @@ describe('P-6 삭제', () => {
 describe('mock 구성', () => {
   it('게시글 mock 품목은 가격 mock I-1(region 생략) 합집합과 같다', async () => {
     const prices = createPriceMockServer({})
-    const items = await createPostApi(createHttpClient({ fetch: prices.fetch })).getItems()
+    const items = await createPostApi(createHttpClient({ env: mockEnv(prices.fetch) })).getItems()
     assert.deepEqual(
       items.map((i) => [i.itemId, i.name]),
       Object.entries(MOCK_POST_ITEMS).map(([id, name]) => [Number(id), name]),
     )
   })
 
-  it('앱 인증 래퍼와 함께: AUTH_TOKEN_EXPIRED면 재발급 후 한 번만 다시 보내 작성된다', async () => {
+  it('앱 인증 interceptor와 함께: AUTH_TOKEN_EXPIRED면 재발급 후 한 번만 다시 보내 작성된다', async () => {
     const server = createPostMockServer({
       now: () => NOW,
       authenticate: async (h) => (h === 'Bearer fresh' ? TOKENS['Bearer owner'] : TOKENS['Bearer expired']),
@@ -292,7 +293,7 @@ describe('mock 구성', () => {
       },
       handleUnauthorized: () => {},
     }
-    const api = createPostApi(createHttpClient({ fetch: createAuthFetch({ session, fetch: server.fetch }) }))
+    const api = createPostApi(createHttpClient({ env: mockEnv(server.fetch), interceptors: createAuthInterceptors({ session }) }))
     const created = await api.create({ category: 'FREE', title: 't', content: 'c' })
     assert.equal(refreshes, 1)
     assert.equal(created.isMine, true)

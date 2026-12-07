@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { after, afterEach, before, beforeEach, describe, it } from 'node:test'
 import { ApiError } from '../src/api/ApiError.js'
 import { createHttpClient } from '../src/api/httpClient.js'
+import { mockEnv } from '../src/mocks/mockTransport.js'
 import { MOCK_ACCOUNT, MOCK_RESET_CODE } from '../mock-server/authMock.js'
 import {
   DEFAULT_CODE_TTL_SECONDS,
@@ -956,11 +957,11 @@ describe('흐름 (실제 인증 mock, HTTP)', () => {
     server.requests = requests
     const client = createHttpClient({
       baseUrl: `${server.origin}/api/v1`,
-      fetch: async (url, init) => {
+      env: mockEnv(async (url, init) => {
         const response = await fetch(url, init)
         requests.push({ url: String(url), credentials: init?.credentials, setCookie: response.headers.get('set-cookie'), status: response.status })
         return response
-      },
+      }),
     })
     api = createPasswordResetApi(client)
   })

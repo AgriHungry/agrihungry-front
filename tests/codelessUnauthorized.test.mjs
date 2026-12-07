@@ -3,7 +3,8 @@ import { afterEach, describe, it } from 'node:test'
 import { ApiError } from '../src/api/ApiError.js'
 import { describeApiError } from '../src/api/errorPresentation.js'
 import { createHttpClient } from '../src/api/httpClient.js'
-import { createAuthFetch } from '../src/auth/authFetch.js'
+import { mockEnv } from '../src/mocks/mockTransport.js'
+import { createAuthInterceptors } from '../src/auth/authInterceptors.js'
 import { classifyRefreshFailure, createAuthSession, REFRESH_BARRIER_KEY } from '../src/auth/session.js'
 import {
   createChannelHub,
@@ -66,13 +67,13 @@ function createBrowserEnv(backend) {
   const sessions = []
   function openTab({ channel = true } = {}) {
     const session = createAuthSession({
-      authClient: createHttpClient({ fetch: backend.fetch }),
+      authClient: createHttpClient({ env: mockEnv(backend.fetch) }),
       locks,
       channel: channel ? hub.create() : null,
       storage,
     })
     sessions.push(session)
-    const api = createHttpClient({ fetch: createAuthFetch({ session, fetch: backend.fetch }) })
+    const api = createHttpClient({ env: mockEnv(backend.fetch), interceptors: createAuthInterceptors({ session }) })
     return { session, api }
   }
   const barrierState = () => {
@@ -86,13 +87,13 @@ function createBrowserEnv(backend) {
 
 async function loggedInSession(backend, storage = createMemoryStorage()) {
   const session = createAuthSession({
-    authClient: createHttpClient({ fetch: backend.fetch }),
+    authClient: createHttpClient({ env: mockEnv(backend.fetch) }),
     locks: createLockManager(),
     channel: null,
     storage,
   })
   await session.login({ email: 'a@b.c', password: 'x' })
-  const api = createHttpClient({ fetch: createAuthFetch({ session, fetch: backend.fetch }) })
+  const api = createHttpClient({ env: mockEnv(backend.fetch), interceptors: createAuthInterceptors({ session }) })
   return { session, api, storage }
 }
 

@@ -1,10 +1,11 @@
 // SCRUM-35: 이미지 업로드 수명주기 (P-3·P-9·미리보기·P-4/P-5 imageIds, M-3·M-4).
-// 앱과 같은 구성(createHttpClient + createAuthFetch / createPostApi)을 게시글·프로필 개발 mock 또는 BE 응답을 흉내 낸 가짜 fetch에 연결한다.
+// 앱과 같은 구성(createHttpClient + createAuthInterceptors / createPostApi)을 게시글·프로필 개발 mock 또는 BE 응답을 흉내 낸 가짜 fetch에 연결한다.
 // 실제 BE·R2 호출은 아니다. BE 규칙 근거는 agrihungry-back-spring scrum-32 PostImageController·PostImageService·ImageUploadValidator.
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { createHttpClient } from '../src/api/httpClient.js'
-import { createAuthFetch } from '../src/auth/authFetch.js'
+import { mockEnv } from '../src/mocks/mockTransport.js'
+import { createAuthInterceptors } from '../src/auth/authInterceptors.js'
 import { createAttachmentManager } from '../src/features/images/attachmentManager.js'
 import {
   IMAGE_MAX_BYTES,
@@ -39,7 +40,7 @@ function setup({ token = 'owner' } = {}) {
     calls.push({ method: init.method, url: String(input), headers: new Headers(init.headers), body: init.body })
     return server.fetch(input, init)
   }
-  const as = (t) => createPostApi(createHttpClient({ fetch: recorded, headers: t ? { Authorization: `Bearer ${t}` } : undefined }))
+  const as = (t) => createPostApi(createHttpClient({ env: mockEnv(recorded), headers: t ? { Authorization: `Bearer ${t}` } : undefined }))
   const urls = { created: [], revoked: [] }
   let n = 0
   const manager = (api = as(token).images, options = {}) =>
@@ -61,13 +62,13 @@ describe('공통 클라이언트 multipart·blob', () => {
     const seen = []
     const client = createHttpClient({
       baseUrl: '/api/v1',
-      fetch: async (url, init) => {
+      env: mockEnv(async (url, init) => {
         seen.push(init)
         return new Response(JSON.stringify({ imageId: 1, url: 'https://api.test/api/v1/post-images/1/preview', expiresAt: '2026-12-03T10:00:00+09:00' }), {
           status: 201,
           headers: { 'Content-Type': 'application/json' },
         })
-      },
+      }),
     })
     await createPostApi(client).images.upload(file(PNG, 'a.png'))
     assert.equal(seen[0].method, 'POST')
@@ -82,7 +83,7 @@ describe('공통 클라이언트 multipart·blob', () => {
   it("responseType 'blob': 2xx는 Blob, 실패는 problem+json ApiError 그대로, Accept는 이미지 형식", async () => {
     let accept = null
     const client = createHttpClient({
-      fetch: async (url, init) => {
+      env: mockEnv(async (url, init) => {
         accept = init.headers.get('Accept')
         return url.endsWith('/1/preview')
           ? new Response(new Uint8Array(PNG), { status: 200, headers: { 'Content-Type': 'image/png' } })
@@ -90,7 +91,7 @@ describe('공통 클라이언트 multipart·blob', () => {
               status: 404,
               headers: { 'Content-Type': 'application/problem+json' },
             })
-      },
+      }),
     })
     const api = createPostApi(client).images
     const blob = await api.preview(1)
@@ -108,7 +109,7 @@ describe('공통 클라이언트 multipart·blob', () => {
       upper: () => new Response(new Uint8Array(WEBP), { status: 200, headers: { 'Content-Type': 'IMAGE/WebP; q=1' } }),
     }
     let next = 'html'
-    const api = createPostApi(createHttpClient({ fetch: async () => responses[next]() })).images
+    const api = createPostApi(createHttpClient({ env: mockEnv(async () => responses[next]()) })).images
     for (const kind of ['html', 'empty', 'untyped']) {
       next = kind
       await assert.rejects(api.preview(1), (e) => e.name === 'ApiError' && e.kind === 'parse', kind)
@@ -117,7 +118,7 @@ describe('공통 클라이언트 multipart·blob', () => {
     assert.equal((await api.preview(1)).size, WEBP.length)
   })
 
-  it('미리보기도 인증 래퍼를 거친다: Bearer 부착, 만료 시 재발급 뒤 1회 재전송 (응답 url이 아니라 기본 경로 + imageId)', async () => {
+  it('미리보기도 인증 interceptor를 거친다: Bearer 부착, 만료 시 재발급 뒤 1회 재전송 (응답 url이 아니라 기본 경로 + imageId)', async () => {
     let token = 'old'
     const seen = []
     const session = {
@@ -139,7 +140,7 @@ describe('공통 클라이언트 multipart·blob', () => {
       }
       return new Response(new Uint8Array(JPEG), { status: 200, headers: { 'Content-Type': 'image/jpeg' } })
     }
-    const client = createHttpClient({ baseUrl: '/api/v1', fetch: createAuthFetch({ session, fetch }) })
+    const client = createHttpClient({ baseUrl: '/api/v1', env: mockEnv(fetch), interceptors: createAuthInterceptors({ session }) })
     const blob = await createPostApi(client).images.preview(42)
     assert.equal(blob.type, 'image/jpeg')
     assert.deepEqual(seen, [
@@ -422,10 +423,10 @@ describe('프로필 이미지 M-3·M-4 (mock)', () => {
     const api = createProfileImageApi(
       createHttpClient({
         headers: { Authorization: 'Bearer owner' },
-        fetch: (url, init) => {
+        env: mockEnv((url, init) => {
           seen.push(init)
           return server.fetch(url, init)
-        },
+        }),
       }),
     )
     return { server, api, revoked, seen }
@@ -465,7 +466,7 @@ describe('프로필 이미지 M-3·M-4 (mock)', () => {
 
   it('실제 BE 모양: M-3 응답에 profileImageUrl이 없으면 parse 오류', async () => {
     const api = createProfileImageApi(
-      createHttpClient({ fetch: async () => new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } }) }),
+      createHttpClient({ env: mockEnv(async () => new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } })) }),
     )
     await assert.rejects(api.replace(file(PNG, 'me.png')), (e) => e.kind === 'parse')
   })

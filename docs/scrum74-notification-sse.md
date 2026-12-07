@@ -27,11 +27,11 @@ FE에서 구현할 수 없거나 서로 어긋나는 부분은 발견하지 못�
 ## 2. 구현한 동작
 
 파일: `src/features/notifications/notificationStream.js`(해석기·연결 관리), `notificationStore.js`, `appNotifications.js`, `src/config/env.js`.
-새 런타임 의존성은 없다.
+SCRUM-74 당시 새 런타임 의존성은 없었고, SCRUM-95에서 전송을 Axios로 옮겼다.
 
 | 항목 | 동작 |
 | --- | --- |
-| 전송 방식 | `fetch` + `ReadableStream`. 앱의 인증 fetch(`authFetch`)를 그대로 써서 토큰은 헤더로만 가고 URL에 넣지 않는다 |
+| 전송 방식 | Axios `responseType: 'stream'`(fetch 어댑터) + `ReadableStream`. 앱 클라이언트(`apiClient`)의 인증 인터셉터를 그대로 써서 토큰은 헤더로만 가고 URL에 넣지 않는다 |
 | 연결 조건 | 로그인 상태(`authenticated`이고 로그인 진행 중이 아님)에서만. 앱 화면과 무관하게 탭마다 하나 |
 | "연결됨" 판정 | 200 `text/event-stream`에서 **첫 신호를 받은 때**. BE가 연결 직후 신호를 보내므로 정상이면 바로 성립하고, 헤더만 통과하고 본문이 버퍼링되면 폴링이 계속된다 |
 | 폴링 전환 | 연결됨 → `setUnreadPolling(false)`. 끊김 → `setUnreadPolling(true)`(끊긴 때부터 60초 뒤 첫 N-2). 재연결 시도가 반복돼도 폴링 예약은 밀리지 않는다 |
@@ -40,7 +40,7 @@ FE에서 구현할 수 없거나 서로 어긋나는 부분은 발견하지 못�
 | 연결 중 N-2 실패 | 신호가 다시 오지 않을 수 있어 성공할 때까지만 폴링 주기(60초)로 다시 조회 |
 | 끊김 감지 | 스트림 종료, 본문 오류, 45초 동안 바이트 없음(응답 헤더 대기 포함) |
 | 백오프 | `d = min(30초, 1초 × 2^n)`, 대기 시간은 `[d/2, d]`(지터). 10초 이상 유지된 연결 뒤에는 처음부터. 429는 `Retry-After`(최대 5분)보다 일찍 보내지 않음 |
-| 401 `AUTH_TOKEN_EXPIRED` | 기존 `authFetch` 경로: 공통 재발급 1회 → 새 토큰으로 1회 재전송 |
+| 401 `AUTH_TOKEN_EXPIRED` | 인증 인터셉터(`authInterceptors.js`): 공통 재발급 1회 → 새 토큰으로 1회 재전송 |
 | 재발급 실패 | 401 계열이면 세션 계층이 세션을 끝내고 스트림을 정리한다. 503이면 세션을 유지하고 백오프로 다시 시도 |
 | 그 밖의 401·403 | 재연결을 멈추고 폴링만 한다(재발급 뒤에도 401, code 없는 401 포함). access token이 새로 바뀌면(재발급·비밀번호 변경) 한 번 다시 시작 |
 | 그 밖의 실패 | 503·5xx·네트워크·404·SSE가 아닌 200은 백오프(상한 30초)로 계속 시도 |
@@ -65,7 +65,7 @@ FE에서 구현할 수 없거나 서로 어긋나는 부분은 발견하지 못�
 | `tests/notificationStream.test.mjs` SSE 해석 | 5 | BE 프레임, heartbeat 무시, 모든 분할 위치의 청크 경계(LF·CRLF·CR), 불완전 블록·과대 줄, 백오프 범위, 요청 형태(URL에 토큰 없음) |
 | 같은 파일, 연결·재연결 | 17 | 첫 신호 전 미연결, UTF-8 바이트 중간 분할, 지수 백오프·상한, 안정 연결 뒤 초기화, 45초 유휴·헤더 대기, 503·502·404·HTML 200·429, 401·403 중단, `stop()` 정리·늦은 응답 |
 | 같은 파일, 알림 상태 | 14 | 로그인 상태에서만 연결, 신호→N-2·N-1, 연결 중 폴링 끔/끊김 중 켬/재연결 후 재조회, 연결 중 N-2 실패, 로그아웃·계정 교체·dispose 정리(열린 연결·대기 타이머), 토큰 변경 시에만 재시작 |
-| 같은 파일, 실제 `session.js`·`authFetch` | 6 | 만료 401→재발급 1회→재시도, 재발급 401 중단, 재발급 503 재시도, `AUTH_UNAUTHORIZED` 재발급 없음, 재발급 뒤 401 반복 없음, 로그아웃 정리 (서버·Web Locks·저장소는 대역) |
+| 같은 파일, 실제 `session.js`·`authInterceptors` | 6 | 만료 401→재발급 1회→재시도, 재발급 401 중단, 재발급 503 재시도, `AUTH_UNAUTHORIZED` 재발급 없음, 재발급 뒤 401 반복 없음, 로그아웃 정리 (서버·Web Locks·저장소는 대역) |
 | `tests/notificationStreamWiring.test.mjs` | 3 | 앱 연결 설정: 기본 연결 / `VITE_NOTIFICATION_STREAM=off` / mock 모드 |
 
 | 명령 | 결과 |

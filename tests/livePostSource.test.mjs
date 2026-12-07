@@ -1,9 +1,10 @@
 // SCRUM-31: 실제 BE 모드(livePostSource)가 BE PostController·PostResponses 계약대로 요청하고 응답을 검사하는지 확인한다.
-// 앱과 같은 구성(createHttpClient + createAuthFetch)에 BE 응답 모양을 흉내 낸 가짜 fetch를 연결한다. 실제 BE 호출은 아니다.
+// 앱과 같은 구성(createHttpClient + createAuthInterceptors)에 BE 응답 모양을 흉내 낸 가짜 fetch를 연결한다. 실제 BE 호출은 아니다.
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { createHttpClient } from '../src/api/httpClient.js'
-import { createAuthFetch } from '../src/auth/authFetch.js'
+import { mockEnv } from '../src/mocks/mockTransport.js'
+import { createAuthInterceptors } from '../src/auth/authInterceptors.js'
 import { createLivePostSource } from '../src/features/posts/livePostSource.js'
 import { buildCreateBody, buildPatchBody, parseListQuery } from '../src/features/posts/postContract.js'
 
@@ -66,7 +67,7 @@ function setup(handler, { token = null } = {}) {
     return handler(request)
   }
   const session = { getAccessToken: () => token, refresh: async () => ({ ok: false }), handleUnauthorized: () => {} }
-  const client = createHttpClient({ baseUrl: '/api/v1', fetch: createAuthFetch({ session, fetch: fakeFetch }) })
+  const client = createHttpClient({ baseUrl: '/api/v1', env: mockEnv(fakeFetch), interceptors: createAuthInterceptors({ session }) })
   return { source: createLivePostSource({ client }), requests }
 }
 const page = (content, extra = {}) => ({ content, page: 1, size: 20, totalElements: content.length, totalPages: 1, ...extra })

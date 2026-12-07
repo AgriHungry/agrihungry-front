@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { apiClient } from '@/api/client'
 import { describeApiError } from '@/api/errorPresentation'
+import { createHttpClient } from '@/api/httpClient'
 import { authSession } from '@/auth/appSession'
 import { useAuthStore } from '@/stores/auth'
 import { env } from '@/config/env'
@@ -11,10 +12,12 @@ import DevNav from './DevNav.vue'
 /**
  * 개발 전용: 인증 세션 mock 확인 (SCRUM-23).
  * - 응답은 Vite 개발 서버의 인증 mock 미들웨어(mock-server/authMock.js)가 만든다. 실제 백엔드가 아니다.
- * - 보호 요청은 운영과 같은 apiClient(인증 fetch 래퍼)를 사용한다.
+ * - 보호 요청은 운영과 같은 apiClient(Axios + 인증 interceptor)를 사용한다.
  * - 이 화면은 토큰·쿠키 값을 표시하지 않는다. "토큰 보유" 여부만 표시한다.
  */
 const CONTROL = '/__mock-auth'
+/** 개발 인증 mock의 조작 엔드포인트. API 기본 경로가 아니므로 별도 클라이언트다. */
+const controlClient = createHttpClient({ baseUrl: CONTROL })
 const auth = useAuthStore()
 // 개발 확인 화면만 세션 모듈을 직접 본다: 만료 예정 시각은 저장소(Pinia 상태)에 두지 않는 값이다.
 const expiresAt = ref(authSession.getState().expiresAt)
@@ -60,19 +63,14 @@ const CONTROLS = [
 
 async function loadMockState() {
   try {
-    const res = await fetch(`${CONTROL}/state`)
-    mockState.value = res.ok ? await res.json() : null
+    mockState.value = await controlClient.get('/state')
   } catch {
     mockState.value = null
   }
 }
 
 async function control(action) {
-  await fetch(`${CONTROL}/control`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action }),
-  })
+  await controlClient.post('/control', { action }).catch(() => null)
   await loadMockState()
 }
 

@@ -1,16 +1,18 @@
 import { reactive } from 'vue'
 import { createHttpClient } from '@/api/httpClient'
 import { authSession } from '@/auth/appSession'
-import { createAuthFetch, readProblemCode } from '@/auth/authFetch'
+import { createAuthInterceptors } from '@/auth/authInterceptors'
 import { env } from '@/config/env'
 import { createPostApi } from '@/features/posts/postApi'
+import { askMockMember } from '@/mocks/askMockMember'
+import { mockEnv } from '@/mocks/mockTransport'
 import { createPriceMockServer } from '@/mocks/price/priceMockServer'
 import { createPostMockServer } from './postMockServer'
 
 /**
  * 개발 서버 + VITE_USE_MOCK=true 에서만 쓰는 게시판 데이터 소스 (SCRUM-31).
  *
- * - 운영과 같은 createHttpClient + 앱 인증 래퍼(createAuthFetch, 같은 authSession)를 쓰고 전송만 mock으로 바꾼다.
+ * - 운영과 같은 createHttpClient(Axios) + 앱 인증 interceptor(createAuthInterceptors, 같은 authSession)를 쓰고 전송만 mock으로 바꾼다.
  *   로그인 상태면 Authorization이 붙고, AUTH_TOKEN_EXPIRED면 공통 재발급 후 한 번 다시 보낸다(SCRUM-23 동작 그대로).
  * - 게시글 mock은 토큰을 직접 해석하지 않는다. Authorization이 오면 개발 인증 mock(Vite 미들웨어)의 M-1 /members/me에
  *   그대로 물어 memberId·role을 얻는다. 그래서 401·만료·503도 인증 mock 상태를 따른다.
@@ -22,25 +24,8 @@ export function createMockPostSource({ delayMs = 400 } = {}) {
   const basePath = new URL(env.apiBaseUrl, 'http://mock.invalid').pathname.replace(/\/+$/, '')
 
   async function authenticate(authorization, signal) {
-    let response
-    try {
-      response = await fetch(`${env.apiBaseUrl}/members/me`, {
-        headers: { Authorization: authorization, Accept: 'application/json, application/problem+json' },
-        signal,
-      })
-    } catch (error) {
-      if (error?.name === 'AbortError') throw error
-      return { problem: 'AUTH_STATE_UNAVAILABLE' }
-    }
-    if (response.ok) {
-      const me = await response.json().catch(() => null)
-      return me && Number.isSafeInteger(me.memberId)
-        ? { member: { memberId: me.memberId, nickname: me.nickname, role: me.role } }
-        : { problem: 'AUTH_UNAUTHORIZED' }
-    }
-    const code = await readProblemCode(response)
-    if (response.status === 503) return { problem: 'AUTH_STATE_UNAVAILABLE' }
-    return { problem: code === 'AUTH_TOKEN_EXPIRED' ? 'AUTH_TOKEN_EXPIRED' : 'AUTH_UNAUTHORIZED' }
+    const { me, problem } = await askMockMember(authorization, signal)
+    return problem ? { problem } : { member: { memberId: me.memberId, nickname: me.nickname, role: me.role } }
   }
 
   const posts = createPostMockServer({ basePath: env.apiBaseUrl, delayMs, log, authenticate })
@@ -51,7 +36,8 @@ export function createMockPostSource({ delayMs = 400 } = {}) {
   }
   const client = createHttpClient({
     baseUrl: env.apiBaseUrl,
-    fetch: createAuthFetch({ session: authSession, fetch: transport }),
+    env: mockEnv(transport),
+    interceptors: createAuthInterceptors({ session: authSession }),
   })
   return {
     kind: 'mock',

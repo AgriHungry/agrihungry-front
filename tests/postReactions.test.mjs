@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { createHttpClient } from '../src/api/httpClient.js'
+import { mockEnv } from '../src/mocks/mockTransport.js'
 import { createPostApi } from '../src/features/posts/postApi.js'
 import {
   applyMention,
@@ -30,10 +31,10 @@ function setup() {
     createPostApi(
       createHttpClient({
         headers: t ? { Authorization: `Bearer ${t}` } : undefined,
-        fetch: (url, init) => {
+        env: mockEnv((url, init) => {
           calls.push({ url: String(url), method: init.method, body: init.body, contentType: init.headers.get('Content-Type') })
           return server.fetch(url, init)
-        },
+        }),
       }),
     )
   return { server, as, calls }
@@ -66,8 +67,8 @@ describe('좋아요 P-7·P-8', () => {
   it('계약: isLiked가 true가 아니거나 likeCount가 음수면 parse 오류', async () => {
     const api = createPostApi(
       createHttpClient({
-        fetch: async () =>
-          new Response(JSON.stringify({ postId: 1, isLiked: false, likeCount: 1 }), { status: 201, headers: { 'Content-Type': 'application/json' } }),
+        env: mockEnv(async () =>
+          new Response(JSON.stringify({ postId: 1, isLiked: false, likeCount: 1 }), { status: 201, headers: { 'Content-Type': 'application/json' } })),
       }),
     )
     await assert.rejects(api.like(1), (e) => e.kind === 'parse')

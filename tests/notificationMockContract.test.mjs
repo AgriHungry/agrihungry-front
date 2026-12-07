@@ -9,7 +9,7 @@ import { createNotificationMock } from '../mock-server/notificationMock.js'
 import { createBrowser, createChannelHub, createTab, delay, flushChannelDeliveries, settleAuthHarness } from './helpers/authHarness.mjs'
 
 /**
- * SCRUM-50: 개발 알림 mock(N-1~N-4)의 계약 형태 + 실제 session/authFetch/httpClient + 알림 상태를 HTTP로 연결해 확인한다.
+ * SCRUM-50: 개발 알림 mock(N-1~N-4)의 계약 형태 + 실제 session/authInterceptors/httpClient(Axios) + 알림 상태를 HTTP로 연결해 확인한다.
  * BE dev 7da2e6e의 계약을 흉내 낸 mock이며 실제 BE 검증이 아니다.
  */
 let server

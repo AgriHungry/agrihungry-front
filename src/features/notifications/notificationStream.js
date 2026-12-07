@@ -1,15 +1,14 @@
-import { buildUrl } from '../../api/httpClient.js'
-
 /**
  * N-5 알림 변경 신호 스트림 클라이언트 (SCRUM-74). 계약: BE docs/db/notification.md §8, docs/scrum74-notification-sse.md.
  *
- * - BE는 `Authorization: Bearer`만 받으므로 EventSource 대신 fetch + ReadableStream으로 읽는다. 토큰은 URL에 넣지 않는다.
+ * - BE는 `Authorization: Bearer`만 받으므로 EventSource 대신 Axios(responseType 'stream', fetch 어댑터) + ReadableStream으로 읽는다.
+ *   토큰은 URL에 넣지 않는다.
  * - 이벤트는 `notification-change` 하나이고 "다시 조회하라"는 뜻뿐이다. data는 읽지 않는다.
  * - BE는 연결 직후 신호를 한 번 보낸다. 그 첫 신호를 받아야 "연결됨"으로 본다(200 헤더만 오고 본문이 막히는 중간 장비에서는
  *   폴링이 계속된다). 그래서 재연결에 성공할 때마다 신호 처리(재조회)가 한 번 일어난다.
  * - 스트림이 끝나거나, 오류가 나거나, idleTimeoutMs 동안 아무 바이트(heartbeat comment 포함)도 없으면 끊고 지수 백오프 + 지터로
  *   다시 연결한다. 429는 Retry-After보다 일찍 다시 보내지 않는다.
- * - 401·403은 다시 보내지 않고 멈춘다(onHalt). 401 AUTH_TOKEN_EXPIRED의 재발급 1회·재전송은 request(인증 fetch)가 한다.
+ * - 401·403은 다시 보내지 않고 멈춘다(onHalt). 401 AUTH_TOKEN_EXPIRED의 재발급 1회·재전송은 request(인증 interceptor를 단 클라이언트)가 한다.
  *   재발급이 503이면 request가 503으로 실패하므로 백오프로 다시 시도한다.
  */
 
@@ -93,17 +92,16 @@ function discard(response) {
   response?.body?.cancel().catch(() => {})
 }
 
-/** 스트림 요청 하나. fetch에는 인증 래퍼(authFetch)를 넘긴다. */
-export function createStreamRequest({ baseUrl, fetch }) {
-  const url = buildUrl(baseUrl, STREAM_PATH)
-  return (signal) => fetch(url, { method: 'GET', headers: { Accept: 'text/event-stream' }, cache: 'no-store', signal })
+/** 스트림 요청 하나. client에는 인증 interceptor를 단 앱 클라이언트(apiClient)를 넘긴다. */
+export function createStreamRequest({ client }) {
+  return (signal) => client.stream(STREAM_PATH, { headers: { Accept: 'text/event-stream' }, cache: 'no-store', signal })
 }
 
 /**
  * 연결·재연결 관리. 한 번에 연결 하나, 대기 타이머 하나만 둔다.
  *
  * @param {{
- *   request: (signal: AbortSignal) => Promise<Response>,
+ *   request: (signal: AbortSignal) => Promise<{ ok: boolean, status: number, headers: { get(name: string): string | null }, body: ReadableStream | null }>,
  *   onSignal: () => void,
  *   onConnectionChange?: (connected: boolean) => void,
  *   onHalt?: (status: number) => void,
@@ -207,7 +205,7 @@ export function createNotificationStream({
       response = await request(controller.signal)
     } catch (error) {
       if (id !== current) return
-      // 인증 래퍼가 재발급 실패를 401 ApiError로 던진다. 그 밖(네트워크, 재발급 503)은 일시 장애로 본다.
+      // 인증 interceptor가 재발급 실패를 401 ApiError로 던진다. 그 밖(네트워크, 재발급 503)은 일시 장애로 본다.
       if (error?.status === 401 || error?.status === 403) halt(error.status)
       else reconnect()
       return

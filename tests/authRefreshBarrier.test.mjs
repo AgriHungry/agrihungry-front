@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict'
 import { after, afterEach, before, beforeEach, describe, it } from 'node:test'
 import { createHttpClient } from '../src/api/httpClient.js'
+import { mockEnv } from '../src/mocks/mockTransport.js'
 import { createAuthSession, LOGIN_SEQ_KEY, REFRESH_BARRIER_KEY } from '../src/auth/session.js'
 import { MOCK_ACCOUNT } from '../mock-server/authMock.js'
 import { createBrowser, createChannelHub, createLockManager, createMemoryStorage, createTab, delay, settleAuthHarness, startMockServer } from './helpers/authHarness.mjs'
 
 /**
  * 회전 여부 불명확 뒤 origin 전체 차단(refresh barrier)과 Web Locks 요청 거부 회귀 테스트 (Codex 리뷰 후속).
- * 실제 session.js·authFetch.js·httpClient.js + 개발용 인증 mock(HTTP, HttpOnly 쿠키). 실제 백엔드 검증이 아니다.
+ * 실제 session.js·authInterceptors.js·httpClient.js(Axios) + 개발용 인증 mock(HTTP, HttpOnly 쿠키). 실제 백엔드 검증이 아니다.
  */
 let server
 before(async () => {
@@ -320,7 +321,7 @@ describe('회전 여부 불명확 차단 (origin 전체)', () => {
 
   it('기본 구성은 window.localStorage를 쓰고, 접근이 거부되면 자동 재발급을 하지 않는다', async () => {
     const stub = async () => Response.json({ accessToken: 'tok', tokenType: 'Bearer', expiresIn: 1800 })
-    const authClient = createHttpClient({ fetch: stub })
+    const authClient = createHttpClient({ env: mockEnv(stub) })
     const local = createMemoryStorage()
     const hadWindow = 'window' in globalThis
     try {

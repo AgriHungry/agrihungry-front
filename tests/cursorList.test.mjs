@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { effectScope } from 'vue'
 import { createHttpClient } from '../src/api/httpClient.js'
+import { mockEnv } from '../src/mocks/mockTransport.js'
 import { useCursorList } from '../src/composables/useCursorList.js'
 import { createMockApiServer } from '../src/mocks/api/mockApiServer.js'
 
@@ -12,7 +13,7 @@ const LISTS = {
 
 function setup(listName, { counts, delayMs = 0, size = 10, dedupe = true } = {}) {
   const server = createMockApiServer({ counts, delayMs })
-  const client = createHttpClient({ fetch: server.fetch })
+  const client = createHttpClient({ env: mockEnv(server.fetch) })
   const { path, key } = LISTS[listName]
   const scope = effectScope()
   const list = scope.run(() =>
@@ -141,7 +142,7 @@ describe('useCursorList: 목록 간 격리', () => {
 
   it('다른 대상의 커서는 서버에서 INVALID_CURSOR로 거부된다 (mock 계약)', async () => {
     const server = createMockApiServer()
-    const client = createHttpClient({ fetch: server.fetch })
+    const client = createHttpClient({ env: mockEnv(server.fetch) })
     const first = await client.get('/notifications', { query: { size: 5 } })
     const error = await client
       .get('/members/7/followers', { query: { cursor: first.nextCursor } })
@@ -152,7 +153,7 @@ describe('useCursorList: 목록 간 격리', () => {
 
   it('팔로잉(M-10 가안)도 같은 공통 로직을 재사용할 수 있다', async () => {
     const server = createMockApiServer({ counts: { followings: 3 } })
-    const client = createHttpClient({ fetch: server.fetch })
+    const client = createHttpClient({ env: mockEnv(server.fetch) })
     const list = effectScope().run(() =>
       useCursorList(({ cursor, size, signal }) =>
         client.get('/members/7/followings', { query: { cursor, size }, signal }),

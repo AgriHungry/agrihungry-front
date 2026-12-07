@@ -5,6 +5,7 @@ import { createServer } from 'vite'
 import { effectScope } from 'vue'
 import { ApiError } from '../src/api/ApiError.js'
 import { createHttpClient } from '../src/api/httpClient.js'
+import { mockEnv } from '../src/mocks/mockTransport.js'
 import { describePrediction, isPredictionUnavailable } from '../src/features/prices/predictionView.js'
 import { createPriceApi } from '../src/features/prices/priceApi.js'
 import { createPriceContractChecks, priceContractChecks, withPriceContract } from '../src/features/prices/priceContract.js'
@@ -259,7 +260,7 @@ async function settled(ex, timeout = 3000) {
 /** mock 서버 + 실제 계약 검사 + 화면 상태 */
 async function explore(scenario) {
   const server = createPriceMockServer({ scenario, baseDate: BASE_DATE })
-  const api = withPriceContract(createPriceApi(createHttpClient({ fetch: server.fetch })))
+  const api = withPriceContract(createPriceApi(createHttpClient({ env: mockEnv(server.fetch) })))
   const scope = effectScope()
   const ex = scope.run(() => usePriceExplorer(api, { today: TODAY, immediate: false }))
   ex.start()
@@ -346,7 +347,7 @@ describe('mock 시나리오 → 화면 상태', () => {
 
   it('계약을 어긴 예측 응답은 예측만 오류이고 실측은 유지된다', async () => {
     const server = createPriceMockServer({ scenario: 'prediction', baseDate: BASE_DATE })
-    const raw = createPriceApi(createHttpClient({ fetch: server.fetch }))
+    const raw = createPriceApi(createHttpClient({ env: mockEnv(server.fetch) }))
     const api = withPriceContract({
       ...raw,
       getPredictions: async (args) => {

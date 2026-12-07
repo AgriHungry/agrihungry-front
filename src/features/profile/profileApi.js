@@ -10,7 +10,7 @@ import {
 } from './profileContract.js'
 
 /**
- * 프로필·팔로우 API (M-1·M-2·M-7~M-13). client는 createHttpClient() 결과이며 인증은 client의 fetch가 붙인다.
+ * 프로필·팔로우 API (M-1·M-2·M-7~M-13). client는 createHttpClient() 결과이며 인증은 client의 interceptor가 붙인다.
  * 프로필 이미지(M-3·M-4)는 features/images/imageContract.js의 createProfileImageApi.
  */
 export function createProfileApi(client) {

@@ -6,6 +6,7 @@ import { effectScope } from 'vue'
 import { ApiError } from '../src/api/ApiError.js'
 import { describeApiError } from '../src/api/errorPresentation.js'
 import { createHttpClient } from '../src/api/httpClient.js'
+import { mockEnv } from '../src/mocks/mockTransport.js'
 import { useCursorList } from '../src/composables/useCursorList.js'
 import { usePageList } from '../src/composables/usePageList.js'
 import { useProfile } from '../src/composables/useProfile.js'
@@ -27,7 +28,7 @@ function setup() {
   const server = createProfileScreenMockServer({
     authenticate: async (header) => (header === 'Bearer ok' ? { me: ME } : { problem: 'AUTH_UNAUTHORIZED' }),
   })
-  const apiWith = (headers) => createProfileApi(createHttpClient({ fetch: server.fetch, headers }))
+  const apiWith = (headers) => createProfileApi(createHttpClient({ env: mockEnv(server.fetch), headers }))
   return { server, me: apiWith({ Authorization: 'Bearer ok' }), guest: apiWith(), bad: apiWith({ Authorization: 'Bearer x' }) }
 }
 
@@ -42,7 +43,7 @@ function recording(responses) {
       headers: { 'Content-Type': status < 400 ? 'application/json' : 'application/problem+json' },
     })
   }
-  return { calls, api: createProfileApi(createHttpClient({ fetch })) }
+  return { calls, api: createProfileApi(createHttpClient({ env: mockEnv(fetch) })) }
 }
 
 const emptyPage = { content: [], page: 2, size: 20, totalElements: 0, totalPages: 0 }

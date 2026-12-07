@@ -14,9 +14,17 @@ const stubSource = `
 export const calls = []
 const state = { status: 'authenticated', busy: null, expiresAt: 1 }
 export const authSession = { getState: () => state, subscribe: () => () => {} }
-export function authFetch(url) {
-  calls.push(String(url))
-  return new Promise(() => {})
+// 나가는 요청의 URL만 기록하고, 응답이 오지 않는 어댑터로 바꾼다.
+export function authInterceptors(instance) {
+  instance.interceptors.request.use(
+    (config) => {
+      calls.push(String(config.url))
+      config.adapter = () => new Promise(() => {})
+      return config
+    },
+    undefined,
+    { synchronous: true },
+  )
 }
 `
 

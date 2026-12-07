@@ -142,7 +142,7 @@ export function describeResetError(step, error, { failCount = 0, codeExpired = f
 const INPUT_ERROR_KINDS = new Set(['invalid-input', 'code-invalid', 'attempts-exceeded'])
 export const isInputError = (error) => Boolean(error && INPUT_ERROR_KINDS.has(error.kind))
 
-/** 요청 함수. client는 createHttpClient 결과(공개 API라 인증 래퍼 없이 쓴다). 쿠키는 보내지도 받지도 않는다. */
+/** 요청 함수. client는 createHttpClient 결과(공개 API라 인증 interceptor 없이 쓴다). 쿠키는 보내지도 받지도 않는다. */
 export function createPasswordResetApi(client) {
   const init = (signal) => ({ signal, credentials: 'omit' })
   return {
