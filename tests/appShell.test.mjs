@@ -155,7 +155,8 @@ describe('공통 틀: 주요 메뉴와 계정 동작', () => {
       const found = [...header(await renderPath(path)).matchAll(/<a[^>]*class="header-search"[^>]*>.*?<\/a>/gs)]
       assert.equal(found.length, 1)
       assert.ok(!found[0][0].includes('aria-current'))
-      assert.deepEqual(texts(found[0][0]), ['글 검색'])
+      // SCRUM-99: "글 "과 "검색"을 다른 span에 둔다(767px 이하는 "검색"만 보인다). 링크의 글자 전체는 그대로 "글 검색"이다.
+      assert.equal(found[0][0].replace(/<[^>]+>/g, '').trim(), '글 검색')
       return found[0][0].match(/href="([^"]+)"/)[1]
     }
     assert.equal(await search('/prices?region=3211'), '/board#search')

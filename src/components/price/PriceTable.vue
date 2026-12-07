@@ -24,7 +24,11 @@ const rows = computed(() =>
 <template>
   <details class="price-table">
     <summary>
-      일별 가격 표 보기 ({{ points.length }}일<template v-if="predictionRows.length"> · 예측 {{ predictionRows.length }}건</template>)
+      <span>일별 가격 표 ({{ points.length }}일<template v-if="predictionRows.length"> · 예측 {{ predictionRows.length }}건</template>)</span>
+      <!-- 펼침 상태는 summary가 알리므로 단추 모양의 글자는 읽지 않는다. -->
+      <span class="price-table__toggle" aria-hidden="true">
+        <span class="price-table__open">표 펼쳐 보기 ▼</span><span class="price-table__close">표 접기 ▲</span>
+      </span>
     </summary>
     <div class="price-table__scroll" role="region" tabindex="0" :aria-label="caption">
       <table class="table">

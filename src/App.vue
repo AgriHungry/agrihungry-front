@@ -106,7 +106,8 @@ router.afterEach(async (to, from, failure) => {
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
               <path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
             </svg>
-            <span class="header-search__text">글 검색</span>
+            <!-- 767px 이하의 보이는 글자는 "검색"이고, 읽히는 이름은 어느 폭에서나 "글 검색"이다. -->
+            <span class="header-search__text"><span class="header-search__prefix">글 </span>검색</span>
           </a>
         </RouterLink>
         <nav class="account-nav" aria-label="계정">
