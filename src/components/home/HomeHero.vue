@@ -4,6 +4,7 @@ import { RouterLink } from 'vue-router'
 /**
  * 홈 히어로(시안 v2 B1, SCRUM-98): 출처 표시·h1·보조 문장·일러스트·바로가기 2개.
  * 바탕 그라데이션은 CSS가 화면 폭 전체와 헤더 뒤까지 그린다(base.css .home-hero::before). 일러스트는 장식이다.
+ * 767px 이하에서는 일러스트를 CSS로 숨긴다.
  * 출처 표시는 실제 계약(KAMIS 소매가)의 데이터를 보여 줄 때만 보인다(showSource). 숨길 때도 자리는 남긴다.
  */
 defineProps({
