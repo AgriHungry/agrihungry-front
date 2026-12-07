@@ -208,7 +208,7 @@ async function mount(name, { url = '/profile', props, api = {}, narrow = true } 
   const host = element('root')
   const body = element('body')
   globalThis.document = { activeElement: body, body, documentElement: { style: { overflow: '' } } }
-  globalThis.window = { scrollTo() {} }
+  globalThis.window = Object.assign(new EventTarget(), { scrollTo() {} })
   globalThis.matchMedia = (query) => ({ matches: query === '(max-width: 767px)' && narrow, addEventListener() {}, removeEventListener() {} })
   const updates = []
   globalThis.__profile = {
@@ -426,6 +426,13 @@ describe('내 프로필 (D1)', () => {
   })
 })
 
+/** 새로고침·탭 닫기를 흉내 낸다. 반환: 브라우저의 기본 나가기 확인이 뜨는지(기본 동작을 막았는지) */
+function unloadAsks() {
+  const event = new Event('beforeunload', { cancelable: true })
+  globalThis.window.dispatchEvent(event)
+  return event.defaultPrevented
+}
+
 describe('프로필 수정의 이탈 확인 (D4)', () => {
   it('바뀐 것이 없으면 묻지 않고 나간다', async () => {
     const view = await myProfile()
@@ -469,6 +476,29 @@ describe('프로필 수정의 이탈 확인 (D4)', () => {
     await view.go('/login')
     assert.equal(view.dialog(), null)
     assert.equal(view.path(), '/login')
+  })
+
+  it('새로고침·탭 닫기(SCRUM-105): 바뀐 입력이 있을 때만 막고, 저장·"나가기"·세션 종료 뒤에는 막지 않는다', async () => {
+    const saved = await myProfile()
+    assert.equal(unloadAsks(), false)
+    await saved.type('profile-bio', '바꾼 소개')
+    assert.equal(unloadAsks(), true)
+    await saved.fire(saved.one('form'), 'onSubmit')
+    assert.equal(unloadAsks(), false, '저장 뒤')
+
+    const left = await myProfile()
+    await left.type('profile-bio', '바꾼 소개')
+    await left.go('/profile/withdrawal')
+    await left.click(left.button('나가기', left.dialog()))
+    assert.equal(left.path(), '/profile/withdrawal')
+    assert.equal(unloadAsks(), false, '"나가기"로 떠난 뒤')
+
+    const ended = await myProfile()
+    await ended.type('profile-bio', '바꾼 소개')
+    globalThis.__profile.auth = 'anonymous'
+    const { emit } = await vite.ssrLoadModule('\0stub:appSession')
+    emit()
+    assert.equal(unloadAsks(), false, '세션이 끝난 뒤')
   })
 
   it('입력·사진·비밀번호를 브라우저 저장소에 두지 않는다', () => {

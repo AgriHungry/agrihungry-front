@@ -105,8 +105,10 @@ describe('알림 카드 (E1)', () => {
     assert.match(text(done), /^댓글 읽음 합성 알림 2 /)
     // 상태 글자는 접근성 트리에 남는다: 카드 안에서 숨기거나 이름을 덮어쓰지 않는다
     assert.doesNotMatch(unread, /aria-hidden|aria-label=/)
-    // 읽음 버튼의 접근성 이름에는 어느 알림인지가 들어간다
-    assert.match(text(unread.match(/<button[\s\S]*?<\/button>/)[0]), /^읽음 표시 : 합성 알림 1$/)
+    // 이동·읽음 버튼의 접근성 이름에는 어느 알림인지가 들어간다 (SCRUM-105부터 대상이 있으면 "보기"가 앞에 온다)
+    const buttons = [...unread.matchAll(/<button[\s\S]*?<\/button>/g)].map((m) => text(m[0]))
+    assert.deepEqual(buttons, ['보기 : 합성 알림 1', '읽음 표시 : 합성 알림 1'])
+    assert.doesNotMatch(unread, /준비 중/)
     // 점은 장식(대체 글자 없음)이고 글자를 대신하지 않는다
     assert.match(read('src/views/notifications/NotificationsView.vue'), /\.notification-state--unread::before \{\s*content: '\\25CF\\00a0';\s*content: '\\25CF\\00a0' \/ '';/)
   })

@@ -846,6 +846,22 @@ describe('done 단계 (재검토 지적 8)', () => {
     assert.deepEqual(missingIds(html), [])
     assert.equal(backend.count(A9), 1)
   })
+
+  it('새로고침·탭 닫기(SCRUM-105): 입력 중에는 막고, 가입에 성공한 뒤에는 화면에 남아도 막지 않는다', async () => {
+    const unloadAsks = () => {
+      const event = new Event('beforeunload', { cancelable: true })
+      globalThis.window.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    backend = fakeBackend({ [A9]: [created()] })
+    const view = await mountView(SIGNUP, '/auth/oauth/signup', { failReplace: true })
+    assert.equal(unloadAsks(), false)
+    await fillProfile(view.screen)
+    assert.equal(unloadAsks(), true)
+    await view.screen.onSubmit()
+    assert.equal(view.screen.step, 'done')
+    assert.equal(unloadAsks(), false)
+  })
 })
 
 describe('콜백이 남긴 진입 표시 정리 (재검토 지적 6)', () => {

@@ -44,16 +44,16 @@ before(async () => {
       },
     ],
   })
-  const [View, Panel, stubModule, { createSSRApp, h }, { renderToString }, { createRouter, createMemoryHistory, RouterView }] =
+  // 대역을 먼저 불러온다(SCRUM-105). 이 대역을 import하는 모듈과 동시에 불러오면 대역이 두 번 평가돼, 테스트가 쥔 대역과 화면·저장소가 쓰는 대역이 달라진다.
+  stub = await vite.ssrLoadModule(stubPath)
+  const [View, Panel, { createSSRApp, h }, { renderToString }, { createRouter, createMemoryHistory, RouterView }] =
     await Promise.all([
       vite.ssrLoadModule('/src/views/profile/WithdrawalView.vue'),
       vite.ssrLoadModule('/src/components/profile/WithdrawalPanel.vue'),
-      vite.ssrLoadModule(stubPath),
       import('vue'),
       import('vue/server-renderer'),
       import('vue-router'),
     ])
-  stub = stubModule
   const empty = { render: () => null }
   const PanelHost = { render: () => h(Panel.default, { withdraw: async () => ({ ok: false, outcome: 'uncertain' }) }) }
   renderPath = async (path) => {
