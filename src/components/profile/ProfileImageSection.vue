@@ -74,6 +74,8 @@ watch(
   },
 )
 onBeforeUnmount(() => setPicked(null))
+// 골라 두고 아직 올리지 않은 사진도 떠나면 사라지는 입력이다(이탈 확인이 읽는다).
+defineExpose({ picked })
 
 function onPick(event) {
   const file = event.target.files?.[0] ?? null
@@ -136,7 +138,7 @@ async function onRemove() {
 </script>
 
 <template>
-  <section class="panel" aria-labelledby="profile-image-title">
+  <section class="panel profile-photo" aria-labelledby="profile-image-title">
     <h2 id="profile-image-title">프로필 이미지</h2>
     <p v-if="source?.notice" class="notice">{{ source.notice }}</p>
 
@@ -145,40 +147,38 @@ async function onRemove() {
     <ApiErrorState v-else-if="status === 'error'" :error="loadError" @retry="user.load" />
 
     <div v-else class="form">
-      <div>
-        <img
-          v-if="currentUrl"
-          :src="currentUrl"
-          :alt="`${nickname} 프로필 이미지`"
-          width="96"
-          height="96"
-          style="object-fit: cover; border-radius: 50%"
-        />
-        <p v-else class="muted">등록된 프로필 이미지가 없습니다.</p>
+      <div class="profile-photo__current">
+        <img v-if="currentUrl" class="avatar" :src="currentUrl" :alt="`${nickname} 프로필 이미지`" />
+        <template v-else>
+          <span class="avatar avatar--empty" aria-hidden="true">{{ [...nickname][0] }}</span>
+          <p class="muted">등록된 프로필 이미지가 없습니다.</p>
+        </template>
       </div>
 
-      <div class="field">
-        <label for="profile-image-input">새 이미지 고르기</label>
-        <input
-          id="profile-image-input"
-          class="input"
-          type="file"
-          :accept="IMAGE_ACCEPT_ATTR"
-          :disabled="busy"
-          :aria-invalid="pickError ? 'true' : undefined"
-          aria-describedby="profile-image-hint profile-image-msg"
-          @change="onPick"
-        />
-        <p id="profile-image-hint" class="field-hint">JPEG·PNG·WebP, 20MB(20,000,000바이트) 이하. 형식은 서버가 최종 확인합니다.</p>
-        <p id="profile-image-msg" class="field-message field-message--error">{{ pickError || actionError }}</p>
-      </div>
-
-      <div v-if="pickedPreview">
+      <div v-if="pickedPreview" class="profile-photo__preview">
         <p class="field-hint">올릴 이미지 미리보기</p>
-        <img :src="pickedPreview" alt="올릴 프로필 이미지 미리보기" width="96" height="96" style="object-fit: cover; border-radius: 50%" />
+        <img class="avatar" :src="pickedPreview" alt="올릴 프로필 이미지 미리보기" />
       </div>
 
-      <div class="toolbar">
+      <!-- 시안 D4의 "사진 바꾸기": 파일 입력은 화면에서만 숨기고 라벨이 버튼 모양이다(키보드 초점은 입력에 있다). -->
+      <div class="field">
+        <div class="profile-photo__pick">
+          <input
+            id="profile-image-input"
+            type="file"
+            :accept="IMAGE_ACCEPT_ATTR"
+            :disabled="busy"
+            :aria-invalid="pickError ? 'true' : undefined"
+            aria-describedby="profile-image-hint profile-image-msg"
+            @change="onPick"
+          />
+          <label for="profile-image-input" class="button button--secondary">사진 바꾸기</label>
+        </div>
+        <p id="profile-image-hint" class="field-hint">JPEG·PNG·WebP, 20MB(20,000,000바이트) 이하. 형식은 서버가 최종 확인합니다.</p>
+        <p id="profile-image-msg" class="field-message field-message--error" role="status">{{ pickError || actionError }}</p>
+      </div>
+
+      <div class="toolbar profile-photo__actions">
         <button type="button" class="button" :disabled="!picked || busy" @click="onUpload">
           {{ busy && picked ? '올리는 중…' : '이 이미지로 바꾸기' }}
         </button>
@@ -187,7 +187,7 @@ async function onRemove() {
         </button>
         <template v-if="currentUrl">
           <button v-if="!confirmingRemove" type="button" class="button button--danger" :disabled="busy" @click="confirmingRemove = true">
-            이미지 삭제
+            사진 지우기
           </button>
           <template v-else>
             <span>프로필 이미지를 삭제할까요?</span>

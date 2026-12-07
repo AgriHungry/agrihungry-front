@@ -1,6 +1,7 @@
 <script setup>
 import { onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
+import AuthTopBar from '@/components/auth/AuthTopBar.vue'
 import ApiErrorState from '@/components/common/ApiErrorState.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import LoadingState from '@/components/common/LoadingState.vue'
@@ -10,6 +11,7 @@ import { authSession } from '@/auth/appSession'
 import { useAuthStore } from '@/stores/auth'
 import { createGuardedWithdraw, createPendingTracker } from '@/auth/resultFlow'
 import { isLoginUnconfirmed } from '@/auth/session'
+import { backToMyProfile } from '@/router/profileBack'
 import { registerPendingResult } from '@/router/unsavedInput'
 import { storeToRefs } from 'pinia'
 import { useUserStore } from '@/stores/user'
@@ -65,8 +67,10 @@ const withdraw = createGuardedWithdraw({ completion, router, getState: () => aut
 </script>
 
 <template>
-  <section class="page auth-page withdrawal-page" aria-labelledby="page-title">
-    <h1 id="page-title" class="page-title">회원 탈퇴</h1>
+  <section class="page auth-page withdrawal-page profile-screen" aria-labelledby="page-title">
+    <AuthTopBar @back="backToMyProfile(router)">
+      <h1 id="page-title" class="page-title post-topbar__title">회원 탈퇴</h1>
+    </AuthTopBar>
 
     <p v-if="finished" class="notice" data-testid="withdrawal-finished">{{ WITHDRAWN_DONE_TEXT }}</p>
     <LoadingState v-else-if="auth.status === 'initializing'" message="로그인 상태를 확인하는 중입니다…" />
@@ -87,6 +91,7 @@ const withdraw = createGuardedWithdraw({ completion, router, getState: () => aut
       <WithdrawalPanel v-else :withdraw="withdraw" />
     </template>
 
-    <p v-if="!finished" class="form-footer form-footer--back"><RouterLink :to="{ name: 'profile' }">프로필로 돌아가기</RouterLink></p>
+    <!-- 767px 이하에서는 위 줄의 "← 뒤로"가 대신한다. -->
+    <p v-if="!finished" class="form-footer form-footer--back only-wide"><RouterLink :to="{ name: 'profile' }">프로필로 돌아가기</RouterLink></p>
   </section>
 </template>

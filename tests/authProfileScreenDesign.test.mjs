@@ -54,6 +54,6 @@ describe('동작 계약은 그대로', () => {
 
   it('프로필 수정·사진 영역은 접어 두어도 같은 컴포넌트가 그대로 만들어진다', () => {
     const panel = read('src/components/profile/MyProfilePanel.vue')
-    assert.match(panel, /<details class="profile-manage">[\s\S]*<ProfileEditForm[\s\S]*<ProfileImageSection[\s\S]*<\/details>/)
+    assert.match(panel, /<details ref="manage" class="profile-manage"[^>]*>[\s\S]*<ProfileImageSection[\s\S]*<ProfileEditForm[\s\S]*<\/details>/)
   })
 })

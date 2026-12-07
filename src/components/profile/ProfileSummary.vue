@@ -15,7 +15,7 @@ defineProps({
       <img v-if="profile.profileImageUrl" class="avatar" :src="profile.profileImageUrl" alt="" />
       <span v-else class="avatar avatar--empty" aria-hidden="true">{{ [...profile.nickname][0] }}</span>
       <div class="profile-head__text">
-        <h1 :id="titleId" class="page-title">{{ profile.nickname }}</h1>
+        <h2 :id="titleId" class="page-title">{{ profile.nickname }}</h2>
         <p v-if="profile.bio" class="profile-bio">{{ profile.bio }}</p>
         <p v-else class="muted">자기소개가 없습니다.</p>
         <slot name="meta" />
@@ -23,22 +23,23 @@ defineProps({
     </div>
     <dl class="profile-stats">
       <div>
-        <dt>작성글</dt>
+        <dt>작성 글</dt>
         <dd><RouterLink :to="{ query: toProfileQuery('posts') }">{{ profile.postCount }}</RouterLink></dd>
       </div>
       <div>
         <dt>받은 좋아요</dt>
         <dd>{{ profile.receivedLikeCount }}</dd>
       </div>
-      <div>
-        <dt>팔로워</dt>
-        <dd><RouterLink :to="{ query: toProfileQuery('followers') }">{{ profile.followerCount }}</RouterLink></dd>
-      </div>
-      <div>
-        <dt>팔로잉</dt>
-        <dd><RouterLink :to="{ query: toProfileQuery('followings') }">{{ profile.followingCount }}</RouterLink></dd>
-      </div>
     </dl>
+    <!-- 시안 D1·D2: 팔로잉·팔로워는 숫자 칸이 아니라 목록(아래 탭)을 여는 버튼이다. -->
+    <p class="profile-follows">
+      <RouterLink :to="{ query: toProfileQuery('followings') }">
+        팔로잉 {{ profile.followingCount }}명 <span aria-hidden="true">›</span>
+      </RouterLink>
+      <RouterLink :to="{ query: toProfileQuery('followers') }">
+        팔로워 {{ profile.followerCount }}명 <span aria-hidden="true">›</span>
+      </RouterLink>
+    </p>
     <slot />
   </div>
 </template>

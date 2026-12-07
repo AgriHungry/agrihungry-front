@@ -1,11 +1,13 @@
 <script setup>
 import { nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
+import AuthTopBar from '@/components/auth/AuthTopBar.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import LoadingState from '@/components/common/LoadingState.vue'
 import { useAuthStore } from '@/stores/auth'
 import { navigateAfterPasswordResult } from '@/auth/resultFlow'
 import { isLoginUnconfirmed } from '@/auth/session'
+import { backToMyProfile } from '@/router/profileBack'
 import { registerPendingResult } from '@/router/unsavedInput'
 import LoginUnconfirmedState from '@/components/common/LoginUnconfirmedState.vue'
 import { describePasswordResult, PASSWORD_MAX_BYTES, validatePasswordChange } from '@/auth/passwordChange'
@@ -13,15 +15,16 @@ import { PASSWORD_MIN_LENGTH } from '@/auth/signup'
 
 /** D5 비밀번호 변경 (M-5). 비밀번호는 이 화면의 입력 상태에만 두고, 결과가 정해지거나 화면을 벗어나면 지운다. */
 const FIELDS = [
-  { name: 'currentPassword', id: 'password-current', label: '현재 비밀번호', autocomplete: 'current-password' },
+  { name: 'currentPassword', id: 'password-current', label: '현재 비밀번호', autocomplete: 'current-password', placeholder: '현재 비밀번호 입력' },
   {
     name: 'newPassword',
     id: 'password-new',
     label: '새 비밀번호',
     autocomplete: 'new-password',
+    placeholder: `${PASSWORD_MIN_LENGTH}자 이상 입력`,
     hint: `${PASSWORD_MIN_LENGTH}자 이상, ${PASSWORD_MAX_BYTES}바이트 이하 (한글은 한 글자에 3바이트)`,
   },
-  { name: 'confirmPassword', id: 'password-confirm', label: '새 비밀번호 확인', autocomplete: 'new-password' },
+  { name: 'confirmPassword', id: 'password-confirm', label: '새 비밀번호 확인', autocomplete: 'new-password', placeholder: '한 번 더 똑같이 입력' },
 ]
 
 const router = useRouter()
@@ -100,8 +103,10 @@ async function onSubmit() {
 </script>
 
 <template>
-  <section class="page auth-page" aria-labelledby="page-title">
-    <h1 id="page-title" class="page-title">비밀번호 변경</h1>
+  <section class="page auth-page profile-screen" aria-labelledby="page-title">
+    <AuthTopBar @back="backToMyProfile(router)">
+      <h1 id="page-title" class="page-title post-topbar__title">비밀번호 변경</h1>
+    </AuthTopBar>
 
     <LoadingState v-if="auth.status === 'initializing'" message="로그인 상태를 확인하는 중입니다…" />
     <LoginUnconfirmedState v-else-if="isLoginUnconfirmed(auth)" />
@@ -126,6 +131,7 @@ async function onSubmit() {
             type="password"
             :name="field.name"
             :autocomplete="field.autocomplete"
+            :placeholder="field.placeholder"
             :readonly="submitting"
             required
             :aria-invalid="errors[field.name] ? 'true' : undefined"
@@ -141,6 +147,7 @@ async function onSubmit() {
       </form>
     </template>
 
-    <p class="form-footer form-footer--back"><RouterLink :to="{ name: 'profile' }">프로필로 돌아가기</RouterLink></p>
+    <!-- 767px 이하에서는 위 줄의 "← 뒤로"가 대신한다. -->
+    <p class="form-footer form-footer--back only-wide"><RouterLink :to="{ name: 'profile' }">프로필로 돌아가기</RouterLink></p>
   </section>
 </template>

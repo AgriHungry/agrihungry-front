@@ -75,13 +75,12 @@ watch(
         <span v-else class="avatar avatar--small avatar--empty" aria-hidden="true">{{ [...member.nickname][0] }}</span>
         <div class="member-row__text">
           <RouterLink :to="{ name: 'member-profile', params: { memberId: member.memberId } }">
-            {{ member.nickname }}
+            {{ member.nickname }}<span v-if="member.isMe" class="member-row__me">&nbsp;(나)</span>
           </RouterLink>
           <p v-if="member.bio" class="muted">{{ member.bio }}</p>
         </div>
-        <span v-if="member.isMe" class="status-badge">나</span>
         <FollowButton
-          v-else-if="authenticated"
+          v-if="!member.isMe && authenticated"
           :api="api"
           :member-id="member.memberId"
           :nickname="member.nickname"
