@@ -77,6 +77,7 @@ const withdraw = createGuardedWithdraw({ completion, router, getState: () => aut
     <LoginUnconfirmedState v-else-if="isLoginUnconfirmed(auth)" />
     <EmptyState
       v-else-if="auth.status !== 'authenticated'"
+      class="state--login"
       title="로그인이 필요합니다"
       description="회원 탈퇴는 로그인한 뒤 할 수 있습니다."
     >

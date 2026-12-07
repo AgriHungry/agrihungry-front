@@ -112,6 +112,7 @@ async function onSubmit() {
     <LoginUnconfirmedState v-else-if="isLoginUnconfirmed(auth)" />
     <EmptyState
       v-else-if="auth.status !== 'authenticated'"
+      class="state--login"
       title="로그인이 필요합니다"
       description="비밀번호는 로그인한 뒤 변경할 수 있습니다."
     >

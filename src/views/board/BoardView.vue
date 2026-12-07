@@ -260,6 +260,7 @@ const showPager = computed(
             loading-message="글을 불러오는 중입니다…"
             :empty-title="emptyTitle"
             :empty-description="emptyDescription"
+            :empty-search="Boolean(emptyDescription)"
             error-title="글을 불러오지 못했습니다"
             @retry="pager.retry"
           >
