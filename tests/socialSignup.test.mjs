@@ -456,7 +456,7 @@ describe('429 대기는 그 요청의 이메일에 묶는다 (재검토 지적 1
 describe('이미 받은 코드 입력은 코드를 실제로 보낸 이메일에만 (재검토 지적 4)', () => {
   const limited = (seconds) => problem(429, 'TOO_MANY_REQUESTS', { retryAfterSeconds: seconds })
 
-  it('A로 보낸 뒤 이메일을 바꿔 B가 429여도 B로는 제공하지 않고, A로는 제공하며 표시 이메일은 보낸 A다', async () => {
+  it('A로 보낸 뒤 이메일을 바꿔 B가 429면 B로는 제공하지 않는다. 간격 안에서 A를 다시 요청하면 제공하고 표시 이메일은 보낸 A다', async () => {
     const t = clock()
     const { api } = fakeApi({ requestCode: [{ expiresIn: 300 }, limited(600)] })
     const flow = createSocialSignupFlow({ api, start: 'email', now: t.now })
@@ -465,10 +465,13 @@ describe('이미 받은 코드 입력은 코드를 실제로 보낸 이메일에
     t.at += 60_000
     await flow.requestCode('b@b.co')
     assert.equal(flow.getState().canEnterReceivedCode, false)
-    assert.equal(flow.useReceivedCode('b@b.co'), false)
+    assert.equal(flow.useReceivedCode(), false, '단추가 없는 상태')
     assert.equal(flow.getState().step, 'email')
-    // A로 돌아와 다시 요청하면(60초 간격은 지났다) 서버가 막으면 받은 코드 입력을 제공한다
-    assert.equal(flow.useReceivedCode('seoul@example.com'), true)
+    // 간격 안에서 A를 다시 요청하면(요청 없이 막힌다) 받은 코드 입력을 제공한다
+    t.at -= 30_000
+    await flow.requestCode('seoul@example.com')
+    assert.equal(flow.getState().receivedEmail, 'Seoul@Example.com')
+    assert.equal(flow.useReceivedCode('ignored@input.co'), true, '입력칸 값과 무관하다')
     assert.equal(flow.getState().email, 'Seoul@Example.com', '화면의 이메일은 코드가 실제로 간 이메일')
     assert.equal(flow.getState().codeKnown, false)
   })
@@ -554,6 +557,156 @@ describe('A-14 결과를 알 수 없을 때 (재검토 지적 2)', () => {
   it('결과 불명이 아니던 순간에는 continueToProfile이 아무것도 하지 않는다(직접 호출)', async () => {
     const { flow } = await ready(network())
     assert.equal(flow.continueToProfile(), false)
+  })
+})
+
+describe('A-14 결과 불명이 요청마다 지워지지 않는다 (2차 재검토 지적 1)', () => {
+  const unsureFlow = async (script = {}, t = clock()) => {
+    const fake = fakeApi({ requestCode: [{ expiresIn: 300 }], verifyCode: [network()], signup: [{ memberId: 1 }], ...script })
+    const flow = createSocialSignupFlow({ api: fake.api, start: 'email', now: t.now })
+    await flow.requestCode('a@b.co')
+    await flow.verifyCode('123456')
+    return { flow, t, calls: fake.calls }
+  }
+
+  it('같은 코드로 다시 확인해 EMAIL_CODE_INVALID여도 넘어가기가 남고 뜻을 알리며, 넘어가면 A-9가 성공한다', async () => {
+    const { flow, calls } = await unsureFlow({ verifyCode: [network(), problem(400, 'EMAIL_CODE_INVALID')] })
+    assert.equal(await flow.verifyCode('123456'), false)
+    const s = flow.getState()
+    assert.deepEqual([s.step, s.canContinue, s.error.kind, s.error.next], ['code', true, 'code-invalid', 'continue'])
+    assert.equal(s.error.message, SOCIAL_MESSAGES.codeInvalidMaybeVerified)
+    assert.match(s.error.message, /이미 끝났을 수 있습니다/)
+    assert.equal(flow.continueToProfile(), true)
+    assert.equal(await flow.submitProfile(PROFILE), true)
+    assert.deepEqual(calls.map((c) => c.name), ['requestCode', 'verifyCode', 'verifyCode', 'signup'], '자동으로 A-9를 보내지 않았다')
+  })
+
+  it('재전송 A-13이 SIGNUP_TOKEN_INVALID여도 restart가 아니라 넘어가기가 남고, A-9가 성공한다', async () => {
+    const { flow, t } = await unsureFlow({ requestCode: [{ expiresIn: 300 }, problem(400, 'SIGNUP_TOKEN_INVALID')] })
+    t.at += 60_000
+    assert.equal(await flow.requestCode(), false)
+    const s = flow.getState()
+    assert.deepEqual([s.step, s.canContinue, s.error.kind], ['code', true, 'token-maybe-verified'])
+    assert.equal(s.error.message, SOCIAL_MESSAGES.tokenMaybeVerified)
+    assert.equal(flow.continueToProfile(), true)
+    assert.equal(await flow.submitProfile(PROFILE), true)
+  })
+
+  it('같은 경로에서 A-9가 SIGNUP_TOKEN_INVALID이면 기존대로 restart', async () => {
+    const { flow, t } = await unsureFlow({ requestCode: [{ expiresIn: 300 }, problem(400, 'SIGNUP_TOKEN_INVALID')], signup: [problem(400, 'SIGNUP_TOKEN_INVALID')] })
+    t.at += 60_000
+    await flow.requestCode()
+    flow.continueToProfile()
+    await flow.submitProfile(PROFILE)
+    assert.equal(flow.getState().step, 'restart')
+    assert.equal(flow.getState().canContinue, false)
+  })
+
+  it('A-14의 SIGNUP_TOKEN_INVALID도 이 동안은 restart가 아니다', async () => {
+    const { flow } = await unsureFlow({ verifyCode: [network(), problem(400, 'SIGNUP_TOKEN_INVALID')] })
+    await flow.verifyCode('123456')
+    assert.deepEqual([flow.getState().step, flow.getState().canContinue], ['code', true])
+  })
+
+  it('이메일 다시 입력 뒤에도(이메일 단계에서) 넘어가기가 남고 넘어갈 수 있다', async () => {
+    const { flow } = await unsureFlow()
+    assert.equal(flow.changeEmail(), true)
+    const s = flow.getState()
+    assert.deepEqual([s.step, s.canContinue], ['email', true])
+    assert.equal(flow.continueToProfile(), true)
+    assert.equal(flow.getState().step, 'profile')
+  })
+
+  it('다른 요청(결과 불명 A-13·429·형식 오류)이 지나가도 사실은 남는다', async () => {
+    const { flow, t } = await unsureFlow({ requestCode: [{ expiresIn: 300 }, network(), problem(429, 'TOO_MANY_REQUESTS', { retryAfterSeconds: 30 })] })
+    t.at += 60_000
+    await flow.requestCode()
+    assert.equal(flow.getState().canContinue, true)
+    t.at += 60_000
+    await flow.requestCode()
+    assert.equal(flow.getState().canContinue, true)
+  })
+
+  it('요청이 진행 중이어도 사라지지 않고, 그동안에는 넘어가지 못한다', async () => {
+    let release
+    const { flow, t } = await unsureFlow({ requestCode: [{ expiresIn: 300 }, () => new Promise((resolve) => (release = () => resolve({ expiresIn: 300 })))] })
+    t.at += 60_000
+    const pending = flow.requestCode()
+    assert.deepEqual([flow.getState().busy, flow.getState().canContinue], [true, true])
+    assert.equal(flow.continueToProfile(), false)
+    release()
+    await pending
+  })
+
+  it('재전송 A-13이 202면 증명이 아직 확인되지 않았다는 뜻이라 길이 사라진다', async () => {
+    const { flow, t } = await unsureFlow({ requestCode: [{ expiresIn: 300 }, { expiresIn: 300 }] })
+    t.at += 60_000
+    assert.equal(await flow.requestCode(), true)
+    assert.equal(flow.getState().canContinue, false)
+    assert.equal(flow.continueToProfile(), false)
+  })
+
+  it('A-14가 204로 끝나면 사라진다. 넘어간 뒤 A-9가 EMAIL_VERIFICATION_REQUIRED면 이메일 단계에서 길이 다시 열리지 않는다', async () => {
+    const a = await unsureFlow({ verifyCode: [network(), null] })
+    assert.equal(await a.flow.verifyCode('123456'), true)
+    assert.equal(a.flow.getState().canContinue, false)
+    const b = await unsureFlow({ signup: [problem(400, 'EMAIL_VERIFICATION_REQUIRED')] })
+    b.flow.continueToProfile()
+    await b.flow.submitProfile(PROFILE)
+    assert.deepEqual([b.flow.getState().step, b.flow.getState().canContinue], ['email', false])
+  })
+
+  it('결과 불명 이력이 없을 때의 A-13 SIGNUP_TOKEN_INVALID(재전송)는 지금처럼 restart', async () => {
+    const t = clock()
+    const { api } = fakeApi({ requestCode: [{ expiresIn: 300 }, problem(400, 'SIGNUP_TOKEN_INVALID')] })
+    const flow = createSocialSignupFlow({ api, start: 'email', now: t.now })
+    await flow.requestCode('a@b.co')
+    t.at += 60_000
+    await flow.requestCode()
+    assert.equal(flow.getState().step, 'restart')
+    assert.equal(flow.getState().error.message, SOCIAL_MESSAGES.restart)
+  })
+})
+
+describe('발송이 확인된 이메일과 보냈을 수 있는 이메일을 구분한다 (2차 재검토 지적 2·4)', () => {
+  it('A 성공 뒤 B 연결 실패: A의 확인된 발송이 남고 A로 받은 코드 입력이 가능하며 B를 단정하지 않는다', async () => {
+    const t = clock()
+    const { api } = fakeApi({ requestCode: [{ expiresIn: 300 }, network()], verifyCode: [null] })
+    const flow = createSocialSignupFlow({ api, start: 'email', now: t.now })
+    await flow.requestCode('a@b.co')
+    flow.changeEmail()
+    t.at += 60_000
+    assert.equal(await flow.requestCode('b@b.co'), false)
+    let s = flow.getState()
+    assert.deepEqual([s.step, s.canEnterReceivedCode, s.receivedEmail], ['email', true, 'a@b.co'], '확인된 A가 대상')
+    assert.equal(flow.useReceivedCode(), true)
+    s = flow.getState()
+    assert.deepEqual([s.step, s.email, s.sentEmail, s.maybeEmails], ['code', 'a@b.co', 'a@b.co', ['b@b.co']])
+    assert.equal(await flow.verifyCode('123456'), true)
+  })
+
+  it('확인된 발송이 없으면(첫 A-13이 결과 불명) 보냈을 수 있는 이메일이 대상이고 확인된 발송으로 표시하지 않는다', async () => {
+    const { api } = fakeApi({ requestCode: [network()] })
+    const flow = createSocialSignupFlow({ api, start: 'email' })
+    await flow.requestCode('b@b.co')
+    assert.deepEqual([flow.getState().canEnterReceivedCode, flow.getState().receivedEmail], [true, 'b@b.co'])
+    flow.useReceivedCode()
+    const s = flow.getState()
+    assert.deepEqual([s.sentEmail, s.maybeEmails], [null, ['b@b.co']])
+  })
+
+  it('새 202는 이전 보냈을 수 있음 기록을 비운다', async () => {
+    const t = clock()
+    const { api } = fakeApi({ requestCode: [{ expiresIn: 300 }, network(), { expiresIn: 300 }] })
+    const flow = createSocialSignupFlow({ api, start: 'email', now: t.now })
+    await flow.requestCode('a@b.co')
+    flow.changeEmail()
+    t.at += 60_000
+    await flow.requestCode('b@b.co')
+    t.at += 60_000
+    await flow.requestCode('c@b.co')
+    const s = flow.getState()
+    assert.deepEqual([s.sentEmail, s.maybeEmails, s.email], ['c@b.co', [], 'c@b.co'])
   })
 })
 

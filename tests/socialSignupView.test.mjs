@@ -867,3 +867,150 @@ describe('콜백이 남긴 진입 표시 정리 (재검토 지적 6)', () => {
     assert.equal(signup.screen.step, 'email')
   })
 })
+
+describe('2차 재검토: 결과 불명 뒤 넘어가기·발송 이메일 표시·수명 문구·받은 코드 단추 (렌더)', () => {
+  const resendAfterInterval = async (view) => {
+    advance(61_000)
+    view.screen.clock = Date.now()
+    await view.screen.onResend()
+  }
+  const toUnsure = async (script) => {
+    backend = fakeBackend({ [A13]: [codeSent()], [A14]: [new TypeError('Failed to fetch')], ...script })
+    const view = await mountSignup('NEED_EMAIL_VERIFICATION')
+    view.screen.email = EMAIL
+    await view.screen.onRequestCode()
+    view.screen.code = CODE
+    await view.screen.onVerify()
+    return view
+  }
+
+  it('A-14 결과 불명 → 같은 코드 재확인이 EMAIL_CODE_INVALID → 넘어가기 단추와 그 뜻의 문구가 보이고 → A-9 성공', async () => {
+    const view = await toUnsure({ [A14]: [new TypeError('Failed to fetch'), problemResponse(400, 'EMAIL_CODE_INVALID')], [A9]: [created()] })
+    await view.screen.onVerify()
+    const html = await renderHtml(view)
+    assert.equal(isDisabled(openTag(html, 'social-continue')), false)
+    assert.match(textOf(html), /이메일 확인이 이미 끝났을 수 있습니다/)
+    view.screen.onContinue()
+    await fillProfile(view.screen)
+    await view.screen.onSubmit()
+    assert.equal(view.router.currentRoute.value.fullPath, '/login')
+    assert.equal(backend.count(A9), 1)
+  })
+
+  it('→ 재전송 A-13이 SIGNUP_TOKEN_INVALID: 끝 단계가 아니라 넘어가기가 보이고 A-9가 성공한다', async () => {
+    const view = await toUnsure({ [A13]: [codeSent(), problemResponse(400, 'SIGNUP_TOKEN_INVALID')], [A9]: [created()] })
+    await resendAfterInterval(view)
+    assert.equal(view.screen.step, 'code')
+    assert.ok(openTag(await renderHtml(view), 'social-continue'))
+    view.screen.onContinue()
+    await fillProfile(view.screen)
+    await view.screen.onSubmit()
+    assert.equal(view.router.currentRoute.value.fullPath, '/login')
+  })
+
+  it('→ 재전송 A-13이 SIGNUP_TOKEN_INVALID → 넘어가 A-9도 SIGNUP_TOKEN_INVALID면 restart', async () => {
+    const view = await toUnsure({ [A13]: [codeSent(), problemResponse(400, 'SIGNUP_TOKEN_INVALID')], [A9]: [problemResponse(400, 'SIGNUP_TOKEN_INVALID')] })
+    await resendAfterInterval(view)
+    view.screen.onContinue()
+    await fillProfile(view.screen)
+    await view.screen.onSubmit()
+    assert.equal(view.screen.step, 'restart')
+  })
+
+  it('→ 이메일 다시 입력: 이메일 단계에도 넘어가기 단추가 남아 있고 누르면 닉네임·약관 단계', async () => {
+    const view = await toUnsure({})
+    view.screen.onChangeEmail()
+    const html = await renderHtml(view)
+    assert.ok(html.includes('id="social-email"'))
+    assert.equal(isDisabled(openTag(html, 'social-continue')), false)
+    view.screen.onContinue()
+    assert.equal(view.screen.step, 'profile')
+  })
+
+  it('→ 재전송 A-13이 202면 넘어가기가 사라진다', async () => {
+    const view = await toUnsure({ [A13]: [codeSent(), codeSent()] })
+    assert.ok(openTag(await renderHtml(view), 'social-continue'))
+    await resendAfterInterval(view)
+    assert.equal(backend.count(A13), 2)
+    assert.equal(openTag(await renderHtml(view), 'social-continue'), null)
+  })
+
+  it('요청 중에는 넘어가기 단추가 있으되 잠긴다', async () => {
+    let release
+    const view = await toUnsure({ [A13]: [codeSent(), () => new Promise((resolve) => (release = () => resolve(codeSent())))] })
+    advance(61_000)
+    view.screen.clock = Date.now()
+    const pending = view.screen.onResend()
+    await until(() => backend.count(A13) === 2)
+    assert.equal(isDisabled(openTag(await renderHtml(view), 'social-continue')), true)
+    release()
+    await pending
+  })
+
+  it('결과 불명 이력이 없을 때의 A-13 SIGNUP_TOKEN_INVALID(재전송)는 끝 단계(restart)', async () => {
+    backend = fakeBackend({ [A13]: [codeSent(), problemResponse(400, 'SIGNUP_TOKEN_INVALID')] })
+    const view = await mountSignup('NEED_EMAIL_VERIFICATION')
+    view.screen.email = EMAIL
+    await view.screen.onRequestCode()
+    await resendAfterInterval(view)
+    assert.equal(view.screen.step, 'restart')
+  })
+
+  it('A 성공 뒤 B 연결 실패: 화면이 B를 "입력한 이메일"로 단정하지 않고, A로 받은 코드 입력 단추가 A를 밝힌다', async () => {
+    backend = fakeBackend({ [A13]: [codeSent(), new TypeError('Failed to fetch')], [A14]: [noContent()] })
+    const view = await mountSignup('NEED_EMAIL_VERIFICATION')
+    view.screen.email = 'a@example.com'
+    await view.screen.onRequestCode()
+    view.screen.onChangeEmail()
+    advance(61_000)
+    view.screen.email = 'b@example.com'
+    await view.screen.onRequestCode()
+    let html = await renderHtml(view)
+    const button = html.match(/<button[^>]*data-testid="social-use-received"[^>]*>[\s\S]*?<\/button>/)?.[0]
+    assert.ok(button && !isDisabled(openTag(html, 'social-use-received')))
+    assert.match(textOf(button), /a@example\.com/)
+    assert.doesNotMatch(textOf(button), /b@example\.com/)
+    // 입력칸을 다른 이메일로 바꿔도 단추는 A의 코드 입력으로 간다
+    view.screen.email = 'zzz@example.com'
+    view.screen.onUseReceivedCode()
+    assert.equal(view.screen.step, 'code')
+    html = await renderHtml(view)
+    const text = textOf(html)
+    assert.doesNotMatch(text, /입력한 이메일/)
+    assert.match(text, /발송이 확인된 이메일: a@example\.com/)
+    assert.match(text, /보냈을 수 있는 이메일\(발송 결과를 확인하지 못함\): b@example\.com/)
+    assert.doesNotMatch(text, /zzz@example\.com/)
+    view.screen.code = CODE
+    await view.screen.onVerify()
+    assert.equal(view.screen.step, 'profile')
+  })
+
+  it('"이미 받은 코드" 단추 뒤 입력칸을 바꿔 눌러도 반응 없이 끝나지 않고 단추가 밝힌 이메일의 코드 입력으로 간다', async () => {
+    backend = fakeBackend({ [A13]: [codeSent(300)] })
+    const view = await mountSignup('NEED_EMAIL_VERIFICATION')
+    view.screen.email = 'Farmer@Example.com'
+    await view.screen.onRequestCode()
+    view.screen.onChangeEmail()
+    view.screen.email = 'farmer@example.com'
+    await view.screen.onRequestCode() // 간격 안: 요청 없이 막히고 단추가 뜬다
+    assert.match(textOf(await renderHtml(view)), /Farmer@Example\.com\(으\)로 받은 코드가 있으면 입력하기/)
+    view.screen.email = 'other@example.com'
+    view.screen.onUseReceivedCode()
+    assert.equal(view.screen.step, 'code')
+    assert.match(textOf(await renderHtml(view)), /입력한 이메일: Farmer@Example\.com/)
+    assert.equal(backend.count(A13), 1)
+  })
+
+  it('수명: 남은 시간을 알아도 초 단위는 aria-hidden이고, 시간 제한이 있다는 정적 문장은 aria-hidden 밖에서 읽힌다', async () => {
+    backend = fakeBackend({ [A13]: [codeSent(90)] })
+    const view = await mountSignup('NEED_EMAIL_VERIFICATION')
+    view.screen.email = EMAIL
+    await view.screen.onRequestCode()
+    const p = (await renderHtml(view)).match(/<p[^>]*data-testid="social-lifetime"[\s\S]*?<\/p>/)[0]
+    const hidden = p.match(/<strong[^>]*aria-hidden="true"[^>]*>[\s\S]*?<\/strong>/)?.[0]
+    assert.ok(hidden && /코드 남은 시간 \d+분/.test(textOf(hidden)))
+    const readable = textOf(p.replace(hidden, ''))
+    assert.match(readable, /코드에는 사용 시간 제한이 있습니다/)
+    assert.doesNotMatch(readable, /\d+\s*초|\d+분/, '읽히는 부분에는 초·분 단위가 없다')
+  })
+})

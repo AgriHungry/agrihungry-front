@@ -219,7 +219,8 @@ function onChangeEmail() {
 function onUseReceivedCode() {
   if (busy.value) return
   localError.value = ''
-  if (flow.useReceivedCode(email.value)) email.value = state.value.email
+  // 단추가 가리키는 이메일(state.receivedEmail)의 코드 입력으로 간다. 입력칸 값과 무관하다.
+  if (flow.useReceivedCode()) email.value = state.value.email
 }
 
 function checkNickname() {
@@ -331,16 +332,30 @@ const profileFormError = computed(() => (step.value === 'profile' && error.value
           data-testid="social-use-received"
           @click="onUseReceivedCode"
         >
-          이미 받은 코드가 있으면 입력하기
+          {{ state.receivedEmail }}(으)로 받은 코드가 있으면 입력하기
+        </button>
+        <!-- A-14 결과 불명: 이메일 단계로 돌아와도 넘어가는 길이 남는다 -->
+        <button v-if="state.canContinue" class="button button--secondary button--block" type="button" :disabled="busy" data-testid="social-continue" @click="onContinue">
+          닉네임·약관 입력으로 넘어가기
         </button>
       </form>
 
       <!-- 이메일 확인: 코드 입력 -->
       <template v-else-if="step === 'code'">
-        <p v-if="state.email" class="muted" data-testid="social-sent-to">입력한 이메일: <strong>{{ state.email }}</strong></p>
+        <!-- 코드가 간 이메일은 사실대로만 보인다: 발송이 확인된 이메일과 보냈을 수 있는(결과를 못 받은) 이메일을 구분한다 -->
+        <p v-if="state.sentEmail && !state.maybeEmails.length" class="muted" data-testid="social-sent-to">입력한 이메일: <strong>{{ state.sentEmail }}</strong></p>
+        <div v-else-if="state.sentEmail || state.maybeEmails.length" class="muted" data-testid="social-sent-to">
+          <p v-if="state.sentEmail">발송이 확인된 이메일: <strong>{{ state.sentEmail }}</strong></p>
+          <p v-for="maybe in state.maybeEmails" :key="maybe">보냈을 수 있는 이메일(발송 결과를 확인하지 못함): <strong>{{ maybe }}</strong></p>
+          <p>어느 이메일로 간 코드인지 확실하지 않을 수 있습니다. 메일함에서 받은 코드를 입력해 주세요.</p>
+        </div>
         <!-- 남은 시간을 알면 그 값만 보인다(증명의 남은 수명으로 5분보다 짧을 수 있다). 모르면 "최대"만 말한다. -->
         <p class="muted" data-testid="social-lifetime">
-          <strong v-if="codeKnown" aria-hidden="true" data-testid="social-remaining">코드 남은 시간 {{ clockText }}</strong>
+          <!-- 스크린 리더에는 초 단위 시간 대신 시간 제한이 있다는 정적 문장만 읽힌다(재설정 화면과 같은 방식) -->
+          <template v-if="codeKnown">
+            코드에는 사용 시간 제한이 있습니다.
+            <strong aria-hidden="true" data-testid="social-remaining">코드 남은 시간 {{ clockText }}</strong>
+          </template>
           <template v-else>코드는 보낸 때부터 최대 5분 동안 쓸 수 있고, 남은 시간은 알 수 없습니다.</template>
         </p>
         <p v-if="timeUp" class="form-error" role="status" data-testid="social-time-up">코드 시간이 지났습니다. 아래 "인증 코드 다시 보내기"를 눌러 주세요.</p>
