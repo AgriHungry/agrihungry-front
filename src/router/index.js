@@ -29,6 +29,13 @@ const routes = [
     component: () => import('@/views/auth/OAuthCallbackView.vue'),
     meta: { title: '소셜 로그인', group: 'A' },
   },
+  // SCRUM-28: 소셜 최초 가입(A-9, 필요하면 A-13·A-14). 콜백 화면이 NEED_PROFILE·NEED_EMAIL_VERIFICATION일 때 온다. 로그인한 탭에는 가입 화면과 같이 보이지 않는다.
+  {
+    path: '/auth/oauth/signup',
+    name: 'social-signup',
+    component: () => import('@/views/auth/SocialSignupView.vue'),
+    meta: { title: '소셜 계정으로 가입', group: 'A', guestOnly: true },
+  },
   {
     path: '/signup',
     name: 'signup',

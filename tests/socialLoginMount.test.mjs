@@ -100,7 +100,7 @@ async function mount(path, url, { session, replace } = {}) {
       session.subscribe((next) => (stub.state.value = next))
     }
   }
-  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:p(.*)*', component: { render: () => null } }] })
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/auth/oauth/signup', name: 'social-signup', component: { render: () => null } }, { path: '/:p(.*)*', component: { render: () => null } }] })
   await router.push(url)
   const realReplace = router.replace
   const replaced = []
@@ -162,9 +162,11 @@ describe('2. 콜백 화면: 주소 정리나 이동이 거부돼도 로딩에 �
         throw new Error('boom')
       },
     }
-    const { screen, errors } = await mount(CALLBACK, '/auth/oauth/callback?status=NEED_PROFILE', { session })
+    const { screen, errors, router } = await mount(CALLBACK, '/auth/oauth/callback?status=NEED_PROFILE', { session })
     await delay(20)
     assert.equal(screen.view, 'NEED_PROFILE')
+    assert.equal(router.currentRoute.value.name, 'social-signup', '세션 단계의 예외와 관계없이 가입 화면으로 간다')
+    assert.equal(router.currentRoute.value.fullPath, '/auth/oauth/signup', 'status query는 이미 지워졌다')
     assert.deepEqual(errors, [])
   })
 

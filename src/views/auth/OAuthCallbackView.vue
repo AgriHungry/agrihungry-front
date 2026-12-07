@@ -6,6 +6,7 @@ import { useAuthStore } from '@/stores/auth'
 import { goAfterSocialLogin } from '@/auth/loginFlow'
 import { clearLoginRedirect } from '@/auth/loginRedirect'
 import { browserSessionStorage, isNamedStatus, parseOAuthStatus, runOAuthCallback } from '@/auth/socialLogin'
+import { SOCIAL_SIGNUP_ROUTE, setSocialSignupEntry } from '@/auth/socialSignup'
 import LoadingState from '@/components/common/LoadingState.vue'
 import LoginUnconfirmedState from '@/components/common/LoginUnconfirmedState.vue'
 
@@ -34,10 +35,27 @@ const ENDED_WITHOUT_LOGIN = new Set(['NEED_PROFILE', 'NEED_EMAIL_VERIFICATION', 
 
 async function show(result) {
   if (ENDED_WITHOUT_LOGIN.has(result)) clearLoginRedirect(browserSessionStorage())
-  if (result === view.value) return
-  view.value = result
-  await nextTick()
-  resultRef.value?.focus()
+  if (result !== view.value) {
+    view.value = result
+    await nextTick()
+    resultRef.value?.focus()
+  }
+  // 가입을 이어 가야 하는 결과는 소셜 가입 화면으로 보낸다. 단계 정보는 주소가 아니라 메모리로만 넘긴다(가입 증명은 HttpOnly 쿠키).
+  if (result === 'NEED_PROFILE' || result === 'NEED_EMAIL_VERIFICATION') await goToSocialSignup(result)
+}
+
+async function goToSocialSignup(result) {
+  setSocialSignupEntry(result)
+  try {
+    // replace: 뒤로 가기가 이미 지운 콜백 주소로 돌아오지 않게 한다. 로그인한 탭이면 가드가 가입 화면을 열지 않는다.
+    await router.replace({ name: SOCIAL_SIGNUP_ROUTE.name })
+    // 가드가 가입 화면을 열지 않았으면(로그인한 탭·다른 곳으로 돌려짐) 읽는 화면이 없다. 표시를 10분 동안 남기지 않는다.
+    // 가입 화면에 닿았으면 그 화면이 setup에서 읽어 지운다.
+    if (router.currentRoute.value.name !== SOCIAL_SIGNUP_ROUTE.name) setSocialSignupEntry(null)
+  } catch {
+    setSocialSignupEntry(null)
+    if (active) await show('FAILED')
+  }
 }
 
 async function goHome() {
@@ -89,15 +107,8 @@ onMounted(async () => {
         <p class="notice" role="status">로그인되어 있습니다.</p>
         <p><RouterLink to="/">홈으로 이동</RouterLink></p>
       </template>
-      <template v-else-if="view === 'NEED_PROFILE'">
-        <p class="notice" role="status">소셜 계정 확인은 끝났지만 추가 정보 입력 가입은 아직 준비 중입니다.</p>
-        <p><RouterLink to="/login">로그인으로 이동</RouterLink></p>
-        <p><RouterLink to="/signup">이메일로 회원가입</RouterLink></p>
-      </template>
-      <template v-else-if="view === 'NEED_EMAIL_VERIFICATION'">
-        <p class="notice" role="status">소셜 로그인을 이어 가려면 이메일 확인이 필요하지만, 이메일 확인은 아직 준비 중입니다.</p>
-        <p><RouterLink to="/login">로그인으로 이동</RouterLink></p>
-      </template>
+      <!-- 소셜 가입 화면으로 옮기는 동안(옮기지 못하면 FAILED로 바뀐다) -->
+      <p v-else-if="view === 'NEED_PROFILE' || view === 'NEED_EMAIL_VERIFICATION'" class="notice" role="status">가입 화면으로 이동하는 중…</p>
       <template v-else-if="view === 'EMAIL_CONFLICT'">
         <p class="notice" role="status">같은 이메일로 가입한 계정이 있어 소셜 로그인으로는 들어올 수 없습니다.</p>
         <p><RouterLink to="/login">이메일로 로그인</RouterLink></p>
