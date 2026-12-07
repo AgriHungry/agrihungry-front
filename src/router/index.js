@@ -20,7 +20,7 @@ const routes = [
     path: '/login',
     name: 'login',
     component: () => import('@/views/auth/LoginView.vue'),
-    meta: { title: '로그인', group: 'A', guestOnly: true },
+    meta: { title: '로그인', group: 'A', guestOnly: true, focused: true },
   },
   // SCRUM-28: 소셜 로그인 콜백 (A-8의 FE 도착 화면, 로그인 불필요). BE OAUTH_FE_CALLBACK_URL의 경로와 같아야 한다.
   {
@@ -34,13 +34,13 @@ const routes = [
     path: '/auth/oauth/signup',
     name: 'social-signup',
     component: () => import('@/views/auth/SocialSignupView.vue'),
-    meta: { title: '소셜 계정으로 가입', group: 'A', guestOnly: true },
+    meta: { title: '소셜 계정으로 가입', group: 'A', guestOnly: true, focused: true },
   },
   {
     path: '/signup',
     name: 'signup',
     component: () => import('@/views/auth/SignupView.vue'),
-    meta: { title: '회원가입', group: 'A', guestOnly: true },
+    meta: { title: '회원가입', group: 'A', guestOnly: true, focused: true },
   },
   // SCRUM-28: 비밀번호 찾기·재설정(A-10~A-12). VITE_PASSWORD_RESET=true일 때만 등록한다: 꺼져 있으면 이 주소는 "페이지를 찾을 수 없음"이다.
   ...(env.passwordReset
@@ -49,7 +49,7 @@ const routes = [
           path: '/password-reset',
           name: 'password-reset',
           component: () => import('@/views/auth/PasswordResetView.vue'),
-          meta: { title: '비밀번호 찾기', group: 'A', guestOnly: true },
+          meta: { title: '비밀번호 찾기', group: 'A', guestOnly: true, focused: true },
         },
       ]
     : []),

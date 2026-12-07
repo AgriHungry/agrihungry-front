@@ -2,6 +2,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { takeAuthFlash } from '@/auth/appSession'
+import AuthTopBar from '@/components/auth/AuthTopBar.vue'
+import { leaveLogin } from '@/router/authBack'
 import { useAuthStore } from '@/stores/auth'
 import { goAfterEmailLogin } from '@/auth/loginFlow'
 import { saveLoginRedirect } from '@/auth/loginRedirect'
@@ -22,6 +24,7 @@ const signupLocation = computed(() => (redirectTarget.value ? { path: '/signup',
 const flash = ref(takeAuthFlash())
 const email = ref('')
 const password = ref('')
+const showPassword = ref(false) // "글자 보기". 제출할 때는 다시 가린다.
 const submitting = ref(false)
 const formError = ref('')
 const emailError = ref('')
@@ -50,6 +53,7 @@ function onSocialLogin(provider) {
 
 async function onSubmit() {
   if (submitting.value) return
+  showPassword.value = false
   formError.value = ''
   emailError.value = validateEmail(email.value) ?? ''
   passwordError.value = password.value ? '' : '비밀번호를 입력해 주세요.'
@@ -77,10 +81,19 @@ async function onSubmit() {
 </script>
 
 <template>
-  <section class="page auth-page" aria-labelledby="page-title">
-    <h1 id="page-title" class="page-title">로그인</h1>
+  <section class="page auth-page auth-screen" aria-labelledby="page-title">
+    <AuthTopBar @back="leaveLogin(router)">
+      <h1 id="page-title" class="page-title post-topbar__title">로그인</h1>
+    </AuthTopBar>
 
-    <p v-if="flash" class="notice" role="status">{{ flash }}</p>
+    <!-- 시안 A1의 브랜드 영역 (767px 이하) -->
+    <div class="auth-brand only-narrow">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <p class="auth-brand__name">agrimate</p>
+      <p class="auth-brand__intro">들녘 · 우리 지역 농산물 소매가격과 게시판</p>
+    </div>
+
+    <p v-if="flash" class="notice auth-flash" role="status">{{ flash }}</p>
     <p v-if="redirectTarget && auth.status !== 'authenticated'" class="notice" role="status" data-testid="login-required-notice">
       로그인 후 이용할 수 있습니다. 로그인하면 보시던 화면으로 돌아갑니다.
     </p>
@@ -97,7 +110,7 @@ async function onSubmit() {
       </p>
 
       <div class="field">
-        <label for="login-email">이메일</label>
+        <label for="login-email">이메일 주소</label>
         <input
           id="login-email"
           v-model="email"
@@ -115,22 +128,41 @@ async function onSubmit() {
 
       <div class="field">
         <label for="login-password">비밀번호</label>
-        <input
-          id="login-password"
-          v-model="password"
-          class="input"
-          type="password"
-          name="password"
-          autocomplete="current-password"
-          required
-          :aria-invalid="passwordError ? 'true' : undefined"
-          :aria-describedby="passwordError ? 'login-error' : undefined"
-          @input="passwordError = ''"
-        />
+        <div class="input-row">
+          <input
+            id="login-password"
+            v-model="password"
+            class="input"
+            :type="showPassword ? 'text' : 'password'"
+            name="password"
+            autocomplete="current-password"
+            autocapitalize="off"
+            spellcheck="false"
+            required
+            :aria-invalid="passwordError ? 'true' : undefined"
+            :aria-describedby="passwordError ? 'login-error' : undefined"
+            @input="passwordError = ''"
+          />
+          <button
+            type="button"
+            class="password-toggle"
+            aria-label="비밀번호 글자 보기"
+            aria-controls="login-password"
+            :aria-pressed="showPassword"
+            @click="showPassword = !showPassword"
+          >
+            글자 보기
+          </button>
+        </div>
       </div>
 
+      <!-- 767px 이하의 비밀번호 찾기 자리(시안 A1). 768px 이상은 아래 이동 줄이 같은 곳으로 간다. -->
+      <p v-if="env.passwordReset" class="auth-aside only-narrow">
+        <RouterLink class="auth-aside-link" :to="{ name: 'password-reset' }">비밀번호 찾기</RouterLink>
+      </p>
+
       <button class="button button--block" type="submit" :disabled="submitting">
-        {{ submitting ? '로그인 중…' : '로그인' }}
+        {{ submitting ? '로그인 중…' : '로그인 하기' }}
       </button>
     </form>
 
@@ -141,19 +173,20 @@ async function onSubmit() {
         :key="provider.id"
         type="button"
         class="button button--secondary button--block"
+        :data-provider="provider.id"
         :disabled="socialDisabled"
         @click="onSocialLogin(provider.id)"
       >
-        {{ provider.label }}
+        <span aria-hidden="true">{{ provider.id === 'google' ? 'G' : 'N' }} ·&nbsp;</span>{{ provider.label }}
       </button>
     </div>
 
     <!-- 가입 줄과 같은 "글 + 링크" 줄(.form-footer a). 두 줄은 구분선을 한 번만 긋는다(base.css .form-footer + .form-footer). -->
-    <p v-if="auth.status !== 'authenticated' && env.passwordReset" class="form-footer">
+    <p v-if="auth.status !== 'authenticated' && env.passwordReset" class="form-footer only-wide">
       로그인이 안 되나요?
       <RouterLink :to="{ name: 'password-reset' }" data-testid="password-reset-link">비밀번호를 잊으셨나요?</RouterLink>
     </p>
 
-    <p class="form-footer">계정이 없나요? <RouterLink :to="signupLocation">회원가입으로 이동</RouterLink></p>
+    <p class="form-footer auth-join">처음 오셨나요? <RouterLink :to="signupLocation">회원가입 하기</RouterLink></p>
   </section>
 </template>
