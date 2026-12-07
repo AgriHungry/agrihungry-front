@@ -1203,33 +1203,31 @@ sup {
   max-width: 460px;
   height: auto;
   margin: 0 auto;
+  overflow: visible; /* 윤곽선 바깥쪽 반 굵기가 잘리지 않게 */
 }
-.art-sky {
-  fill: var(--color-primary);
-  stroke: var(--color-cream);
-  stroke-width: 2;
+/* 일러스트 색: 변수와 같은 값만 여기서 정한다. 하늘·봉우리·황토는 HomeHero.vue의 fill 속성. */
+.art-frame {
+  fill: none;
+  stroke: var(--color-bg);
+  stroke-width: 2.2;
 }
 .art-cloud {
-  stroke: var(--color-primary-tint);
-  stroke-width: 6;
-  stroke-linecap: round;
-  opacity: 0.35;
+  fill: var(--color-bg);
+}
+.art-cloud--left {
+  opacity: 0.3;
+}
+.art-cloud--right {
+  opacity: 0.28;
 }
 .art-sun {
   fill: var(--color-butter);
 }
-.art-ridge {
-  fill: var(--color-primary-tint);
-  opacity: 0.14;
-}
 .art-hill {
   fill: var(--color-primary-dark);
 }
-.art-soil {
-  fill: var(--color-accent);
-}
 .art-page {
-  fill: var(--color-cream);
+  fill: var(--color-bg);
 }
 .home-hero__link {
   display: flex;
@@ -2298,6 +2296,28 @@ sup {
 
 /* PC 1200px~: 홈은 왼쪽 가격(7) · 오른쪽 게시판 글(5) 두 열 */
 @media (min-width: 1200px) {
+  /* 시안 v2 B1(SCRUM-102): 일러스트 580×294, 지름 132 바로가기가 윤곽에 11px 겹친다(왼쪽 위 58px, 오른쪽 74px). */
+  .home-hero__stage {
+    grid-template-columns: 132px 580px 132px;
+    align-items: start;
+    gap: 0;
+  }
+  .home-hero__art {
+    max-width: 580px;
+  }
+  .home-hero__link {
+    position: relative; /* 겹친 부분에서 일러스트보다 위에 그린다 */
+    width: 132px;
+    height: 132px;
+  }
+  .home-hero__link--prices {
+    left: 11px;
+    margin-top: 58px;
+  }
+  .home-hero__link--board {
+    left: -11px;
+    margin-top: 74px;
+  }
   .price-explorer--home {
     grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
     align-items: start;

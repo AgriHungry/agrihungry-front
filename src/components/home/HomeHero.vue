@@ -23,15 +23,18 @@ defineProps({
       <RouterLink to="/prices" class="home-hero__link home-hero__link--prices">
         <span>소매가격</span> <span class="home-hero__go">보러가기 →</span>
       </RouterLink>
-      <svg class="home-hero__art" viewBox="0 0 360 192" aria-hidden="true" focusable="false">
-        <path class="art-sky" d="M4 40C94-4 266-4 356 40V186Q268 166 180 186Q92 166 4 186Z" />
-        <path class="art-cloud art-cloud--left" d="M48 50H112" />
-        <path class="art-cloud art-cloud--right" d="M240 43H312" />
-        <circle class="art-sun" cx="180" cy="52" r="22" />
-        <path class="art-ridge" d="M4 152L90 88L156 140L180 76L246 142L292 98L356 152V166H4Z" />
-        <path class="art-hill" d="M4 154Q92 112 180 150Q268 112 356 154V186H4Z" />
-        <path class="art-soil" d="M4 172Q92 134 180 170Q268 134 356 172V186Q268 166 180 186Q92 166 4 186Z" />
-        <path class="art-page" d="M4 186Q92 148 180 182Q268 148 356 186Q268 166 180 186Q92 166 4 186Z" />
+      <!-- 시안 v2 PC B1의 580×294 도형(SCRUM-102). 아래에서 위 순서. 변수에 없는 색은 fill 속성으로 둔다. 선이 상자 밖으로 반 굵기 나가는 것은 CSS overflow로 보인다. -->
+      <svg class="home-hero__art" viewBox="0 0 580 294" aria-hidden="true" focusable="false">
+        <path class="art-sky" fill="#1f4a37" d="M0 294 L0 123 C0 16 130 0 290 0 C450 0 580 16 580 123 L580 294 Z" />
+        <circle class="art-sun" cx="290" cy="84" r="38" />
+        <rect class="art-cloud art-cloud--left" x="75" y="74" width="110" height="8" rx="4" />
+        <rect class="art-cloud art-cloud--right" x="390" y="62" width="120" height="8" rx="4" />
+        <path class="art-ridge" fill="#2b5b45" transform="translate(2 116)" d="M0 176 L103 46 L183 90 L288 0 L393 88 L473 40 L576 176 Z" />
+        <path class="art-hill" transform="translate(2 215)" d="M0 77.04 C108 -14.95 208 -12.95 288 23.04 C368 -12.95 468 -14.95 576 77.04 Z" />
+        <path class="art-soil" fill="#c67c4e" transform="translate(35 243.15)" d="M0 48.85 C100 -11.14 185 -9.14 255 18.85 C325 -9.14 410 -11.14 510 48.85 Z" />
+        <path class="art-page" transform="translate(10 262.5)" d="M0 31.5 C140 -10.5 420 -10.5 560 31.5 Z" />
+        <!-- 윤곽선은 책장(아래 끝 y=294)에 가려지지 않게 맨 위에 그린다. -->
+        <path class="art-frame" d="M0 294 L0 123 C0 16 130 0 290 0 C450 0 580 16 580 123 L580 294 Z" />
       </svg>
       <RouterLink to="/board" class="home-hero__link home-hero__link--board">
         <span>이웃 게시판</span> <span class="home-hero__go">보러가기 →</span>
