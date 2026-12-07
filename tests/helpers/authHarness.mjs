@@ -1,8 +1,9 @@
 // 인증 세션 테스트 도구: 실제 인증 mock 미들웨어(HTTP) + 브라우저 쿠키 저장소 + Web Locks·BroadcastChannel 대역.
-// 테스트 대상 코드(session.js, authFetch.js, httpClient.js, mock-server/authMock.js)는 그대로 사용한다.
+// 테스트 대상 코드(session.js, authInterceptors.js, httpClient.js(Axios), mock-server/authMock.js)는 그대로 사용한다.
 import { createServer } from 'node:http'
 import { createHttpClient } from '../../src/api/httpClient.js'
-import { createAuthFetch } from '../../src/auth/authFetch.js'
+import { mockEnv } from '../../src/mocks/mockTransport.js'
+import { createAuthInterceptors } from '../../src/auth/authInterceptors.js'
 import { createAuthSession } from '../../src/auth/session.js'
 import { createAuthMock } from '../../mock-server/authMock.js'
 
@@ -219,9 +220,9 @@ export function createChannelHub() {
   return { create, sent }
 }
 
-/** 탭 하나: 실제 createAuthSession + createAuthFetch + createHttpClient */
+/** 탭 하나: 실제 createAuthSession + createAuthInterceptors + createHttpClient(Axios). 전송만 브라우저 대역이 받는다. */
 export function createTab(browser, { locks, hub, baseUrl = '/api/v1', ...sessionOptions } = {}) {
-  const authClient = createHttpClient({ baseUrl, fetch: browser.fetch })
+  const authClient = createHttpClient({ baseUrl, env: mockEnv(browser.fetch) })
   const session = createAuthSession({
     authClient,
     locks: locks === undefined ? createLockManager() : locks,
@@ -230,7 +231,7 @@ export function createTab(browser, { locks, hub, baseUrl = '/api/v1', ...session
     ...sessionOptions,
   })
   sessions.add(session)
-  const api = createHttpClient({ baseUrl, fetch: createAuthFetch({ session, fetch: browser.fetch }) })
+  const api = createHttpClient({ baseUrl, env: mockEnv(browser.fetch), interceptors: createAuthInterceptors({ session }) })
   return { session, api, authClient }
 }
 

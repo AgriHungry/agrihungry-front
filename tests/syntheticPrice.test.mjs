@@ -11,6 +11,7 @@ import {
   resolveDevSyntheticPrice,
 } from '../dev-server/devSyntheticPrice.js'
 import { createHttpClient } from '../src/api/httpClient.js'
+import { mockEnv } from '../src/mocks/mockTransport.js'
 import { createLivePriceSource } from '../src/features/prices/livePriceSource.js'
 import { formatSourceLine } from '../src/features/prices/priceFormat.js'
 import { createSyntheticPriceSource } from '../src/features/prices/syntheticPriceSource.js'
@@ -163,10 +164,10 @@ function respond(path, source) {
 const clientFor = (source) =>
   createHttpClient({
     baseUrl: '/api/v1',
-    fetch: async (url) => {
+    env: mockEnv(async (url) => {
       const r = respond(new URL(url, 'http://fe.invalid').pathname, source)
       return new Response(JSON.stringify(r.body), { status: r.status, headers: { 'content-type': r.type } })
-    },
+    }),
   })
 
 async function explore(priceSource) {

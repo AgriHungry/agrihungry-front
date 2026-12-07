@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { describe, it } from 'node:test'
 import { createHttpClient } from '../src/api/httpClient.js'
+import { mockEnv } from '../src/mocks/mockTransport.js'
 import {
   applyCommentCountDelta,
   buildEditBody,
@@ -42,10 +43,10 @@ function setup() {
     createPostApi(
       createHttpClient({
         headers: t ? { Authorization: `Bearer ${t}` } : undefined,
-        fetch: (url, init) => {
+        env: mockEnv((url, init) => {
           calls.push({ url: String(url), method: init.method, body: init.body, contentType: init.headers.get('Content-Type') })
           return server.fetch(url, init)
-        },
+        }),
       }),
     )
   return { server, as, calls, tick }
@@ -101,13 +102,13 @@ describe('새 응답 필드 canEdit·edited·updatedAt (선택 항목)', () => {
     const legacy = { ...LIVE, isMine: true, canDelete: true } // 세 필드 없음
     const api = createPostApi(
       createHttpClient({
-        fetch: async (url, init) =>
+        env: mockEnv(async (url, init) =>
           new Response(
             JSON.stringify(
               init.method === 'GET' ? { content: [legacy], page: 1, size: 20, totalElements: 1, totalPages: 1 } : legacy,
             ),
             { status: init.method === 'POST' ? 201 : 200, headers: { 'Content-Type': 'application/json' } },
-          ),
+          )),
       }),
     )
     const list = await api.listComments(23)

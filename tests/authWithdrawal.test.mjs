@@ -19,7 +19,7 @@ import { createBrowser, createChannelHub, createLockManager, createTab, delay, f
 
 /**
  * SCRUM-89 회원 탈퇴(M-6): 화면 규칙(순수 모듈), 세션 정리(session.js), 개발 mock의 M-6 규칙.
- * 실제 session.js·authFetch.js·httpClient.js를 개발용 인증 mock(HTTP, HttpOnly 쿠키)에 연결한다. 실제 백엔드 검증이 아니다.
+ * 실제 session.js·authInterceptors.js·httpClient.js(Axios)를 개발용 인증 mock(HTTP, HttpOnly 쿠키)에 연결한다. 실제 백엔드 검증이 아니다.
  */
 let server
 before(async () => {

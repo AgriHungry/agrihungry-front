@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { effectScope } from 'vue'
 import { createHttpClient } from '../src/api/httpClient.js'
+import { mockEnv } from '../src/mocks/mockTransport.js'
 import { createPriceApi } from '../src/features/prices/priceApi.js'
 import { usePriceExplorer } from '../src/features/prices/usePriceExplorer.js'
 import { createPriceMockServer } from '../src/mocks/price/priceMockServer.js'
@@ -16,7 +17,7 @@ const addDays = (date, n) => new Date(Date.parse(`${date}T00:00:00Z`) + n * DAY_
 
 function setup(scenario = 'normal') {
   const server = createPriceMockServer({ scenario, baseDate: BASE_DATE })
-  const api = createPriceApi(createHttpClient({ fetch: server.fetch }))
+  const api = createPriceApi(createHttpClient({ env: mockEnv(server.fetch) }))
   const get = async (pathAndQuery) => {
     const res = await server.fetch(`/api/v1${pathAndQuery}`)
     return { status: res.status, type: res.headers.get('Content-Type'), body: await res.json() }

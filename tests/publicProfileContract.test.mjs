@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { createHttpClient } from '../src/api/httpClient.js'
+import { mockEnv } from '../src/mocks/mockTransport.js'
 import { createMockApiServer } from '../src/mocks/api/mockApiServer.js'
 
 const PUBLIC_PROFILE_KEYS = [
@@ -212,7 +213,7 @@ describe('M-8 공개 회원 게시글 목록', () => {
 
   it('공통 HTTP 클라이언트로 1부터 시작하는 페이지를 그대로 전달한다', async () => {
     const server = createMockApiServer({ counts: { posts: 12 } })
-    const client = createHttpClient({ fetch: server.fetch })
+    const client = createHttpClient({ env: mockEnv(server.fetch) })
     const page = await client.get('/members/7/posts', { query: { page: 2, size: 5 } })
     assert.equal(page.page, 2)
     assert.equal(page.content.length, 5)

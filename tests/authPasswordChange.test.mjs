@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { after, afterEach, before, beforeEach, describe, it } from 'node:test'
 import { ApiError } from '../src/api/ApiError.js'
 import { createHttpClient } from '../src/api/httpClient.js'
+import { mockEnv } from '../src/mocks/mockTransport.js'
 import { describePasswordResult, validateNewPassword, validatePasswordChange } from '../src/auth/passwordChange.js'
 import { classifyPasswordFailure, createAuthSession, LOGIN_SEQ_KEY, REFRESH_BARRIER_KEY } from '../src/auth/session.js'
 import { MOCK_ACCOUNT, MOCK_ACCOUNT_2, REFRESH_COOKIE } from '../mock-server/authMock.js'
@@ -9,7 +10,7 @@ import { createBrowser, createChannelHub, createLockManager, createMemoryStorage
 
 /**
  * SCRUM-28 M-5 비밀번호 변경의 세션 반영 회귀 테스트.
- * 실제 session.js·authFetch.js·httpClient.js를 개발용 인증 mock(HTTP, HttpOnly 쿠키)에 연결한다. 실제 백엔드 검증이 아니다.
+ * 실제 session.js·authInterceptors.js·httpClient.js(Axios)를 개발용 인증 mock(HTTP, HttpOnly 쿠키)에 연결한다. 실제 백엔드 검증이 아니다.
  */
 let server
 before(async () => {
@@ -318,7 +319,7 @@ describe('M-5 재로그인 필요·거절·503: 자동 재시도 없음', () => 
         return Response.json({ accessToken: 'synthetic', tokenType: 'Bearer', expiresIn: 1800 })
       }
       const storage = createMemoryStorage()
-      const session = createAuthSession({ authClient: createHttpClient({ fetch: stub }), locks: createLockManager(), channel: null, storage })
+      const session = createAuthSession({ authClient: createHttpClient({ env: mockEnv(stub) }), locks: createLockManager(), channel: null, storage })
       await session.login({ email: 'a@b.c', password: 'x' })
       assert.equal((await session.changePassword(change)).outcome, 'uncertain')
       assert.equal(session.getAccessToken(), null)

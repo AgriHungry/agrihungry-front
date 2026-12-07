@@ -15,6 +15,7 @@ const STUB = '\0test-social-signup-session'
 const stubSource = `
 import { shallowRef, watch } from 'vue'
 import { createHttpClient } from '@/api/httpClient'
+import { mockEnv } from '@/mocks/mockTransport.js'
 export const state = shallowRef({ status: 'anonymous', busy: null, notice: null })
 export const authSession = {
   getState: () => state.value,
@@ -24,7 +25,7 @@ export const authSession = {
 }
 export const takeAuthFlash = () => null
 // 화면이 쓰는 모듈 그래프 안에서 만들어야 ApiError 클래스가 같다
-export const authClient = createHttpClient({ baseUrl: '/api/v1', fetch: (...args) => globalThis.__social.fetch(...args) })
+export const authClient = createHttpClient({ baseUrl: '/api/v1', env: mockEnv((...args) => globalThis.__social.fetch(...args)) })
 export const checkNicknameAvailability = (nickname, signal) => authClient.get('/members/nickname-availability', { query: { nickname }, signal })
 export const setAuthFlash = (message) => globalThis.__social.flashes.push(message)
 `

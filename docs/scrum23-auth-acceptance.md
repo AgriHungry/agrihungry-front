@@ -6,7 +6,7 @@ FE dev `eb5ded5`에서 시작해 이 변경을 더한 코드를 점검했다. Ji
 
 | 표기 | 범위 |
 | --- | --- |
-| [합성] | `node --test`. 실제 `session.js`·`authFetch.js` + 개발용 인증 mock(HTTP) + Web Locks·BroadcastChannel·저장소 대역 |
+| [합성] | `node --test`. 실제 `session.js`·`authFetch.js`(SCRUM-95 뒤에는 `authInterceptors.js`) + 개발용 인증 mock(HTTP) + Web Locks·BroadcastChannel·저장소 대역 |
 | [로컬] | 2026-12-04 격리 로컬 **HTTP**. headless Chrome 158(새 임시 프로필) → Vite → 장애 주입 프록시 → BE dev `58fdcb9` jar + 전용 MySQL 8.4·Redis 7.0, 합성 계정, access TTL 20초 |
 | [배포] | `https://app.agrimate.site` ↔ `https://api.agrimate.site`의 **기존 기록**. 이번에 접속·재실행하지 않았다 |
 

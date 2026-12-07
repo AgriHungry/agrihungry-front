@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { describe, it } from 'node:test'
 import { createHttpClient } from '../src/api/httpClient.js'
+import { mockEnv } from '../src/mocks/mockTransport.js'
 import { createProfileImageApi } from '../src/features/images/imageContract.js'
 import { createProfileApi } from '../src/features/profile/profileApi.js'
 import { createProfileImageMockServer } from '../src/mocks/profile/profileImageMockServer.js'
@@ -27,8 +28,8 @@ function setup(images) {
   const screenServer = createProfileScreenMockServer({ authenticate, images })
   const headers = { Authorization: 'Bearer ok' }
   return {
-    imageApi: createProfileImageApi(createHttpClient({ fetch: imageServer.fetch, headers })),
-    screenApi: createProfileApi(createHttpClient({ fetch: screenServer.fetch, headers })),
+    imageApi: createProfileImageApi(createHttpClient({ env: mockEnv(imageServer.fetch), headers })),
+    screenApi: createProfileApi(createHttpClient({ env: mockEnv(screenServer.fetch), headers })),
   }
 }
 

@@ -2,7 +2,7 @@ import { createPostApi } from './postApi.js'
 
 /**
  * 실제 BE 게시글 소스 (SCRUM-31, SCRUM-19 완료 뒤 연결).
- * client는 앱 기본 클라이언트(apiClient: VITE_API_BASE_URL + 인증 래퍼) 또는 테스트용 createHttpClient() 결과.
+ * client는 앱 기본 클라이언트(apiClient: VITE_API_BASE_URL + 인증 interceptor) 또는 테스트용 createHttpClient() 결과.
  * 개발 서버에서는 AGRIHUNGRY_DEV_API_PROXY_TARGET 프록시(SCRUM-76)로 로컬 BE에 붙는다. mock 데이터를 섞지 않는다.
  *
  * - P-1·P-2·P-4·P-5·P-6 응답은 postApi가 BE PostResponses 형식으로 검사한다(어긋나면 kind 'parse' 오류 화면).

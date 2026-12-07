@@ -1,6 +1,6 @@
 # Pinia 저장소 구조 (SCRUM-90 2/2)
 
-`pinia` 4.1.0(고정). 로그인 상태·내 정보·알림·가격 기준 데이터를 `src/stores/`의 저장소로 둔다. Axios·영속화 플러그인은 없다.
+`pinia` 4.1.0(고정). 로그인 상태·내 정보·알림·가격 기준 데이터를 `src/stores/`의 저장소로 둔다. 영속화 플러그인은 없다(HTTP 클라이언트 Axios는 SCRUM-95, README).
 
 ## 저장소별 책임
 
@@ -16,7 +16,7 @@
 
 `src/auth/session.js`(`createAuthSession`)는 프레임워크와 무관하며 여러 탭·Web Locks·재발급 장벽·비밀번호 변경·탈퇴 규칙과 그 테스트를 가진다. 저장소는 그 로직을 다시 쓰지 않는다.
 auth 저장소는 `authSession.subscribe`로 상태를 비추고 동작을 그대로 위임한다. 라우터 가드는 계속 `authSession.getState/subscribe`만 읽는다(컴포넌트 밖이라 pinia를 넘길 곳이 없다).
-`appSession.js`는 세션 인스턴스와 `authFetch`를 만드는 곳으로 남고, 예전 `useAuthState()`는 없앴다(호출처를 모두 저장소로 옮겼고, 되돌려 부르면 저장소↔appSession 순환 import가 생기기 때문).
+`appSession.js`는 세션 인스턴스와 `authInterceptors`를 만드는 곳으로 남고, 예전 `useAuthState()`는 없앴다(호출처를 모두 저장소로 옮겼고, 되돌려 부르면 저장소↔appSession 순환 import가 생기기 때문).
 
 ## 토큰을 저장소에 두지 않는 이유
 
