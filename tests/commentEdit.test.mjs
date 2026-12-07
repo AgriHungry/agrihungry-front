@@ -468,18 +468,20 @@ describe('댓글 화면 구조 (소스 확인)', () => {
     assert.match(read('src/views/board/PostDetailView.vue'), /v-if="p\.edited" class="post-article__date">수정됨 \{\{ formatPostDateTime\(p\.updatedAt\) \}\}/)
   })
 
-  it('삭제 확인은 글 삭제와 같은 모양: alertdialog, 취소가 앞, 삭제하기는 위험 색(채움)이며 기본 초록 버튼이 아니다', () => {
-    const from = comments.indexOf('<div', comments.indexOf('<template v-if="confirmingId === c.commentId">'))
-    const confirm = comments.slice(from, comments.indexOf('<template v-else>', from))
-    assert.match(confirm, /role="alertdialog"/)
-    assert.ok(confirm.indexOf('@click="cancelDelete"') < confirm.indexOf('@click="onDelete(c.commentId)"'), '취소가 먼저')
-    assert.ok(confirm.indexOf('취소') < confirm.indexOf('삭제하기'))
-    assert.match(confirm, /class="button button--danger-solid"[^>]*\s+:disabled="deletingId !== null"\s+@click="onDelete\(c\.commentId\)"/)
-    assert.doesNotMatch(confirm, /class="button"\s/)
-    // 글 삭제 확인과 같은 클래스
+  it('삭제 확인은 글 삭제와 같은 창: alertdialog, 취소가 앞, 삭제하기는 위험 색(채움)이며 기본 초록 버튼이 아니다', () => {
     const detail = read('src/views/board/PostDetailView.vue')
+    for (const source of [comments, detail]) {
+      assert.match(source, /import ConfirmDialog from '@\/components\/common\/ConfirmDialog\.vue'/)
+    }
+    assert.match(comments, /<ConfirmDialog\s+v-if="confirmingId !== null"[\s\S]*?:busy="deletingId !== null"\s+@cancel="cancelDelete"\s+@confirm="onDelete\(confirmingId\)"/)
+    const confirm = read('src/components/common/ConfirmDialog.vue')
+    assert.match(confirm, /role="alertdialog"/)
+    assert.ok(confirm.indexOf('@click="cancel"') < confirm.indexOf('@click="confirm"'), '취소가 먼저')
+    assert.ok(confirm.indexOf('          취소') < confirm.indexOf('{{ busy ? busyLabel : confirmLabel }}'))
+    assert.match(confirm, /class="button button--danger-solid"\s+:aria-disabled="busy \? 'true' : undefined"\s+@click="confirm"/)
+    assert.doesNotMatch(confirm, /class="button"\s/)
     for (const cls of ['post-confirm__title', 'post-confirm__message', 'post-confirm__buttons', 'button--danger-solid', 'button--secondary']) {
-      assert.ok(detail.includes(cls) && confirm.includes(cls), cls)
+      assert.ok(confirm.includes(cls), cls)
     }
   })
 

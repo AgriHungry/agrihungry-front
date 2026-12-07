@@ -92,19 +92,19 @@ const routes = [
     path: '/board/new',
     name: 'post-new',
     component: () => import('@/views/board/PostFormView.vue'),
-    meta: { title: '글쓰기', group: 'C', requiresAuth: true },
+    meta: { title: '글쓰기', group: 'C', requiresAuth: true, focused: true },
   },
   {
     path: '/board/posts/:postId([1-9]\\d{0,14})',
     name: 'post-detail',
     component: () => import('@/views/board/PostDetailView.vue'),
-    meta: { title: '게시글', group: 'C' },
+    meta: { title: '게시글', group: 'C', focused: true },
   },
   {
     path: '/board/posts/:postId([1-9]\\d{0,14})/edit',
     name: 'post-edit',
     component: () => import('@/views/board/PostFormView.vue'),
-    meta: { title: '글 수정', group: 'C', requiresAuth: true },
+    meta: { title: '글 수정', group: 'C', requiresAuth: true, focused: true },
   },
   // D. 프로필
   {

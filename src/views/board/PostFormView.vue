@@ -73,6 +73,11 @@ const sessionLost = computed(() => anonymous.value && keepForm.value)
 const UNAUTHORIZED = new ApiError({ kind: 'http', status: 401, code: 'AUTH_UNAUTHORIZED', problem: true })
 const FORBIDDEN = new ApiError({ kind: 'http', status: 403, code: 'AUTH_FORBIDDEN', problem: true })
 const notMine = computed(() => isEdit.value && original.value && !original.value.isMine)
+/** 아래 템플릿에서 폼이 그려지는 조건. 위 줄의 저장 버튼도 같은 때만 보인다. */
+const formShown = computed(
+  () => phase.value === 'ready' && !(anonymous.value && !keepForm.value) && !notMine.value && !(isEdit.value && !original.value),
+)
+const saveLabel = computed(() => (submitting.value ? '저장 중…' : isEdit.value ? '수정 저장' : '등록하기'))
 
 const titleCount = computed(() => codePointLength(normalizeNewlines(form.title)))
 const contentCount = computed(() => codePointLength(normalizeNewlines(form.content)))
@@ -150,6 +155,10 @@ const itemOptions = computed(() => {
   const current = original.value?.item
   return current && !items.value.some((i) => i.itemId === current.itemId) ? [current, ...items.value] : items.value
 })
+
+// 품목은 칩으로 고른다. 종류가 많으면 칩이 화면을 채우므로 select를 쓴다.
+const ITEM_CHIP_MAX = 8
+const useItemChips = computed(() => itemOptions.value.length <= ITEM_CHIP_MAX)
 
 // 서버 검증 실패(400 errors[])는 필드에 정해진 문구로 연결한다 (서버 message 원문 미표시).
 const SERVER_FIELD_MESSAGES = {
@@ -245,8 +254,24 @@ async function onSubmit() {
 
 <template>
   <section class="post-form" aria-labelledby="post-form-title">
-    <p class="board-back"><RouterLink :to="cancelTo">← {{ isEdit ? '글로 돌아가기' : '목록으로' }}</RouterLink></p>
-    <h1 id="post-form-title" class="page-title">{{ isEdit ? '글 수정' : '글쓰기' }}</h1>
+    <!-- 시안 C4의 위 줄: "← 뒤로"·제목·저장. 768px 이상에서는 링크와 제목만 보이고 저장·취소는 폼 아래다. -->
+    <div class="post-topbar post-topbar--form">
+      <p class="board-back">
+        <RouterLink :to="cancelTo">
+          <span class="only-wide">← {{ isEdit ? '글로 돌아가기' : '목록으로' }}</span><span class="only-narrow">← 뒤로</span>
+        </RouterLink>
+      </p>
+      <h1 id="post-form-title" class="page-title post-topbar__title">{{ isEdit ? '글 수정' : '글쓰기' }}</h1>
+      <button
+        v-if="formShown"
+        class="button post-topbar__action only-narrow"
+        type="submit"
+        form="post-editor"
+        :disabled="submitting || sessionLost || attachments?.isBusy()"
+      >
+        {{ saveLabel }}
+      </button>
+    </div>
 
     <LoadingState v-if="phase === 'checking'" message="준비하는 중입니다…" />
     <EmptyState
@@ -259,7 +284,7 @@ async function onSubmit() {
     <ApiErrorState v-else-if="notMine" :error="FORBIDDEN" :retryable="false" />
     <LoadingState v-else-if="isEdit && !original" message="글을 불러오는 중입니다…" />
 
-    <form v-else class="form panel" novalidate :aria-busy="submitting" @submit.prevent="onSubmit">
+    <form v-else id="post-editor" class="form panel" novalidate :aria-busy="submitting" @submit.prevent="onSubmit">
       <div v-if="sessionLost" id="post-session-lost" class="notice" role="alert" tabindex="-1" data-testid="post-session-lost">
         <p>로그인이 끝났습니다. 쓰던 내용은 이 화면에 그대로 있습니다.</p>
         <p>
@@ -273,23 +298,57 @@ async function onSubmit() {
       </div>
 
       <fieldset class="form-fields" :disabled="submitting">
-        <div class="field">
-          <label for="post-category">카테고리 (필수)</label>
-          <select
-            id="post-category"
-            v-model="form.category"
-            class="input"
-            :aria-invalid="fieldErrors.category ? 'true' : undefined"
-            aria-describedby="post-category-msg"
-          >
-            <option value="" disabled>선택해 주세요</option>
-            <option v-for="c in POST_CATEGORIES" :key="c" :value="c">{{ CATEGORY_LABELS[c] }}</option>
-          </select>
+        <fieldset class="field choice-field" aria-describedby="post-category-msg">
+          <legend>분류 선택 (필수)</legend>
+          <div class="choice-chips">
+            <label v-for="(c, index) in POST_CATEGORIES" :key="c" class="choice-chip">
+              <input
+                :id="index === 0 ? 'post-category' : undefined"
+                v-model="form.category"
+                type="radio"
+                name="category"
+                :value="c"
+                :aria-invalid="fieldErrors.category ? 'true' : undefined"
+                aria-describedby="post-category-msg"
+              />
+              <span>{{ CATEGORY_LABELS[c] }}</span>
+            </label>
+          </div>
           <p id="post-category-msg" class="field-message field-message--error">{{ fieldErrors.category }}</p>
-        </div>
+        </fieldset>
 
-        <div class="field">
-          <label for="post-itemId">품목 (선택)</label>
+        <fieldset v-if="useItemChips" class="field choice-field" aria-describedby="post-itemId-msg">
+          <legend>품목 태그 (선택)</legend>
+          <div class="choice-chips">
+            <label v-for="(i, index) in itemOptions" :key="i.itemId" class="choice-chip choice-chip--item">
+              <input
+                :id="index === 0 ? 'post-itemId' : undefined"
+                v-model="form.itemId"
+                type="radio"
+                name="itemId"
+                :value="i.itemId"
+                :aria-invalid="fieldErrors.itemId ? 'true' : undefined"
+                aria-describedby="post-itemId-msg"
+              />
+              <span>#{{ i.name }}</span>
+            </label>
+            <label class="choice-chip choice-chip--item">
+              <input
+                :id="itemOptions.length ? undefined : 'post-itemId'"
+                v-model="form.itemId"
+                type="radio"
+                name="itemId"
+                :value="null"
+              />
+              <span>선택 안 함</span>
+            </label>
+          </div>
+          <p id="post-itemId-msg" class="field-message field-message--error">
+            {{ fieldErrors.itemId || (itemsFailed ? '품목 목록을 불러오지 못했습니다. 품목 없이 저장할 수 있습니다.' : '') }}
+          </p>
+        </fieldset>
+        <div v-else class="field choice-field">
+          <label for="post-itemId">품목 태그 (선택)</label>
           <select
             id="post-itemId"
             v-model="form.itemId"
@@ -300,9 +359,7 @@ async function onSubmit() {
             <option :value="null">선택 안 함</option>
             <option v-for="i in itemOptions" :key="i.itemId" :value="i.itemId">{{ i.name }}</option>
           </select>
-          <p id="post-itemId-msg" class="field-message field-message--error">
-            {{ fieldErrors.itemId || (itemsFailed ? '품목 목록을 불러오지 못했습니다. 품목 없이 저장할 수 있습니다.' : '') }}
-          </p>
+          <p id="post-itemId-msg" class="field-message field-message--error">{{ fieldErrors.itemId }}</p>
         </div>
 
         <div class="field">
@@ -313,6 +370,7 @@ async function onSubmit() {
             class="input"
             type="text"
             autocomplete="off"
+            placeholder="제목을 입력해 주세요"
             :aria-invalid="fieldErrors.title ? 'true' : undefined"
             aria-describedby="post-title-count post-title-msg"
           />
@@ -329,6 +387,7 @@ async function onSubmit() {
             v-model="form.content"
             class="input post-textarea"
             rows="12"
+            placeholder="이웃과 나누고 싶은 내용을 편하게 적어 주세요."
             :aria-invalid="fieldErrors.content ? 'true' : undefined"
             aria-describedby="post-content-count post-content-msg"
           ></textarea>
@@ -352,7 +411,7 @@ async function onSubmit() {
 
       <div class="toolbar post-form__actions">
         <button class="button" type="submit" :disabled="submitting || sessionLost || attachments?.isBusy()">
-          {{ submitting ? '저장 중…' : isEdit ? '수정 저장' : '등록하기' }}
+          {{ saveLabel }}
         </button>
         <RouterLink class="button button--secondary" :to="cancelTo">취소</RouterLink>
       </div>

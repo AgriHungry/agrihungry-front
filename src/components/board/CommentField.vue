@@ -18,6 +18,7 @@ import {
  * - Esc: 언급 후보가 실제로 보이면 후보만 닫는다. 아니면(250ms 대기·불러오는 중 포함) 대기 중인 검색만 접고 이벤트를 그대로 위로 보낸다 —
  *   수정 화면이 폼 전체에서 Esc를 받아 취소한다(저장·취소 버튼에 초점이 있어도). 한글 조합 중에는 무시한다.
  * - v-model:pinned: 고정된 언급을 ×로 빼면 고정도 풀린다(다시 골라도 본문에 토큰이 있어야 보낸다).
+ * - action 슬롯: 입력 칸 옆(767px 이하) 또는 아래에 두는 버튼 (SCRUM-100).
  */
 const props = defineProps({
   api: { type: Object, required: true },
@@ -29,6 +30,7 @@ const props = defineProps({
   error: { type: String, default: '' },
   disabled: { type: Boolean, default: false },
   rows: { type: Number, default: 3 },
+  placeholder: { type: String, default: undefined },
 })
 const emit = defineEmits(['update:modelValue', 'update:mentions', 'update:pinned', 'input'])
 
@@ -132,18 +134,22 @@ defineExpose({ focus: () => textarea.value?.focus(), closeMentions })
 <template>
   <div class="field comment-field" @keydown.esc="onEscape">
     <label :for="`${id}-content`">{{ label }}</label>
-    <textarea
-      :id="`${id}-content`"
-      ref="textarea"
-      v-model="text"
-      class="input"
-      :rows="rows"
-      :disabled="disabled"
-      :aria-invalid="error ? 'true' : undefined"
-      :aria-describedby="`${id}-count ${id}-msg`"
-      aria-autocomplete="list"
-      @input="onInput"
-    ></textarea>
+    <div class="comment-field__row">
+      <textarea
+        :id="`${id}-content`"
+        ref="textarea"
+        v-model="text"
+        class="input"
+        :rows="rows"
+        :placeholder="placeholder"
+        :disabled="disabled"
+        :aria-invalid="error ? 'true' : undefined"
+        :aria-describedby="`${id}-count ${id}-msg`"
+        aria-autocomplete="list"
+        @input="onInput"
+      ></textarea>
+      <slot name="action" />
+    </div>
     <ul v-if="mentionQuery && mentionOptions.length" class="mention-options" aria-label="언급할 회원">
       <li v-for="m in mentionOptions" :key="m.memberId">
         <button type="button" @click="pickMention(m)">@{{ m.nickname }}</button>

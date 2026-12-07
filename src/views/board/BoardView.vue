@@ -100,6 +100,14 @@ const sortFilter = computed({
   get: () => filters.value.sort,
   set: (sort) => apply({ sort }),
 })
+// 767px 이하의 품목 칩(시안 C1): 정렬과 한 줄에 들어가는 3종까지만 칩이고, 더 많거나 목록에 없는 품목이 선택돼 있으면 select를 쓴다.
+const ITEM_CHIP_MAX = 3
+const useItemChips = computed(
+  () =>
+    items.value.length > 0 &&
+    items.value.length <= ITEM_CHIP_MAX &&
+    (!filters.value.itemId || items.value.some((i) => i.itemId === filters.value.itemId)),
+)
 function onSearch() {
   apply({ keyword: keywordInput.value })
 }
@@ -194,9 +202,31 @@ const showPager = computed(
               </button>
             </div>
           </div>
-          <div class="board-side__block board-selects">
-            <label>
-              품목
+          <div class="board-side__block board-selects" :class="{ 'board-selects--chips': useItemChips }">
+            <div v-if="useItemChips" class="board-items" role="group" aria-label="품목">
+              <button
+                type="button"
+                class="chip"
+                :class="{ 'is-active': !filters.itemId }"
+                :aria-pressed="!filters.itemId"
+                @click="apply({ itemId: null })"
+              >
+                품목 전체
+              </button>
+              <button
+                v-for="i in items"
+                :key="i.itemId"
+                type="button"
+                class="chip"
+                :class="{ 'is-active': filters.itemId === i.itemId }"
+                :aria-pressed="filters.itemId === i.itemId"
+                @click="apply({ itemId: i.itemId })"
+              >
+                #{{ i.name }}
+              </button>
+            </div>
+            <label class="board-selects__item">
+              <span class="board-selects__name">품목</span>
               <select v-model="itemFilter" class="input" :disabled="itemsFailed">
                 <option :value="null">전체 품목</option>
                 <option
@@ -208,8 +238,8 @@ const showPager = computed(
                 <option v-for="i in items" :key="i.itemId" :value="i.itemId">{{ i.name }}</option>
               </select>
             </label>
-            <label>
-              정렬
+            <label class="board-selects__sort">
+              <span class="board-selects__name">정렬</span>
               <select v-model="sortFilter" class="input">
                 <option v-for="s in POST_SORTS" :key="s" :value="s">{{ SORT_LABELS[s] }}</option>
               </select>
