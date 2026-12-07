@@ -18,6 +18,7 @@ import { CATEGORY_LABELS, formatPostDateTime, pickListQuery } from '@/features/p
 import { createLikeController, shareToDevice } from '@/features/posts/reactionActions'
 import { postShareUrl } from '@/features/posts/reactionContract'
 import { loadPostSource, setPostFlash, takePostFlash } from '@/features/posts/postSource'
+import { cameFromNotifications } from '@/router/postBack'
 
 /**
  * C 게시글 상세 (P-2, 선택 인증). 이전 글 = 더 오래된 글, 다음 글 = 더 새로운 글 (없으면 비활성).
@@ -25,6 +26,7 @@ import { loadPostSource, setPostFlash, takePostFlash } from '@/features/posts/po
  * 수정 링크는 isMine, 삭제 버튼은 canDelete일 때만 보인다. 최종 권한은 서버가 판단한다(403 AUTH_FORBIDDEN 표시).
  * SCRUM-100: 767px 이하의 내 글은 위 줄의 "내 글 관리" 시트에서 수정·삭제한다. 삭제는 어느 폭에서나 가운데 확인 창을 거친다.
  * 팔로우(M-12·M-13)는 로그인 상태에서 탈퇴하지 않은 다른 회원의 글에만 보이고, 초기 상태는 P-2 author.isFollowing이다.
+ * SCRUM-105: 767px 이하의 "← 뒤로"는 알림 목록에서 온 경우에만 알림 목록으로 돌아간다. 그 밖은 게시판 목록이다.
  * SCRUM-35: 첨부 이미지(공개 /content 주소), 좋아요 P-7·P-8, 댓글 R-1~R-4(PostComments), 공유(주소 복사·기기 공유, BE API 없음).
  */
 const route = useRoute()
@@ -35,6 +37,16 @@ const postId = computed(() => Number(route.params.postId))
 const listQuery = computed(() => pickListQuery(route.query))
 const listTo = computed(() => ({ name: 'board', query: listQuery.value }))
 const detailTo = (id) => ({ name: 'post-detail', params: { postId: id }, query: listQuery.value })
+
+// 위 줄 링크: 768px 이상의 글자는 "게시판 목록으로"이므로 "← 뒤로"로 보이는 폭에서만 이력으로 돌아간다. 새 탭 열기 같은 누름은 링크에 맡긴다.
+function onTopBack(event, navigate) {
+  const modified = event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
+  if (!modified && globalThis.matchMedia?.('(max-width: 767px)').matches && cameFromNotifications(router)) {
+    event.preventDefault()
+    return router.back()
+  }
+  return navigate(event)
+}
 
 const source = shallowRef(null)
 const unavailable = ref(false)
@@ -226,8 +238,10 @@ async function onDelete() {
     <!-- 시안 C2·C3의 위 줄. 768px 이상에서는 "← 게시판 목록으로" 링크만 보인다. -->
     <div class="post-topbar">
       <p class="board-back">
-        <RouterLink :to="listTo">
-          <span class="only-wide">← 게시판 목록으로</span><span class="only-narrow">← 뒤로</span>
+        <RouterLink v-slot="{ href, navigate }" :to="listTo" custom>
+          <a :href="href" @click="onTopBack($event, navigate)">
+            <span class="only-wide">← 게시판 목록으로</span><span class="only-narrow">← 뒤로</span>
+          </a>
         </RouterLink>
       </p>
       <p class="post-topbar__title only-narrow">게시글 보기</p>

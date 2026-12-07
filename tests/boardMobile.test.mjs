@@ -272,6 +272,7 @@ async function mount(name, { url = '/board', props, auth = 'authenticated', narr
       { path: '/board/posts/:postId/edit', name: 'post-edit', component: formPage },
       { path: '/members/:memberId', name: 'member-profile', component: blank },
       { path: '/login', name: 'login', component: blank },
+      { path: '/notifications', name: 'notifications', component: blank },
     ],
   })
   if (routed) await router.push('/board') // 브라우저 뒤로 가기로 돌아갈 곳
@@ -665,6 +666,28 @@ describe('상세·작성의 위 줄 (767px 이하)', () => {
     const back = view.one('.board-back').querySelector('a')
     assert.match(squash(back), /← 뒤로$/)
     assert.equal(back.props.href, '/board?category=PEST&page=2')
+  })
+
+  it('SCRUM-105: 알림 목록에서 온 상세의 "← 뒤로"만 이력으로 돌아가고, 그 밖의 진입은 게시판 목록이다', async () => {
+    const press = async (previous, { narrow = true, extra = {} } = {}) => {
+      const view = await openDetail({}, { narrow })
+      view.router.options.history.state.back = previous
+      let backs = 0
+      view.router.back = () => (backs += 1)
+      await view.fire(view.one('.board-back').querySelector('a'), 'onClick', { button: 0, ...extra })
+      return { backs, path: view.router.currentRoute.value.fullPath }
+    }
+    const list = '/board?category=PEST&page=2'
+    const detailPath = '/board/posts/11?category=PEST&page=2'
+    assert.deepEqual(await press('/notifications'), { backs: 1, path: detailPath })
+    // 직접 접근·게시판·이전/다음 글·다른 화면, redirect 쿼리나 외부 주소는 목적지가 되지 않는다
+    for (const previous of [null, undefined, '/board', '/board/posts/10', '/members/7', '/board?redirect=%2Fnotifications', 'https://evil.example/notifications']) {
+      assert.deepEqual(await press(previous), { backs: 0, path: list }, String(previous))
+    }
+    // 768px 이상의 "게시판 목록으로"는 알림에서 왔어도 목록으로 간다
+    assert.deepEqual(await press('/notifications', { narrow: false }), { backs: 0, path: list })
+    // 새 탭 열기(Ctrl+누름)는 링크에 맡긴다
+    assert.deepEqual(await press('/notifications', { extra: { ctrlKey: true } }), { backs: 0, path: detailPath })
   })
 
   it('작성·수정의 위 줄 저장 버튼은 같은 폼을 제출하고 같은 조건으로 꺼진다', () => {
