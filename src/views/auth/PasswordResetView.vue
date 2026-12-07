@@ -14,6 +14,8 @@ import {
   waitText,
 } from '@/auth/passwordReset'
 import { PASSWORD_MIN_LENGTH } from '@/auth/signup'
+import AuthTopBar from '@/components/auth/AuthTopBar.vue'
+import { backToLogin } from '@/router/authBack'
 import { registerUnsavedInput } from '@/router/unsavedInput'
 
 /**
@@ -229,11 +231,22 @@ function onRestart() {
   email.value = state.value.email
 }
 const describedBy = computed(() => (errorMessage.value ? 'reset-error' : undefined))
+
+// SCRUM-101 "← 뒤로": 코드 단계는 이메일 다시 입력, 새 비밀번호 단계는 처음부터 다시(아래 단추와 같은 동작, 요청 중에는 받지 않는다). 그 밖은 로그인.
+function onBack() {
+  const previous = { code: onChangeEmail, password: onRestart }[step.value]
+  if (!previous) return backToLogin(router)
+  if (!busy.value) previous()
+}
 </script>
 
 <template>
-  <section class="page auth-page" aria-labelledby="page-title" data-page="password-reset">
-    <h1 id="page-title" ref="headingRef" class="page-title" tabindex="-1">비밀번호 찾기</h1>
+  <section class="page auth-page auth-screen" aria-labelledby="page-title" data-page="password-reset">
+    <AuthTopBar @back="onBack">
+      <h1 id="page-title" ref="headingRef" class="page-title post-topbar__title" tabindex="-1">
+        {{ step === 'password' || step === 'unknown' ? '비밀번호 재설정' : '비밀번호 찾기' }}
+      </h1>
+    </AuthTopBar>
     <p v-if="step !== 'unknown'" class="muted" data-testid="reset-steps">
       <template v-if="step === 'email'">1단계 / 3단계 · 이메일 입력</template>
       <template v-else-if="step === 'code'">2단계 / 3단계 · 인증 코드 입력</template>
@@ -251,9 +264,12 @@ const describedBy = computed(() => (errorMessage.value ? 'reset-error' : undefin
 
     <!-- 1단계: 이메일 -->
     <form v-if="step === 'email'" class="form" novalidate :aria-busy="busy" @submit.prevent="onRequestCode">
-      <p class="muted">가입한 이메일을 입력하면 인증 코드를 보내 드립니다.</p>
+      <div class="auth-lead">
+        <p class="auth-lead__title">가입한 이메일로 인증 코드를 보내 드려요</p>
+        <p>인증 코드 {{ CODE_LENGTH }}자리를 확인하면 새 비밀번호를 정합니다.</p>
+      </div>
       <div class="field">
-        <label for="reset-email">이메일</label>
+        <label for="reset-email">가입한 이메일</label>
         <input
           id="reset-email"
           ref="emailRef"
@@ -290,7 +306,7 @@ const describedBy = computed(() => (errorMessage.value ? 'reset-error' : undefin
       </p>
       <p class="muted">
         코드는 받은 지 5분 동안 쓸 수 있습니다.
-        <strong v-if="codeKnown" aria-hidden="true" data-testid="reset-remaining">남은 시간 {{ clockText }}</strong>
+        <strong v-if="codeKnown" class="auth-remaining" aria-hidden="true" data-testid="reset-remaining">남은 시간 {{ clockText }}</strong>
       </p>
       <p v-if="timeUp" class="form-error" role="status" data-testid="reset-time-up">코드 시간이 지났습니다. 아래 "인증 코드 다시 보내기"를 눌러 주세요.</p>
       <form class="form" novalidate :aria-busy="busy" @submit.prevent="onVerify">
@@ -336,7 +352,10 @@ const describedBy = computed(() => (errorMessage.value ? 'reset-error' : undefin
 
     <!-- 3단계: 새 비밀번호 -->
     <form v-else-if="step === 'password'" class="form" novalidate :aria-busy="busy" @submit.prevent="onReset">
-      <p class="muted">인증이 끝났습니다. 10분 안에 새 비밀번호를 정해 주세요.</p>
+      <div class="auth-lead">
+        <p class="auth-lead__title">새로 쓸 비밀번호를 입력해 주세요</p>
+        <p>인증이 끝났습니다. 10분 안에 새 비밀번호를 정해 주세요.</p>
+      </div>
       <!-- 비밀번호 관리자가 어느 계정의 비밀번호인지 알 수 있게 입력한 이메일을 읽기 전용으로 둔다 -->
       <div class="field">
         <label for="reset-account-email">이메일 (입력한 주소)</label>
@@ -371,7 +390,7 @@ const describedBy = computed(() => (errorMessage.value ? 'reset-error' : undefin
         <p v-if="fieldErrors.newPassword" id="reset-new-password-msg" class="field-message field-message--error">{{ fieldErrors.newPassword }}</p>
       </div>
       <div class="field">
-        <label for="reset-confirm-password">새 비밀번호 확인</label>
+        <label for="reset-confirm-password">새 비밀번호 다시 입력</label>
         <input
           id="reset-confirm-password"
           v-model="confirmPassword"
@@ -397,6 +416,6 @@ const describedBy = computed(() => (errorMessage.value ? 'reset-error' : undefin
       <button class="button button--secondary button--block" type="button" @click="onRestart">처음부터 다시 하기</button>
     </div>
 
-    <p class="form-footer"><RouterLink to="/login">로그인으로 돌아가기</RouterLink></p>
+    <p class="form-footer auth-switch"><RouterLink to="/login">로그인으로 돌아가기</RouterLink></p>
   </section>
 </template>

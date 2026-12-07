@@ -655,7 +655,9 @@ describe('목록 (C1)', () => {
 describe('상세·작성의 위 줄 (767px 이하)', () => {
   it('헤더·하단 탭은 상세·작성·수정 라우트에서만 숨기고, "← 뒤로"는 목록 필터를 유지한 게시판으로 간다', async () => {
     const router = read('src/router/index.js')
-    assert.equal(router.match(/focused: true/g).length, 3)
+    // SCRUM-101: 인증 화면 라우트 4개가 더해졌다(authScreenMobile.test.mjs). 게시판 쪽은 지금도 이 3개다.
+    assert.equal(router.match(/group: 'C',[^}]*focused: true/g).length, 3)
+    assert.equal(router.match(/focused: true/g).length, 7)
     assert.match(read('src/App.vue'), /'app-header--focused': route\.meta\.focused/)
     assert.match(rules('max-width: 767px'), /\.app-header--focused \{\s*display: none;/)
     const view = await openDetail({})

@@ -14,6 +14,10 @@ import {
   validateNickname,
   validatePassword,
 } from '@/auth/signup'
+import AuthTopBar from '@/components/auth/AuthTopBar.vue'
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import { useLeaveConfirm } from '@/composables/useLeaveConfirm'
+import { backToLogin } from '@/router/authBack'
 import { REDIRECT_QUERY, redirectFromQuery } from '@/auth/routeGuard'
 import { env } from '@/config/env'
 import { registerUnsavedInput } from '@/router/unsavedInput'
@@ -35,8 +39,12 @@ const documentsInvalid = documents.status === 'invalid'
 
 const form = reactive({ email: '', nickname: '', password: '', terms: false, privacy: false })
 // SCRUM-90: 입력 중인 내용이 있는 동안은, 첫 로딩의 복원이 로그인으로 끝나도 라우터가 이 화면에서 옮기지 않는다(가입 내용을 말없이 버리지 않음).
-const unregisterUnsavedInput = registerUnsavedInput(() => Boolean(form.email.trim() || form.nickname.trim() || form.password || form.terms || form.privacy))
+const hasInput = () => Boolean(form.email.trim() || form.nickname.trim() || form.password || form.terms || form.privacy)
+const unregisterUnsavedInput = registerUnsavedInput(hasInput)
 onBeforeUnmount(unregisterUnsavedInput)
+// SCRUM-101: 입력이 있는 채로 이 화면을 떠나면 확인한다(문서 "내용 보기"는 새 창이라 묻지 않는다). 가입이 끝난 뒤의 이동은 묻지 않는다.
+let completed = false
+const { asking: leaveAsking, stay, leave } = useLeaveConfirm(() => !completed && hasInput())
 const touched = reactive({ email: false, nickname: false, password: false, agreements: false })
 const serverErrors = reactive({ email: '', nickname: '', password: '', agreements: '' })
 const formError = ref(documentsInvalid ? SIGNUP_DOCUMENTS_UNAVAILABLE_MESSAGE : '')
@@ -181,6 +189,7 @@ async function onSubmit() {
     }
     await signup(payload)
     form.password = ''
+    completed = true
     setAuthFlash('가입이 완료되었습니다. 로그인해 주세요.')
     await router.push(loginLocation.value) // 이동이 끝날 때까지 제출 잠금 유지
   } catch (error) {
@@ -208,8 +217,10 @@ const describedBy = (id, message) => (message ? id : undefined)
 </script>
 
 <template>
-  <section class="page auth-page" aria-labelledby="page-title">
-    <h1 id="page-title" class="page-title">회원가입</h1>
+  <section class="page auth-page auth-screen" aria-labelledby="page-title">
+    <AuthTopBar @back="backToLogin(router, loginLocation)">
+      <h1 id="page-title" class="page-title post-topbar__title">회원가입</h1>
+    </AuthTopBar>
 
     <form class="form" novalidate :aria-busy="submitting" @submit.prevent="onSubmit">
       <p v-if="formError" ref="errorSummaryRef" class="form-error" role="alert" tabindex="-1">{{ formError }}</p>
@@ -217,7 +228,7 @@ const describedBy = (id, message) => (message ? id : undefined)
 
       <fieldset class="form-fields" :disabled="submitting">
         <div class="field">
-          <label for="signup-email">이메일</label>
+          <label for="signup-email">이메일 주소</label>
           <input
             id="signup-email"
             v-model="form.email"
@@ -243,7 +254,7 @@ const describedBy = (id, message) => (message ? id : undefined)
         </div>
 
         <div class="field">
-          <label for="signup-nickname">닉네임</label>
+          <label for="signup-nickname">별명 (닉네임)</label>
           <input
             id="signup-nickname"
             v-model="form.nickname"
@@ -296,44 +307,48 @@ const describedBy = (id, message) => (message ? id : undefined)
             문서를 확인한 뒤 동의해 주세요. 문서 버전: {{ documents.version }}
           </p>
           <p v-else-if="documents.status === 'off'" class="field-hint">가입 문서는 아직 이 화면에 연결되지 않았습니다.</p>
-          <label class="check">
-            <input
-              v-model="form.terms"
-              type="checkbox"
-              name="terms"
-              :aria-invalid="agreementsMessage && !form.terms ? 'true' : undefined"
-              :aria-describedby="agreementsMessage ? 'signup-agreements-msg' : undefined"
-              @change="touched.agreements = true"
-            />
-            서비스 이용약관 (필수)
-          </label>
-          <a
-            v-if="documents.status === 'ready'"
-            class="agreement-link"
-            :href="documents.termsUrl"
-            target="_blank"
-            rel="noopener noreferrer"
-            >서비스 이용약관 보기 (새 창)</a
-          >
-          <label class="check">
-            <input
-              v-model="form.privacy"
-              type="checkbox"
-              name="privacy"
-              :aria-invalid="agreementsMessage && !form.privacy ? 'true' : undefined"
-              :aria-describedby="agreementsMessage ? 'signup-agreements-msg' : undefined"
-              @change="touched.agreements = true"
-            />
-            개인정보 수집·이용 (필수)
-          </label>
-          <a
-            v-if="documents.status === 'ready'"
-            class="agreement-link"
-            :href="documents.privacyUrl"
-            target="_blank"
-            rel="noopener noreferrer"
-            >개인정보 처리방침 보기 (새 창)</a
-          >
+          <div class="agreement-row">
+            <label class="check">
+              <input
+                v-model="form.terms"
+                type="checkbox"
+                name="terms"
+                :aria-invalid="agreementsMessage && !form.terms ? 'true' : undefined"
+                :aria-describedby="agreementsMessage ? 'signup-agreements-msg' : undefined"
+                @change="touched.agreements = true"
+              />
+              서비스 이용약관 (필수)
+            </label>
+            <a
+              v-if="documents.status === 'ready'"
+              class="agreement-link"
+              :href="documents.termsUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+              ><span class="visually-hidden">서비스 이용약관 </span>내용 보기<span class="visually-hidden"> (새 창)</span></a
+            >
+          </div>
+          <div class="agreement-row">
+            <label class="check">
+              <input
+                v-model="form.privacy"
+                type="checkbox"
+                name="privacy"
+                :aria-invalid="agreementsMessage && !form.privacy ? 'true' : undefined"
+                :aria-describedby="agreementsMessage ? 'signup-agreements-msg' : undefined"
+                @change="touched.agreements = true"
+              />
+              개인정보 수집·이용 (필수)
+            </label>
+            <a
+              v-if="documents.status === 'ready'"
+              class="agreement-link"
+              :href="documents.privacyUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+              ><span class="visually-hidden">개인정보 처리방침 </span>내용 보기<span class="visually-hidden"> (새 창)</span></a
+            >
+          </div>
           <p v-if="agreementsMessage" id="signup-agreements-msg" class="field-message field-message--error">
             {{ agreementsMessage }}
           </p>
@@ -345,6 +360,19 @@ const describedBy = (id, message) => (message ? id : undefined)
       </button>
     </form>
 
-    <p class="form-footer">이미 계정이 있나요? <RouterLink :to="loginLocation">로그인으로 이동</RouterLink></p>
+    <p class="form-footer auth-switch">
+      <span class="only-wide">이미 계정이 있나요?</span>
+      <RouterLink :to="loginLocation">로그인 화면으로</RouterLink>
+    </p>
+
+    <ConfirmDialog
+      v-if="leaveAsking"
+      title="가입을 그만둘까요?"
+      message="이 화면을 나가면 입력한 내용이 사라집니다."
+      cancel-label="계속 입력"
+      confirm-label="나가기"
+      @cancel="stay"
+      @confirm="leave"
+    />
   </section>
 </template>

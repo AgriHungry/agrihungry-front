@@ -152,6 +152,13 @@ describe('가입 화면 초기 모습: 중복 확인 버튼이 없다', () => {
     return renderToString(app)
   }
   const tags = (html, name) => html.match(new RegExp(`<${name}\\b[^>]*>`, 'g')) ?? []
+  // SCRUM-101: 위 줄("← 뒤로")은 폼 밖의 공통 부품이다. 버튼 수·입력 순서는 위 줄을 뺀 본문에서 본다.
+  const body = (html) => {
+    const bar = html.match(/<div class="post-topbar auth-topbar">[\s\S]*?<\/div>/)?.[0]
+    assert.ok(bar, '위 줄')
+    assert.deepEqual(bar.match(/<button\b[^>]*>[^<]*<\/button>/g)?.map((b) => b.replace(/<[^>]*>/g, '')), ['← 뒤로'])
+    return html.replace(bar, '')
+  }
 
   it('화면 어디에도 "중복 확인" 글자와 field-row 묶음이 없다', async () => {
     const html = await render()
@@ -160,7 +167,7 @@ describe('가입 화면 초기 모습: 중복 확인 버튼이 없다', () => {
   })
 
   it('버튼은 가입하기(submit) 하나다. 문서 불일치 때만 보이는 새로고침은 이 상태에 없다', async () => {
-    const html = await render()
+    const html = body(await render())
     const buttons = html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? []
     assert.equal(buttons.length, 1, buttons.join('\n'))
     assert.match(buttons[0], /type="submit"/)
@@ -180,7 +187,7 @@ describe('가입 화면 초기 모습: 중복 확인 버튼이 없다', () => {
   })
 
   it('입력칸은 입력 순서(이메일 → 닉네임 → 비밀번호) 뒤에 약관 체크박스가 오고 그 뒤에 가입하기가 온다. 양수 tabindex는 없다', async () => {
-    const html = await render()
+    const html = body(await render())
     const focusables = [...html.matchAll(/<(input|button|a)\b([^>]*)>/g)]
       .map(([, tag, attrs]) => ({ tag, id: /id="([^"]*)"/.exec(attrs)?.[1] ?? /type="([^"]*)"/.exec(attrs)?.[1] ?? /name="([^"]*)"/.exec(attrs)?.[1] }))
       .map((item) => item.id)
