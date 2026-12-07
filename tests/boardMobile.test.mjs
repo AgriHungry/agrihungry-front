@@ -65,6 +65,7 @@ function element(tag) {
     showModal: () => (node.open = true),
     close: () => (node.open = false),
     scrollIntoView() {},
+    getRootNode: () => globalThis.document, // v-model 갱신이 쓴다
     querySelectorAll: (selector) => node.children.flatMap((child) => findAll(child, (n) => matches(n, selector))),
     querySelector: (selector) => node.querySelectorAll(selector)[0] ?? null,
   }
@@ -155,6 +156,8 @@ before(async () => {
     PostComments: 'src/components/board/PostComments.vue',
     PostManageSheet: 'src/components/board/PostManageSheet.vue',
     PostPhotoViewer: 'src/components/board/PostPhotoViewer.vue',
+    PostImageAttachments: 'src/components/board/PostImageAttachments.vue',
+    PostFormView: 'src/views/board/PostFormView.vue',
     FollowButton: 'src/components/profile/FollowButton.vue',
     BoardView: 'src/views/board/BoardView.vue',
     PostDetailView: 'src/views/board/PostDetailView.vue',
@@ -257,19 +260,24 @@ async function mount(name, { url = '/board', props, auth = 'authenticated', narr
     },
   }
   const blank = { render: () => null }
+  // 작성·수정 화면은 이탈 가드(onBeforeRouteLeave)가 걸리도록 RouterView 안에 라우트 컴포넌트로 그린다.
+  const routed = name === 'PostFormView'
+  const formPage = routed ? components.PostFormView : blank
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
       { path: '/board', name: 'board', component: blank },
-      { path: '/board/new', name: 'post-new', component: blank },
+      { path: '/board/new', name: 'post-new', component: formPage },
       { path: '/board/posts/:postId', name: 'post-detail', component: blank },
-      { path: '/board/posts/:postId/edit', name: 'post-edit', component: blank },
+      { path: '/board/posts/:postId/edit', name: 'post-edit', component: formPage },
       { path: '/members/:memberId', name: 'member-profile', component: blank },
       { path: '/login', name: 'login', component: blank },
     ],
   })
+  if (routed) await router.push('/board') // 브라우저 뒤로 가기로 돌아갈 곳
   await router.push(url)
-  const app = Vue.createRenderer(nodeOps).createApp({ render: () => Vue.h(components[name], props) })
+  const { RouterView } = await import('vue-router')
+  const app = Vue.createRenderer(nodeOps).createApp({ render: () => Vue.h(routed ? RouterView : components[name], props) })
   const pinia = createPinia()
   app.use(pinia).use(router)
   for (const [key, component] of Object.entries(components)) app.component(key, component)
@@ -662,5 +670,248 @@ describe('상세·작성의 위 줄 (767px 이하)', () => {
     assert.match(form, /type="submit"\s+form="post-editor"\s+:disabled="submitting \|\| sessionLost \|\| attachments\?\.isBusy\(\)"/)
     assert.match(form, /:id="index === 0 \? 'post-category' : undefined"/, '검증 실패 때 초점이 갈 곳')
     assert.match(form, /:id="index === 0 \? 'post-itemId' : undefined"/)
+  })
+})
+
+/* ---- 글 작성·수정: 이탈 확인과 필드 오류 (SCRUM-100 후속) ---- */
+const uploader = () => ({
+  upload: async () => ({ imageId: 90, url: '/preview', expiresAt: '2026-12-31T00:00:00Z' }),
+  preview: async () => new Blob(['x'], { type: 'image/png' }),
+  cancel: async () => {},
+})
+
+async function openForm({ edit = false, api = {}, ...options } = {}) {
+  const requests = []
+  const view = await mount('PostFormView', {
+    url: edit ? '/board/posts/11/edit?category=PEST' : '/board/new?category=PEST',
+    ...options,
+    api: {
+      get: async () => detail({ ...MINE, images: images(2) }),
+      getItems: async () => [{ itemId: 1, name: '품목하나' }, { itemId: 2, name: '품목둘' }],
+      images: uploader(),
+      create: async (body) => (requests.push(body), { postId: 50 }),
+      update: async (id, body) => (requests.push(body), { postId: id }),
+      ...api,
+    },
+  })
+  const field = (id) => globalThis.document.getElementById(id)
+  const radio = (name, value) => view.all(`input[name="${name}"]`).find((n) => n.props.value === value)
+  const set = async (node, value) => {
+    node.props['onUpdate:modelValue'](value)
+    await settle()
+  }
+  const type = (id, value) => set(field(id), value)
+  const pick = (name, value) => set(radio(name, value), value)
+  const back = () => view.click(view.one('.board-back').querySelector('a'))
+  const browserBack = async () => {
+    view.router.back()
+    await settle()
+  }
+  const path = () => view.router.currentRoute.value.fullPath
+  const dialog = () => view.one('dialog')
+  const submit = () => view.fire(view.one('form.form'), 'onSubmit')
+  const error = (name) => squash(field(`post-${name}-msg`))
+  const upload = () => view.fire(field('post-images-input'), 'onChange', {
+    target: { files: [new File(['x'], 'a.png', { type: 'image/png' })], value: '' },
+  })
+  const photo = (label) => view.click(view.all('button').find((n) => n.props['aria-label'] === label))
+  return { view, requests, field, type, pick, back, browserBack, path, dialog, submit, error, upload, photo }
+}
+
+describe('글 작성·수정의 이탈 확인', () => {
+  const NEW = '/board/new?category=PEST'
+  const EDIT = '/board/posts/11/edit?category=PEST'
+
+  it('바뀐 것이 없으면 묻지 않고 나간다 (작성·수정, 위 줄 링크와 브라우저 뒤로)', async () => {
+    for (const edit of [false, true]) {
+      for (const way of ['back', 'browserBack']) {
+        const form = await openForm({ edit })
+        await form[way]()
+        assert.equal(form.dialog(), null)
+        const expected = way === 'browserBack' ? '/board' : edit ? '/board/posts/11?category=PEST' : '/board?category=PEST'
+        assert.equal(form.path(), expected, `${edit} ${way}`)
+      }
+    }
+  })
+
+  it('입력이 있으면 확인 창을 띄운다: 문구·기본 초점, "계속 작성"·Esc는 머물고 입력과 초점을 지킨다', async () => {
+    const form = await openForm()
+    await form.type('post-title', '합성 제목')
+    const link = form.view.one('.board-back').querySelector('a')
+    for (const close of ['button', 'esc']) {
+      await form.back()
+      const dialog = form.dialog()
+      assert.equal(dialog.props.role, 'alertdialog')
+      assert.equal(squash(dialog.querySelector('h2')), '작성 중인 내용을 버릴까요?')
+      assert.match(squash(dialog.querySelector('p')), /저장하지 않은 내용이 사라집니다/)
+      assert.deepEqual(dialog.querySelectorAll('button').map(squash), ['계속 작성', '나가기'])
+      assert.ok(form.view.focused() === form.view.button('계속 작성', dialog))
+      if (close === 'esc') await form.view.fire(dialog, 'onKeydown', { key: 'Escape' })
+      else await form.view.click(form.view.button('계속 작성', dialog))
+      assert.equal(form.dialog(), null, close)
+      assert.equal(form.path(), NEW)
+      assert.equal(squash(form.field('post-title-count')), '5 / 100자') // 폼 값이 남아 있다
+      assert.ok(form.view.focused() === link, close)
+    }
+  })
+
+  it('"나가기"는 원래 가려던 곳으로 간다 (위 줄 링크·아래 취소 링크·브라우저 뒤로)', async () => {
+    const ways = {
+      위: [(form) => form.back(), '/board?category=PEST'],
+      취소: [(form) => form.view.click(form.view.one('.post-form__actions').querySelector('a')), '/board?category=PEST'],
+      브라우저: [(form) => form.browserBack(), '/board'],
+    }
+    for (const [name, [go, expected]] of Object.entries(ways)) {
+      const form = await openForm()
+      await form.type('post-content', '합성 본문')
+      await go(form)
+      assert.equal(form.path(), NEW, name)
+      await form.view.click(form.view.button('나가기', form.dialog()))
+      assert.equal(form.path(), expected, name)
+    }
+  })
+
+  it('브라우저 뒤로에서 "계속 작성"을 고른 뒤에도 다음 뒤로 가기가 다시 묻고 같은 곳으로 간다', async () => {
+    const form = await openForm()
+    await form.type('post-title', '합성')
+    await form.browserBack()
+    await form.view.click(form.view.button('계속 작성', form.dialog()))
+    assert.equal(form.path(), NEW)
+    await form.browserBack()
+    await form.view.click(form.view.button('나가기', form.dialog()))
+    assert.equal(form.path(), '/board')
+  })
+
+  it('분류·품목·사진 추가만 해도 묻는다', async () => {
+    const changes = {
+      분류: (form) => form.pick('category', 'CROP'),
+      품목: (form) => form.pick('itemId', 2),
+      사진: (form) => form.upload(),
+    }
+    for (const [name, change] of Object.entries(changes)) {
+      const form = await openForm()
+      await change(form)
+      await form.back()
+      assert.ok(form.dialog(), name)
+    }
+  })
+
+  it('수정: 제목·분류·품목·사진 추가/삭제/순서가 바뀌면 묻고, 되돌리면 묻지 않는다', async () => {
+    const changes = {
+      제목: (form) => form.type('post-title', '바꾼 제목'),
+      분류: (form) => form.pick('category', 'FREE'),
+      품목: (form) => form.pick('itemId', null),
+      '사진 추가': (form) => form.upload(),
+      '사진 삭제': (form) => form.photo('1번째 사진 지우기'),
+      '사진 순서': (form) => form.photo('1번째 이미지를 뒤로'),
+      '올리는 중': (form) => form.upload(),
+    }
+    for (const [name, change] of Object.entries(changes)) {
+      const api = name === '올리는 중' ? { images: { ...uploader(), upload: () => new Promise(() => {}) } } : {}
+      const form = await openForm({ edit: true, api })
+      await change(form)
+      await form.back()
+      assert.ok(form.dialog(), name)
+      assert.equal(form.path(), EDIT, name)
+    }
+    const form = await openForm({ edit: true })
+    await form.type('post-title', '바꾼 제목')
+    await form.type('post-title', '합성 글')
+    await form.back()
+    assert.equal(form.dialog(), null)
+    assert.equal(form.path(), '/board/posts/11?category=PEST')
+  })
+
+  it('저장에 성공한 뒤의 이동은 묻지 않는다 (작성·수정)', async () => {
+    for (const edit of [false, true]) {
+      const form = await openForm({ edit })
+      if (!edit) await form.pick('category', 'FREE')
+      await form.type('post-title', '저장할 제목')
+      await form.type('post-content', '저장할 본문')
+      await form.submit()
+      assert.equal(form.requests.length, 1)
+      assert.equal(form.dialog(), null)
+      assert.equal(form.path(), `/board/posts/${edit ? 11 : 50}?category=PEST`)
+    }
+  })
+
+  it('저장 요청 중에 물었는데 저장이 끝나면 창을 닫고 저장한 글로 간다', async () => {
+    let finish
+    const form = await openForm({ api: { create: () => new Promise((resolve) => (finish = resolve)) } })
+    await form.pick('category', 'FREE')
+    await form.type('post-title', '제목')
+    await form.type('post-content', '본문')
+    await form.submit()
+    await form.back()
+    assert.ok(form.dialog())
+    finish({ postId: 50 })
+    await settle()
+    assert.equal(form.dialog(), null)
+    assert.equal(form.path(), '/board/posts/50?category=PEST')
+  })
+
+  it('가려던 곳이 가드에서 다른 곳으로 바뀌어도 한 번만 묻는다', async () => {
+    const form = await openForm()
+    form.view.router.beforeEach((to) => (to.name === 'member-profile' ? { name: 'login' } : true))
+    await form.type('post-title', '합성')
+    form.view.router.push('/members/7')
+    await settle()
+    await form.view.click(form.view.button('나가기', form.dialog()))
+    assert.equal(form.dialog(), null)
+    assert.equal(form.path(), '/login')
+  })
+})
+
+describe('글 작성·수정의 필드 오류', () => {
+  const invalid = (form, id) => form.field(id).props['aria-invalid'] ?? null
+  const shown = (form) => ['category', 'title', 'content'].filter((name) => form.error(name))
+
+  it('제출 실패 뒤 필드를 유효하게 고치면 그 필드 오류만 사라진다', async () => {
+    const form = await openForm()
+    await form.submit()
+    assert.deepEqual(shown(form), ['category', 'title', 'content'])
+    assert.ok(form.view.focused() === form.field('post-category'), '첫 오류로 초점')
+    await form.type('post-title', '   ')
+    assert.deepEqual(shown(form), ['category', 'title', 'content'], '공백만으로는 남는다')
+    await form.type('post-title', '합성 제목')
+    assert.deepEqual(shown(form), ['category', 'content'])
+    assert.equal(invalid(form, 'post-title'), null)
+    assert.equal(invalid(form, 'post-content'), 'true')
+    assert.equal(form.field('post-title').props['aria-describedby'], 'post-title-count post-title-msg')
+    await form.pick('category', 'FREE')
+    assert.deepEqual(shown(form), ['content'])
+    await form.type('post-content', '합성 본문')
+    assert.deepEqual(shown(form), [])
+    assert.deepEqual(form.requests, [], '고치는 것만으로 저장하지 않는다')
+  })
+
+  it('서버가 돌려준 필드 오류도 그 필드를 고치면 지운다', async () => {
+    const error = new ApiError({
+      kind: 'http', status: 400, code: 'VALIDATION_FAILED', problem: true,
+      errors: [{ field: 'title' }, { field: 'content' }, { field: 'itemId' }, { field: 'imageIds' }],
+    })
+    const form = await openForm({ edit: true, api: { update: async () => Promise.reject(error) } })
+    await form.type('post-title', '새 제목')
+    await form.submit()
+    const names = ['title', 'content', 'itemId', 'images']
+    const left = () => names.filter((name) => form.error(name))
+    assert.deepEqual(left(), names)
+    await form.type('post-title', '다시 고친 제목')
+    assert.deepEqual(left(), ['content', 'itemId', 'images'])
+    await form.pick('itemId', 2)
+    assert.deepEqual(left(), ['content', 'images'])
+    await form.photo('1번째 사진 지우기')
+    assert.deepEqual(left(), ['content'])
+  })
+
+  it('올리지 못한 사진 오류는 목록에서 지우면 사라진다', async () => {
+    const api = { images: { ...uploader(), upload: async () => Promise.reject(new Error('합성 실패')) } }
+    const form = await openForm({ api })
+    await form.upload()
+    await form.submit()
+    assert.match(form.error('images'), /올리지 못한 이미지/)
+    await form.view.click(form.view.button('목록에서 지우기'))
+    assert.equal(form.error('images'), '')
+    assert.ok(form.error('title'), '다른 필드 오류는 남는다')
   })
 })

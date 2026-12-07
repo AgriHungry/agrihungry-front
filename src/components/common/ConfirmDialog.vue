@@ -3,13 +3,14 @@ import { ref, useId } from 'vue'
 import { useModalDialog } from '@/composables/useModalDialog'
 
 /**
- * 가운데 삭제 확인 창 (시안 v2 C5, SCRUM-100). 게시글·댓글 삭제가 함께 쓴다. 부모가 v-if로 열고 닫는다.
- * 기본 초점은 "취소". Esc·바깥 누름은 취소다. 요청 중(busy)에는 취소·확인을 받지 않는다.
+ * 가운데 확인 창 (시안 v2 C5, SCRUM-100). 게시글·댓글 삭제와 작성 화면 이탈이 함께 쓴다. 부모가 v-if로 열고 닫는다.
+ * 기본 초점은 취소 버튼(기본 문구 "취소"). Esc·바깥 누름은 취소다. 요청 중(busy)에는 취소·확인을 받지 않는다.
  * disabled 대신 aria-disabled라 요청 중에도 초점을 잃지 않는다.
  */
 const props = defineProps({
   title: { type: String, required: true },
   message: { type: String, required: true },
+  cancelLabel: { type: String, default: '취소' },
   confirmLabel: { type: String, default: '삭제하기' },
   busyLabel: { type: String, default: '삭제 중…' },
   busy: { type: Boolean, default: false },
@@ -60,7 +61,7 @@ const { onTab } = useModalDialog({
           :aria-disabled="busy ? 'true' : undefined"
           @click="cancel"
         >
-          취소
+          {{ cancelLabel }}
         </button>
         <button
           ref="confirmButton"

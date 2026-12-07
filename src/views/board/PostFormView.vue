@@ -4,6 +4,8 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { ApiError, isApiError } from '@/api/ApiError'
 import PostImageAttachments from '@/components/board/PostImageAttachments.vue'
 import ApiErrorState from '@/components/common/ApiErrorState.vue'
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import { useLeaveConfirm } from '@/composables/useLeaveConfirm'
 import { createAttachmentManager } from '@/features/images/attachmentManager'
 import { IMAGE_MESSAGES } from '@/features/images/imageContract'
 import EmptyState from '@/components/common/EmptyState.vue'
@@ -33,6 +35,7 @@ import { loadPostSource, setPostFlash } from '@/features/posts/postSource'
  * 이미지(SCRUM-35): 고르면 바로 임시 업로드(P-3) → 미리보기(Bearer, Blob) → 저장 때 imageIds(화면 순서)로 첨부.
  * 업로드 중에는 저장을 막는다. 저장하지 않고 화면을 떠나면 임시 업로드를 취소(P-9, 최선 노력)하고 object URL을 해제한다.
  * 저장 응답 전에 떠나면 취소는 저장이 실패한 경우에만 하고, 늦은 성공이 화면을 다시 옮기지 않는다.
+ * SCRUM-100: 저장하지 않은 입력이 있으면 떠나기 전에 확인한다. 필드 오류는 그 필드를 유효하게 고치면 지운다.
  */
 const route = useRoute()
 const router = useRouter()
@@ -93,6 +96,8 @@ function hasUnsavedInput() {
   return hasUnsavedPostInput({ saved, isEdit: isEdit.value, original: original.value, form, attachments: attachments.value })
 }
 const unregisterUnsavedInput = registerUnsavedInput(hasUnsavedInput)
+// 세션 종료 보호와 같은 규칙으로 묻는다: 가드가 옮기지 않는 입력이 곧 떠나기 전에 확인할 입력이다.
+const { asking: leaveAsking, stay, leave } = useLeaveConfirm(hasUnsavedInput)
 onBeforeUnmount(() => {
   unmounted = true
   unregisterUnsavedInput()
@@ -174,6 +179,31 @@ function clearErrors() {
   submitError.value = null
 }
 
+/** 지금 첨부 상태로는 저장할 수 없는 이유. 없으면 null. */
+function imageProblem() {
+  const att = attachments.value
+  if (att?.isBusy()) return '이미지를 올리는 중입니다. 끝난 뒤 저장해 주세요.'
+  if (att?.hasFailed()) return '올리지 못한 이미지가 있습니다. 목록에서 지운 뒤 저장해 주세요.'
+  if (att && att.imageIds().length > 5) return IMAGE_MESSAGES.limit
+  return null
+}
+
+// 표시된 필드 오류(화면 검사·서버 응답)는 그 필드를 고쳐 화면 검사를 통과하면 바로 지운다. 새 오류는 제출할 때만 만든다.
+for (const field of ['category', 'itemId', 'title', 'content']) {
+  watch(
+    () => form[field],
+    () => {
+      if (fieldErrors[field] && !validatePostForm(form)[field]) delete fieldErrors[field]
+    },
+  )
+}
+watch(
+  () => attachments.value?.state.items.map((i) => `${i.key}:${i.status}`).join(),
+  () => {
+    if (fieldErrors.imageIds && !imageProblem()) delete fieldErrors.imageIds
+  },
+)
+
 async function focusFirstError() {
   await nextTick()
   const first = ['category', 'itemId', 'title', 'content', 'imageIds'].find((f) => fieldErrors[f])
@@ -207,9 +237,8 @@ async function onSubmit() {
   clearErrors()
   Object.assign(fieldErrors, validatePostForm(form))
   const att = attachments.value
-  if (att?.isBusy()) fieldErrors.imageIds = '이미지를 올리는 중입니다. 끝난 뒤 저장해 주세요.'
-  else if (att?.hasFailed()) fieldErrors.imageIds = '올리지 못한 이미지가 있습니다. 목록에서 지운 뒤 저장해 주세요.'
-  else if (att && att.imageIds().length > 5) fieldErrors.imageIds = IMAGE_MESSAGES.limit
+  const problem = imageProblem()
+  if (problem) fieldErrors.imageIds = problem
   if (Object.keys(fieldErrors).length) {
     await focusFirstError()
     return
@@ -416,5 +445,15 @@ async function onSubmit() {
         <RouterLink class="button button--secondary" :to="cancelTo">취소</RouterLink>
       </div>
     </form>
+
+    <ConfirmDialog
+      v-if="leaveAsking"
+      title="작성 중인 내용을 버릴까요?"
+      message="이 화면을 나가면 저장하지 않은 내용이 사라집니다."
+      cancel-label="계속 작성"
+      confirm-label="나가기"
+      @cancel="stay"
+      @confirm="leave"
+    />
   </section>
 </template>
