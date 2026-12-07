@@ -409,6 +409,13 @@ describe('로그인의 "글자 보기" (A1)', () => {
   })
 })
 
+/** 새로고침·탭 닫기를 흉내 낸다. 반환: 브라우저의 기본 나가기 확인이 뜨는지(기본 동작을 막았는지) */
+function unloadAsks() {
+  const event = new Event('beforeunload', { cancelable: true })
+  globalThis.window.dispatchEvent(event)
+  return event.defaultPrevented
+}
+
 describe('가입 중 이탈 확인 (A2·A5)', () => {
   const social = '/auth/oauth/signup'
 
@@ -444,6 +451,35 @@ describe('가입 중 이탈 확인 (A2·A5)', () => {
     assert.equal(globalThis.__auth.signups.length, 1)
     assert.equal(view.dialog(), null)
     assert.equal(view.path(), '/login')
+  })
+
+  it('새로고침·탭 닫기(SCRUM-105): 입력이 있을 때만 막고, "나가기"로 떠난 뒤에는 막지 않는다', async () => {
+    backend({})
+    for (const [url, field] of [['/signup', 'signup-email'], ['/signup', 'signup-password'], [social, 'social-nickname']]) {
+      const view = await mount(url)
+      assert.equal(unloadAsks(), false, field)
+      await view.type(field, 'synthetic')
+      assert.equal(unloadAsks(), true, field)
+      await view.back()
+      await view.click(view.button('나가기', view.dialog()))
+      assert.equal(view.path(), '/login', field)
+      assert.equal(unloadAsks(), false, field)
+    }
+  })
+
+  it('새로고침·탭 닫기(SCRUM-105): 가입에 성공한 뒤에는 로그인으로 옮기지 못해도 막지 않는다', async () => {
+    backend({})
+    const view = await mount('/signup')
+    view.router.beforeEach((to) => to.name !== 'login')
+    await view.type('signup-email', 'synthetic@example.test')
+    await view.type('signup-nickname', '합성농부')
+    await view.type('signup-password', 'synthetic-pass-1')
+    for (const name of ['terms', 'privacy']) await view.type(name, true)
+    assert.equal(unloadAsks(), true)
+    await view.fire(view.one('form'), 'onSubmit')
+    assert.equal(globalThis.__auth.signups.length, 1)
+    assert.equal(view.path(), '/signup')
+    assert.equal(unloadAsks(), false)
   })
 
   it('비밀번호를 저장소에 두지 않는다', () => {
