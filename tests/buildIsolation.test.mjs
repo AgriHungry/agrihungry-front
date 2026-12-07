@@ -14,6 +14,8 @@ const root = fileURLToPath(new URL('..', import.meta.url))
 const viteBin = join(root, 'node_modules', 'vite', 'bin', 'vite.js')
 const checkBuild = join(root, 'scripts', 'check-build.mjs')
 const work = mkdtempSync(join(tmpdir(), 'agrihungry-build-'))
+// Vite CLI는 같은 프로젝트의 build가 동시에 돌면 거부한다. signupDocuments.test.mjs의 빌드와 병렬로 돌고 결과 폴더는 서로 다르므로 잠금을 끈다.
+const BUILD = [viteBin, 'build', '--bypass-lock', '--emptyOutDir', '--logLevel', 'error']
 after(() => rmSync(work, { recursive: true, force: true }))
 
 function run(args, env = {}) {
@@ -28,7 +30,7 @@ function run(args, env = {}) {
 describe('build isolation', () => {
   it('NODE_ENV=development VITE_USE_MOCK=true 빌드도 check:build를 통과한다', () => {
     const outDir = join(work, 'dev-env-build')
-    const build = run([viteBin, 'build', '--outDir', outDir, '--emptyOutDir', '--logLevel', 'error'], {
+    const build = run([...BUILD, '--outDir', outDir], {
       NODE_ENV: 'development',
       VITE_USE_MOCK: 'true',
     })
@@ -46,7 +48,7 @@ describe('build isolation', () => {
       VITE_USE_MOCK: 'true',
       AGRIHUNGRY_DEV_API_PROXY_TARGET: 'http://127.0.0.1:18937',
     }
-    const build = run([viteBin, 'build', '--outDir', outDir, '--emptyOutDir', '--logLevel', 'error'], proxyEnv)
+    const build = run([...BUILD, '--outDir', outDir], proxyEnv)
     assert.equal(build.code, 0, build.output)
     assert.doesNotMatch(build.output, /dev api proxy/)
     const check = run([checkBuild, '--dist', outDir], proxyEnv)
@@ -57,7 +59,7 @@ describe('build isolation', () => {
   it('SCRUM-47: VITE_PRICE_API=live 빌드도 개발 mock 가격 모듈을 포함하지 않는다', () => {
     const outDir = join(work, 'live-price-build')
     const liveEnv = { NODE_ENV: 'development', VITE_USE_MOCK: 'true', VITE_PRICE_API: 'live' }
-    const build = run([viteBin, 'build', '--outDir', outDir, '--emptyOutDir', '--logLevel', 'error'], liveEnv)
+    const build = run([...BUILD, '--outDir', outDir], liveEnv)
     assert.equal(build.code, 0, build.output)
     const check = run([checkBuild, '--dist', outDir], liveEnv)
     assert.equal(check.code, 0, check.output)
@@ -77,7 +79,7 @@ describe('build isolation', () => {
   ]) {
     it(`SCRUM-77: ${name}으로 빌드해도 합성 가격 코드·문구가 번들에 없다`, () => {
       const outDir = join(work, `synthetic-build-${Object.keys(env).length}`)
-      const build = run([viteBin, 'build', '--outDir', outDir, '--emptyOutDir', '--logLevel', 'error'], env)
+      const build = run([...BUILD, '--outDir', outDir], env)
       assert.equal(build.code, 0, build.output)
       const check = run([checkBuild, '--dist', outDir], env)
       assert.equal(check.code, 0, check.output)
@@ -133,7 +135,7 @@ describe('build isolation', () => {
 
   it('SCRUM-86: 개발용 틀 항목(DEV 상태 확인·개발 진단 푸터)은 빌드에 없고, 글꼴은 조각 파일로 함께 배포된다', () => {
     const outDir = join(work, 'shell-build')
-    const build = run([viteBin, 'build', '--outDir', outDir, '--emptyOutDir', '--logLevel', 'error'], {
+    const build = run([...BUILD, '--outDir', outDir], {
       NODE_ENV: 'development',
       VITE_USE_MOCK: 'true',
     })

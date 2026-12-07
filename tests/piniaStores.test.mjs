@@ -41,15 +41,15 @@ before(async () => {
       },
     ],
   })
-  const [s, auth, user, notification, catalog, connect] = await Promise.all([
-    vite.ssrLoadModule(stubPath),
+  // 대역을 먼저 불러온다(SCRUM-105). 이 대역을 import하는 모듈과 동시에 불러오면 대역이 두 번 평가돼, 테스트가 쥔 대역과 화면·저장소가 쓰는 대역이 달라진다.
+  stub = await vite.ssrLoadModule(stubPath)
+  const [auth, user, notification, catalog, connect] = await Promise.all([
     vite.ssrLoadModule('/src/stores/auth.js'),
     vite.ssrLoadModule('/src/stores/user.js'),
     vite.ssrLoadModule('/src/stores/notification.js'),
     vite.ssrLoadModule('/src/stores/priceCatalog.js'),
     vite.ssrLoadModule('/src/stores/connect.js'),
   ])
-  stub = s
   mods = { auth, user, notification, catalog, connect }
 })
 after(async () => {

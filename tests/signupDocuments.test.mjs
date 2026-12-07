@@ -401,7 +401,8 @@ describe('빌드 설정 검사', () => {
     const outDir = join(work, name)
     const result = spawnSync(
       process.execPath,
-      [join(root, 'node_modules', 'vite', 'bin', 'vite.js'), 'build', '--outDir', outDir, '--emptyOutDir', '--logLevel', 'error'],
+      // --bypass-lock: buildIsolation.test.mjs의 빌드와 병렬로 돈다(결과 폴더는 서로 다르다). 없으면 Vite CLI 잠금에 걸린다.
+      [join(root, 'node_modules', 'vite', 'bin', 'vite.js'), 'build', '--bypass-lock', '--outDir', outDir, '--emptyOutDir', '--logLevel', 'error'],
       { cwd: root, env: { ...process.env, NODE_ENV: 'production', ...vars }, encoding: 'utf8' },
     )
     return { outDir, code: result.status, output: `${result.stdout}\n${result.stderr}` }

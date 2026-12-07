@@ -52,7 +52,13 @@ export default defineConfig(({ command, mode, isPreview }) => {
       })
     : false
 
+  // 테스트(node --test)가 띄우는 개발 서버는 의존성 사전 번들을 하지 않는다(SCRUM-105). 병렬로 뜬 서버들이 같은
+  // node_modules/.vite/deps를 동시에 바꿔 ENOTEMPTY로 간헐 실패했다. 테스트는 ssrLoadModule과 HTTP 응답만 써서 사전 번들이 필요 없다.
+  // NODE_TEST_CONTEXT는 Node 테스트 실행기가 테스트 프로세스에 넣는 값이다. npm run dev·build·preview는 그대로다.
+  const isTestServer = isDevServer && Boolean(process.env.NODE_TEST_CONTEXT)
+
   return {
+    ...(isTestServer ? { optimizeDeps: { noDiscovery: true, include: [] } } : {}),
     plugins: [
       vue(),
       // 개발 전용 인증 mock (SCRUM-23): 개발 서버 + VITE_USE_MOCK=true에서만 연결. 빌드·preview에는 없음.

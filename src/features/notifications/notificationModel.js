@@ -108,12 +108,19 @@ export function bellLabel(count) {
   return `알림, 읽지 않은 알림 ${count > 99 ? '99개 이상' : `${count}개`}`
 }
 
+// 라우터의 :postId·:memberId 형식([1-9]\d{0,14}, router/index.js)과 같은 범위. 벗어난 ID로는 위치를 만들지 않는다.
+const ROUTE_ID_MAX = 999_999_999_999_999
+const routeLocation = (name, key, id) => (isId(id) && id <= ROUTE_ID_MAX ? { name, params: { [key]: id } } : null)
+
 /**
- * 알림 대상 화면 연결표. 값은 앱 안의 라우트 위치를 돌려주는 함수이거나 null(아직 화면 없음)이다.
- * 현재 FE에는 게시글 상세(C2)·타인 프로필(D2) 라우트가 없으므로 둘 다 null이다.
- * 해당 화면이 생기면 그 작업에서 라우트 이름으로 연결한다(외부 URL·추측 경로를 만들지 않는다).
+ * 알림 대상 화면 연결표. 값은 앱 안의 라우트 위치를 돌려주는 함수다(외부 URL·문자열 경로를 만들지 않는다).
+ * 게시글 상세에는 특정 댓글 위치로 가는 방법이 없으므로 댓글·언급 알림의 commentId는 쓰지 않고 게시글 상세로 보낸다.
+ * 삭제된 게시글·탈퇴한 회원은 대상 화면의 "찾을 수 없음" 안내가 처리한다.
  */
-export const DEFAULT_TARGET_ROUTES = Object.freeze({ post: null, member: null })
+export const DEFAULT_TARGET_ROUTES = Object.freeze({
+  post: (postId) => routeLocation('post-detail', 'postId', postId),
+  member: (memberId) => routeLocation('member-profile', 'memberId', memberId),
+})
 
 export const LINK_MESSAGES = Object.freeze({
   missing: '삭제되었거나 탈퇴한 회원의 알림이라 내용을 열 수 없어요.',
@@ -124,7 +131,7 @@ export const LINK_MESSAGES = Object.freeze({
  * 알림의 이동 대상을 정한다.
  * @returns {{ status: 'available', to: object } | { status: 'missing' | 'unsupported', message: string }}
  *  - missing: target 없음·ID 없음(탈퇴 회원 FOLLOW 등, D15 가안)
- *  - unsupported: 대상은 있으나 연결할 앱 화면이 없음
+ *  - unsupported: 대상은 있으나 연결할 앱 화면이 없음(ID가 라우트 형식 밖인 경우 포함)
  * 라우트 함수가 문자열 URL이나 형식 밖 값을 돌려주면 연결하지 않는다(앱 안 위치 객체만 허용).
  */
 export function resolveNotificationLink(item, routes = DEFAULT_TARGET_ROUTES) {

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { describe, it } from 'node:test'
 import { isApiError } from '../src/api/ApiError.js'
 import {
@@ -76,18 +77,56 @@ describe('응답 형식', () => {
   })
 })
 
-describe('이동 대상 (실제 없는 상세 경로를 만들지 않는다)', () => {
-  it('기본 연결표에는 게시글·회원 상세 화면이 없으므로 이동하지 않고 안내한다', () => {
-    const link = resolveNotificationLink(normalizeNotification(base))
-    assert.equal(link.status, 'unsupported')
-    assert.equal(link.message, LINK_MESSAGES.unsupported)
-    assert.equal('to' in link, false)
+describe('이동 대상 (앱 안 라우트만 만든다)', () => {
+  const linkOf = (type, target) => resolveNotificationLink(normalizeNotification({ ...base, type, target }))
+
+  it('게시글 대상(댓글·언급·새 글)은 게시글 상세로 간다. commentId는 위치에 싣지 않는다', () => {
+    for (const [type, target] of [
+      ['COMMENT', { type: 'POST', postId: 101, commentId: 501 }],
+      ['MENTION', { type: 'POST', postId: 101, commentId: 501 }],
+      ['FOLLOWING_POST', { type: 'POST', postId: 101 }],
+    ]) {
+      assert.deepEqual(linkOf(type, target), { status: 'available', to: { name: 'post-detail', params: { postId: 101 } } }, type)
+    }
+  })
+  it('팔로우 대상은 회원 프로필로 간다', () => {
+    assert.deepEqual(linkOf('FOLLOW', { type: 'MEMBER', memberId: 5 }), {
+      status: 'available',
+      to: { name: 'member-profile', params: { memberId: 5 } },
+    })
+  })
+  it('형식에 맞지 않는 ID는 연결하지 않는다', () => {
+    for (const bad of [null, 0, -1, 1.5, '101', 'https://evil.example', Number.MAX_SAFE_INTEGER + 2]) {
+      for (const link of [linkOf('COMMENT', { type: 'POST', postId: bad }), linkOf('FOLLOW', { type: 'MEMBER', memberId: bad })]) {
+        assert.equal(link.status, 'missing', String(bad))
+        assert.equal('to' in link, false)
+      }
+    }
+    // 안전한 정수지만 라우트 형식(15자리)을 넘는 값
+    for (const link of [linkOf('COMMENT', { type: 'POST', postId: 1e15 }), linkOf('FOLLOW', { type: 'MEMBER', memberId: 1e15 })]) {
+      assert.equal(link.status, 'unsupported')
+      assert.equal(link.message, LINK_MESSAGES.unsupported)
+      assert.equal('to' in link, false)
+    }
+    assert.equal(linkOf('COMMENT', { type: 'POST', postId: 1e15 - 1 }).status, 'available')
+  })
+  it('연결표의 라우트 이름·ID 형식은 라우터 정의와 같다', () => {
+    const router = readFileSync(new URL('../src/router/index.js', import.meta.url), 'utf8')
+    for (const [path, name] of [
+      [String.raw`'/board/posts/:postId([1-9]\\d{0,14})'`, 'post-detail'],
+      [String.raw`'/members/:memberId([1-9]\\d{0,14})'`, 'member-profile'],
+    ]) {
+      const at = router.indexOf(`path: ${path},`)
+      assert.ok(at >= 0, path)
+      assert.match(router.slice(at, at + 200), new RegExp(`name: '${name}'`))
+    }
   })
   it('대상이 없으면(target null·탈퇴 회원) missing 안내', () => {
     const link = resolveNotificationLink(normalizeNotification({ ...base, target: null }))
     assert.equal(link.status, 'missing')
+    assert.equal(link.message, LINK_MESSAGES.missing)
   })
-  it('화면이 생기면 앱 안 위치만 허용하고 외부 URL·문자열은 거부한다', () => {
+  it('연결표는 앱 안 위치만 허용하고 외부 URL·문자열은 거부한다', () => {
     const item = normalizeNotification(base)
     const ok = resolveNotificationLink(item, { post: (postId) => ({ name: 'post-detail', params: { postId } }) })
     assert.deepEqual(ok, { status: 'available', to: { name: 'post-detail', params: { postId: 101 } } })
