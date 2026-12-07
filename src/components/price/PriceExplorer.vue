@@ -24,6 +24,7 @@ import PostPreviewCards from './PostPreviewCards.vue'
 import PredictionStatus from './PredictionStatus.vue'
 import PriceChart from './PriceChart.vue'
 import PriceTable from './PriceTable.vue'
+import RegionPicker from './RegionPicker.vue'
 
 /**
  * B1 홈·B2 가격 공통 가격 영역: 지역·품목·기간 선택, 최신 가격, 기간 차트, 예측 상태, 관련 글 2개.
@@ -57,6 +58,12 @@ watch(
 const latest = computed(() => ex.overview.data?.latest ?? null)
 const latestRows = computed(() =>
   Array.isArray(latest.value?.items) ? latest.value.items.filter((r) => r && Number.isInteger(r.item?.itemId)) : [],
+)
+// 최신 가격 줄에 없는 품목이 있을 때만 좁은 화면의 홈에도 품목 상자가 필요하다(base.css).
+const itemSelectNeeded = computed(
+  () =>
+    ex.overview.status === 'success' &&
+    ex.catalog.value.some((item) => !latestRows.value.some((row) => row.item.itemId === item.itemId)),
 )
 const regionName = computed(() => ex.selectedRegion.value?.name ?? '')
 // 기간 가격 응답이 현재 선택(지역·품목)의 것일 때만 그 단위·통화를 쓴다 (다른 품목 응답과 섞이지 않게).
@@ -128,20 +135,8 @@ const pricesLink = computed(() => ({
 
     <div v-else class="price-main">
       <div class="price-controls panel">
-        <fieldset class="field field--regions region-group">
-          <legend>지역</legend>
-          <button
-            v-for="r in ex.regions.data"
-            :key="r.regionCode"
-            type="button"
-            class="region-chip"
-            :aria-pressed="r.regionCode === ex.regionCode.value ? 'true' : 'false'"
-            @click="r.regionCode !== ex.regionCode.value && ex.selectRegion(r.regionCode)"
-          >
-            {{ r.name }}
-          </button>
-        </fieldset>
-        <div class="field field--item">
+        <RegionPicker :regions="ex.regions.data" :selected="ex.regionCode.value" @select="ex.selectRegion" />
+        <div class="field field--item" :class="{ 'is-needed': itemSelectNeeded }">
           <label :for="ids.item">품목</label>
           <select
             :id="ids.item"
