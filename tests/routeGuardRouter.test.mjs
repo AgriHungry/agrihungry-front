@@ -22,6 +22,7 @@ const routeTable = [
   { path: '/login', name: 'login', component: blank, meta: { title: '로그인', guestOnly: true } },
   { path: '/signup', name: 'signup', component: blank, meta: { title: '회원가입', guestOnly: true } },
   { path: '/password-reset', name: 'password-reset', component: blank, meta: { title: '비밀번호 찾기', guestOnly: true } },
+  { path: '/auth/oauth/signup', name: 'social-signup', component: blank, meta: { title: '소셜 계정으로 가입', guestOnly: true } },
   { path: '/auth/oauth/callback', name: 'oauth-callback', component: blank, meta: { title: '소셜 로그인' } },
   { path: '/board', name: 'board', component: blank, meta: { title: '게시판' } },
   { path: '/board/posts/:postId', name: 'post-detail', component: blank, meta: { title: '게시글' } },
@@ -83,8 +84,8 @@ describe('라우트 목록 배선 (소스 확인: 라우터는 브라우저 hist
   it('보호한 라우트는 정확히 글쓰기·글 수정·프로필·비밀번호 변경·탈퇴·알림이다', () => {
     assert.deepEqual(names('requiresAuth').sort(), ['notifications', 'post-edit', 'post-new', 'profile', 'profile-password', 'profile-withdrawal'])
   })
-  it('로그인한 사용자를 돌려보내는 라우트는 로그인·가입·비밀번호 찾기(SCRUM-28, 설정을 켠 때만 등록)뿐이다 (소셜 콜백·가입 문서·공개 화면은 해당 없음)', () => {
-    assert.deepEqual(names('guestOnly').sort(), ['login', 'password-reset', 'signup'])
+  it('로그인한 사용자를 돌려보내는 라우트는 로그인·가입·소셜 가입(SCRUM-28)·비밀번호 찾기(설정을 켠 때만 등록)뿐이다 (소셜 콜백·가입 문서·공개 화면은 해당 없음)', () => {
+    assert.deepEqual(names('guestOnly').sort(), ['login', 'password-reset', 'signup', 'social-signup'])
   })
   it('가드는 라우터에 설치돼 있고 개발 전용 라우트(/dev/*)에는 로그인 조건이 없다', () => {
     assert.match(source, /installAuthGuard\(router, \{ session: authSession, hasUnsavedInput, hasPendingResult, onWaitChange: setGuardWaiting \}\)/)
@@ -286,6 +287,24 @@ describe('로그인한 사용자가 /login·/signup에 오면', () => {
     await app.router.push('/password-reset?redirect=//evil.example')
     assert.equal(path(app), '/')
     await app.router.push('/password-reset?redirect=/password-reset')
+    assert.equal(path(app), '/')
+  })
+
+  it('SCRUM-28 /auth/oauth/signup: 로그인한 탭에서는 가입 화면이 열리지 않고 홈(유효한 redirect가 있으면 그곳)으로 간다. 비로그인 탭에서는 열린다', async () => {
+    const { tab } = openBrowser()
+    const guest = mountTab(tab())
+    await guest.tab.session.initialize()
+    await guest.router.push('/auth/oauth/signup')
+    assert.equal(path(guest), '/auth/oauth/signup')
+
+    const app = mountTab(tab())
+    await app.tab.session.login(credentials)
+    await app.router.replace('/auth/oauth/signup') // 콜백 화면이 쓰는 이동(replace)
+    assert.equal(path(app), '/')
+    assert.ok(!app.visits.includes('/auth/oauth/signup'), '가입 화면은 한 번도 열리지 않았다')
+    await app.router.push('/auth/oauth/signup?redirect=/notifications')
+    assert.equal(path(app), '/notifications')
+    await app.router.push('/auth/oauth/signup?redirect=//evil.example')
     assert.equal(path(app), '/')
   })
 

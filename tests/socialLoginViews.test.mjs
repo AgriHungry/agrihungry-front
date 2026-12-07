@@ -121,13 +121,13 @@ describe('로그인 화면의 소셜 버튼 (VITE_OAUTH_PROVIDERS)', () => {
 describe('콜백 화면 초기 렌더링', () => {
   const links = (html) => [...html.matchAll(/<a href="([^"]*)"/g)].map((m) => m[1])
 
-  it('status별 안내와 링크. 가입 입력 폼은 없고 status 밖의 query는 화면에 나오지 않는다', async () => {
+  it('status별 안내와 링크. 콜백 화면에 가입 입력 폼은 없고(NEED_*는 소셜 가입 화면으로 옮긴다) status 밖의 query는 화면에 나오지 않는다', async () => {
     await withVite({ VITE_OAUTH_PROVIDERS: 'google,naver' }, async ({ render }) => {
       const extra = '&code=secret-code-value&state=secret-state-value&provider=google'
       const cases = [
         ['?status=SUCCESS', '로그인을 확인하는 중', []],
-        ['?status=NEED_PROFILE', '추가 정보 입력 가입은 아직 준비 중입니다.', ['/login', '/signup']],
-        ['?status=NEED_EMAIL_VERIFICATION', '이메일 확인은 아직 준비 중입니다.', ['/login']],
+        ['?status=NEED_PROFILE', '가입 화면으로 이동하는 중', []],
+        ['?status=NEED_EMAIL_VERIFICATION', '가입 화면으로 이동하는 중', []],
         ['?status=EMAIL_CONFLICT', '같은 이메일로 가입한 계정이 있어', ['/login']],
         ['?status=FAILED', '소셜 로그인을 완료하지 못했습니다.', ['/login']],
         // status가 없거나 모르는 값은 로그인 상태를 확인한 뒤에 안내한다
