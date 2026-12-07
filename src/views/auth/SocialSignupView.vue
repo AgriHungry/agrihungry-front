@@ -134,6 +134,8 @@ const NOTICES = {
   'verification-required': SOCIAL_MESSAGES.verificationRequired,
   verified: SOCIAL_MESSAGES.verified,
   received: SOCIAL_MESSAGES.received,
+  'resend-unsure': SOCIAL_MESSAGES.resendUnsure,
+  'verify-continue': SOCIAL_MESSAGES.verifyContinue,
 }
 const notice = computed(() => NOTICES[state.value.notice] ?? '')
 // 이메일·코드 단계의 오류는 한 곳에 보이고 입력칸이 aria-describedby로 가리킨다. 닉네임·약관 오류는 필드 옆에 보인다.
@@ -205,6 +207,11 @@ async function onVerify() {
   const ok = await flow.verifyCode(code.value.replace(/[\s-]/g, ''))
   if (ok) code.value = ''
 }
+function onContinue() {
+  if (busy.value) return
+  code.value = ''
+  flow.continueToProfile()
+}
 function onChangeEmail() {
   code.value = ''
   flow.changeEmail()
@@ -237,7 +244,12 @@ async function onSubmit() {
   const ok = await flow.submitProfile({ nickname, agreements: signupAgreements(form, documents) })
   if (ok) {
     setAuthFlash(SOCIAL_SIGNUP_DONE_FLASH) // 메모리에만 두고 로그인 화면이 한 번 읽는다. 자동 로그인은 하지 않는다.
-    await router.push('/login')
+    try {
+      // replace: 뒤로 가기가 소비된 증명의 빈 가입 폼으로 돌아오지 않게 한다. 이동하지 못하면 done 단계의 안내와 링크가 남는다.
+      await router.replace('/login')
+    } catch {
+      // 화면(done 단계)이 완료 안내와 로그인 링크를 보인다
+    }
     return
   }
   const current = state.value.error
@@ -274,7 +286,17 @@ const profileFormError = computed(() => (step.value === 'profile' && error.value
     <div v-if="terminal" class="form" :data-social-end="step" data-testid="social-end">
       <p id="social-error" ref="errorRef" class="form-error" role="alert" tabindex="-1">{{ error?.message }}</p>
       <RouterLink v-if="step === 'conflict'" class="button button--block" to="/login">이메일로 로그인</RouterLink>
+      <template v-else-if="step === 'unavailable'">
+        <RouterLink class="button button--block" to="/signup" data-testid="social-end-signup">이메일로 회원가입</RouterLink>
+        <RouterLink class="button button--secondary button--block" to="/login" data-testid="social-end-login">로그인</RouterLink>
+      </template>
       <RouterLink v-else class="button button--block" to="/login">로그인 화면에서 소셜 로그인 다시 시작</RouterLink>
+    </div>
+
+    <!-- A-9 성공 뒤 로그인 화면으로 옮기는 중이거나 옮기지 못했을 때: 빈 화면으로 두지 않는다 -->
+    <div v-else-if="step === 'done'" class="form" data-testid="social-done">
+      <p class="notice" role="status">{{ SOCIAL_SIGNUP_DONE_FLASH }}</p>
+      <RouterLink class="button button--block" to="/login" data-testid="social-done-login">로그인 화면으로</RouterLink>
     </div>
 
     <template v-else>
@@ -316,9 +338,10 @@ const profileFormError = computed(() => (step.value === 'profile' && error.value
       <!-- 이메일 확인: 코드 입력 -->
       <template v-else-if="step === 'code'">
         <p v-if="state.email" class="muted" data-testid="social-sent-to">입력한 이메일: <strong>{{ state.email }}</strong></p>
-        <p class="muted">
-          코드는 받은 지 5분 안에서 쓸 수 있습니다.
-          <strong v-if="codeKnown" aria-hidden="true" data-testid="social-remaining">남은 시간 {{ clockText }}</strong>
+        <!-- 남은 시간을 알면 그 값만 보인다(증명의 남은 수명으로 5분보다 짧을 수 있다). 모르면 "최대"만 말한다. -->
+        <p class="muted" data-testid="social-lifetime">
+          <strong v-if="codeKnown" aria-hidden="true" data-testid="social-remaining">코드 남은 시간 {{ clockText }}</strong>
+          <template v-else>코드는 보낸 때부터 최대 5분 동안 쓸 수 있고, 남은 시간은 알 수 없습니다.</template>
         </p>
         <p v-if="timeUp" class="form-error" role="status" data-testid="social-time-up">코드 시간이 지났습니다. 아래 "인증 코드 다시 보내기"를 눌러 주세요.</p>
         <form class="form" novalidate :aria-busy="busy" @submit.prevent="onVerify">
@@ -341,7 +364,11 @@ const profileFormError = computed(() => (step.value === 'profile' && error.value
               :aria-describedby="describedBy"
             />
           </div>
-          <button class="button button--block" type="submit" :disabled="busy || !state.codeUsable || timeUp">{{ busy ? '확인 중…' : '코드 확인' }}</button>
+          <button class="button button--block" type="submit" :disabled="busy || !state.codeUsable || timeUp" data-testid="social-verify">{{ busy ? '확인 중…' : '코드 확인' }}</button>
+          <!-- A-14 결과 불명: 이메일 확인이 이미 끝났을 수 있다. 자동으로 넘기지 않고 사용자가 고른다. -->
+          <button v-if="state.canContinue" class="button button--secondary button--block" type="button" :disabled="busy" data-testid="social-continue" @click="onContinue">
+            닉네임·약관 입력으로 넘어가기
+          </button>
         </form>
 
         <div class="form" data-testid="social-resend">

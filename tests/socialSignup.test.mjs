@@ -7,6 +7,7 @@ import {
   RESEND_INTERVAL_SECONDS,
   SOCIAL_MESSAGES,
   SOCIAL_SIGNUP_ENTRY_TTL_MS,
+  TERMINAL_STEPS,
   createSocialSignupApi,
   createSocialSignupFlow,
   describeEmailStepError,
@@ -124,7 +125,7 @@ describe('A-13 코드 요청', () => {
     assert.equal(flow.getState().issue, 2, '새 코드를 받으면 화면이 입력칸을 비운다')
   })
 
-  it('429: Retry-After만큼 다시 보내기를 잠그고, 이메일 단계에서는 "이미 받은 코드 입력"을 권한다', async () => {
+  it('429: Retry-After만큼 그 이메일의 요청을 잠근다. 코드를 보낸 적 없는 이메일이므로 "이미 받은 코드 입력"은 권하지 않는다', async () => {
     const t = clock()
     const { api, calls } = fakeApi({ requestCode: [problem(429, 'TOO_MANY_REQUESTS', { retryAfterSeconds: 120 })] })
     const flow = createSocialSignupFlow({ api, start: 'email', now: t.now })
@@ -133,13 +134,12 @@ describe('A-13 코드 요청', () => {
     assert.equal(s.step, 'email')
     assert.equal(s.error.kind, 'rate-limited')
     assert.match(s.error.message, /2분 뒤/)
-    assert.equal(s.canEnterReceivedCode, true)
-    // 잠긴 동안 같은 요청은 나가지 않는다
+    assert.equal(s.canEnterReceivedCode, false, '발송된 적 없는 이메일')
+    // 잠긴 동안 같은 이메일의 요청은 나가지 않는다
     assert.equal(await flow.requestCode('a@b.co'), false)
     assert.equal(calls.length, 1)
-    assert.equal(flow.useReceivedCode('a@b.co'), true)
-    s = flow.getState()
-    assert.deepEqual([s.step, s.codeKnown, s.codeExpiresAt, s.resendAt, s.codeUsable], ['code', false, null, t.at + 120_000, true])
+    assert.equal(flow.useReceivedCode('a@b.co'), false)
+    assert.equal(flow.getState().step, 'email')
   })
 
   it('코드 단계의 429는 Retry-After와 60초 중 늦은 쪽까지 재전송을 잠근다. Retry-After가 없으면 60초', async () => {
@@ -169,18 +169,18 @@ describe('A-13 코드 요청', () => {
     assert.equal(await flow.requestCode('a@b.co'), false)
     assert.equal(calls.length, 1)
     assert.match(flow.getState().error.message, /40초 뒤에 다시 보낼 수 있습니다/)
-    assert.equal(flow.getState().canEnterReceivedCode, true)
+    assert.equal(flow.getState().canEnterReceivedCode, false, '코드는 typo@b.co로 갔다. a@b.co로는 보낸 적이 없다')
     t.at += 40_000
     assert.equal(await flow.requestCode('a@b.co'), true)
     assert.deepEqual([flow.getState().email, calls.length], ['a@b.co', 2])
   })
 
-  it('SIGNUP_TOKEN_INVALID: 끝 단계(restart). 503 3종: "지금은 이메일 확인을 할 수 없습니다", 단계는 그대로', async () => {
+  it('SIGNUP_TOKEN_INVALID: 끝 단계(restart). 503 OAUTH_UNAVAILABLE·AUTH_STATE_UNAVAILABLE: 잠시 뒤 다시 시도, 단계는 그대로', async () => {
     const a = createSocialSignupFlow({ api: fakeApi({ requestCode: [problem(400, 'SIGNUP_TOKEN_INVALID')] }).api, start: 'email' })
     await a.requestCode('a@b.co')
     assert.equal(a.getState().step, 'restart')
     assert.equal(a.getState().error.message, SOCIAL_MESSAGES.restart)
-    for (const code of ['SIGNUP_EMAIL_UNAVAILABLE', 'OAUTH_UNAVAILABLE', 'AUTH_STATE_UNAVAILABLE']) {
+    for (const code of ['OAUTH_UNAVAILABLE', 'AUTH_STATE_UNAVAILABLE']) {
       const flow = createSocialSignupFlow({ api: fakeApi({ requestCode: [problem(503, code)] }).api, start: 'email' })
       await flow.requestCode('a@b.co')
       assert.equal(flow.getState().step, 'email', code)
@@ -265,10 +265,12 @@ describe('A-14 코드 확인', () => {
     assert.equal(calls.filter((c) => c.name === 'verifyCode').length, 0)
     assert.equal(flow.getState().error.kind, 'code-expired')
 
-    const { api, calls: c2 } = fakeApi({ requestCode: [problem(429, 'TOO_MANY_REQUESTS', { retryAfterSeconds: 60 })], verifyCode: [null] })
+    const { api, calls: c2 } = fakeApi({ requestCode: [{}], verifyCode: [null] })
     const other = createSocialSignupFlow({ api, start: 'email', now: t.now })
-    await other.requestCode('a@b.co')
-    other.useReceivedCode('a@b.co')
+    await other.requestCode('a@b.co') // expiresIn이 없어 남은 시간을 모른다
+    other.changeEmail()
+    assert.equal(await other.requestCode('a@b.co'), false, '60초 간격 안')
+    assert.equal(other.useReceivedCode('a@b.co'), true)
     t.at += 10 * 60_000
     assert.equal(await other.verifyCode('123456'), true)
     assert.equal(c2.filter((c) => c.name === 'verifyCode').length, 1)
@@ -392,6 +394,244 @@ describe('A-9 가입', () => {
   it('describeSignupError는 단계를 정한다', () => {
     assert.equal(describeSignupError(problem(409, 'SOCIAL_EMAIL_CONFLICT')).step, 'conflict')
     assert.equal(describeSignupError(problem(400, 'EMAIL_VERIFICATION_REQUIRED')).step, 'email')
+  })
+})
+
+describe('429 대기는 그 요청의 이메일에 묶는다 (재검토 지적 1)', () => {
+  const limited = (seconds) => problem(429, 'TOO_MANY_REQUESTS', { retryAfterSeconds: seconds })
+
+  it('주소 A가 한도(1시간)에 걸려도 주소 B의 요청은 실제로 나가고 서버의 답을 따른다', async () => {
+    const t = clock()
+    const { api, calls } = fakeApi({ requestCode: [limited(3600), { expiresIn: 300 }] })
+    const flow = createSocialSignupFlow({ api, start: 'email', now: t.now })
+    assert.equal(await flow.requestCode('a@b.co'), false)
+    assert.match(flow.getState().error.message, /1시간 뒤/)
+    assert.equal(await flow.requestCode('a@b.co'), false, '같은 이메일은 서버가 알려 준 시간까지 요청 없이 기다린다')
+    assert.equal(calls.length, 1)
+    assert.equal(await flow.requestCode('b@b.co'), true, '다른 이메일은 요청을 보낸다')
+    assert.deepEqual(calls.map((c) => c.args[0]), ['a@b.co', 'b@b.co'])
+    assert.equal(flow.getState().email, 'b@b.co')
+  })
+
+  it('B가 성공한 뒤에는 FE가 아는 60초 간격만 모든 이메일의 요청을 막는다(그 안에서는 요청 없이 기다릴 시간을 알린다)', async () => {
+    const t = clock()
+    const { api, calls } = fakeApi({ requestCode: [{ expiresIn: 300 }, { expiresIn: 300 }] })
+    const flow = createSocialSignupFlow({ api, start: 'email', now: t.now })
+    await flow.requestCode('b@b.co')
+    flow.changeEmail()
+    t.at += 20_000
+    assert.equal(await flow.requestCode('c@b.co'), false)
+    assert.match(flow.getState().error.message, /40초 뒤/)
+    assert.equal(calls.length, 1)
+    t.at += 40_000
+    assert.equal(await flow.requestCode('c@b.co'), true)
+  })
+
+  it('코드 단계에서 A의 재전송이 1시간 429여도 이메일을 바꾸면 B는 60초 뒤에 나가고, A로 돌아오면 1시간이 남아 있다', async () => {
+    const t = clock()
+    const { api, calls } = fakeApi({ requestCode: [{ expiresIn: 300 }, limited(3600), { expiresIn: 300 }] })
+    const flow = createSocialSignupFlow({ api, start: 'email', now: t.now })
+    await flow.requestCode('a@b.co')
+    t.at += 60_000
+    await flow.requestCode()
+    assert.equal(flow.getState().resendAt, t.at + 3_600_000, '코드 단계의 재전송은 A의 대기를 따른다')
+    flow.changeEmail()
+    assert.equal(await flow.requestCode('b@b.co'), true, 'B는 A의 한도와 무관하다')
+    flow.changeEmail()
+    t.at += 60_000
+    assert.equal(await flow.requestCode('a@b.co'), false)
+    assert.match(flow.getState().error.message, /58분 뒤|59분 뒤/)
+    assert.equal(calls.length, 3)
+  })
+
+  it('대소문자·공백이 달라도 같은 이메일로 본다', async () => {
+    const { api, calls } = fakeApi({ requestCode: [limited(600)] })
+    const flow = createSocialSignupFlow({ api, start: 'email' })
+    await flow.requestCode('A@B.co')
+    assert.equal(await flow.requestCode(' a@b.CO '), false)
+    assert.equal(calls.length, 1)
+  })
+})
+
+describe('이미 받은 코드 입력은 코드를 실제로 보낸 이메일에만 (재검토 지적 4)', () => {
+  const limited = (seconds) => problem(429, 'TOO_MANY_REQUESTS', { retryAfterSeconds: seconds })
+
+  it('A로 보낸 뒤 이메일을 바꿔 B가 429여도 B로는 제공하지 않고, A로는 제공하며 표시 이메일은 보낸 A다', async () => {
+    const t = clock()
+    const { api } = fakeApi({ requestCode: [{ expiresIn: 300 }, limited(600)] })
+    const flow = createSocialSignupFlow({ api, start: 'email', now: t.now })
+    await flow.requestCode('Seoul@Example.com')
+    flow.changeEmail()
+    t.at += 60_000
+    await flow.requestCode('b@b.co')
+    assert.equal(flow.getState().canEnterReceivedCode, false)
+    assert.equal(flow.useReceivedCode('b@b.co'), false)
+    assert.equal(flow.getState().step, 'email')
+    // A로 돌아와 다시 요청하면(60초 간격은 지났다) 서버가 막으면 받은 코드 입력을 제공한다
+    assert.equal(flow.useReceivedCode('seoul@example.com'), true)
+    assert.equal(flow.getState().email, 'Seoul@Example.com', '화면의 이메일은 코드가 실제로 간 이메일')
+    assert.equal(flow.getState().codeKnown, false)
+  })
+
+  it('남은 시간을 알던 코드가 이미 만료됐으면 제공하지 않는다', async () => {
+    const t = clock()
+    const { api } = fakeApi({ requestCode: [{ expiresIn: 100 }] })
+    const flow = createSocialSignupFlow({ api, start: 'email', now: t.now })
+    await flow.requestCode('a@b.co')
+    flow.changeEmail()
+    t.at += 101_000
+    assert.equal(flow.useReceivedCode('a@b.co'), false)
+  })
+
+  it('확인에 성공한 코드는 소비됐으므로 그 이메일로도 제공하지 않는다', async () => {
+    const { api } = fakeApi({ requestCode: [{ expiresIn: 300 }], verifyCode: [null] })
+    const flow = createSocialSignupFlow({ api, start: 'email' })
+    await flow.requestCode('a@b.co')
+    await flow.verifyCode('123456')
+    assert.equal(flow.useReceivedCode('a@b.co'), false)
+  })
+})
+
+describe('A-14 결과를 알 수 없을 때 (재검토 지적 2)', () => {
+  const ready = async (error) => {
+    const fake = fakeApi({ requestCode: [{ expiresIn: 300 }], verifyCode: [error, null], signup: [{ memberId: 1 }] })
+    const flow = createSocialSignupFlow({ api: fake.api, start: 'email' })
+    await flow.requestCode('a@b.co')
+    return { flow, calls: fake.calls }
+  }
+
+  for (const [name, error] of [
+    ['연결 실패', network()],
+    ['응답 해석 실패', new ApiError({ kind: 'parse' })],
+    ['500', problem(500, 'INTERNAL_ERROR')],
+    ['502(코드 없음)', problem(502, null)],
+    ['503 AUTH_STATE_UNAVAILABLE', problem(503, 'AUTH_STATE_UNAVAILABLE')],
+  ]) {
+    it(`${name}: 안내와 함께 닉네임·약관으로 넘어갈 길이 열리고 자동으로 넘기지 않으며 같은 코드로 다시 확인할 수도 있다`, async () => {
+      const { flow, calls } = await ready(error)
+      assert.equal(await flow.verifyCode('123456'), false)
+      let s = flow.getState()
+      assert.deepEqual([s.step, s.error.kind, s.canContinue, s.codeUsable], ['code', 'verify-unsure', true, true])
+      assert.match(s.error.message, /확인 결과를 받지 못했습니다/)
+      assert.equal(calls.filter((c) => c.name === 'verifyCode').length, 1, '자동으로 다시 보내지 않는다')
+      // 선택 1: 같은 코드로 다시 확인
+      assert.equal(await flow.verifyCode('123456'), true)
+      assert.equal(flow.getState().step, 'profile')
+    })
+
+    it(`${name}: 사용자가 넘어가기를 고르면 닉네임·약관 단계이고 A-9가 성공한다`, async () => {
+      const { flow, calls } = await ready(error)
+      await flow.verifyCode('123456')
+      assert.equal(flow.continueToProfile(), true)
+      const s = flow.getState()
+      assert.deepEqual([s.step, s.notice, s.canContinue], ['profile', 'verify-continue', false])
+      assert.equal(await flow.submitProfile(PROFILE), true)
+      assert.equal(flow.getState().step, 'done')
+      assert.equal(calls.filter((c) => c.name === 'verifyCode').length, 1)
+    })
+  }
+
+  it('넘어간 뒤 A-9가 EMAIL_VERIFICATION_REQUIRED이면 이메일 단계로 돌아온다', async () => {
+    const fake = fakeApi({ requestCode: [{ expiresIn: 300 }], verifyCode: [network()], signup: [problem(400, 'EMAIL_VERIFICATION_REQUIRED')] })
+    const flow = createSocialSignupFlow({ api: fake.api, start: 'email' })
+    await flow.requestCode('a@b.co')
+    await flow.verifyCode('123456')
+    flow.continueToProfile()
+    await flow.submitProfile(PROFILE)
+    assert.deepEqual([flow.getState().step, flow.getState().notice], ['email', 'verification-required'])
+  })
+
+  it('결과가 분명한 실패(EMAIL_CODE_INVALID·503 OAUTH_UNAVAILABLE)에는 넘어가기가 열리지 않고 넘어갈 수도 없다', async () => {
+    for (const error of [problem(400, 'EMAIL_CODE_INVALID'), problem(503, 'OAUTH_UNAVAILABLE')]) {
+      const { flow } = await ready(error)
+      await flow.verifyCode('123456')
+      assert.equal(flow.getState().canContinue, false)
+      assert.equal(flow.continueToProfile(), false)
+      assert.equal(flow.getState().step, 'code')
+    }
+  })
+
+  it('결과 불명이 아니던 순간에는 continueToProfile이 아무것도 하지 않는다(직접 호출)', async () => {
+    const { flow } = await ready(network())
+    assert.equal(flow.continueToProfile(), false)
+  })
+})
+
+describe('A-13 다시 보내기의 결과를 알 수 없을 때 (재검토 지적 3)', () => {
+  for (const [name, error] of [
+    ['연결 실패', network()],
+    ['500', problem(500, 'INTERNAL_ERROR')],
+    ['503 AUTH_STATE_UNAVAILABLE', problem(503, 'AUTH_STATE_UNAVAILABLE')],
+  ]) {
+    it(`${name}: 이전 발급의 남은 시간으로 입력을 잠그지 않고 "알 수 없음"으로 둔다`, async () => {
+      const t = clock()
+      const { api, calls } = fakeApi({ requestCode: [{ expiresIn: 120 }, error], verifyCode: [null] })
+      const flow = createSocialSignupFlow({ api, start: 'email', now: t.now })
+      await flow.requestCode('a@b.co')
+      t.at += 60_000
+      await flow.requestCode()
+      const s = flow.getState()
+      assert.deepEqual([s.step, s.codeKnown, s.codeExpiresAt, s.codeUsable, s.notice], ['code', false, null, true, 'resend-unsure'])
+      t.at += 300_000 // 이전 발급의 expiresIn(120초)은 한참 지났지만 새 코드일 수 있다
+      assert.equal(await flow.verifyCode('123456'), true)
+      assert.equal(calls.filter((c) => c.name === 'verifyCode').length, 1)
+    })
+  }
+
+  it('이전 코드가 만료로 잠겨 있었어도(codeUsable=false) 새 코드가 갔을 수 있으면 입력을 연다', async () => {
+    const t = clock()
+    const { api } = fakeApi({
+      requestCode: [{ expiresIn: 300 }, network()],
+      verifyCode: [problem(400, 'EMAIL_CODE_EXPIRED')],
+    })
+    const flow = createSocialSignupFlow({ api, start: 'email', now: t.now })
+    await flow.requestCode('a@b.co')
+    await flow.verifyCode('123456')
+    assert.equal(flow.getState().codeUsable, false)
+    t.at += 60_000
+    await flow.requestCode()
+    assert.equal(flow.getState().codeUsable, true)
+  })
+
+  it('저장될 수 없는 실패(429·503 SIGNUP_EMAIL_UNAVAILABLE·400)는 결과 불명이 아니다', async () => {
+    const t = clock()
+    const { api } = fakeApi({ requestCode: [{ expiresIn: 300 }, problem(429, 'TOO_MANY_REQUESTS', { retryAfterSeconds: 90 })] })
+    const flow = createSocialSignupFlow({ api, start: 'email', now: t.now })
+    await flow.requestCode('a@b.co')
+    t.at += 60_000
+    await flow.requestCode()
+    assert.deepEqual([flow.getState().codeKnown, flow.getState().notice], [true, 'code-requested'])
+  })
+})
+
+describe('503 SIGNUP_EMAIL_UNAVAILABLE는 끝 단계 (재검토 지적 7)', () => {
+  it('A-13: 다시 누르게 하지 않고 끝 단계로 간다. OAUTH_UNAVAILABLE·AUTH_STATE_UNAVAILABLE는 잠시 뒤 다시', async () => {
+    const flow = createSocialSignupFlow({ api: fakeApi({ requestCode: [problem(503, 'SIGNUP_EMAIL_UNAVAILABLE')] }).api, start: 'email' })
+    assert.equal(await flow.requestCode('a@b.co'), false)
+    const s = flow.getState()
+    assert.deepEqual([s.step, s.error.kind, s.error.message], ['unavailable', 'signup-unavailable', SOCIAL_MESSAGES.signupUnavailable])
+    assert.match(SOCIAL_MESSAGES.signupUnavailable, /이 소셜 계정으로 가입할 수 없습니다.*이메일로 회원가입.*나중에 다시/)
+    assert.equal(await flow.requestCode('a@b.co'), false, '끝 단계에서는 보내지 않는다')
+  })
+  it('A-14: 같은 끝 단계', async () => {
+    const fake = fakeApi({ requestCode: [{ expiresIn: 300 }], verifyCode: [problem(503, 'SIGNUP_EMAIL_UNAVAILABLE')] })
+    const flow = createSocialSignupFlow({ api: fake.api, start: 'email' })
+    await flow.requestCode('a@b.co')
+    await flow.verifyCode('123456')
+    assert.equal(flow.getState().step, 'unavailable')
+    assert.equal(flow.getState().canContinue, false)
+  })
+  it('끝 단계 목록에 있다', () => {
+    assert.ok(TERMINAL_STEPS.includes('unavailable'))
+  })
+})
+
+describe('코드 수명 문구 (재검토 지적 5)', () => {
+  it('"받은 지 5분 안"이라고 단정하는 문구가 없고, 모를 때는 "최대"만 말한다', () => {
+    for (const file of ['../src/auth/socialSignup.js', '../src/views/auth/SocialSignupView.vue']) {
+      assert.doesNotMatch(readFileSync(new URL(file, import.meta.url), 'utf8'), /받은 지 5분|5분 안/)
+    }
+    assert.match(SOCIAL_MESSAGES.received, /최대 5분/)
   })
 })
 

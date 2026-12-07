@@ -49,6 +49,9 @@ async function goToSocialSignup(result) {
   try {
     // replace: 뒤로 가기가 이미 지운 콜백 주소로 돌아오지 않게 한다. 로그인한 탭이면 가드가 가입 화면을 열지 않는다.
     await router.replace({ name: SOCIAL_SIGNUP_ROUTE.name })
+    // 가드가 가입 화면을 열지 않았으면(로그인한 탭·다른 곳으로 돌려짐) 읽는 화면이 없다. 표시를 10분 동안 남기지 않는다.
+    // 가입 화면에 닿았으면 그 화면이 setup에서 읽어 지운다.
+    if (router.currentRoute.value.name !== SOCIAL_SIGNUP_ROUTE.name) setSocialSignupEntry(null)
   } catch {
     setSocialSignupEntry(null)
     if (active) await show('FAILED')

@@ -43,12 +43,19 @@ export const SOCIAL_MESSAGES = Object.freeze({
   codeRequested: '인증 코드를 요청했습니다. 메일함을 확인해 주세요. 코드는 이전 것과 함께 쓸 수 없습니다.',
   verificationRequired: '가입을 마치려면 먼저 이메일 확인이 필요합니다. 이메일을 입력해 인증 코드를 받아 주세요.',
   verified: '이메일 확인이 끝났습니다. 닉네임과 약관 동의를 입력해 주세요.',
-  received: '이미 받은 코드가 있으면 입력해 주세요. 코드는 받은 지 5분 안에서 쓸 수 있고, 남은 시간은 알 수 없습니다.',
+  // 코드 수명은 최대 5분이고 증명의 남은 수명으로 더 짧아질 수 있다. 남은 시간을 모르면 "최대"만 말한다.
+  received: '이미 받은 코드가 있으면 입력해 주세요. 코드는 보낸 때부터 최대 5분 동안 쓸 수 있고, 남은 시간은 알 수 없습니다.',
+  resendUnsure: '새 코드가 이미 보내졌을 수 있습니다. 메일함에 새 코드가 있으면 그 코드를 입력해 주세요. 없으면 잠시 뒤 다시 보내 주세요.',
+  verifyUnsure:
+    '확인 결과를 받지 못했습니다. 이메일 확인이 이미 끝났을 수 있습니다. 닉네임·약관 입력으로 넘어가 보거나, 같은 코드로 다시 확인해 주세요. 다시 확인하면 이미 확인된 코드라 맞지 않다고 나올 수 있습니다.',
+  verifyContinue: '이메일 확인 결과를 받지 못해 확인이 끝났다고 보고 이어 갑니다. 가입할 때 이메일 확인이 필요하다고 나오면 이메일 확인으로 돌아옵니다.',
   restart: '가입 시간이 지났거나 이미 처리됐습니다. 소셜 로그인을 다시 시작해 주세요.',
   conflict: '같은 이메일로 가입한 계정이 있어 이 소셜 계정으로는 가입할 수 없습니다. 그 이메일의 기존 계정으로 로그인해 주세요.',
   uncertain: '가입 결과를 확인하지 못했습니다. 계정이 만들어졌을 수 있으니 소셜 로그인을 다시 시작해 확인해 주세요.',
   failed: '가입하지 못했습니다. 소셜 로그인을 처음부터 다시 시작해 주세요.',
   emailUnavailable: '지금은 이메일 확인을 할 수 없습니다. 잠시 뒤 다시 시도해 주세요.',
+  // 503 SIGNUP_EMAIL_UNAVAILABLE: BE에서 가입 이메일 확인 기능이 꺼져 있다. 기다려도 풀리지 않는다.
+  signupUnavailable: '지금은 이 소셜 계정으로 가입할 수 없습니다. 이메일로 회원가입하거나 나중에 다시 시도해 주세요.',
   network: '서버에 연결할 수 없습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.',
   generic: '처리하지 못했습니다. 잠시 뒤에 다시 해 주세요.',
   invalidEmail: '이메일 형식을 확인해 주세요.',
@@ -59,18 +66,32 @@ export const SOCIAL_MESSAGES = Object.freeze({
 })
 
 /** 가입을 이어 갈 수 없는 끝 단계 */
-export const TERMINAL_STEPS = Object.freeze(['restart', 'conflict', 'uncertain', 'failed'])
+export const TERMINAL_STEPS = Object.freeze(['restart', 'conflict', 'uncertain', 'failed', 'unavailable'])
 
 const retrySeconds = (error) => (error.retryAfterSeconds > 0 ? error.retryAfterSeconds : RESEND_INTERVAL_SECONDS)
-const isEmailUnavailable = (error) =>
-  error.status === 503 && ['SIGNUP_EMAIL_UNAVAILABLE', 'OAUTH_UNAVAILABLE', 'AUTH_STATE_UNAVAILABLE'].includes(error.code)
+const isSignupEmailOff = (error) => error.status === 503 && error.code === 'SIGNUP_EMAIL_UNAVAILABLE'
+const isEmailUnavailable = (error) => error.status === 503 && ['OAUTH_UNAVAILABLE', 'AUTH_STATE_UNAVAILABLE'].includes(error.code)
+const emailKey = (email) => String(email).trim().toLowerCase()
+
+/**
+ * A-13·A-14가 서버에서 어떻게 끝났는지 알 수 없는 실패: 응답을 받지 못했거나 읽지 못함, 5xx.
+ * 서버가 아무것도 바꾸지 않았다고 확실한 503(SIGNUP_EMAIL_UNAVAILABLE·OAUTH_UNAVAILABLE)은 제외한다.
+ * AUTH_STATE_UNAVAILABLE은 저장소 오류라 저장·확인 전후를 가를 수 없어 결과 불명이다.
+ */
+export function isOutcomeUnknown(error) {
+  if (!isApiError(error)) return true
+  if (error.kind === 'network' || error.kind === 'parse') return true
+  return error.status >= 500 && !isSignupEmailOff(error) && error.code !== 'OAUTH_UNAVAILABLE'
+}
 
 /**
  * 이메일 확인 단계(A-13·A-14)의 실패 → 화면 문구와 다음 행동. 서버 detail·title 원문은 쓰지 않는다.
  * @param {'request'|'verify'} step
- * @returns {{ kind: string, message: string, next: 'retry'|'resend'|'restart' }}
+ * @returns {{ kind: string, message: string, next: 'retry'|'resend'|'restart'|'continue'|'end' }}
  */
 export function describeEmailStepError(step, error) {
+  // A-14의 결과 불명: 서버에서 이미 확인됐을 수 있다. 같은 코드를 다시 보내면 EMAIL_CODE_INVALID가 되므로 닉네임·약관 단계로 넘어갈 길을 준다.
+  if (step === 'verify' && isOutcomeUnknown(error)) return { kind: 'verify-unsure', message: SOCIAL_MESSAGES.verifyUnsure, next: 'continue' }
   if (!isApiError(error)) return { kind: 'generic', message: SOCIAL_MESSAGES.generic, next: 'retry' }
   if (error.kind === 'network' || error.kind === 'parse') return { kind: 'network', message: SOCIAL_MESSAGES.network, next: 'retry' }
   if (error.code === 'SIGNUP_TOKEN_INVALID') return { kind: 'token-invalid', message: SOCIAL_MESSAGES.restart, next: 'restart' }
@@ -80,6 +101,7 @@ export function describeEmailStepError(step, error) {
       ? { kind: 'locked', message: `확인 시도가 많아 이 코드는 더 쓸 수 없습니다. ${when}에 새 인증 코드를 받을 수 있습니다.`, next: 'resend' }
       : { kind: 'rate-limited', message: `요청이 많습니다. ${when}에 다시 보낼 수 있습니다.`, next: 'retry' }
   }
+  if (isSignupEmailOff(error)) return { kind: 'signup-unavailable', message: SOCIAL_MESSAGES.signupUnavailable, next: 'end' }
   if (isEmailUnavailable(error)) return { kind: 'unavailable', message: SOCIAL_MESSAGES.emailUnavailable, next: 'retry' }
   if (step === 'verify') {
     if (error.code === 'EMAIL_CODE_INVALID') return { kind: 'code-invalid', message: SOCIAL_MESSAGES.codeInvalid, next: 'retry' }
@@ -140,23 +162,35 @@ export function createSocialSignupApi(client) {
 }
 
 /**
- * 소셜 가입 흐름. 단계: 'email' → 'code' → 'profile' → 'done'. 끝 단계: 'restart'·'conflict'·'uncertain'·'failed'.
+ * 소셜 가입 흐름. 단계: 'email' → 'code' → 'profile' → 'done'. 끝 단계: 'restart'·'conflict'·'uncertain'·'failed'·'unavailable'.
  *  - 시작 단계는 'email'(NEED_EMAIL_VERIFICATION) 또는 'profile'(NEED_PROFILE·직접 접근). 단계 정보가 없을 때의 기본은 'profile'이며,
  *    A-9가 EMAIL_VERIFICATION_REQUIRED를 주면 'email'로 옮긴다(증명은 소비되지 않는다).
  *  - 요청은 한 번에 하나만 보낸다(busy 중 호출은 무시). dispose()는 진행 중 요청을 취소한다.
  *  - A-9가 503·500·연결 실패·시간 초과로 끝나면 'uncertain'이 되어 더는 보내지 않는다.
+ *  - A-13의 429는 BE에서 두 가지다: 같은 가입 시도의 재전송 간격(주소와 무관, 60초)과 수신 주소별·IP별 한도(Retry-After 최대 3600초).
+ *    FE는 이를 가르지 못하므로 429의 대기는 그 요청에 쓴 이메일에 묶어 보관하고(limits), 요청 없이 모든 이메일을 막는 것은 FE가 스스로 아는
+ *    60초 간격(직전에 성공한 A-13 기준, globalUntil)뿐이다. 다른 이메일로 바꾸면 요청을 보내고 서버의 답을 따른다.
+ *  - lastSent: 코드가 실제로 발송된(또는 발송됐을 수 있는) 마지막 이메일. 가입 증명에는 코드가 하나뿐이라 새로 받으면 이전 것은 쓸 수 없다.
+ *    "이미 받은 코드 입력"은 이 이메일에만 제공하고, 입력 화면의 "입력한 이메일"은 항상 이 이메일이다.
+ *  - A-14 결과 불명(canContinue): 서버에서 이미 확인됐을 수 있다. 자동으로 넘기지 않고 continueToProfile()로 사용자가 넘어가거나 같은 코드로
+ *    다시 확인한다. 넘어간 뒤 A-9가 EMAIL_VERIFICATION_REQUIRED이면 이메일 단계로 돌아온다.
+ *  - A-13(다시 보내기) 결과 불명: 서버가 새 코드를 발급했을 수 있다. 이전 발급의 남은 시간으로 입력을 잠그지 않는다(codeKnown=false, 입력 가능).
  *
- * state: { step, busy, email, codeExpiresAt, codeKnown, resendAt, codeUsable, canEnterReceivedCode, issue, error, notice }
+ * state: { step, busy, email, codeExpiresAt, codeKnown, resendAt, codeUsable, canEnterReceivedCode, canContinue, issue, error, notice }
  *  - codeExpiresAt·resendAt: 밀리초 시각. issue: 코드를 새로 받을 때마다 1씩 늘어난다(화면이 코드 입력칸을 비운다).
  *  - codeKnown: false면 이 코드의 남은 시간을 모른다(codeExpiresAt은 null).
- *  - notice: 'code-requested' | 'verification-required' | 'verified' | 'received' | null
+ *  - notice: 'code-requested' | 'verification-required' | 'verified' | 'received' | 'resend-unsure' | 'verify-continue' | null
  */
 export function createSocialSignupFlow({ api, start = 'profile', now = () => Date.now(), timeoutMs = REQUEST_TIMEOUT_MS, onChange = () => {} }) {
   let controller = null
   let seq = 0
   let disposed = false
-  // 이메일 단계에서 429를 받은 시각까지 다시 요청하지 않는다
-  let limitedUntil = 0
+  // 직전에 성공한 A-13부터 60초: 어느 이메일이든 이 안의 요청은 서버도 429로 막는다(FE가 아는 유일한 전역 대기)
+  let globalUntil = 0
+  // 이메일별 429 대기: 소문자 이메일 → 다시 보낼 수 있는 시각
+  const limits = new Map()
+  // 코드를 보낸(보냈을 수 있는) 마지막 이메일. expiresAt이 null이면 남은 시간을 모른다.
+  let lastSent = null
   let state = {
     step: start === 'email' ? 'email' : 'profile',
     busy: false,
@@ -166,6 +200,7 @@ export function createSocialSignupFlow({ api, start = 'profile', now = () => Dat
     resendAt: 0,
     codeUsable: false,
     canEnterReceivedCode: false,
+    canContinue: false,
     issue: 0,
     error: null,
     notice: null,
@@ -176,6 +211,8 @@ export function createSocialSignupFlow({ api, start = 'profile', now = () => Dat
     onChange(state)
   }
   const stale = (current) => disposed || current !== seq
+  // 이 이메일로 받은 코드를 입력하러 갈 수 있는가: 마지막으로 보낸 이메일이고, 남은 시간을 알면 아직 지나지 않았을 때
+  const receivedOffer = (email) => Boolean(lastSent && lastSent.key === emailKey(email) && (lastSent.expiresAt == null || now() < lastSent.expiresAt))
 
   /** 요청 하나를 보낸다. 시간 초과는 연결 실패(ApiError network)로 바꾼다. 취소(화면 이탈·늦은 응답)면 null. */
   async function run(call) {
@@ -188,7 +225,7 @@ export function createSocialSignupFlow({ api, start = 'profile', now = () => Dat
       timedOut = true
       own.abort()
     }, timeoutMs)
-    set({ busy: true, error: null, canEnterReceivedCode: false })
+    set({ busy: true, error: null, canEnterReceivedCode: false, canContinue: false })
     try {
       return { current, value: await call(own.signal) }
     } catch (error) {
@@ -216,12 +253,16 @@ export function createSocialSignupFlow({ api, start = 'profile', now = () => Dat
       set({ error: { kind: 'invalid-input', message: invalid, next: 'retry' } })
       return false
     }
+    const key = emailKey(email)
     if (resend && now() < state.resendAt) return false
-    if (!resend && now() < limitedUntil) {
-      // 같은 가입 시도의 재전송 간격(또는 429) 안이다. 요청 없이 기다릴 시간을 알리고, 이미 받은 코드를 입력하러 돌아갈 수 있게 한다.
-      const wait = Math.ceil((limitedUntil - now()) / 1000)
-      set({ error: { kind: 'rate-limited', message: `${waitText(wait)}에 다시 보낼 수 있습니다.`, next: 'retry' }, canEnterReceivedCode: true })
-      return false
+    if (!resend) {
+      // 요청 없이 막는 것은 이 이메일의 429 대기와 FE가 아는 60초 간격뿐이다. 다른 이메일의 429는 이 요청과 무관하다.
+      const until = Math.max(globalUntil, limits.get(key) ?? 0)
+      if (now() < until) {
+        const wait = Math.ceil((until - now()) / 1000)
+        set({ error: { kind: 'rate-limited', message: `${waitText(wait)}에 다시 보낼 수 있습니다.`, next: 'retry' }, canEnterReceivedCode: receivedOffer(email) })
+        return false
+      }
     }
     const result = await run((signal) => api.requestCode(email, signal))
     if (!result || stale(result.current)) return false
@@ -229,13 +270,15 @@ export function createSocialSignupFlow({ api, start = 'profile', now = () => Dat
       const at = now()
       const expiresIn = result.value?.expiresIn
       const known = Number.isFinite(expiresIn) && expiresIn > 0
-      limitedUntil = 0
+      globalUntil = at + RESEND_INTERVAL_SECONDS * 1000
+      limits.delete(key)
+      lastSent = { email, key, expiresAt: known ? at + expiresIn * 1000 : null }
       set({
         step: 'code',
         email,
         codeExpiresAt: known ? at + expiresIn * 1000 : null,
         codeKnown: known,
-        resendAt: at + RESEND_INTERVAL_SECONDS * 1000,
+        resendAt: globalUntil,
         codeUsable: true,
         issue: state.issue + 1,
         error: null,
@@ -246,26 +289,36 @@ export function createSocialSignupFlow({ api, start = 'profile', now = () => Dat
     const error = asApiError(result.failure)
     const described = describeEmailStepError('request', error)
     if (described.next === 'restart') return end('restart', described)
+    if (described.kind === 'signup-unavailable') return end('unavailable', described)
     const patch = { error: described }
     if (isApiError(error) && error.status === 429) {
-      limitedUntil = now() + retrySeconds(error) * 1000
-      if (resend) patch.resendAt = Math.max(state.resendAt, limitedUntil)
-      // 이미 받은 코드가 있을 수 있다(예: 새로고침 뒤 같은 가입 시도의 60초 간격). 메일함의 코드를 입력하러 갈 수 있게 한다.
+      // 이 이메일에 묶는다. 같은 가입 시도의 간격인지 주소·IP 한도인지는 알 수 없다.
+      const until = now() + retrySeconds(error) * 1000
+      limits.set(key, until)
+      if (resend) patch.resendAt = Math.max(state.resendAt, until)
+      // 이 이메일로 코드를 보낸 적이 있으면 메일함의 코드를 입력하러 갈 수 있게 한다.
+      else patch.canEnterReceivedCode = receivedOffer(email)
+    } else if (isOutcomeUnknown(error)) {
+      // 응답을 받지 못했거나 서버 오류: 서버가 새 코드를 발급해 이 이메일로 보냈을 수 있다. 남은 시간은 알 수 없다.
+      lastSent = { email, key, expiresAt: null }
+      if (resend) Object.assign(patch, { codeKnown: false, codeExpiresAt: null, codeUsable: true, notice: 'resend-unsure' })
       else patch.canEnterReceivedCode = true
     }
     set(patch)
     return false
   }
 
-  /** 코드 단계에서 이메일 단계로 돌아간다(잘못 입력한 이메일을 고칠 때). 재전송 간격은 그대로 지킨다. */
+  /** 코드 단계에서 이메일 단계로 돌아간다(잘못 입력한 이메일을 고칠 때). 429 대기와 60초 간격은 그대로 남는다. */
   function changeEmail() {
     if (disposed || state.busy || state.step !== 'code') return false
-    limitedUntil = Math.max(limitedUntil, state.resendAt)
-    set({ step: 'email', codeUsable: false, error: null, notice: null, canEnterReceivedCode: false })
+    set({ step: 'email', codeUsable: false, error: null, notice: null, canEnterReceivedCode: false, canContinue: false })
     return true
   }
 
-  /** 429로 막힌 이메일 단계에서 "이미 받은 코드가 있으면 입력하기". 요청은 보내지 않고 남은 시간은 알 수 없다. */
+  /**
+   * 이메일 단계에서 "이미 받은 코드가 있으면 입력하기". 요청은 보내지 않고 남은 시간은 알 수 없다.
+   * 코드를 실제로 보낸(보냈을 수 있는) 이메일에만 되며, 화면의 이메일은 그 이메일이 된다.
+   */
   function useReceivedCode(emailInput) {
     if (disposed || state.busy || state.step !== 'email') return false
     const email = String(emailInput ?? state.email).trim()
@@ -274,12 +327,13 @@ export function createSocialSignupFlow({ api, start = 'profile', now = () => Dat
       set({ error: { kind: 'invalid-input', message: invalid, next: 'retry' } })
       return false
     }
+    if (!receivedOffer(email)) return false
     set({
       step: 'code',
-      email,
+      email: lastSent.email,
       codeExpiresAt: null,
       codeKnown: false,
-      resendAt: Math.max(limitedUntil, now()),
+      resendAt: Math.max(globalUntil, limits.get(lastSent.key) ?? 0, now()),
       codeUsable: true,
       canEnterReceivedCode: false,
       error: null,
@@ -299,21 +353,35 @@ export function createSocialSignupFlow({ api, start = 'profile', now = () => Dat
     const result = await run((signal) => api.verifyCode(String(codeInput), signal))
     if (!result || stale(result.current)) return false
     if (!('failure' in result)) {
+      lastSent = null // 확인에 쓴 코드는 서버에서 소비됐다
       set({ step: 'profile', codeUsable: false, error: null, notice: 'verified' })
       return true
     }
     const error = asApiError(result.failure)
     const described = describeEmailStepError('verify', error)
     if (described.next === 'restart') return end('restart', described)
+    if (described.kind === 'signup-unavailable') return end('unavailable', described)
     const patch = { error: described }
+    // 결과 불명: 이 코드는 계속 쓸 수 있게 두고(같은 코드로 다시 확인) 닉네임·약관 단계로 넘어갈 길을 연다.
+    if (described.kind === 'verify-unsure') patch.canContinue = true
     if (described.kind === 'code-expired') patch.codeUsable = false
     if (described.kind === 'locked') {
-      // 이 발급은 잠겼다. 새 코드는 Retry-After 뒤에 받을 수 있다.
+      // 이 발급은 잠겼다. Retry-After는 다음 A-13이 가능한 시각(같은 가입 시도의 간격)이라 어느 이메일에도 해당한다.
+      const until = now() + retrySeconds(error) * 1000
+      globalUntil = Math.max(globalUntil, until)
       patch.codeUsable = false
-      patch.resendAt = Math.max(state.resendAt, now() + retrySeconds(error) * 1000)
+      patch.resendAt = Math.max(state.resendAt, until)
     }
+    if (patch.codeUsable === false) lastSent = null
     set(patch)
     return false
+  }
+
+  /** A-14 결과 불명 뒤 사용자가 고른다: 이메일 확인이 끝났다고 보고 닉네임·약관 단계로 넘어간다. A-9가 아니라고 하면 이메일 단계로 돌아온다. */
+  function continueToProfile() {
+    if (disposed || state.busy || state.step !== 'code' || !state.canContinue) return false
+    set({ step: 'profile', codeUsable: false, canContinue: false, error: null, notice: 'verify-continue' })
+    return true
   }
 
   /** A-9. 성공하면 'done'. 화면이 로그인 화면으로 옮긴다(자동 로그인·A-5 호출 없음). */
@@ -337,7 +405,7 @@ export function createSocialSignupFlow({ api, start = 'profile', now = () => Dat
   }
 
   function end(step, error) {
-    set({ step, error: error ? { ...error, next: 'restart' } : null, notice: null, codeUsable: false, canEnterReceivedCode: false })
+    set({ step, error: error ? { ...error, next: 'restart' } : null, notice: null, codeUsable: false, canEnterReceivedCode: false, canContinue: false })
     return false
   }
 
@@ -348,5 +416,5 @@ export function createSocialSignupFlow({ api, start = 'profile', now = () => Dat
     controller = null
   }
 
-  return { requestCode, changeEmail, useReceivedCode, verifyCode, submitProfile, dispose, getState: () => state }
+  return { requestCode, changeEmail, useReceivedCode, verifyCode, continueToProfile, submitProfile, dispose, getState: () => state }
 }
