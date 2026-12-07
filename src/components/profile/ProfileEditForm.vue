@@ -1,11 +1,14 @@
 <script setup>
-import { computed, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, reactive, ref, shallowRef, watch } from 'vue'
 import { isApiError } from '@/api/ApiError'
 import ApiErrorState from '@/components/common/ApiErrorState.vue'
 import { codePointLength, normalizeNewlines } from '@/features/posts/postContract'
 import { BIO_MAX, buildProfilePatch, validateProfilePatch } from '@/features/profile/profileContract'
 
-/** M-2 내 정보(닉네임·자기소개) 수정. 실패해도 입력은 그대로 둔다. */
+/**
+ * M-2 내 정보(닉네임·자기소개) 수정. 실패해도 입력은 그대로 둔다.
+ * changed·busy는 위 줄의 "저장"(767px 이하)과 이탈 확인이 읽는다.
+ */
 const props = defineProps({
   api: { type: Object, required: true },
   profile: { type: Object, required: true },
@@ -35,13 +38,22 @@ watch(
 const bioLength = computed(() => codePointLength(normalizeNewlines(form.bio)))
 const changed = computed(() => Object.keys(buildProfilePatch(props.profile, form)).length > 0)
 
+defineExpose({ changed, busy })
+
+const formRef = ref(null)
+/** 위 줄의 "저장"으로 보냈을 때 오류가 화면 밖에 남지 않게 첫 오류 칸으로 초점을 옮긴다. */
+async function focusFirstError() {
+  await nextTick()
+  formRef.value?.querySelector('[aria-invalid="true"]')?.focus()
+}
+
 async function onSubmit() {
   if (busy.value || !changed.value) return
   message.value = ''
   apiError.value = null
   const body = buildProfilePatch(props.profile, form)
   errors.value = validateProfilePatch(body)
-  if (Object.keys(errors.value).length) return
+  if (Object.keys(errors.value).length) return focusFirstError()
   busy.value = true
   try {
     emit('saved', await props.api.updateMe(body))
@@ -59,15 +71,16 @@ async function onSubmit() {
   } finally {
     busy.value = false
   }
+  if (Object.keys(errors.value).length) await focusFirstError()
 }
 </script>
 
 <template>
-  <section class="panel" aria-labelledby="profile-edit-title">
+  <section class="panel profile-edit" aria-labelledby="profile-edit-title">
     <h2 id="profile-edit-title" class="section-title">내 정보 수정</h2>
-    <form class="form" novalidate @submit.prevent="onSubmit">
+    <form id="profile-edit-form" ref="formRef" class="form" novalidate @submit.prevent="onSubmit">
       <div class="field">
-        <label for="profile-nickname">닉네임</label>
+        <label for="profile-nickname">별명 (닉네임)</label>
         <input
           id="profile-nickname"
           v-model="form.nickname"
@@ -75,8 +88,9 @@ async function onSubmit() {
           autocomplete="nickname"
           :readonly="busy"
           :aria-invalid="errors.nickname ? 'true' : undefined"
-          aria-describedby="profile-nickname-msg"
+          aria-describedby="profile-nickname-hint profile-nickname-msg"
         />
+        <p id="profile-nickname-hint" class="field-hint">한글·영문·숫자 2~12자</p>
         <p id="profile-nickname-msg" class="field-message field-message--error" role="status">{{ errors.nickname }}</p>
       </div>
       <div class="field">
@@ -93,7 +107,8 @@ async function onSubmit() {
         <p id="profile-bio-hint" class="field-hint">{{ bioLength }} / {{ BIO_MAX }}자. 비우면 지워집니다.</p>
         <p id="profile-bio-msg" class="field-message field-message--error" role="status">{{ errors.bio }}</p>
       </div>
-      <div>
+      <!-- 767px 이하에서는 위 줄의 "저장"이 같은 폼을 보낸다. -->
+      <div class="profile-edit__actions">
         <button type="submit" class="button" :disabled="!changed || busy">{{ busy ? '저장 중…' : '저장' }}</button>
       </div>
       <p v-if="message" class="field-hint" role="status">{{ message }}</p>

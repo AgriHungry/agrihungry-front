@@ -17,12 +17,25 @@ const props = defineProps({
   revision: { type: Number, default: 0 },
   /** 보고 있는 목록의 주인이 로그인한 본인인지 */
   own: { type: Boolean, default: false },
+  /** 팔로워·팔로잉 탭에 붙일 사람 수 ({ followers, followings }) */
+  counts: { type: Object, default: () => ({}) },
 })
 const emit = defineEmits(['follow-changed'])
 
 const route = useRoute()
 const router = useRouter()
 const view = computed(() => parseProfileQuery(route.query, props.tabs))
+// 시안 D1~D3의 탭 이름. 좋아요한 글 탭이 있는 목록은 내 프로필이다.
+const labels = computed(() => {
+  const mine = props.tabs.includes('liked')
+  const counted = (tab) => (props.counts[tab] === undefined ? TAB_LABELS[tab] : `${TAB_LABELS[tab]} ${props.counts[tab]}명`)
+  return {
+    posts: mine ? '내가 쓴 글' : '작성한 글',
+    liked: '좋아요 누른 글',
+    followers: counted('followers'),
+    followings: counted('followings'),
+  }
+})
 const listKey = computed(() => `${view.value.tab}:${props.memberId}:${props.revision}`)
 
 // 목록을 새로 만들 때의 탭·회원을 고정해, 탭이 바뀌는 순간 이전 목록이 다른 API를 부르지 않게 한다.
@@ -53,9 +66,9 @@ function goPage(page) {
 </script>
 
 <template>
-  <section class="profile-tabs" :aria-label="TAB_LABELS[view.tab]">
+  <section class="profile-tabs" :aria-label="labels[view.tab]">
     <nav aria-label="프로필 목록">
-      <ul class="chip-list">
+      <ul class="chip-list" :class="{ 'chip-list--three': tabs.length === 3 }">
         <li v-for="tab in tabs" :key="tab">
           <RouterLink
             class="chip"
@@ -63,7 +76,7 @@ function goPage(page) {
             :aria-current-value="view.tab === tab ? 'page' : 'false'"
             :to="{ query: toProfileQuery(tab) }"
           >
-            {{ TAB_LABELS[tab] }}
+            {{ labels[tab] }}
           </RouterLink>
         </li>
       </ul>

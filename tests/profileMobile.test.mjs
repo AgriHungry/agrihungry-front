@@ -1,0 +1,479 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { after, afterEach, before, describe, it } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { createPinia, disposePinia } from 'pinia'
+import { createServer } from 'vite'
+
+/**
+ * SCRUM-103: 프로필·회원정보의 시안 v2 모바일 배치(D1~D6). 값은 전부 합성이다.
+ * 실제 SFC를 DOM 없는 렌더러에 그린다(boardMobile.test.mjs와 같은 방식). 폭에 따른 보임·숨김은 CSS 원문을 확인하고
+ * 실제 배치는 브라우저로 따로 확인한다.
+ */
+const root = fileURLToPath(new URL('..', import.meta.url))
+const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+const mobileRules = () => read('src/styles/base.css').split('@media (max-width: 767px) {').slice(1).map((s) => s.slice(0, s.indexOf('\n}'))).join('\n')
+
+const STUBS = {
+  profileSource: `export const loadProfileSource = async () => ({ kind: 'mock', notice: null, api: globalThis.__profile.api })`,
+  profileImageSource: `export const loadProfileImageSource = async () => ({ kind: 'mock', notice: null, api: {} })`,
+  appSession: `
+    const listeners = new Set()
+    export const authSession = {
+      getState: () => ({ status: globalThis.__profile.auth, busy: null, notice: null }),
+      subscribe: (fn) => (listeners.add(fn), () => listeners.delete(fn)),
+      logout: async () => {
+        globalThis.__profile.logouts += 1
+        return { ok: true }
+      },
+    }
+    export const emit = () => listeners.forEach((fn) => fn(authSession.getState()))
+  `,
+}
+
+/* ---- 기록용 DOM ---- */
+const matches = (node, selector) => {
+  const [, tag, name, attr, value] = selector.match(/^([a-z0-9]*)(?:\.([\w-]+))?(?:\[([\w-]+)="([^"]*)"\])?$/)
+  if (tag && node.tag !== tag) return false
+  if (name && !String(node.props.class ?? '').split(' ').includes(name)) return false
+  return !attr || String(node.props[attr]) === value
+}
+const findAll = (node, check) => [...(check(node) ? [node] : []), ...node.children.flatMap((child) => findAll(child, check))]
+const textOf = (node) => (node.tag === '#comment' ? '' : node.text + node.children.map(textOf).join(''))
+const squash = (node) => textOf(node).replace(/\s+/g, ' ').trim()
+
+function element(tag) {
+  const node = {
+    __v_skip: true,
+    tag,
+    props: {},
+    children: [],
+    parent: null,
+    text: '',
+    open: false,
+    options: [],
+    value: '',
+    get isConnected() {
+      let at = node
+      while (at.parent) at = at.parent
+      return at.tag === 'root'
+    },
+    addEventListener() {},
+    removeEventListener() {},
+    focus: () => (globalThis.document.activeElement = node),
+    contains: (other) => findAll(node, (n) => n === other).length > 0,
+    showModal: () => (node.open = true),
+    close: () => (node.open = false),
+    getRootNode: () => globalThis.document,
+    closest: () => null,
+    querySelectorAll: (selector) => node.children.flatMap((child) => findAll(child, (n) => matches(n, selector))),
+    querySelector: (selector) => node.querySelectorAll(selector)[0] ?? null,
+  }
+  return node
+}
+const detach = (child) => {
+  const siblings = child.parent?.children
+  if (siblings) siblings.splice(siblings.indexOf(child), 1)
+  child.parent = null
+}
+const nodeOps = {
+  createElement: element,
+  createText: (text) => ({ ...element('#text'), text }),
+  createComment: () => element('#comment'),
+  insert(child, parent, anchor = null) {
+    detach(child)
+    child.parent = parent
+    const at = anchor ? parent.children.indexOf(anchor) : -1
+    parent.children.splice(at === -1 ? parent.children.length : at, 0, child)
+  },
+  remove: detach,
+  patchProp: (el, key, _prev, next) => (el.props[key] = next),
+  setText: (node, text) => (node.text = text),
+  setElementText(el, text) {
+    el.children = []
+    el.text = text
+  },
+  parentNode: (node) => node.parent,
+  nextSibling: (node) => node.parent?.children[node.parent.children.indexOf(node) + 1] ?? null,
+}
+
+let vite
+let Vue
+let components
+let cleanup = []
+
+async function clientComponent(rel) {
+  const [{ compile }, { parse }, { default: Component }] = await Promise.all([
+    import('@vue/compiler-dom'),
+    import('@vue/compiler-sfc'),
+    vite.ssrLoadModule(`/${rel}`),
+  ])
+  const { code } = compile(parse(read(rel)).descriptor.template.content, {
+    mode: 'function',
+    hoistStatic: false,
+    // ProfileTabPanel의 두 갈래가 같은 key를 쓰는 기존 코드(29)는 dev 컴파일러만 문제 삼는다. 그 밖의 오류는 던진다.
+    onError: (error) => {
+      if (error.code !== 29) throw error
+    },
+  })
+  const compiled = new Function('Vue', code)(Vue)
+  const render = (ctx, cache) => {
+    const lookup = (key) =>
+      key.startsWith('$') ? ctx : key in ctx.$.setupState ? ctx.$.setupState : key in ctx.$props ? ctx.$props : null
+    const scope = new Proxy({}, {
+      has: (_, key) => typeof key === 'string' && lookup(key) !== null,
+      get: (_, key) => (typeof key === 'string' ? lookup(key)?.[key] : undefined),
+      set: (_, key, value) => ((ctx.$.setupState[key] = value), true),
+    })
+    return compiled(scope, cache)
+  }
+  return { ...Component, ssrRender: undefined, render }
+}
+
+before(async () => {
+  vite = await createServer({
+    root,
+    configFile: `${root}/vite.config.js`,
+    logLevel: 'error',
+    appType: 'custom',
+    server: { middlewareMode: true, hmr: false, ws: false },
+    plugins: [
+      {
+        name: 'test-profile-stubs',
+        enforce: 'pre',
+        resolveId: (source) => {
+          const name = source.replaceAll('\\', '/').match(/\/(profileSource|profileImageSource|appSession)(\.js)?$/)?.[1]
+          return name ? `\0stub:${name}` : null
+        },
+        load: (id) => (id.startsWith('\0stub:') ? STUBS[id.slice('\0stub:'.length)] : null),
+      },
+    ],
+  })
+  Vue = await import('vue')
+  const files = [
+    'src/components/common/ApiErrorState.vue',
+    'src/components/common/AsyncContent.vue',
+    'src/components/common/ConfirmDialog.vue',
+    'src/components/common/EmptyState.vue',
+    'src/components/common/ErrorState.vue',
+    'src/components/common/LoadingState.vue',
+    'src/components/auth/AuthTopBar.vue',
+    'src/components/profile/FollowButton.vue',
+    'src/components/profile/MemberRelationList.vue',
+    'src/components/profile/ProfilePostList.vue',
+    'src/components/profile/ProfileSummary.vue',
+    'src/components/profile/ProfileTabPanel.vue',
+    'src/components/profile/ProfileEditForm.vue',
+    'src/components/profile/ProfileImageSection.vue',
+    'src/components/profile/MyProfilePanel.vue',
+    'src/components/profile/PublicProfilePanel.vue',
+    'src/views/profile/MemberProfileView.vue',
+  ]
+  const loaded = await Promise.all(files.map(clientComponent))
+  components = Object.fromEntries(files.map((rel, i) => [rel.match(/(\w+)\.vue$/)[1], loaded[i]]))
+})
+after(() => vite?.close())
+afterEach(() => {
+  for (const done of cleanup) done()
+  cleanup = []
+  delete globalThis.document
+  delete globalThis.window
+  delete globalThis.matchMedia
+  delete globalThis.__profile
+})
+
+const ME = {
+  memberId: 100,
+  nickname: '합성농부',
+  bio: '합성 소개',
+  profileImageUrl: null,
+  email: 'synthetic@example.test',
+  createdAt: '2026-11-20T00:00:00Z',
+  postCount: 2,
+  receivedLikeCount: 3,
+  followingCount: 4,
+  followerCount: 5,
+}
+const emptyPage = { content: [], page: 1, size: 20, totalElements: 0, totalPages: 0 }
+
+async function settle() {
+  for (let i = 0; i < 10; i += 1) {
+    await new Promise((resolve) => setImmediate(resolve))
+    await Vue.nextTick()
+  }
+}
+
+async function mount(name, { url = '/profile', props, api = {}, narrow = true } = {}) {
+  const { createRouter, createMemoryHistory, RouterView } = await import('vue-router')
+  const host = element('root')
+  const body = element('body')
+  globalThis.document = { activeElement: body, body, documentElement: { style: { overflow: '' } } }
+  globalThis.window = { scrollTo() {} }
+  globalThis.matchMedia = (query) => ({ matches: query === '(max-width: 767px)' && narrow, addEventListener() {}, removeEventListener() {} })
+  const updates = []
+  globalThis.__profile = {
+    auth: 'authenticated',
+    logouts: 0,
+    api: {
+      getMe: async () => ({ ...ME }),
+      updateMe: async (patch) => (updates.push(patch), { ...ME, ...patch }),
+      listMemberPosts: async () => emptyPage,
+      listLikedPosts: async () => emptyPage,
+      getMember: async () => ({ ...ME, joinedAt: '2026-11-20', isMe: false, isFollowing: false }),
+      ...api,
+    },
+  }
+  const blank = { render: () => null }
+  const page = { render: () => Vue.h(components[name], typeof props === 'function' ? props() : props) }
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/', name: 'home', component: blank },
+      { path: '/board', name: 'board', component: blank },
+      { path: '/login', name: 'login', component: blank },
+      { path: '/notifications', name: 'notifications', component: blank },
+      { path: '/profile', name: 'profile', component: name === 'MyProfilePanel' ? page : blank },
+      { path: '/profile/password', name: 'profile-password', component: blank },
+      { path: '/profile/withdrawal', name: 'profile-withdrawal', component: blank },
+      { path: '/members/:memberId', name: 'member-profile', component: name === 'MemberProfileView' ? page : blank },
+    ],
+  })
+  await router.push('/board')
+  await router.push(url)
+  const app = Vue.createRenderer(nodeOps).createApp({ render: () => Vue.h(RouterView) })
+  const pinia = createPinia()
+  app.use(pinia).use(router)
+  // 컴파일한 템플릿은 자식 컴포넌트를 이름으로 찾는다(boardMobile.test.mjs와 같다).
+  for (const [key, component] of Object.entries(components)) app.component(key, component)
+  app.provide(Symbol.for('v-scx'), {})
+  const errors = []
+  app.config.errorHandler = (error) => errors.push(error)
+  app.mount(host)
+  cleanup.push(() => {
+    app.unmount()
+    disposePinia(pinia)
+  })
+  await settle()
+  assert.deepEqual(errors, [])
+
+  const one = (selector) => host.querySelector(selector)
+  const all = (selector) => host.querySelectorAll(selector)
+  const fire = async (node, handler, extra = {}) => {
+    const event = { target: node, currentTarget: node, defaultPrevented: false, preventDefault() { event.defaultPrevented = true }, stopPropagation() {}, ...extra }
+    for (const fn of [node.props[handler]].flat()) fn(event)
+    await settle()
+  }
+  const click = async (node) => {
+    node.focus()
+    await fire(node, 'onClick', { button: 0 })
+  }
+  const button = (label, within = host) => within.querySelectorAll('button').find((n) => squash(n) === label) ?? null
+  const link = (label) => all('a').find((n) => squash(n) === label) ?? null
+  const type = async (id, value) => {
+    findAll(host, (n) => n.props.id === id)[0].props['onUpdate:modelValue'](value)
+    await settle()
+  }
+  const go = async (to) => {
+    router.push(to)
+    await settle()
+  }
+  const path = () => router.currentRoute.value.fullPath
+  return { host, router, one, all, fire, click, button, link, type, go, path, updates, dialog: () => one('dialog') }
+}
+
+const myProfile = () => mount('MyProfilePanel', { props: () => ({ api: globalThis.__profile.api }) })
+
+describe('"← 뒤로" 목적지 규칙 (router/profileBack.js)', () => {
+  async function run(name, previous, ...args) {
+    const rules = await vite.ssrLoadModule('/src/router/profileBack.js')
+    const { createRouter, createMemoryHistory } = await import('vue-router')
+    const blank = { render: () => null }
+    const route = (path, routeName, meta = {}) => ({ path, name: routeName, meta, component: blank })
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        route('/', 'home'),
+        route('/board', 'board'),
+        route('/board/posts/:postId', 'post-detail'),
+        route('/login', 'login', { guestOnly: true }),
+        route('/signup', 'signup', { guestOnly: true }),
+        route('/auth/oauth/callback', 'oauth-callback'),
+        route('/profile', 'profile', { requiresAuth: true }),
+        route('/profile/password', 'profile-password', { requiresAuth: true }),
+        route('/profile/withdrawal', 'profile-withdrawal', { requiresAuth: true }),
+        route('/members/:memberId', 'member-profile'),
+      ],
+    })
+    await router.push('/')
+    router.options.history.state.back = previous
+    const moves = []
+    router.back = () => moves.push('back')
+    router.replace = (to) => moves.push(to.name)
+    rules[name](router, ...args)
+    return moves
+  }
+
+  it('비밀번호 변경·탈퇴: 직전이 내 프로필(탭 포함)이면 그 이력으로, 아니면 지금 이력을 내 프로필로 바꾼다', async () => {
+    for (const previous of ['/profile', '/profile?tab=liked&page=2']) {
+      assert.deepEqual(await run('backToMyProfile', previous), ['back'], previous)
+    }
+    for (const previous of [null, undefined, '/', '/login?redirect=%2Fprofile%2Fpassword', '/profile/password', '/profile/withdrawal']) {
+      assert.deepEqual(await run('backToMyProfile', previous), ['profile'], String(previous))
+    }
+  })
+
+  it('회원 프로필: 앱 안의 직전 화면으로, 직전이 없으면 게시판', async () => {
+    for (const signedIn of [true, false]) {
+      for (const previous of ['/', '/board?category=PEST', '/board/posts/11', '/members/7?tab=followers']) {
+        assert.deepEqual(await run('leaveMemberProfile', previous, { signedIn }), ['back'], previous)
+      }
+      assert.deepEqual(await run('leaveMemberProfile', null, { signedIn }), ['board'])
+    }
+  })
+
+  it('회원 프로필: 가드가 되돌려 보내는 화면으로는 돌아가지 않는다 (순환 없음)', async () => {
+    for (const previous of ['/login', '/signup', '/auth/oauth/callback']) {
+      assert.deepEqual(await run('leaveMemberProfile', previous, { signedIn: true }), ['board'], previous)
+    }
+    for (const previous of ['/profile', '/profile/password', '/auth/oauth/callback']) {
+      assert.deepEqual(await run('leaveMemberProfile', previous, { signedIn: false }), ['board'], previous)
+    }
+    assert.deepEqual(await run('leaveMemberProfile', '/profile', { signedIn: true }), ['back'])
+    assert.deepEqual(await run('leaveMemberProfile', '/login?redirect=%2Fprofile', { signedIn: false }), ['back'])
+  })
+})
+
+describe('위 줄과 meta.focused', () => {
+  it('회원 프로필·비밀번호 변경·탈퇴만 meta.focused이고 내 프로필은 헤더·하단 탭이 있다', () => {
+    const router = read('src/router/index.js')
+    const route = (name) => router.match(new RegExp(`name: '${name}',[\\s\\S]*?meta: \\{[^}]*\\}`))[0]
+    for (const name of ['member-profile', 'profile-password', 'profile-withdrawal']) assert.match(route(name), /focused: true/, name)
+    assert.doesNotMatch(route('profile'), /focused/)
+  })
+
+  it('비밀번호 변경·탈퇴의 위 줄 "← 뒤로"는 backToMyProfile에 이어지고, 아래 "프로필로 돌아가기"는 768px 이상 전용이다', () => {
+    for (const rel of ['src/views/profile/PasswordChangeView.vue', 'src/views/profile/WithdrawalView.vue']) {
+      const view = read(rel)
+      assert.match(view, /<AuthTopBar @back="backToMyProfile\(router\)">\s*<h1 id="page-title" class="page-title post-topbar__title">/, rel)
+      assert.match(view, /class="form-footer form-footer--back only-wide"/, rel)
+      assert.match(view, /class="page auth-page[^"]* profile-screen"/, rel)
+    }
+    assert.match(mobileRules(), /\.profile-screen \{\s*display: flex;/, '위 줄이 고정되려면 grid 칸 안이면 안 된다')
+  })
+
+  it('회원 프로필: 남이면 "이웃 프로필", 본인이면 "내 공개 프로필", 없는(탈퇴한) 회원이면 중립 제목. "← 뒤로"는 직전 화면', async () => {
+    const { ApiError } = await vite.ssrLoadModule('/src/api/ApiError.js')
+    const missing = async () => {
+      throw new ApiError({ kind: 'http', status: 404, code: 'MEMBER_NOT_FOUND' })
+    }
+    const member = { ...ME, joinedAt: '2026-11-20', isFollowing: false }
+    for (const [getMember, title] of [
+      [async () => ({ ...member, isMe: false }), '이웃 프로필'],
+      [async () => ({ ...member, isMe: true }), '내 공개 프로필'],
+      [missing, '회원 프로필'],
+    ]) {
+      const view = await mount('MemberProfileView', { url: '/members/100', api: { getMember } })
+      const bar = view.one('.auth-topbar')
+      assert.equal(squash(bar.querySelector('h1')), title)
+      assert.equal(squash(bar.querySelector('button')), '← 뒤로')
+      view.router.options.history.state.back = '/board'
+      const moves = []
+      view.router.back = () => moves.push('back')
+      await view.click(bar.querySelector('button'))
+      assert.deepEqual(moves, ['back'])
+    }
+  })
+})
+
+describe('내 프로필 (D1)', () => {
+  it('제목 "프로필" → 카드(숫자 2칸, 팔로잉·팔로워, 수정하기) → 탭 → 로그아웃 순서다', async () => {
+    const view = await myProfile()
+    const text = squash(view.host)
+    let at = -1
+    for (const needle of ['프로필', '합성농부', '작성 글', '받은 좋아요', '팔로잉 4명', '팔로워 5명', '프로필 수정하기', '내가 쓴 글', '좋아요 누른 글', '로그아웃']) {
+      const next = text.indexOf(needle, at + 1)
+      assert.ok(next > at, needle)
+      at = next
+    }
+    assert.equal(view.all('dt').length, 2)
+    await view.click(view.button('로그아웃'))
+    assert.equal(globalThis.__profile.logouts, 1)
+  })
+
+  it('767px 이하에서 수정 상태는 헤더·하단 탭과 나머지 내용을 숨기고, 아래 저장 버튼 대신 위 줄의 저장을 쓴다', () => {
+    const css = mobileRules()
+    assert.match(css, /#app:has\(\.profile-manage\[open\]\) > \.app-header \{\s*display: none;/)
+    assert.match(css, /\.profile-page--mine:has\(> \.profile-manage\[open\]\) > :not\(\.profile-manage\) \{\s*display: none;/)
+    assert.match(css, /\.profile-edit__actions \{\s*display: none;/)
+  })
+
+  it('위 줄의 "저장"은 같은 폼을 보내며 바뀐 것이 있을 때만 켜진다. 열면 제목에, "← 뒤로"로 닫으면 버튼에 초점', async () => {
+    const view = await myProfile()
+    const details = view.one('details')
+    await view.fire(details, 'onToggle', { target: { open: true } })
+    const bar = view.one('.profile-edit-topbar')
+    assert.equal(globalThis.document.activeElement, bar.querySelector('h1'))
+    const save = view.button('저장', bar)
+    assert.equal(save.props.form, 'profile-edit-form')
+    assert.equal(save.props.disabled, true)
+    await view.type('profile-nickname', '새농부')
+    assert.equal(save.props.disabled, false)
+    await view.click(bar.querySelector('button'))
+    assert.equal(details.open, false)
+    await view.fire(details, 'onToggle', { target: { open: false } })
+    assert.equal(globalThis.document.activeElement, view.one('summary'))
+    assert.ok(squash(view.host).includes('저장하지 않은 수정 내용이 있습니다.'))
+  })
+})
+
+describe('프로필 수정의 이탈 확인 (D4)', () => {
+  it('바뀐 것이 없으면 묻지 않고 나간다', async () => {
+    const view = await myProfile()
+    await view.go('/profile/password')
+    assert.equal(view.dialog(), null)
+    assert.equal(view.path(), '/profile/password')
+  })
+
+  it('바뀐 입력이 있으면 한 번 묻는다: "계속 수정"은 머물고, "나가기"는 가려던 곳으로 간다', async () => {
+    const view = await myProfile()
+    await view.type('profile-bio', '바꾼 소개')
+    await view.go('/profile/withdrawal')
+    assert.equal(view.all('dialog').length, 1)
+    assert.equal(squash(view.dialog().querySelector('h2')), '수정 중인 내용을 버릴까요?')
+    await view.click(view.button('계속 수정', view.dialog()))
+    assert.equal(view.dialog(), null)
+    assert.equal(view.path(), '/profile')
+    await view.go('/profile/withdrawal')
+    await view.click(view.button('나가기', view.dialog()))
+    assert.equal(view.path(), '/profile/withdrawal')
+  })
+
+  it('같은 화면의 탭 이동은 묻지 않고, 저장한 뒤에는 묻지 않는다', async () => {
+    const view = await myProfile()
+    await view.type('profile-bio', '바꾼 소개')
+    await view.go('/profile?tab=liked')
+    assert.equal(view.dialog(), null)
+    await view.fire(view.one('form'), 'onSubmit')
+    assert.deepEqual(view.updates, [{ bio: '바꾼 소개' }])
+    await view.go('/board')
+    assert.equal(view.dialog(), null)
+    assert.equal(view.path(), '/board')
+  })
+
+  it('세션이 끝난 뒤의 이동(로그인 화면)은 막지 않는다', async () => {
+    const view = await myProfile()
+    await view.type('profile-bio', '바꾼 소개')
+    globalThis.__profile.auth = 'anonymous'
+    const { emit } = await vite.ssrLoadModule('\0stub:appSession')
+    emit()
+    await view.go('/login')
+    assert.equal(view.dialog(), null)
+    assert.equal(view.path(), '/login')
+  })
+
+  it('입력·사진·비밀번호를 브라우저 저장소에 두지 않는다', () => {
+    for (const rel of ['src/components/profile/MyProfilePanel.vue', 'src/components/profile/ProfileEditForm.vue', 'src/views/profile/PasswordChangeView.vue']) {
+      assert.doesNotMatch(read(rel), /(localStorage|sessionStorage)[.\[]/, rel)
+    }
+  })
+})
