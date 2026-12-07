@@ -200,7 +200,8 @@ describe('홈 히어로', () => {
     assert.match(mobile, /\.home-hero__art \{\s*display: none;/)
     assert.match(mobile, /\.home-hero__stage \{\s*grid-template-areas: 'prices board';/)
     assert.match(mobile, /\.price-explorer--home > \.notice--live \{\s*order: 1;/)
-    assert.match(mobile, /\.price-explorer--home \.price-controls \.field--item:not\(\.is-needed\) \{\s*display: none;/)
+    // SCRUM-99: 홈에는 품목 상자가 아예 없다(마크업 확인은 mobilePriceHome.test.mjs). 숨기던 규칙도 남기지 않는다.
+    assert.doesNotMatch(read('src/styles/base.css'), /\.price-explorer--home[^{]*\.field--item/)
   })
 
   it('움직임은 움직임 줄이기 설정이 없을 때만 넣고 반복하지 않는다', () => {
