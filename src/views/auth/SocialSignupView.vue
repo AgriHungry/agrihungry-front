@@ -19,6 +19,10 @@ import {
   createSocialSignupFlow,
   takeSocialSignupEntry,
 } from '@/auth/socialSignup'
+import AuthTopBar from '@/components/auth/AuthTopBar.vue'
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import { useLeaveConfirm } from '@/composables/useLeaveConfirm'
+import { backToLogin } from '@/router/authBack'
 import { env } from '@/config/env'
 import { registerUnsavedInput } from '@/router/unsavedInput'
 
@@ -149,6 +153,8 @@ const describedBy = computed(() => (errorMessage.value ? 'social-error' : undefi
 
 const hasInput = () => Boolean(email.value.trim() || code.value || form.nickname.trim() || form.terms || form.privacy) || step.value === 'code'
 const unregisterUnsavedInput = registerUnsavedInput(hasInput)
+// SCRUM-101: 입력이나 진행 중인 인증이 있는 채로 이 화면을 떠나면 확인한다. 가입이 끝났거나 이어 갈 수 없는 단계는 묻지 않는다.
+const { asking: leaveAsking, stay, leave } = useLeaveConfirm(() => step.value !== 'done' && !terminal.value && hasInput())
 onBeforeUnmount(() => {
   stopClock()
   unregisterUnsavedInput()
@@ -223,6 +229,12 @@ function onUseReceivedCode() {
   if (flow.useReceivedCode()) email.value = state.value.email
 }
 
+// SCRUM-101 "← 뒤로": 코드 단계는 이메일 다시 입력(아래 단추와 같은 동작), 그 밖은 로그인.
+function onBack() {
+  if (step.value !== 'code') return backToLogin(router)
+  if (!busy.value) onChangeEmail()
+}
+
 function checkNickname() {
   touched.nickname = true
   if (!errors.value.nickname) nicknameCheck.check(form.nickname)
@@ -271,13 +283,19 @@ const profileFormError = computed(() => (step.value === 'profile' && error.value
 </script>
 
 <template>
-  <section class="page auth-page" aria-labelledby="page-title" data-page="social-signup">
-    <h1 id="page-title" ref="headingRef" class="page-title" tabindex="-1">소셜 계정으로 가입</h1>
-    <p v-if="step === 'email' || step === 'code' || step === 'profile'" class="muted" data-testid="social-steps">
+  <section class="page auth-page auth-screen" aria-labelledby="page-title" data-page="social-signup">
+    <AuthTopBar @back="onBack">
+      <h1 id="page-title" ref="headingRef" class="page-title post-topbar__title" tabindex="-1">{{ step === 'profile' ? '별명 설정' : '소셜 계정으로 가입' }}</h1>
+    </AuthTopBar>
+    <p v-if="step === 'email' || step === 'code'" class="muted" data-testid="social-steps">
       <template v-if="step === 'email'">이메일 확인 · 이메일 입력</template>
-      <template v-else-if="step === 'code'">이메일 확인 · 인증 코드 입력</template>
-      <template v-else>닉네임·약관 동의</template>
+      <template v-else>이메일 확인 · 인증 코드 입력</template>
     </p>
+    <!-- 시안 A5의 안내 카드. 콜백은 제공자 이름을 주지 않으므로 "소셜 계정"이라고만 말한다. -->
+    <div v-else-if="step === 'profile'" class="auth-welcome" data-testid="social-steps">
+      <p class="auth-welcome__title">소셜 계정으로 처음 오셨네요!</p>
+      <p>agrimate에서 쓸 별명을 정하고 약관에 동의해 주세요.</p>
+    </div>
 
     <p v-if="notice" class="notice" role="status" data-testid="social-notice">{{ notice }}</p>
     <p class="visually-hidden" role="status" data-testid="social-time-announcement">{{ timeAnnouncement }}</p>
@@ -354,7 +372,7 @@ const profileFormError = computed(() => (step.value === 'profile' && error.value
           <!-- 스크린 리더에는 초 단위 시간 대신 시간 제한이 있다는 정적 문장만 읽힌다(재설정 화면과 같은 방식) -->
           <template v-if="codeKnown">
             코드에는 사용 시간 제한이 있습니다.
-            <strong aria-hidden="true" data-testid="social-remaining">코드 남은 시간 {{ clockText }}</strong>
+            <strong class="auth-remaining" aria-hidden="true" data-testid="social-remaining">코드 남은 시간 {{ clockText }}</strong>
           </template>
           <template v-else>코드는 보낸 때부터 최대 5분 동안 쓸 수 있고, 남은 시간은 알 수 없습니다.</template>
         </p>
@@ -412,7 +430,7 @@ const profileFormError = computed(() => (step.value === 'profile' && error.value
 
         <fieldset class="form-fields" :disabled="busy">
           <div class="field">
-            <label for="social-nickname">닉네임</label>
+            <label for="social-nickname">별명 (닉네임)</label>
             <input
               id="social-nickname"
               v-model="form.nickname"
@@ -441,34 +459,38 @@ const profileFormError = computed(() => (step.value === 'profile' && error.value
             <legend>약관 동의</legend>
             <p v-if="documents.status === 'ready'" class="field-hint">문서를 확인한 뒤 동의해 주세요. 문서 버전: {{ documents.version }}</p>
             <p v-else-if="documents.status === 'off'" class="field-hint">가입 문서는 아직 이 화면에 연결되지 않았습니다.</p>
-            <label class="check">
-              <input
-                v-model="form.terms"
-                type="checkbox"
-                name="terms"
-                :aria-invalid="agreementsMessage && !form.terms ? 'true' : undefined"
-                :aria-describedby="agreementsMessage ? 'social-agreements-msg' : undefined"
-                @change="touched.agreements = true"
-              />
-              서비스 이용약관 (필수)
-            </label>
-            <a v-if="documents.status === 'ready'" class="agreement-link" :href="documents.termsUrl" target="_blank" rel="noopener noreferrer"
-              >서비스 이용약관 보기 (새 창)</a
-            >
-            <label class="check">
-              <input
-                v-model="form.privacy"
-                type="checkbox"
-                name="privacy"
-                :aria-invalid="agreementsMessage && !form.privacy ? 'true' : undefined"
-                :aria-describedby="agreementsMessage ? 'social-agreements-msg' : undefined"
-                @change="touched.agreements = true"
-              />
-              개인정보 수집·이용 (필수)
-            </label>
-            <a v-if="documents.status === 'ready'" class="agreement-link" :href="documents.privacyUrl" target="_blank" rel="noopener noreferrer"
-              >개인정보 처리방침 보기 (새 창)</a
-            >
+            <div class="agreement-row">
+              <label class="check">
+                <input
+                  v-model="form.terms"
+                  type="checkbox"
+                  name="terms"
+                  :aria-invalid="agreementsMessage && !form.terms ? 'true' : undefined"
+                  :aria-describedby="agreementsMessage ? 'social-agreements-msg' : undefined"
+                  @change="touched.agreements = true"
+                />
+                서비스 이용약관 (필수)
+              </label>
+              <a v-if="documents.status === 'ready'" class="agreement-link" :href="documents.termsUrl" target="_blank" rel="noopener noreferrer"
+                ><span class="visually-hidden">서비스 이용약관 </span>내용 보기<span class="visually-hidden"> (새 창)</span></a
+              >
+            </div>
+            <div class="agreement-row">
+              <label class="check">
+                <input
+                  v-model="form.privacy"
+                  type="checkbox"
+                  name="privacy"
+                  :aria-invalid="agreementsMessage && !form.privacy ? 'true' : undefined"
+                  :aria-describedby="agreementsMessage ? 'social-agreements-msg' : undefined"
+                  @change="touched.agreements = true"
+                />
+                개인정보 수집·이용 (필수)
+              </label>
+              <a v-if="documents.status === 'ready'" class="agreement-link" :href="documents.privacyUrl" target="_blank" rel="noopener noreferrer"
+                ><span class="visually-hidden">개인정보 처리방침 </span>내용 보기<span class="visually-hidden"> (새 창)</span></a
+              >
+            </div>
             <p v-if="agreementsMessage" id="social-agreements-msg" class="field-message field-message--error">{{ agreementsMessage }}</p>
           </fieldset>
         </fieldset>
@@ -477,6 +499,16 @@ const profileFormError = computed(() => (step.value === 'profile' && error.value
       </form>
     </template>
 
-    <p class="form-footer"><RouterLink to="/login">로그인으로 돌아가기</RouterLink></p>
+    <p class="form-footer auth-switch"><RouterLink to="/login">로그인으로 돌아가기</RouterLink></p>
+
+    <ConfirmDialog
+      v-if="leaveAsking"
+      title="가입을 그만둘까요?"
+      message="이 화면을 나가면 입력한 내용이 사라집니다."
+      cancel-label="계속 입력"
+      confirm-label="나가기"
+      @cancel="stay"
+      @confirm="leave"
+    />
   </section>
 </template>

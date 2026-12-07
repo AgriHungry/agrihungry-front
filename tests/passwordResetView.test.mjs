@@ -141,9 +141,11 @@ describe('설정 꺼짐: VITE_PASSWORD_RESET=false일 때만 링크 없음, 주�
 describe('설정 켜짐: VITE_PASSWORD_RESET=true', () => {
   it('로그인 화면에 "비밀번호를 잊으셨나요?" 링크가 가입 링크와 같은 이동 줄(.form-footer a, 최소 높이 --touch-min)로 보인다', async () => {
     const html = await withVite({ VITE_PASSWORD_RESET: 'true' }, (vite) => renderSsr(vite, LOGIN, '/login'))
-    assert.match(html, /<p class="form-footer">\s*로그인이 안 되나요\?\s*<a href="\/password-reset"[^>]*>비밀번호를 잊으셨나요\?<\/a>\s*<\/p>/)
-    assert.doesNotMatch(html.match(/<a href="\/password-reset"[^>]*>/)[0], /button/, '버튼 클래스와 .form-footer a 규칙이 겹치지 않는다')
-    assert.equal((html.match(/class="form-footer"/g) ?? []).length, 2, '비밀번호 찾기 줄 + 가입 줄')
+    // SCRUM-101: 이동 줄은 768px 이상 전용이 됐고, 767px 이하는 폼 안의 "비밀번호 찾기"(시안 A1)가 같은 곳으로 간다.
+    assert.match(html, /<p class="auth-aside only-narrow">\s*<a href="\/password-reset" class="auth-aside-link">비밀번호 찾기<\/a>\s*<\/p>/)
+    assert.match(html, /<p class="form-footer only-wide">\s*로그인이 안 되나요\?\s*<a href="\/password-reset"[^>]*>비밀번호를 잊으셨나요\?<\/a>\s*<\/p>/)
+    for (const link of html.match(/<a href="\/password-reset"[^>]*>/g)) assert.doesNotMatch(link, /button/, '버튼 클래스와 .form-footer a 규칙이 겹치지 않는다')
+    assert.equal((html.match(/class="form-footer[ "]/g) ?? []).length, 2, '비밀번호 찾기 줄 + 가입 줄')
     const css = readFileSync(new URL('../src/styles/base.css', import.meta.url), 'utf8')
     assert.match(css, /\.auth-page \.form-footer a,[\s\S]*?min-height: var\(--touch-min\)/)
     assert.match(css, /\.auth-page \.form-footer \+ \.form-footer \{[^}]*border-top: 0/, '구분선은 한 번만')
