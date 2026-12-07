@@ -211,8 +211,9 @@ describe('배선 (소스 확인)', () => {
     assert.ok(!/:disabled="state\.submitting"/.test(confirm), '초점을 가진 확인 버튼이 제출 중 disabled가 되어 초점을 잃지 않는다')
     assert.equal((confirm.match(/:aria-disabled="state\.submitting \? 'true' : undefined"/g) ?? []).length, 2)
     assert.ok(!/!state\.done/.test(panel), '적용되지 않던 완료 보호 코드를 두지 않는다')
-    const post = read('src/views/board/PostDetailView.vue')
-    assert.match(post, /class="post-confirm"\s+role="alertdialog"/, '본보기(글 삭제 확인)도 같은 role·방식을 쓴다')
+    // SCRUM-100: 글 삭제 확인은 모달 창으로 바뀌었다. 같은 비모달 방식의 본보기는 댓글 수정 버리기 확인이다.
+    const post = read('src/components/board/PostComments.vue')
+    assert.match(post, /class="post-confirm"\s+role="alertdialog"/, '본보기(댓글 수정 버리기 확인)도 같은 role·방식을 쓴다')
   })
   it('세션 모듈은 비밀번호를 로그·저장소·탭 알림에 쓰지 않고 withdraw가 서버 로그아웃을 보내지 않는다', () => {
     const session = read('src/auth/session.js')

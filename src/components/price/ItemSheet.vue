@@ -1,5 +1,6 @@
 <script setup>
-import { nextTick, onBeforeUnmount, onMounted, ref, useId } from 'vue'
+import { ref, useId } from 'vue'
+import { useModalDialog } from '@/composables/useModalDialog'
 import { formatPrice, isPriceValue } from '@/features/prices/priceFormat'
 
 /**
@@ -32,37 +33,12 @@ const priceOf = (itemId) => {
 }
 const options = () => [...(list.value?.querySelectorAll('button') ?? [])]
 
-/** Tab이 시트 밖(주소창 포함)으로 나가지 않게 처음과 끝을 잇는다. */
-function onTab(event) {
-  const first = closeButton.value
-  const last = options().at(-1) ?? first
-  const [edge, next] = event.shiftKey ? [first, last] : [last, first]
-  if (event.target !== edge && event.target !== dialog.value) return
-  event.preventDefault()
-  next.focus()
-}
-
-let wide = null
-const onWide = (event) => event.matches && emit('close')
-let overflowBefore = ''
-
-onMounted(async () => {
-  const root = document.documentElement
-  overflowBefore = root.style.overflow
-  root.style.overflow = 'hidden' // 뒤 화면 스크롤 잠금
-  // 768px 이상은 select를 쓰므로 시트를 닫는다 (회전·창 크기 변경).
-  wide = globalThis.matchMedia?.('(min-width: 768px)') ?? null
-  wide?.addEventListener('change', onWide)
-  dialog.value.showModal()
-  await nextTick()
-  const selected = options()[props.items.findIndex((item) => item.itemId === props.selectedId)]
-  ;(selected ?? closeButton.value)?.focus()
-})
-onBeforeUnmount(() => {
-  wide?.removeEventListener('change', onWide)
-  document.documentElement.style.overflow = overflowBefore
-  // DOM에서 빠지기 전에 닫아야 뒤 화면의 inert가 풀리고 "바꾸기"에 초점을 줄 수 있다.
-  dialog.value?.close()
+const { onTab } = useModalDialog({
+  dialog,
+  initialFocus: () => options()[props.items.findIndex((item) => item.itemId === props.selectedId)] ?? closeButton.value,
+  edges: () => [closeButton.value, options().at(-1) ?? closeButton.value],
+  onClose: () => emit('close'),
+  closeOnWide: true, // 768px 이상은 select를 쓴다
 })
 </script>
 

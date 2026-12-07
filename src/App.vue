@@ -79,7 +79,8 @@ router.afterEach(async (to, from, failure) => {
 <template>
   <a class="skip-link" href="#main-content">본문 바로가기</a>
 
-  <header class="app-header">
+  <!-- meta.focused(글 상세·작성·수정): 767px 이하에서는 화면의 위 줄("← 뒤로")이 헤더·하단 탭을 대신한다 (SCRUM-100). -->
+  <header class="app-header" :class="{ 'app-header--focused': route.meta.focused }">
     <div class="container">
       <div class="header-inner">
         <!-- 브랜드 링크 이름은 "agrimate 들녘"으로 이어서 읽힌다(사이의 공백은 일반 글줄 안의 띄어쓰기). 로고 마크 글자는 CSS 장식이다. -->
