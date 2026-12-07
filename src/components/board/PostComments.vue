@@ -510,7 +510,7 @@ const numberOf = (index) => (page.value - 1) * COMMENT_PAGE_SIZE + index + 1
             </template>
           </CommentField>
         </form>
-        <p v-else class="muted">
+        <p v-else class="comment-login">
           댓글을 쓰려면 <RouterLink :to="{ name: 'login' }">로그인</RouterLink>해 주세요.
         </p>
       </div>

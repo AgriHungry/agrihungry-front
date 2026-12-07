@@ -562,6 +562,8 @@ textarea {
   line-height: 1.4;
 }
 .state-message {
+  max-width: 100%;
+  overflow-wrap: anywhere;
   font-size: var(--font-size-base);
   line-height: 1.6;
   color: var(--color-text-sub);
@@ -570,7 +572,6 @@ textarea {
 .state--error::before,
 .state--empty::before,
 .state[data-state='preview']::before,
-.state[data-state='login-required']::before,
 .state[data-state='login-unconfirmed']::before {
   display: flex;
   align-items: center;
@@ -588,17 +589,32 @@ textarea {
   content: '!' / '';
 }
 .state--empty::before {
+  border-radius: var(--radius-card);
   background: var(--color-sand);
   color: var(--color-text-sub);
   content: '\2014';
   content: '\2014' / '';
 }
+/* E3 검색·필터 결과 없음만 "?"이고, 그 밖의 빈 목록은 줄표다. */
+.state--search::before {
+  content: '?';
+  content: '?' / '';
+}
 .state[data-state='preview']::before,
-.state[data-state='login-required']::before,
 .state[data-state='login-unconfirmed']::before,
 .state--retry::before {
   background: var(--color-cream);
   color: var(--color-dev);
+}
+/* 다시 시도할 수 있는 오류(연결 문제 등)는 새로 고침 표시 (시안 E4) */
+.state--retry::before {
+  content: '\21BB';
+  content: '\21BB' / '';
+}
+/* E5 로그인 유도(알림·프로필·비밀번호·탈퇴의 로그인 필요, 글 작성의 401): 아이콘 없이 제목·설명·가득 찬 버튼 */
+.state--login::before,
+:where(.api-error[data-error-kind='unauthorized']) > .state::before {
+  display: none;
 }
 .state-actions {
   display: flex;
@@ -617,21 +633,65 @@ textarea {
   background: var(--color-accent);
   border-color: var(--color-accent);
 }
+/* E2 불러오는 중: 바탕 위에 왼쪽 정렬 글자 + 뼈대 카드 */
+.state.state--loading {
+  align-items: stretch;
+  padding: 4px 0;
+  background: none;
+  border: 0;
+  text-align: left;
+}
 .state--loading .state-message {
   font-weight: 800;
   color: var(--color-text-sub);
 }
-.spinner {
-  width: 36px;
-  height: 36px;
-  border: 4px solid var(--color-border);
-  border-top-color: var(--color-primary);
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
+.skeleton {
+  display: grid;
+  gap: 12px;
 }
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
+.skeleton-card {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+}
+.skeleton-line {
+  display: block;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--color-sand);
+}
+.skeleton-line--tag {
+  width: 25%;
+  height: 16px;
+  background: var(--color-sand-strong);
+}
+.skeleton-line--title {
+  width: 78%;
+  height: 16px;
+  background: var(--color-sand-strong);
+}
+.skeleton-line--text {
+  width: 56%;
+}
+.panel .skeleton-card:nth-child(n + 2),
+.price-section .skeleton-card:nth-child(n + 2),
+.notification-more .skeleton-card:nth-child(n + 2) {
+  display: none;
+}
+.skeleton-line {
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-line {
+    animation: none;
+  }
+}
+@keyframes skeleton-pulse {
+  50% {
+    opacity: 0.55;
   }
 }
 @media (min-width: 768px) {
@@ -657,9 +717,20 @@ textarea {
     padding: 12px 24px;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .spinner {
-    animation-duration: 2.4s;
+/* 767px 이하 (SCRUM-104, 시안 v2 E3·E6): 빈 상태와 권한 없음은 카드 없이 바탕 위에 둔다. 카드 안의 작은 오류 상자(.post-action-error)는 그대로다. */
+@media (max-width: 767px) {
+  .state--empty:not(.state--login) {
+    background: none;
+    border: 0;
+  }
+  :where(.api-error[data-error-kind='forbidden']) > .state {
+    padding-block: 48px;
+    background: none;
+    border: 0;
+  }
+  :where(.api-error[data-error-kind='forbidden']) > .state::before {
+    width: 64px;
+    height: 64px;
   }
 }
 
@@ -2835,6 +2906,31 @@ a.post-article__author {
   font-size: 1rem;
 }
 
+/* 비로그인 댓글 안내 (시안 E5 모양): 크림 상자 + 누르기 쉬운 "로그인" */
+.comment-login {
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px solid var(--color-cream-border);
+  border-radius: var(--radius);
+  background: var(--color-cream);
+  color: var(--color-text-sub);
+  text-align: center;
+}
+.comment-login a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 72px;
+  margin-inline: 4px;
+  padding: 4px 16px;
+  border-radius: var(--radius);
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+  font-weight: 800;
+  text-decoration: none;
+}
+
 /* 글 안의 동작 오류(좋아요·삭제·저장·댓글): 카드 안에서는 공통 상태 카드를 작은 안내 상자로 줄인다. 겹테두리·큰 아이콘 없이 한 상자. */
 .post-action-error .state {
   align-items: flex-start;
@@ -4124,6 +4220,25 @@ span.post-sibling {
   font-weight: 800;
   text-align: center;
 }
+/* 767px 이하: 게시판과 같은 방식으로 "처음·이전·N/N·다음·마지막"을 한 줄에 둔다 (SCRUM-104) */
+@media (max-width: 767px) {
+  .profile-tabs .board-pager {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .profile-tabs .board-pager .button {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 8px 0;
+    white-space: nowrap;
+  }
+  .profile-tabs .board-pager span {
+    flex: none;
+    min-width: 0;
+    padding: 0 2px;
+    white-space: nowrap;
+  }
+}
 /* 팔로워·팔로잉 목록 */
 .member-list {
   display: grid;
@@ -4705,7 +4820,7 @@ input:not([type='checkbox']):not([type='radio']),
   }
 }
 
-/* 움직임을 줄이는 설정: 전환·애니메이션을 쓰지 않고, 로딩 표시만 아주 느리게 돌린다. */
+/* 움직임을 줄이는 설정: 전환을 쓰지 않는다. 로딩 뼈대의 깜빡임은 위 "common states"에서 끈다. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

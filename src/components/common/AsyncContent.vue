@@ -19,6 +19,8 @@ const props = defineProps({
   loadingMessage: { type: String, default: undefined },
   emptyTitle: { type: String, default: undefined },
   emptyDescription: { type: String, default: undefined },
+  /** 검색·필터 결과가 없는 빈 상태면 "?" 아이콘 (시안 E3) */
+  emptySearch: { type: Boolean, default: false },
   errorTitle: { type: String, default: undefined },
 })
 const emit = defineEmits(['retry'])
@@ -64,7 +66,12 @@ watch(
       :message="error?.message || undefined"
       @retry="onRetry"
     />
-    <EmptyState v-else-if="status === 'empty'" :title="emptyTitle" :description="emptyDescription">
+    <EmptyState
+      v-else-if="status === 'empty'"
+      :class="{ 'state--search': emptySearch }"
+      :title="emptyTitle"
+      :description="emptyDescription"
+    >
       <slot name="empty-actions" />
     </EmptyState>
     <slot v-else :data="data" />
