@@ -16,7 +16,6 @@ import PriceExplorer from './PriceExplorer.vue'
  */
 const props = defineProps({
   variant: { type: String, required: true },
-  eyebrow: { type: String, default: '' },
   title: { type: String, required: true },
   description: { type: String, default: '' },
 })
@@ -67,7 +66,7 @@ function onSelection({ region, itemId, period }) {
 </script>
 
 <template>
-  <section class="page price-page" aria-labelledby="page-title">
+  <section class="page price-page" :class="`price-page--${variant}`" aria-labelledby="page-title">
     <!-- 홈 히어로(시안 B1). 문구는 호출한 화면이 정한다. 합성 시연·미연결에서는 KAMIS 출처를 표시하지 않는다. -->
     <HomeHero
       v-if="variant === 'home'"
@@ -75,11 +74,10 @@ function onSelection({ region, itemId, period }) {
       :description="description"
       :show-source="status === 'ready' && source?.kind !== 'synthetic'"
     />
-    <template v-else>
-      <p v-if="eyebrow" class="page-eyebrow">{{ eyebrow }}</p>
+    <div v-else class="price-page__head">
       <h1 id="page-title" class="page-title">{{ title }}</h1>
       <p v-if="description" class="page-description">{{ description }}</p>
-    </template>
+    </div>
 
     <component :is="MockControls" v-if="MockControls && source" :source="source" />
 
