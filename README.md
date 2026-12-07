@@ -666,6 +666,44 @@ refresh는 `HttpOnly; SameSite=Lax; Path=/api/v1/auth` mock 쿠키입니다. 이
 
 Pinia 저장소(`src/stores/`: 로그인 상태·내 정보·알림·가격 기준 데이터)는 세션 모듈을 감싸 비추는 층입니다. 구조와 새 화면에서 쓰는 법은 [Pinia 저장소 구조](docs/scrum90-pinia-stores.md).
 
+## HTTP 클라이언트: Axios 대신 fetch 래퍼를 쓰는 이유 (SCRUM-95)
+
+이 저장소는 Axios 없이 브라우저 표준 `fetch`를 감싼 자체 클라이언트를 씁니다. 강사 피드백(F1310)에서 이 점이 지적되었고, 2026-12-07에 Axios로 바꾸지 않고 래퍼를 유지하기로 정했습니다. 아래는 그 사유입니다.
+
+### 무엇을 쓰는가
+
+- `src/api/httpClient.js` — `createHttpClient({ baseUrl, fetch, headers, credentials })`. `get/post/put/patch/delete`를 제공하며 API 명세 v2 §0 공통 계약을 한 곳에서 지킵니다.
+  성공하면 본문(JSON)을 그대로 반환하고(204·빈 본문은 `null`), 실패하면 problem+json의 `status`·`code`·`errors`를 보존한 `ApiError`를 던집니다. `signal`·`credentials`·`headers`는 표준 fetch 옵션 그대로 넘깁니다.
+- `src/api/ApiError.js` — 오류 하나의 형태(`kind`: `http`·`network`·`parse`). 취소(`AbortError`)는 감싸지 않고 그대로 던집니다.
+- `src/api/client.js` — 앱 기본 클라이언트 `apiClient`. 기본 경로는 `VITE_API_BASE_URL`, `fetch` 옵션에 인증 래퍼를 연결합니다.
+- `src/auth/authFetch.js` — 인증 fetch 래퍼(`createAuthFetch`). `httpClient.js`를 고치지 않고 `fetch` 옵션으로 끼웁니다.
+
+### Axios가 흔히 맡는 일은 어디서 하는가
+
+| Axios에서 흔한 기능 | 이 저장소 |
+| --- | --- |
+| 기본 경로·쿼리 조립 | `httpClient.js`의 `baseUrl`, `buildUrl` (null·undefined 생략, 배열은 같은 키 반복) |
+| JSON 직렬화·응답 해석 | `httpClient.js` (객체 본문은 `JSON.stringify` + `Content-Type`, 2xx가 JSON이 아니면 `kind: 'parse'`) |
+| 오류 정규화 | `httpClient.js` + `ApiError.js` (problem+json, `Retry-After` 초 환산 포함), 화면 문구는 `src/api/errorPresentation.js` |
+| 인증 헤더 부착 | `authFetch.js` (메모리의 access token이 있으면 `Authorization: Bearer`) |
+| 401 재발급 뒤 한 번 재시도 | `authFetch.js` (`AUTH_TOKEN_EXPIRED`일 때만 `session.refresh` 후 한 번, 다시 보낼 수 없는 스트림 본문은 재전송하지 않음) |
+| 요청 취소 | 호출자의 `AbortSignal`을 fetch에 그대로 전달, 재발급 대기 중 취소는 `authFetch.js`의 `raceAbort` |
+| 요청 타임아웃 | 없음 (재발급 요청에만 8초 제한이 `src/auth/session.js`에 있음) |
+| 업로드 진행률 | 없음 |
+| 인터셉터 | 없음 (`fetch` 옵션으로 래퍼를 겹쳐 연결) |
+
+### 유지하는 사유
+
+- 런타임 의존성이 `pinia`·`pretendard`·`vue`·`vue-router` 4개이고 HTTP 라이브러리가 없습니다(`package.json`). 번들 크기 차이는 측정하지 않았습니다.
+- 필요한 기능(위 표)이 이미 작은 코드로 구현되어 있고, 래퍼를 직접 검증하는 테스트가 `tests/httpClient.test.mjs`에 23건 있습니다(`npm test`로 확인). `authFetch.js`는 `tests/authSession.test.mjs`·`tests/codelessUnauthorized.test.mjs`에서 실제 `createHttpClient`와 연결해 확인합니다.
+- 인증 재발급 규칙(어떤 401 코드에서만, 한 번만, 다중 탭 잠금과 함께)이 이 저장소의 세션 모듈에 묶여 있습니다. Axios를 쓰더라도 인터셉터 안에 같은 규칙을 다시 옮겨 써야 하므로 교체만으로 줄어드는 코드가 없습니다.
+- 인증 API(A-1~A-6)는 래퍼 없는 `authClient`로 호출해 재발급이 재귀하지 않도록 나눴습니다(`src/auth/appSession.js`).
+
+### 한계와 전환 조건
+
+- 업로드 진행률, 요청 타임아웃 옵션, 인터셉터 생태계, 자동 재시도 같은 Axios의 기능은 이 래퍼에 없습니다. 지금 화면에는 이런 요구가 없습니다.
+- 이런 요구가 생기면 래퍼를 늘릴지 Axios로 바꿀지 다시 검토합니다.
+
 ## 공통 틀과 웹 글꼴 (SCRUM-86 2단계)
 
 - 주요 메뉴(홈·가격·게시판·프로필·알림)는 `<nav aria-label="주요 메뉴">` 하나이며, 767px 이하에서는 화면 아래 고정 탭, 768px 이상에서는 상단 한 줄 메뉴로 보인다(CSS만 다르고 알림 컴포넌트는 한 번만 그린다). 1200px 이상은 컨테이너 1152px.
