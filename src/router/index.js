@@ -53,6 +53,18 @@ const routes = [
         },
       ]
     : []),
+  // SCRUM-28: 소셜 탈퇴 재인증의 복귀 주소(M-16 → FE). VITE_SOCIAL_WITHDRAWAL=true일 때만 등록한다: 꺼져 있으면 "페이지를 찾을 수 없음"이다.
+  // BE OAUTH_WITHDRAWAL_REAUTH_FE_CALLBACK_URL의 경로와 같아야 한다. 로그인이 풀렸어도 로그인 화면으로 보내지 않는다(새 로그인은 확인 기록과 맞지 않는다).
+  ...(env.socialWithdrawal
+    ? [
+        {
+          path: '/auth/oauth/reauth',
+          name: 'withdrawal-reauth-callback',
+          component: () => import('@/views/profile/WithdrawalReauthView.vue'),
+          meta: { title: '탈퇴 본인 확인', group: 'D', focused: true },
+        },
+      ]
+    : []),
   // SCRUM-21: 가입 문서 v1 (로그인 불필요). 버전마다 경로를 새로 만들고 시행한 원문은 바꾸지 않는다.
   // 시행 전에도 이 경로로 누구나 열 수 있다. 가입 화면은 설정 전에는 연결하지 않는다 (docs/signup-document-consent.md).
   {

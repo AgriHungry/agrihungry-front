@@ -42,6 +42,7 @@ npm run dev                # http://localhost:5173
 | `VITE_PRICE_API` | 비어 있음(꺼짐) | `live`이면 홈·가격 화면이 실제 가격·관련 글 API(I-0~I-4, P-1)를 호출 (SCRUM-47). 개발 서버에서 `VITE_USE_MOCK=true`이면 mock이 우선 |
 | `VITE_NOTIFICATION_STREAM` | 비어 있음(켜짐) | 알림 SSE(N-5, SCRUM-74). `off`면 연결하지 않고 미읽음 수 폴링만. 개발 서버에서 `VITE_USE_MOCK=true`이면 연결하지 않음. [알림 SSE](docs/scrum74-notification-sse.md) |
 | `VITE_OAUTH_PROVIDERS` | 비어 있음(버튼 없음) | 로그인 화면의 소셜 로그인 버튼 (SCRUM-28). `google`, `naver`를 쉼표로. [소셜 로그인과 콜백](docs/scrum28-oauth-callback.md) |
+| `VITE_SOCIAL_WITHDRAWAL` | 비어 있음(꺼짐) | 비밀번호 없는 소셜 계정(google·naver)의 탈퇴 (SCRUM-28, M-15~M-18 → M-6). `true`일 때만 켜지고 복귀 경로 `/auth/oauth/reauth`가 등록됨. **운영에서 켜려면 BE 조건이 먼저**입니다: BE는 `prod` 프로필에서 이 기능을 켜면 기동을 거부합니다(BE `docs/deployment/SCRUM-27-social-withdrawal.md` §6). 아래 "회원 탈퇴" |
 | `VITE_PASSWORD_RESET` | 비어 있음(켜짐) | 비밀번호 찾기·재설정 화면(`/password-reset`, A-10~A-12)과 로그인 화면의 링크 (SCRUM-28). **기본 켜짐**이고 `false`일 때만 꺼짐(대소문자·앞뒤 공백은 무시, `true`·`1`·`yes`·오타 등 그 밖의 값은 모두 켜짐). 운영 BE의 메일 발송은 켜져 있습니다(2026-12-04부터). 가입 문서 v1의 "재설정 기능은 현재 제공하지 않습니다" 문장은 다음 문서 개정(v2) 때 고칩니다. 아래 "비밀번호 찾기·재설정" |
 | `VITE_SIGNUP_EFFECTIVE_DATE` | 비어 있음(시행 전) | 가입 문서 v1을 공개 배포한 KST 날짜 (SCRUM-21). 잘못된 값·원문 작성일 이전은 빌드 실패 |
 | `VITE_SIGNUP_DOCUMENT_VERSION`, `VITE_SIGNUP_TERMS_URL`, `VITE_SIGNUP_PRIVACY_URL` | 비어 있음(꺼짐) | 가입 문서 버전 기록 연결 (SCRUM-21). 셋 다 설정해야 켜지고 일부·위험한 URL, 시행일이 없거나 시행일 전인 저장소 문서는 빌드 실패. BE 확인·설정 뒤에만 설정. [가입 문서 동의 연결](docs/signup-document-consent.md) |
@@ -156,6 +157,7 @@ Vercel CLI 변환 라이브러리 `@vercel/routing-utils` 6.6.1이 이 `source`�
 | A 가입/로그인 | `/password-reset` | 비밀번호 찾기·재설정(A-10~A-12). 기본으로 등록되고 `VITE_PASSWORD_RESET=false`이면 등록되지 않아 404 화면 |
 | A 가입/로그인 | `/auth/oauth/callback` | 소셜 로그인 콜백 (A-8 도착, [소셜 로그인과 콜백](docs/scrum28-oauth-callback.md)) |
 | A 가입/로그인 | `/auth/oauth/signup` | 소셜 최초 가입 (A-9, 이메일 확인 A-13·A-14, [소셜 가입](docs/scrum28-social-signup.md)) |
+| D 프로필 | `/auth/oauth/reauth` | 소셜 탈퇴 본인 확인의 복귀 (M-16 → FE). `VITE_SOCIAL_WITHDRAWAL=true`일 때만 등록, 꺼져 있으면 404 화면 (아래 "회원 탈퇴") |
 | B 홈/가격 | `/`, `/prices` | B1 홈·B2 가격 (아래 "홈·가격 화면" 참고) |
 | C 게시판 | `/board`, `/board/posts/:postId`, `/board/new`, `/board/posts/:postId/edit` | 목록(P-1)·상세(P-2)·작성(P-4)·수정(P-5)·삭제(P-6). mock on이면 개발 mock, 그 외 실제 BE (아래 "게시판 화면" 참고) |
 | D 프로필 | `/profile`, `/members/:memberId` | 내 프로필·공개 프로필·팔로우 (아래 "프로필·팔로우 화면" 참고) |
@@ -533,7 +535,7 @@ API 명세 v2 §1(A-1~A-6)과 "FE 재발급 기준안"을 구현했습니다. �
   저장소의 문서 v1(`/legal/v1/terms`, `/legal/v1/privacy`)은 2026-12-04에 작성했고, 시행일은 공개 배포 때 `VITE_SIGNUP_EFFECTIVE_DATE`로 정합니다.
   `TERMS_VERSION_MISMATCH`는
   새로고침 안내 + 동의 해제 + 제출 차단입니다(자동 재전송 없음). [가입 문서 동의 연결](docs/signup-document-consent.md)
-- 소셜 로그인은 시작 버튼(기본 꺼짐)과 콜백 화면까지 있습니다([소셜 로그인과 콜백](docs/scrum28-oauth-callback.md)). 소셜 최초 가입(A-9)과 가입 이메일 확인(A-13·A-14) 화면은 콜백 뒤에 있습니다([소셜 가입](docs/scrum28-social-signup.md)). 실제 제공자·BE와 맞물린 확인은 하지 않았습니다. 비밀번호 찾기·재설정은 화면이 있지만 기본 꺼짐입니다(아래). 회원 탈퇴는 비밀번호 계정만 있습니다(아래).
+- 소셜 로그인은 시작 버튼(기본 꺼짐)과 콜백 화면까지 있습니다([소셜 로그인과 콜백](docs/scrum28-oauth-callback.md)). 소셜 최초 가입(A-9)과 가입 이메일 확인(A-13·A-14) 화면은 콜백 뒤에 있습니다([소셜 가입](docs/scrum28-social-signup.md)). 실제 제공자·BE와 맞물린 확인은 하지 않았습니다. 비밀번호 찾기·재설정은 화면이 있지만 기본 꺼짐입니다(아래). 회원 탈퇴는 비밀번호 계정이 기본이고, 소셜 전용 계정은 `VITE_SOCIAL_WITHDRAWAL=true`일 때만 됩니다(아래).
 
 ### 인증 화면 배치 (SCRUM-101, 시안 v2 A1~A5)
 
@@ -617,7 +619,22 @@ BE 계약과 지시서의 차이(BE 코드를 따름): (1) "실패 횟수 초과
 내 프로필의 `프로필 수정하기`를 펼친 맨 아래 `회원 탈퇴 안내 보기`(눈에 띄지 않는 보조 버튼, 시안 D4). 화면: 탈퇴하면 생기는 일 안내 → `위 내용을 확인했고 탈퇴에 동의합니다` → `현재 비밀번호` →
 `탈퇴하기`(위험 색) → 화면 안 확인 단계(`취소`가 앞, `네, 탈퇴합니다`) → 요청. 폼의 `취소`는 프로필로, 확인 단계의 `취소`(Esc 포함)는 폼으로 돌아갑니다(입력 유지).
 `POST /members/me/withdrawal` + Bearer + `{"agreed": true, "password": "<현재 비밀번호>"}`(공백을 다듬지 않음), `credentials: 'include'`. 한 번만 보내며 자동 재시도는 없습니다.
-M-1의 `hasPassword`가 `false`인 소셜 전용 계정은 BE에 재인증 탈퇴(M-15~M-18)가 없어 폼 대신 "지금은 이 화면에서 탈퇴할 수 없다"는 안내만 보입니다.
+M-1의 `hasPassword`가 `false`인 소셜 전용 계정에는 비밀번호 폼을 보이지 않습니다. `VITE_SOCIAL_WITHDRAWAL`이 꺼져 있거나(기본) `socialProviders`에 google·naver가 없으면 "지금은 이 화면에서 탈퇴할 수 없다"는 안내만 보이고, 그 밖에는 아래 "소셜 계정의 탈퇴"를 씁니다.
+
+#### 소셜 계정의 탈퇴 (SCRUM-28, `VITE_SOCIAL_WITHDRAWAL=true`)
+
+계약은 BE `docs/deployment/SCRUM-27-social-withdrawal.md`를 따릅니다. 요청은 모두 Bearer + `credentials: 'include'`입니다.
+
+1. `/profile/withdrawal`: 안내 → 동의 → `Google로 본인 확인`/`네이버로 본인 확인` → M-15 `POST /auth/oauth2/{provider}/reauth`(본문 없음) → `authorizationUrl`이 계정 정보 없는 절대 https일 때만 최상위 이동(개발 서버는 같은 origin·loopback http도 허용).
+2. 복귀 `/auth/oauth/reauth?status=…`: `status`만 읽고 주소에서 바로 지웁니다. 세 값이 아니면 `FAILED`. 앱 첫 로딩의 A-5로 같은 세션이 복구되기를 기다리며, 로그인 상태가 아니면 요청 없이 "다시 로그인한 뒤 처음부터"를 안내합니다(자동으로 로그인 화면에 보내지 않음).
+3. `SUCCESS`: M-17 `{}`. `NEED_EMAIL_CODE`: `코드 받기` → M-18 `{}` → 6자리 코드 → M-17 `{code}`. `FAILED`: 안내와 `처음부터 다시`.
+4. 마지막 확인 `네, 탈퇴합니다`를 눌러야만 M-6 `{agreed:true, reauthToken}`을 보냅니다. 증명 시간(`expiresIn`)이 지나면 보내지 않습니다. 완료 뒤는 비밀번호 경로와 같습니다.
+
+`reauthToken`과 코드는 메모리에만 두고, 어떤 요청도 자동으로 다시 보내지 않습니다(인증 단계의 `AUTH_TOKEN_EXPIRED`만 기존처럼 재발급 뒤 한 번). 새로고침하면 처음부터입니다. BE 설정 `OAUTH_WITHDRAWAL_REAUTH_FE_CALLBACK_URL`의 경로는 `/auth/oauth/reauth`여야 합니다.
+
+**확인하지 않은 것:** 실제 BE·Google·네이버와의 왕복, 운영 메일. **운영에서 켜기 전 필요:** BE §6(제공자 연결 폐기 미구현 등). 검증된 이메일이 없는 계정의 복구 절차와 문의 경로는 정해지지 않았습니다.
+
+개발 mock: `VITE_USE_MOCK=true` + `VITE_SOCIAL_WITHDRAWAL=true`로 실행하고 `mock-social@example.test` / `mock-pass-1234`로 로그인합니다. 가짜 제공자 화면에서 세 결과를 고르고, 메일 코드는 `654321`입니다. 오류는 `/dev/auth`의 `다음 소셜…`·`다음 탈퇴…` 버튼으로 냅니다.
 
 | 응답 | 처리 |
 | --- | --- |
@@ -654,7 +671,7 @@ refresh는 `HttpOnly; SameSite=Lax; Path=/api/v1/auth` mock 쿠키입니다. 이
 
 `/dev/auth`의 버튼: access 만료시키기, 다음 재발급 3초 지연·503·코드 없는 503·응답 유실(서버는 회전, 응답은 10초 뒤), 서버에서 먼저 회전(→ REUSED),
 서버 세션 모두 폐기, 다음 로그아웃 503, 다음 로그인 503,
-다음 비밀번호 변경의 3초 지연·재로그인 필요·503·결과 불명(미반영/반영됨)·응답 유실, 다음 회원 탈퇴의 503·429(30초)·REAUTH_REQUIRED·응답 유실, 비밀번호 찾기·재설정(A-10~A-12)의 발송 불가·429·만료·토큰 무효·503·결과 불명, 초기화(탈퇴한 계정도 복구). 화면에 mock 서버의 호출 수(refresh 등)·세션·요청 기록(경로·상태만)이 표시됩니다. 토큰·쿠키 값은 어디에도 표시하지 않습니다.
+다음 비밀번호 변경의 3초 지연·재로그인 필요·503·결과 불명(미반영/반영됨)·응답 유실, 다음 회원 탈퇴의 503·429(30초)·REAUTH_REQUIRED·응답 유실, 소셜 탈퇴 재인증(M-15~M-18, M-6 증명 거절)의 불가·429·만료·짧은 증명, 비밀번호 찾기·재설정(A-10~A-12)의 발송 불가·429·만료·토큰 무효·503·결과 불명, 초기화(탈퇴한 계정도 복구). 화면에 mock 서버의 호출 수(refresh 등)·세션·요청 기록(경로·상태만)이 표시됩니다. 토큰·쿠키 값은 어디에도 표시하지 않습니다.
 조작 경로 `POST /__mock-auth/control`은 `Content-Type: application/json`과 같은 Origin 요청만 받습니다.
 
 두 탭 확인 예:

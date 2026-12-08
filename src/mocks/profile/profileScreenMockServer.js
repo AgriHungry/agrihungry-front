@@ -47,8 +47,8 @@ export function createProfileScreenMockServer(options = {}) {
     if (accounts.has(me.memberId)) return
     accounts.set(me.memberId, {
       email: me.email ?? 'mock@example.com',
-      socialProviders: [],
-      hasPassword: true,
+      socialProviders: me.socialProviders ?? [],
+      hasPassword: me.hasPassword ?? true,
       role: me.role ?? 'USER',
       createdAt: me.createdAt ?? '2026-11-20T14:30:00+09:00',
     })
