@@ -58,6 +58,12 @@ export const env = Object.freeze({
    * 운영 BE의 메일 발송은 켜져 있다. 가입 문서 v1에는 "재설정 기능은 현재 제공하지 않습니다" 문장이 남아 있으며, 이 문장은 다음 문서 개정(v2) 때 고친다.
    */
   passwordReset: parsePasswordResetEnabled(import.meta.env.VITE_PASSWORD_RESET),
+  /**
+   * 소셜 전용 계정의 탈퇴 (SCRUM-28, M-15~M-18 → M-6). VITE_SOCIAL_WITHDRAWAL의 값이 true인 경우에만 켜진다. 기본 꺼짐.
+   * 꺼져 있으면 탈퇴 화면은 지금의 안내만 보이고 /auth/oauth/reauth는 등록되지 않는다.
+   * 운영에서 켜려면 BE 조건이 먼저다: BE는 prod 프로필에서 이 기능을 켜면 기동을 거부한다(BE docs/deployment/SCRUM-27-social-withdrawal.md §6).
+   */
+  socialWithdrawal: parseBoolean(import.meta.env.VITE_SOCIAL_WITHDRAWAL),
   /** 개발 서버 여부. 빌드 결과물에서는 항상 false */
   isDevServer: IS_DEV_SERVER,
   mode: import.meta.env.MODE,

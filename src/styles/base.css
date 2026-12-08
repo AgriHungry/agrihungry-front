@@ -4080,6 +4080,15 @@ span.post-sibling {
   margin: 0;
   font-weight: 700;
 }
+/* 소셜 전용 계정의 본인 확인 단계·복귀 화면 (SCRUM-28) */
+.withdrawal-social {
+  display: grid;
+  gap: 12px;
+}
+.withdrawal-social .withdrawal-notes__title,
+.withdrawal-social p {
+  margin: 0;
+}
 .withdrawal-actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

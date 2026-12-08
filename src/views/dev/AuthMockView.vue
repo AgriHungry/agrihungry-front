@@ -58,6 +58,14 @@ const CONTROLS = [
   { action: 'pwreset-503-consumed', label: '다음 비밀번호 재설정 503 (토큰 소비 후)', hint: 'A-12 AUTH_STATE_UNAVAILABLE, 바뀌지 않음·토큰은 사라짐 → 다시 누르면 RESET_TOKEN_INVALID, "바뀌지 않았습니다. 처음부터" 안내' },
   { action: 'pwreset-unknown', label: '다음 비밀번호 재설정 결과 불명(미반영)', hint: 'A-12 PASSWORD_RESET_OUTCOME_UNKNOWN, 로그인 확인 안내' },
   { action: 'pwreset-unknown-committed', label: '다음 비밀번호 재설정 결과 불명(반영됨)', hint: '새 비밀번호로 로그인하면 성공' },
+  { action: 'reauth-unavailable', label: '다음 소셜 본인 확인 시작 불가', hint: 'M-15 503 REAUTH_UNAVAILABLE (소셜 계정 mock-social@example.test, VITE_SOCIAL_WITHDRAWAL=true)' },
+  { action: 'reauth-429', label: '다음 소셜 본인 확인 시작 429 (30초)', hint: 'M-15 429 + Retry-After' },
+  { action: 'reauth-email-unavailable', label: '다음 탈퇴 메일 코드 불가', hint: 'M-18 503 REAUTH_UNAVAILABLE' },
+  { action: 'reauth-email-429', label: '다음 탈퇴 메일 코드 429 (30초)', hint: 'M-18 429 + Retry-After. 정답 코드는 654321, 5번 틀리면 M-17 429' },
+  { action: 'reauth-code-expired', label: '다음 탈퇴 코드 확인 만료', hint: 'M-17 EMAIL_CODE_EXPIRED' },
+  { action: 'reauth-required', label: '다음 탈퇴 본인 확인 만료', hint: 'M-17 REAUTH_REQUIRED → 처음부터 다시' },
+  { action: 'reauth-short-proof', label: '다음 탈퇴 증명 수명 10초', hint: '확인 창에서 10초 기다리면 요청 없이 처음부터 안내' },
+  { action: 'withdrawal-token-invalid', label: '다음 소셜 탈퇴 증명 거절', hint: 'M-6 REAUTH_TOKEN_INVALID' },
   { action: 'reset', label: 'mock 초기화', hint: '세션·가입 계정·대기 설정 삭제, 탈퇴한 mock 계정 복구' },
 ]
 
