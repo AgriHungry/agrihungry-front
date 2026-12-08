@@ -72,7 +72,7 @@ export function isLoginUnconfirmed(state) {
  * 회원 탈퇴(M-6, withdraw): 성공(204)은 서버가 이 회원의 모든 기기 세션을 폐기하고 refresh 쿠키를 지운다. 쿠키를 지우므로 비밀번호 변경과 같이
  *   잠금 안에서, 쿠키가 이 탭의 로그인 것임을 로그인 순번으로 확인한 뒤에만 보낸다(다른 로그인의 쿠키를 지우지 않게). 쿠키를 회전시키지 않으므로
  *   재발급 표식은 쓰지 않는다. 자동으로 다시 보내지 않는다(예외: 인증 단계에서 거절된 AUTH_TOKEN_EXPIRED는 공통 재발급 뒤 한 번).
- *   비밀번호는 요청 본문으로만 쓰고 보관·저장·탭 알림·로그에 넣지 않는다. 서버 로그아웃(A-6)은 보내지 않는다(세션은 이미 폐기됨).
+ *   비밀번호(또는 소셜 재인증의 reauthToken)는 요청 본문으로만 쓰고 보관·저장·탭 알림·로그에 넣지 않는다. 서버 로그아웃(A-6)은 보내지 않는다(세션은 이미 폐기됨).
  *   withdrawn        정확히 204 → 이 탭의 세션을 끝내고(토큰 폐기, 알림 구독은 상태 변화로 종료) 다른 탭에도 알림(session-ended + reason 'withdrawn')
  *   rejected         4xx problem+json(401 제외) → 탈퇴 안 됨, 세션 유지 (INVALID_CURRENT_PASSWORD·REAUTH_REQUIRED·INVALID_INPUT·429 등. error에 담김)
  *   unavailable      503 AUTH_STATE_UNAVAILABLE → 탈퇴 여부를 단정할 수 없으나 세션 유지(탈퇴됐다면 다음 요청이 401로 끝낸다)
@@ -1243,15 +1243,16 @@ export function createAuthSession(options) {
   }
 
   /**
-   * M-6 회원 탈퇴(비밀번호 계정). 진행 중 중복 호출은 같은 결과를 공유한다. 비밀번호는 요청 본문으로만 쓰고 보관하지 않는다.
-   * 본문은 { agreed: true, password }뿐이다. 비밀번호는 다듬지 않고 그대로 보낸다.
-   * @param {{ password: string }} input
+   * M-6 회원 탈퇴. 진행 중 중복 호출은 같은 결과를 공유한다. 비밀번호·reauthToken은 요청 본문으로만 쓰고 보관하지 않는다.
+   * 본문은 { agreed: true, password } 또는(소셜 전용 계정, M-17의 증명) { agreed: true, reauthToken }이다. 비밀번호는 다듬지 않고 그대로 보낸다.
+   * @param {{ password?: string, reauthToken?: string }} input
    * @returns {Promise<{ ok: boolean, outcome: string, error?: unknown }>} 분류는 파일 머리말
    */
-  function withdraw({ password }) {
+  function withdraw({ password, reauthToken }) {
     if (withdrawalInflight) return withdrawalInflight
     if (!accessToken) return Promise.resolve({ ok: false, outcome: 'superseded' })
-    withdrawalInflight = runWithdrawal({ agreed: true, password }).finally(() => {
+    const proof = reauthToken === undefined ? { password } : { reauthToken }
+    withdrawalInflight = runWithdrawal({ agreed: true, ...proof }).finally(() => {
       withdrawalInflight = null
       updateBusy()
     })

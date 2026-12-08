@@ -506,7 +506,7 @@ describe('M-6 mock 규칙 (BE WithdrawalRequest·WithdrawalService 기준)', () 
       assert.equal(response.headers.get('set-cookie'), null, '오류 응답은 쿠키를 건드리지 않는다')
     })
   }
-  it('reauthToken은 어떤 값이든 400 REAUTH_TOKEN_INVALID (M-15~M-18 미구현)', async () => {
+  it('M-17이 발급하지 않은 reauthToken은 400 REAUTH_TOKEN_INVALID', async () => {
     const { response, json } = await call({ agreed: true, reauthToken: 'whatever' })
     assert.equal(response.status, 400)
     assert.equal(json.code, 'REAUTH_TOKEN_INVALID')

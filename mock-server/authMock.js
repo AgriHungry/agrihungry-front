@@ -31,6 +31,18 @@ export const LIMITED_EMAIL = 'limit@example.test'
 /** 비밀번호 재설정 mock(A-10~A-12)이 보내 준 것으로 치는 인증 코드. 실제 메일은 보내지 않는다. 계정이 없는 이메일은 BE처럼 어떤 코드도 맞지 않는다. */
 export const MOCK_RESET_CODE = '123456'
 
+/** 소셜 전용 계정(hasPassword:false) 확인용 가짜 계정 (SCRUM-28). mock에는 소셜 로그인이 없어 이메일 로그인으로 들어간다. */
+export const MOCK_SOCIAL_ACCOUNT = Object.freeze({
+  email: 'mock-social@example.test',
+  password: 'mock-pass-1234',
+  nickname: '목업소셜',
+})
+/** 소셜 탈퇴 재인증 mock(M-18)이 보내 준 것으로 치는 인증 코드. 실제 메일은 보내지 않는다. */
+export const MOCK_REAUTH_CODE = '654321'
+export const REAUTH_STATE_COOKIE = 'agrihungry_mock_reauth_state'
+export const REAUTH_PENDING_COOKIE = 'agrihungry_mock_reauth_pending'
+const SOCIAL_MEMBER_ID = 900
+
 const NICKNAME_PATTERN = /^[가-힣A-Za-z0-9]{2,12}$/
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -51,7 +63,7 @@ const PROBLEMS = {
   // detail에 내부 정보를 일부러 넣어 화면이 서버 원문을 노출하지 않는지 확인한다.
   AUTH_STATE_UNAVAILABLE: [503, 'Service Unavailable', 'mock-internal: redis unavailable'],
   PASSWORD_CHANGE_OUTCOME_UNKNOWN: [503, 'Service Unavailable', 'mock-internal: commit outcome unknown'],
-  // M-6: 비밀번호가 없는 소셜 전용 계정, 재인증 토큰(M-15~M-18은 BE에 없어 어떤 값이든 거절)
+  // M-6: 비밀번호가 없는 소셜 전용 계정, 재인증 토큰(M-17이 발급한 것이 아니면 거절)
   REAUTH_REQUIRED: [400, 'Bad Request', '본인 재인증이 필요합니다.'],
   REAUTH_TOKEN_INVALID: [400, 'Bad Request', '재인증 정보가 올바르지 않거나 만료되었습니다.'],
   // A-10~A-12 비밀번호 재설정 (detail은 화면에 노출하지 않는지 확인하려고 내부 표시를 넣는다)
@@ -60,6 +72,11 @@ const PROBLEMS = {
   RESET_TOKEN_INVALID: [400, 'Bad Request', 'mock-internal: reset token invalid'],
   PASSWORD_RESET_UNAVAILABLE: [503, 'Service Unavailable', 'mock-internal: mail dispatch disabled'],
   PASSWORD_RESET_OUTCOME_UNKNOWN: [503, 'Service Unavailable', 'mock-internal: reset commit outcome unknown'],
+  // M-15~M-18 소셜 탈퇴 재인증
+  UNSUPPORTED_PROVIDER: [400, 'Bad Request', 'mock-internal: unsupported provider'],
+  REAUTH_UNAVAILABLE: [503, 'Service Unavailable', 'mock-internal: reauth unavailable'],
+  EMAIL_CODE_INVALID: [400, 'Bad Request', 'mock-internal: email code mismatch'],
+  EMAIL_CODE_EXPIRED: [400, 'Bad Request', 'mock-internal: email code expired'],
 }
 
 export const CONTROL_ACTIONS = Object.freeze([
@@ -90,6 +107,14 @@ export const CONTROL_ACTIONS = Object.freeze([
   'pwreset-503-consumed', // 다음 A-12: 503 AUTH_STATE_UNAVAILABLE, 토큰을 소비한 뒤 DB 단계의 실패 (바뀌지 않음, 같은 토큰은 RESET_TOKEN_INVALID)
   'pwreset-unknown', // 다음 A-12: 503 PASSWORD_RESET_OUTCOME_UNKNOWN, 실제로는 바뀌지 않음 (토큰은 소비됨)
   'pwreset-unknown-committed', // 다음 A-12: 503 PASSWORD_RESET_OUTCOME_UNKNOWN, 실제로는 바뀜 (새 비밀번호로 로그인됨)
+  'reauth-unavailable', // 다음 M-15: 503 REAUTH_UNAVAILABLE
+  'reauth-429', // 다음 M-15: 429 + Retry-After 30초
+  'reauth-email-unavailable', // 다음 M-18: 503 REAUTH_UNAVAILABLE (확인된 이메일·발송 수단 없음)
+  'reauth-email-429', // 다음 M-18: 429 + Retry-After 30초
+  'reauth-code-expired', // 다음 M-17(코드): 400 EMAIL_CODE_EXPIRED
+  'reauth-required', // 다음 M-17: 400 REAUTH_REQUIRED
+  'reauth-short-proof', // 다음 M-17: 증명 수명 10초 (만료 안내 확인용)
+  'withdrawal-token-invalid', // 다음 M-6(reauthToken): 400 REAUTH_TOKEN_INVALID
   'reset', // mock 상태 초기화 (탈퇴한 mock 계정도 되살아난다)
 ])
 
@@ -155,15 +180,33 @@ export function createAuthMock(options = {}) {
       refreshIndex: new Map(), // hash(refresh) → sessionId (현재·소비된 토큰 모두)
       accessTokens: new Map(), // access → { sessionId, expiresAt }
       nextSessionNo: 1,
-      queue: { refresh: [], logout: [], login: [], password: [], withdrawal: [], pwresetCode: [], pwresetVerify: [], pwresetReset: [] },
+      queue: {
+        refresh: [], logout: [], login: [], password: [], withdrawal: [], pwresetCode: [], pwresetVerify: [], pwresetReset: [],
+        reauthStart: [], reauthEmail: [], reauthVerify: [],
+      },
+      // M-15~M-18: 시작 기록(state), 확인 기록(pending), 일회용 증명(proof). 모두 시작한 로그인 세션에 묶는다.
+      reauth: { starts: new Map(), pendings: new Map(), proofs: new Map() },
       // A-10~A-12: 이메일별 코드(발급 시각·만료·실패 횟수), 일회용 증명(토큰 해시 → 이메일), 재발급 간격
       pwreset: { codes: new Map(), proofs: new Map(), resendUntil: new Map() },
-      counters: { login: 0, refresh: 0, logout: 0, me: 0, password: 0, withdrawal: 0, pwresetCode: 0, pwresetVerify: 0, pwresetReset: 0 },
+      counters: {
+        login: 0, refresh: 0, logout: 0, me: 0, password: 0, withdrawal: 0, pwresetCode: 0, pwresetVerify: 0, pwresetReset: 0,
+        reauthStart: 0, reauthEmail: 0, reauthVerify: 0,
+      },
       events: [],
     }
     addUser(MOCK_ACCOUNT)
     addUser({ email: 'taken@example.test', password: randomBytes(12).toString('hex'), nickname: '중복닉네임' })
     addUser(MOCK_ACCOUNT_2)
+    // 회원 ID를 따로 두어 위 계정·가입 계정의 ID가 밀리지 않게 한다
+    state.users.set(MOCK_SOCIAL_ACCOUNT.email, {
+      memberId: SOCIAL_MEMBER_ID,
+      email: MOCK_SOCIAL_ACCOUNT.email,
+      nickname: MOCK_SOCIAL_ACCOUNT.nickname,
+      passwordHash: hash(MOCK_SOCIAL_ACCOUNT.password), // mock 로그인 전용. 화면·M-6에는 비밀번호가 없는 계정이다
+      createdAt: Date.now(),
+      seeded: true,
+      socialProviders: ['GOOGLE', 'NAVER'],
+    })
   }
   function addUser({ email, password, nickname }, { seeded = true } = {}) {
     const user = {
@@ -377,15 +420,26 @@ export function createAuthMock(options = {}) {
     if (errors.length) return problem(res, 'INVALID_INPUT', instance, { errors })
     const control = state.queue.withdrawal.shift()
     if (control === 'withdrawal-503') return problem(res, 'AUTH_STATE_UNAVAILABLE', instance)
-    if (has(reauthToken)) return problem(res, 'REAUTH_TOKEN_INVALID', instance)
     const user = [...state.users.values()].find((u) => u.memberId === auth.memberId)
     if (!user) return problem(res, 'AUTH_UNAUTHORIZED', instance)
-    if (control === 'withdrawal-reauth' || user.passwordHash === null) return problem(res, 'REAUTH_REQUIRED', instance)
-    if (control === 'withdrawal-429') {
-      return problem(res, 'TOO_MANY_REQUESTS', instance, { headers: { 'Retry-After': '30' } })
-    }
-    if (Buffer.byteLength(password) > 72 || user.passwordHash !== hash(password)) {
-      return problem(res, 'INVALID_CURRENT_PASSWORD', instance)
+    if (has(reauthToken)) {
+      const key = hash(reauthToken)
+      const proof = state.reauth.proofs.get(key)
+      const sessionId = state.accessTokens.get(bearer(req)).sessionId
+      if (control === 'withdrawal-token-invalid' || !proof || proof.sessionId !== sessionId || Date.now() >= proof.expiresAt) {
+        return problem(res, 'REAUTH_TOKEN_INVALID', instance)
+      }
+      state.reauth.proofs.delete(key) // 한 번만 쓴다
+    } else {
+      if (control === 'withdrawal-reauth' || user.passwordHash === null || user.socialProviders) {
+        return problem(res, 'REAUTH_REQUIRED', instance)
+      }
+      if (control === 'withdrawal-429') {
+        return problem(res, 'TOO_MANY_REQUESTS', instance, { headers: { 'Retry-After': '30' } })
+      }
+      if (Buffer.byteLength(password) > 72 || user.passwordHash !== hash(password)) {
+        return problem(res, 'INVALID_CURRENT_PASSWORD', instance)
+      }
     }
 
     // 커밋: 계정 비활성화(이메일·닉네임 해제), 모든 기기의 세션 폐기
@@ -402,6 +456,142 @@ export function createAuthMock(options = {}) {
     }
     send(res, 204, undefined, { 'Set-Cookie': clearRefreshCookie(), 'Cache-Control': 'no-store' })
     return { status: 204, code: null }
+  }
+
+  /*
+   * M-15~M-18 소셜 탈퇴 재인증 (BE WithdrawalReauthController·docs SCRUM-27 §1·§4 기준의 응답 형태).
+   * 제공자는 없다: authorizationUrl은 같은 origin의 mock 화면(/__mock-auth/reauth/authorize)이고 거기서 M-16의 결과를 고른다.
+   */
+  const reauthPath = `${basePath}/members/me/withdrawal-verifications`
+  const reauthCookie = (name, value, path, maxAge) => `${name}=${value}; HttpOnly; SameSite=Lax; Path=${path}; Max-Age=${maxAge}`
+  const tooMany = (res, instance, seconds) =>
+    problem(res, 'TOO_MANY_REQUESTS', instance, { headers: { 'Retry-After': String(Math.max(1, Math.ceil(seconds))) } })
+
+  function reauthSession(req) {
+    const auth = authenticate(req)
+    if (auth.code) return auth
+    const sessionId = state.accessTokens.get(bearer(req)).sessionId
+    return { sessionId, user: [...state.users.values()].find((u) => u.memberId === auth.memberId) }
+  }
+
+  async function handleReauthStart(req, res, instance, provider) {
+    state.counters.reauthStart += 1
+    const { code, sessionId, user } = reauthSession(req)
+    if (code) return problem(res, code, instance)
+    if (provider !== 'google' && provider !== 'naver') return problem(res, 'UNSUPPORTED_PROVIDER', instance)
+    const control = state.queue.reauthStart.shift()
+    if (control === 'reauth-429') return tooMany(res, instance, 30)
+    if (control === 'reauth-unavailable' || !user.socialProviders?.includes(provider.toUpperCase())) {
+      return problem(res, 'REAUTH_UNAVAILABLE', instance)
+    }
+    const attempt = randomBytes(18).toString('base64url')
+    state.reauth.starts.set(attempt, { sessionId, provider })
+    const origin = req.headers.origin ?? `http://${req.headers.host}`
+    send(
+      res,
+      200,
+      { authorizationUrl: `${origin}${CONTROL_PATH}/reauth/authorize?attempt=${attempt}` },
+      { 'Set-Cookie': reauthCookie(REAUTH_STATE_COOKIE, attempt, CONTROL_PATH, 600) },
+    )
+    return { status: 200, code: null }
+  }
+
+  /** 가짜 제공자 화면: M-16이 돌려줄 결과를 고른다 */
+  function handleReauthAuthorize(res, attempt) {
+    const link = (result, text) =>
+      `<p><a style="display:block;padding:16px;border:1px solid #333;border-radius:8px;text-align:center" href="${CONTROL_PATH}/reauth/callback?attempt=${encodeURIComponent(attempt)}&amp;result=${result}">${text}</a></p>`
+    res.statusCode = 200
+    res.setHeader('Content-Type', 'text/html; charset=utf-8')
+    res.setHeader('Cache-Control', 'no-store')
+    res.end(
+      '<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+        '<title>mock 소셜 본인 확인</title><body style="font-family:sans-serif;margin:16px"><h1>mock 소셜 본인 확인</h1><p>실제 Google·네이버가 아닙니다.</p>' +
+        link('SUCCESS', '확인 성공 (SUCCESS)') +
+        link('NEED_EMAIL_CODE', '메일 확인 필요 (NEED_EMAIL_CODE)') +
+        link('FAILED', '실패·취소 (FAILED)') +
+        '</body></html>',
+    )
+  }
+
+  /** M-16: 시작 쿠키와 attempt가 맞아야 확인 기록을 만든다. 고정 FE 경로로 status만 붙여 보낸다. */
+  function handleReauthCallback(req, res, attempt, result) {
+    const start = parseCookies(req.headers.cookie)[REAUTH_STATE_COOKIE] === attempt ? state.reauth.starts.get(attempt) : undefined
+    if (start) state.reauth.starts.delete(attempt)
+    const status = start && (result === 'SUCCESS' || result === 'NEED_EMAIL_CODE') ? result : 'FAILED'
+    const cookies = [reauthCookie(REAUTH_STATE_COOKIE, '', CONTROL_PATH, 0)]
+    if (status !== 'FAILED') {
+      const pending = randomBytes(18).toString('base64url')
+      state.reauth.pendings.set(pending, {
+        sessionId: start.sessionId,
+        needsCode: status === 'NEED_EMAIL_CODE',
+        expiresAt: Date.now() + 600_000,
+        codeExpiresAt: 0,
+        resendAt: 0,
+        failCount: 0,
+      })
+      cookies.push(reauthCookie(REAUTH_PENDING_COOKIE, pending, reauthPath, 600))
+    }
+    res.statusCode = 302
+    res.setHeader('Set-Cookie', cookies)
+    res.setHeader('Location', `/auth/oauth/reauth?status=${status}`)
+    res.setHeader('Cache-Control', 'no-store')
+    res.end()
+  }
+
+  function pendingOf(req) {
+    const key = parseCookies(req.headers.cookie)[REAUTH_PENDING_COOKIE]
+    const pending = key ? state.reauth.pendings.get(key) : undefined
+    return pending && Date.now() < pending.expiresAt ? { key, pending } : {}
+  }
+  const plainObject = (body) => body !== null && typeof body === 'object' && !Array.isArray(body)
+
+  async function handleReauthEmailCode(req, res, instance) {
+    state.counters.reauthEmail += 1
+    const body = await readJson(req)
+    const { code, sessionId } = reauthSession(req)
+    if (code) return problem(res, code, instance)
+    if (!plainObject(body) || Object.keys(body).length) return problem(res, 'INVALID_INPUT', instance)
+    const { pending } = pendingOf(req)
+    if (!pending || pending.sessionId !== sessionId || !pending.needsCode) return problem(res, 'REAUTH_REQUIRED', instance)
+    const control = state.queue.reauthEmail.shift()
+    if (control === 'reauth-email-unavailable') return problem(res, 'REAUTH_UNAVAILABLE', instance)
+    if (control === 'reauth-email-429') return tooMany(res, instance, 30)
+    const wait = pending.resendAt - Date.now()
+    if (wait > 0) return tooMany(res, instance, wait / 1000)
+    Object.assign(pending, { codeExpiresAt: Date.now() + 300_000, resendAt: Date.now() + resetResendMs, failCount: 0 })
+    send(res, 202, { expiresIn: 300 })
+    return { status: 202, code: null }
+  }
+
+  async function handleReauthVerify(req, res, instance) {
+    state.counters.reauthVerify += 1
+    const body = await readJson(req)
+    const { code, sessionId } = reauthSession(req)
+    if (code) return problem(res, code, instance)
+    const keys = plainObject(body) ? Object.keys(body) : null
+    const withCode = keys?.length === 1 && typeof body.code === 'string' && /^[0-9]{6}$/.test(body.code)
+    if (!keys || (keys.length && !withCode)) return problem(res, 'INVALID_INPUT', instance)
+    const { key, pending } = pendingOf(req)
+    const control = state.queue.reauthVerify.shift()
+    if (control === 'reauth-required' || !pending) return problem(res, 'REAUTH_REQUIRED', instance)
+    if (pending.sessionId !== sessionId) return problem(res, 'REAUTH_TOKEN_INVALID', instance)
+    if (pending.needsCode !== withCode) return problem(res, 'EMAIL_CODE_INVALID', instance)
+    if (withCode) {
+      if (!pending.codeExpiresAt) return problem(res, 'EMAIL_CODE_INVALID', instance)
+      if (pending.failCount >= RESET_MAX_FAILURES) return tooMany(res, instance, (pending.resendAt - Date.now()) / 1000)
+      if (control === 'reauth-code-expired' || Date.now() >= pending.codeExpiresAt) return problem(res, 'EMAIL_CODE_EXPIRED', instance)
+      if (body.code !== MOCK_REAUTH_CODE) {
+        pending.failCount += 1
+        if (pending.failCount >= RESET_MAX_FAILURES) return tooMany(res, instance, (pending.resendAt - Date.now()) / 1000)
+        return problem(res, 'EMAIL_CODE_INVALID', instance)
+      }
+    }
+    const reauthToken = randomBytes(32).toString('base64url')
+    const expiresIn = control === 'reauth-short-proof' ? 10 : 300
+    state.reauth.pendings.delete(key)
+    state.reauth.proofs.set(hash(reauthToken), { sessionId, expiresAt: Date.now() + expiresIn * 1000 })
+    send(res, 200, { reauthToken, expiresIn }, { 'Set-Cookie': reauthCookie(REAUTH_PENDING_COOKIE, '', reauthPath, 0) })
+    return { status: 200, code: null }
   }
 
   /**
@@ -539,8 +729,8 @@ export function createAuthMock(options = {}) {
       followingCount: 0,
       followerCount: 0,
       email: user.email,
-      socialProviders: [],
-      hasPassword: user.passwordHash !== null,
+      socialProviders: user.socialProviders ?? [],
+      hasPassword: !user.socialProviders && user.passwordHash !== null,
       role: 'USER',
       createdAt: iso(user.createdAt),
     })
@@ -650,7 +840,21 @@ export function createAuthMock(options = {}) {
       case 'withdrawal-429':
       case 'withdrawal-reauth':
       case 'withdrawal-lost':
+      case 'withdrawal-token-invalid':
         state.queue.withdrawal.push(action)
+        break
+      case 'reauth-unavailable':
+      case 'reauth-429':
+        state.queue.reauthStart.push(action)
+        break
+      case 'reauth-email-unavailable':
+      case 'reauth-email-429':
+        state.queue.reauthEmail.push(action)
+        break
+      case 'reauth-code-expired':
+      case 'reauth-required':
+      case 'reauth-short-proof':
+        state.queue.reauthVerify.push(action)
         break
       case 'pwreset-unavailable':
       case 'pwreset-429':
@@ -697,6 +901,12 @@ export function createAuthMock(options = {}) {
         const ok = control(body?.action)
         return send(res, ok ? 200 : 400, ok ? snapshot() : { error: 'unknown action', actions: CONTROL_ACTIONS })
       }
+      if (method === 'GET' && pathname === `${CONTROL_PATH}/reauth/authorize`) {
+        return handleReauthAuthorize(res, url.searchParams.get('attempt') ?? '')
+      }
+      if (method === 'GET' && pathname === `${CONTROL_PATH}/reauth/callback`) {
+        return handleReauthCallback(req, res, url.searchParams.get('attempt') ?? '', url.searchParams.get('result'))
+      }
       return send(res, 404, { error: 'not found' })
     }
 
@@ -713,6 +923,10 @@ export function createAuthMock(options = {}) {
       else if (method === 'GET' && path === '/members/me') result = handleMe(req, res, pathname)
       else if (method === 'PATCH' && path === '/members/me/password') result = await handlePasswordChange(req, res, pathname)
       else if (method === 'POST' && path === '/members/me/withdrawal') result = await handleWithdrawal(req, res, pathname)
+      else if (method === 'POST' && /^\/auth\/oauth2\/[^/]+\/reauth$/.test(path)) {
+        result = await handleReauthStart(req, res, pathname, path.split('/')[3])
+      } else if (method === 'POST' && path === '/members/me/withdrawal-verifications') result = await handleReauthVerify(req, res, pathname)
+      else if (method === 'POST' && path === '/members/me/withdrawal-verifications/email-codes') result = await handleReauthEmailCode(req, res, pathname)
       else if (method === 'GET' && path === '/members/email-availability') {
         result = await handleAvailability('email', url.searchParams.get('email'), res, pathname)
       } else if (method === 'GET' && path === '/members/nickname-availability') {

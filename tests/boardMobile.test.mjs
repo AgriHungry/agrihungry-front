@@ -659,7 +659,8 @@ describe('상세·작성의 위 줄 (767px 이하)', () => {
     // SCRUM-101: 인증 화면 라우트 4개가 더해졌다(authScreenMobile.test.mjs). 게시판 쪽은 지금도 이 3개다.
     assert.equal(router.match(/group: 'C',[^}]*focused: true/g).length, 3)
     // SCRUM-103: 회원 프로필·비밀번호 변경·탈퇴 3개가 더해졌다(profileMobile.test.mjs).
-    assert.equal(router.match(/focused: true/g).length, 10)
+    // SCRUM-28: 소셜 탈퇴 본인 확인 복귀 라우트(VITE_SOCIAL_WITHDRAWAL=true일 때만 등록)가 1개 더해졌다.
+    assert.equal(router.match(/focused: true/g).length, 11)
     assert.match(read('src/App.vue'), /'app-header--focused': route\.meta\.focused/)
     assert.match(rules('max-width: 767px'), /\.app-header--focused \{\s*display: none;/)
     const view = await openDetail({})

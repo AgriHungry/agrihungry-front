@@ -1,13 +1,16 @@
 <script setup>
-import { onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import AuthTopBar from '@/components/auth/AuthTopBar.vue'
 import ApiErrorState from '@/components/common/ApiErrorState.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import LoadingState from '@/components/common/LoadingState.vue'
 import LoginUnconfirmedState from '@/components/common/LoginUnconfirmedState.vue'
+import SocialWithdrawalPanel from '@/components/profile/SocialWithdrawalPanel.vue'
 import WithdrawalPanel from '@/components/profile/WithdrawalPanel.vue'
 import { authSession } from '@/auth/appSession'
+import { env } from '@/config/env'
+import { socialWithdrawalProviders } from '@/features/profile/socialWithdrawal'
 import { useAuthStore } from '@/stores/auth'
 import { createGuardedWithdraw, createPendingTracker } from '@/auth/resultFlow'
 import { isLoginUnconfirmed } from '@/auth/session'
@@ -20,7 +23,8 @@ import { WITHDRAWN_DONE_TEXT } from '@/auth/sessionNoticeView'
 
 /**
  * D6 회원 탈퇴 (M-6). 본인 전용: 비로그인 상태에서는 어떤 API도 부르지 않고 로그인 안내만 보인다(비밀번호 변경 화면과 같은 보호 방식).
- * 비밀번호가 없는 소셜 전용 계정(M-1 hasPassword:false)은 BE에 재인증 탈퇴(M-15~M-18)가 없으므로 폼 대신 안내만 보인다.
+ * 비밀번호가 없는 소셜 전용 계정(M-1 hasPassword:false)은 비밀번호 폼 대신, VITE_SOCIAL_WITHDRAWAL=true이고 google·naver 연결이 있으면
+ * 소셜 재인증 단계(M-15)를, 그 밖에는 안내만 보인다. 재인증 뒤의 화면은 WithdrawalReauthView(/auth/oauth/reauth)다.
  * 탈퇴가 끝나면 세션은 이미 정리돼 있고(session.withdraw), 홈으로 보낸다. 완료 안내는 세션 안내 영역이 한 번 알린다.
  */
 const router = useRouter()
@@ -29,6 +33,7 @@ const auth = useAuthStore()
 const user = useUserStore()
 const { status, profile, error } = storeToRefs(user)
 const finished = shallowRef(false)
+const socialProviders = computed(() => socialWithdrawalProviders(profile.value, env.socialWithdrawal))
 
 function loadMe() {
   return user.ensureLoaded()
@@ -86,6 +91,7 @@ const withdraw = createGuardedWithdraw({ completion, router, getState: () => aut
     <template v-else>
       <LoadingState v-if="status === 'idle' || status === 'loading'" message="내 정보를 불러오는 중입니다…" />
       <ApiErrorState v-else-if="status === 'error'" :error="error" @retry="loadMe" />
+      <SocialWithdrawalPanel v-else-if="socialProviders.length" :providers="socialProviders" />
       <p v-else-if="withdrawalAvailability(profile) === 'unsupported'" class="notice" data-testid="withdrawal-unsupported">
         {{ WITHDRAWAL_TEXT.unsupported }}
       </p>
