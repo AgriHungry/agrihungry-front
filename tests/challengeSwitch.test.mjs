@@ -272,3 +272,20 @@ describe('화면 원문 규칙과 문서', () => {
     assert.match(env, /\/challenges\/new/)
   })
 })
+
+describe('SCRUM-114 수정 1: 인증 기록 표기·그만둔 회원의 기록·홈 카드 간격', () => {
+  it('"N회차"는 한 덩어리(nowrap)로 두고 날짜와의 사이에서만 줄이 바뀐다', () => {
+    const view = read('src/views/challenges/ChallengeDetailView.vue')
+    assert.match(view, /<span class="ch-record__round">\{\{ k\.round \}\}회차<\/span>/)
+    assert.match(read('src/styles/challenge.css'), /\.ch-record__round \{[^}]*white-space: nowrap/)
+  })
+  it('그만둔 회원도 기록을 보고(읽기 전용), "보이지 않아요" 문구는 없다', () => {
+    const view = read('src/views/challenges/ChallengeDetailView.vue')
+    assert.doesNotMatch(view, /인증 기록이 보이지 않아요/)
+    assert.match(view, /그만둔 챌린지라 기록은 볼 수만 있어요/)
+    assert.doesNotMatch(read('src/styles/challenge.css'), /ch-quit-note/)
+  })
+  it('홈 카드는 위의 영역과 16px 띄운다(다른 영역 사이 간격과 같다)', () => {
+    assert.match(read('src/styles/challenge.css'), /\.ch-home \{[^}]*margin: 16px 0;/)
+  })
+})

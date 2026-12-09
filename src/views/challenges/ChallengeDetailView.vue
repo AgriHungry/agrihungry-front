@@ -104,7 +104,7 @@ async function load({ silent = false } = {}) {
         list = await api.listCheckins(challengeId.value, { signal })
       } catch (error) {
         if (isAbortError(error)) throw error
-        // 그만둔 직후 등 참여 정보가 어긋난 경우(CHALLENGE_NOT_JOINED)는 기록 없이 보이고, 그 밖의 실패는 기록 영역에만 안내한다.
+        // 참여한 적이 없다고 서버가 답한 경우(CHALLENGE_NOT_JOINED, 다른 탭에서 상태가 바뀐 때 등)는 기록 없이 보이고, 그 밖의 실패는 기록 영역에만 안내한다.
         listFailed = describeChallengeError(error).code !== 'CHALLENGE_NOT_JOINED'
       }
     }
@@ -384,7 +384,7 @@ async function onEditError(error) {
         </template>
       </section>
 
-      <!-- 내 인증 기록: 참여 중인 회원만(그만둔 회원은 서버가 보여 주지 않는다) -->
+      <!-- 내 인증 기록: 참여한 적 있는 회원(그만둔 회원도 읽기만 한다. 수정·삭제·인증은 참여 중일 때만) -->
       <section v-if="canReadCheckins(challenge)" class="ch-panel" aria-labelledby="ch-records-title" data-testid="records">
         <div class="ch-records__head">
           <h2 id="ch-records-title" class="section-title">내 인증 기록 ({{ checkins.length }}건)</h2>
@@ -419,7 +419,7 @@ async function onEditError(error) {
               :alt="`${formatMonthDay(k.date)} ${k.round}회차 인증 사진`"
             />
             <div class="ch-record__body">
-              <p class="ch-record__title">{{ k.date.replaceAll('-', '.') }} · {{ k.round }}회차</p>
+              <p class="ch-record__title">{{ k.date.replaceAll('-', '.') }} · <span class="ch-record__round">{{ k.round }}회차</span></p>
               <p class="ch-record__memo">{{ k.memo || '메모 없음' }}</p>
             </div>
             <button
@@ -434,9 +434,9 @@ async function onEditError(error) {
             </button>
           </li>
         </ul>
-        <p v-if="!canEditCheckins(challenge) && checkins.length > 0" class="field-hint">챌린지가 진행 중일 때만 기록을 고치거나 지울 수 있어요.</p>
+        <p v-if="state === 'quit' && checkins.length > 0" class="field-hint">그만둔 챌린지라 기록은 볼 수만 있어요. 다시 참여하면 고치거나 지울 수 있어요.</p>
+        <p v-else-if="!canEditCheckins(challenge) && checkins.length > 0" class="field-hint">챌린지가 진행 중일 때만 기록을 고치거나 지울 수 있어요.</p>
       </section>
-      <p v-else-if="state === 'quit'" class="field-hint ch-quit-note">그만두는 동안에는 인증 기록이 보이지 않아요. 다시 참여하면 이전 기록이 이어져요.</p>
 
       <div v-if="canQuit(challenge)" class="ch-quit">
         <button ref="quitButton" type="button" class="button button--secondary" :aria-disabled="busy === 'quit' ? 'true' : undefined" data-testid="quit" @click="confirmQuit = true">챌린지 그만두기</button>
@@ -452,7 +452,7 @@ async function onEditError(error) {
     <ConfirmDialog
       v-if="confirmQuit"
       title="챌린지를 그만둘까요?"
-      message="그만둬도 지금까지의 인증 기록은 남아요. 종료 전에 다시 참여하면 이어서 쓸 수 있어요. 그만두는 동안에는 인증 기록이 보이지 않아요."
+      message="그만둬도 지금까지의 인증 기록은 남아요. 종료 전에 다시 참여하면 이어서 쓸 수 있어요. 그만두는 동안에는 기록을 볼 수만 있고 고치거나 지울 수는 없어요."
       confirm-label="그만두기"
       @cancel="closeConfirm('quit')"
       @confirm="doQuit"
