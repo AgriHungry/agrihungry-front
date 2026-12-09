@@ -106,6 +106,8 @@
 .ai-entry {
   scroll-margin-top: 130px;
 }
+/* 코드로 초점을 옮기는 대상(패널 제목, 새 카드)은 테두리를 숨긴다 (base.css .app-main:focus와 같은 관례) */
+.ai-head__title:focus,
 .ai-entry:focus {
   outline: none;
 }
