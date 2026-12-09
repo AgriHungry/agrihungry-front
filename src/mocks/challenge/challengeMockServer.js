@@ -446,10 +446,11 @@ export function createChallengeMockServer(options = {}) {
     }
 
     if (parts[2] === 'checkins') {
-      const joined = Boolean(participation) && !participation.quit
+      const everJoined = Boolean(participation) // 읽기(CH-8·사진)는 그만둔 회원에게도 열려 있다
+      const joined = everJoined && !participation.quit // 인증·수정·삭제는 참여 중일 때만
       // CH-8
       if (method === 'GET' && parts.length === 3) {
-        if (!joined) return problem('CHALLENGE_NOT_JOINED', instance)
+        if (!everJoined) return problem('CHALLENGE_NOT_JOINED', instance)
         const rows = myCheckins(challenge.id, mid).sort((a, b) => (a.date < b.date ? 1 : -1))
         return json(200, { content: rows.map((k) => checkinOf(k, challenge.id)) })
       }
@@ -468,7 +469,8 @@ export function createChallengeMockServer(options = {}) {
         return json(201, checkinOf(row, challenge.id))
       }
       if (checkinId !== null) {
-        if (!joined) return problem('CHALLENGE_NOT_JOINED', instance)
+        const reading = method === 'GET' && parts[4] === 'image' && parts.length === 5
+        if (!(reading ? everJoined : joined)) return problem('CHALLENGE_NOT_JOINED', instance)
         const row = state.checkins.find((k) => k.checkinId === checkinId && k.challengeId === challenge.id && k.memberId === mid)
         if (!row) return problem('CHECKIN_NOT_FOUND', instance)
         // 사진 읽기 (남의 것·없는 사진은 404 CHECKIN_NOT_FOUND)

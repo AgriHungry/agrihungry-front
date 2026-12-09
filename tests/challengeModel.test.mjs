@@ -93,7 +93,7 @@ describe('상세 화면 상태 (서버 값 my.status·status·checkedInToday)', 
     assert.equal(state(ch({ status: 'ENDED', my: my('FAILED', 4) })), 'failed')
     assert.equal(state(ch({ my: my('QUIT', 2) })), 'quit')
   })
-  it('가능한 동작: 인증은 진행 중인 참여 회원만, 수정·삭제도 같고, 그만둔 회원은 기록을 읽을 수 없다', () => {
+  it('가능한 동작: 인증은 진행 중인 참여 회원만, 수정·삭제도 같고, 그만둔 회원은 기록을 읽기만 한다', () => {
     const open = ch({ my: my('JOINED') })
     assert.ok(canCheckIn(open) && canEditCheckins(open) && canReadCheckins(open) && canQuit(open))
     assert.ok(!canCheckIn(ch({ status: 'UPCOMING', my: my('JOINED', 0) })), '시작 전에는 인증할 수 없다')
@@ -101,7 +101,7 @@ describe('상세 화면 상태 (서버 값 my.status·status·checkedInToday)', 
     const ended = ch({ status: 'ENDED', my: my('FAILED', 4) })
     assert.ok(!canCheckIn(ended) && !canEditCheckins(ended) && canReadCheckins(ended) && !canQuit(ended))
     const quit = ch({ my: my('QUIT', 2) })
-    assert.ok(!canCheckIn(quit) && !canReadCheckins(quit) && !canQuit(quit) && canJoin(quit), '종료 전이면 다시 참여할 수 있다')
+    assert.ok(!canCheckIn(quit) && !canEditCheckins(quit) && canReadCheckins(quit) && !canQuit(quit) && canJoin(quit), '종료 전이면 다시 참여할 수 있다')
     assert.ok(!canJoin(ch({ status: 'ENDED', my: my('QUIT', 2) })), '종료 뒤에는 다시 참여할 수 없다')
     assert.ok(canJoin(ch({})) && !canJoin(ch({ my: my('JOINED') })) && !canJoin(ch({ status: 'ENDED' })))
     assert.ok(canCheckIn(ch({ my: my('COMPLETED', 8) })), '달성해도 기간 안에는 인증을 이어갈 수 있다(BE는 막지 않는다)')
