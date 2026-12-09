@@ -96,16 +96,10 @@ export function parseUnreadCount(raw) {
   return count
 }
 
-/** 종 아이콘 배지 문구. 0이면 null(배지 없음), 100 이상은 "99+". */
+/** 헤더 프로필 버튼의 알림 배지 문구. 0이면 null(배지 없음), 100 이상은 "99+". */
 export function badgeText(count) {
   if (!Number.isSafeInteger(count) || count <= 0) return null
   return count > 99 ? '99+' : String(count)
-}
-
-/** 종 아이콘 링크의 접근성 이름 */
-export function bellLabel(count) {
-  if (!Number.isSafeInteger(count) || count <= 0) return '알림'
-  return `알림, 읽지 않은 알림 ${count > 99 ? '99개 이상' : `${count}개`}`
 }
 
 // 라우터의 :postId·:memberId 형식([1-9]\d{0,14}, router/index.js)과 같은 범위. 벗어난 ID로는 위치를 만들지 않는다.
