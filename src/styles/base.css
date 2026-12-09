@@ -4838,3 +4838,79 @@ input:not([type='checkbox']):not([type='radio']),
     transition: none !important;
   }
 }
+
+/* SCRUM-109 AI 도우미 진입 (스위치가 꺼져 있으면 쓰는 요소가 없다). 화면 자체의 스타일은 styles/ai.css. */
+:root {
+  --ai-panel-width: clamp(380px, 33vw, 480px);
+}
+.ai-fab {
+  position: fixed;
+  right: max(16px, calc((100vw - var(--container-max)) / 2));
+  bottom: 24px;
+  z-index: 9;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+  font-weight: 700;
+  box-shadow: 0 6px 16px var(--color-scrim);
+  cursor: pointer;
+}
+@media (max-width: 767px) {
+  .ai-fab {
+    bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom, 0px) + 12px);
+  }
+}
+/* 떠 있는 버튼이 마지막 내용을 가리지 않게 한다 */
+#app:has(> .ai-fab) .app-main {
+  padding-bottom: 104px;
+}
+.ai-ask {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 56px;
+  margin-bottom: 12px;
+  border: 2px solid var(--color-primary);
+  border-radius: var(--radius);
+  background: var(--color-primary-tint);
+  color: var(--color-primary-dark);
+  font-weight: 700;
+  cursor: pointer;
+}
+@media (min-width: 1200px) {
+  .ai-panel-open #app {
+    padding-right: var(--ai-panel-width);
+  }
+}
+/* 패널이 열린 좁은 PC(1200~1439px): 남는 폭이 태블릿 수준이라 768~1199px처럼 헤더를 줄인다. */
+@media (min-width: 1200px) and (max-width: 1439px) {
+  .ai-panel-open .brand-sub,
+  .ai-panel-open .header-search__text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+  .ai-panel-open .header-inner {
+    gap: 8px;
+    padding: 8px;
+  }
+  .ai-panel-open .main-nav .nav-link {
+    min-width: 0;
+    padding: 6px 8px;
+  }
+  .ai-panel-open .header-search,
+  .ai-panel-open .account-nav .nav-link {
+    padding: 8px 10px;
+  }
+}

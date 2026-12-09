@@ -57,7 +57,25 @@ watch(
   { immediate: true },
 )
 
+// 같은 화면에 머문 채 다른 지역·품목 주소로 오면(AI 패널의 "가격 차트 보기") 그 선택으로 다시 연다 (SCRUM-109).
+// 이 화면이 스스로 맞춘 주소(onSelection)는 마지막 선택과 같으므로 다시 열지 않는다.
+let selected = null
+const ownRoute = route.name
+watch(
+  () => [route.query.region, route.query.item],
+  ([region, item]) => {
+    if (route.name !== ownRoute || status.value !== 'ready' || !selected) return
+    const regionChanged = typeof region === 'string' && region !== selected.region
+    const itemChanged = typeof item === 'string' && item !== String(selected.itemId ?? '')
+    if (!regionChanged && !itemChanged) return
+    selected = null
+    initial.value = readInitial(route.query)
+    sourceKey.value += 1
+  },
+)
+
 function onSelection({ region, itemId, period }) {
+  selected = { region, itemId }
   const query = { ...route.query, region, item: itemId ?? undefined, period }
   if (props.variant === 'home') delete query.period
   const same = Object.keys({ ...query, ...route.query }).every((k) => String(query[k] ?? '') === String(route.query[k] ?? ''))

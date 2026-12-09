@@ -92,6 +92,18 @@ const routes = [
     component: () => import('@/views/home/PricesView.vue'),
     meta: { title: '가격', group: 'B' },
   },
+  // SCRUM-109: AI 농사 도우미(AI-1~AI-3). VITE_AI_CHAT=true일 때만 등록한다: 꺼져 있으면 "페이지를 찾을 수 없음"이다.
+  // 회원 전용이지만 가드로 바로 보내지 않고 화면이 로그인 안내(시안 AI-M8)를 보인 뒤 redirect로 돌아온다.
+  ...(env.aiChat
+    ? [
+        {
+          path: '/ai',
+          name: 'ai-chat',
+          component: () => import('@/views/ai/AiChatView.vue'),
+          meta: { title: 'AI 농사 도우미', group: 'B', focused: true },
+        },
+      ]
+    : []),
   // C. 게시판
   {
     path: '/board',
