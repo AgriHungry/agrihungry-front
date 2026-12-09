@@ -1,11 +1,14 @@
 <script setup>
 import { computed, nextTick, ref, useId, watch } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
+import AiIcon from '@/components/ai/AiIcon.vue'
 import AsyncContent from '@/components/common/AsyncContent.vue'
 import LoadingState from '@/components/common/LoadingState.vue'
 import ErrorState from '@/components/common/ErrorState.vue'
 import ApiErrorState from '@/components/common/ApiErrorState.vue'
 import { isApiError } from '@/api/ApiError'
+import { env } from '@/config/env'
+import { openAi } from '@/features/ai/aiLauncher'
 import {
   DEFAULT_PRICE_WORDING,
   PRICE_PERIODS,
@@ -119,6 +122,15 @@ function rowLabel(row) {
 }
 const selectedLabel = computed(() => (ex.selectedItem.value ? itemLabel(ex.selectedItem.value) : ''))
 const summaryTarget = computed(() => [regionName.value, selectedLabel.value].filter(Boolean).join(' · '))
+
+// SCRUM-109: 보고 있는 지역·품목으로 맞춘 예시 질문과 함께 AI 도우미를 연다.
+const router = env.aiChat ? useRouter() : null
+const canAsk = computed(() => env.aiChat && Boolean(regionName.value) && ex.selectedItem.value !== null)
+function askAboutPrice() {
+  openAi(router, {
+    context: { regionCode: ex.regionCode.value, regionName: regionName.value, itemName: ex.selectedItem.value.name },
+  })
+}
 
 // 품목 선택 시트 (767px 이하)
 const sheetOpen = ref(false)
@@ -385,6 +397,9 @@ watch(
             </dl>
           </div>
         </div>
+        <button v-if="canAsk" type="button" class="ai-ask" @click="askAboutPrice">
+          <AiIcon name="chat" />이 시세 물어보기<AiIcon name="next" />
+        </button>
         <div class="chart-card" :class="{ 'chart-card--empty': ex.series.status === 'empty' }">
           <!-- 767px 이하의 보이는 카드 제목. 읽히는 제목은 위의 h2다. -->
           <p v-if="ex.series.status === 'success'" class="chart-card__title" aria-hidden="true">{{ chartLabel }}</p>
