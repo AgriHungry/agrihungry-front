@@ -21,6 +21,14 @@ export const MOCK_ACCOUNT_2 = Object.freeze({
   password: 'mock-pass-5678',
   nickname: '목업농부둘',
 })
+/** 관리자(role ADMIN) 확인용 가짜 계정 (SCRUM-114 챌린지 등록·삭제 mock). 회원 ID는 고정(901)이라 다른 계정의 ID를 밀지 않는다. */
+export const MOCK_ADMIN_ACCOUNT = Object.freeze({
+  email: 'mock-admin@example.test',
+  password: 'mock-pass-9012',
+  nickname: '목업관리자',
+})
+const ADMIN_MEMBER_ID = 901
+
 /** A-1/A-2는 사용 가능이라고 답하지만 A-3에서 중복으로 거절되는 값 (가입 직전 다른 사람이 먼저 가입한 경우) */
 export const RACE_EMAIL = 'race@example.test'
 export const RACE_NICKNAME = '경합닉네임'
@@ -206,6 +214,15 @@ export function createAuthMock(options = {}) {
       createdAt: Date.now(),
       seeded: true,
       socialProviders: ['GOOGLE', 'NAVER'],
+    })
+    state.users.set(MOCK_ADMIN_ACCOUNT.email, {
+      memberId: ADMIN_MEMBER_ID,
+      email: MOCK_ADMIN_ACCOUNT.email,
+      nickname: MOCK_ADMIN_ACCOUNT.nickname,
+      passwordHash: hash(MOCK_ADMIN_ACCOUNT.password),
+      createdAt: Date.now(),
+      seeded: true,
+      role: 'ADMIN',
     })
   }
   function addUser({ email, password, nickname }, { seeded = true } = {}) {
@@ -731,7 +748,7 @@ export function createAuthMock(options = {}) {
       email: user.email,
       socialProviders: user.socialProviders ?? [],
       hasPassword: !user.socialProviders && user.passwordHash !== null,
-      role: 'USER',
+      role: user.role ?? 'USER',
       createdAt: iso(user.createdAt),
     })
     return { status: 200, code: null }

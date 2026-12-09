@@ -45,7 +45,7 @@ npm run dev                # http://localhost:5173
 | `VITE_SOCIAL_WITHDRAWAL` | 비어 있음(꺼짐) | 비밀번호 없는 소셜 계정(google·naver)의 탈퇴 (SCRUM-28, M-15~M-18 → M-6). `true`일 때만 켜지고 복귀 경로 `/auth/oauth/reauth`가 등록됨. **운영에서 켜려면 BE 조건이 먼저**입니다: BE는 `prod` 프로필에서 이 기능을 켜면 기동을 거부합니다(BE `docs/deployment/SCRUM-27-social-withdrawal.md` §6). 아래 "회원 탈퇴" |
 | `VITE_PASSWORD_RESET` | 비어 있음(켜짐) | 비밀번호 찾기·재설정 화면(`/password-reset`, A-10~A-12)과 로그인 화면의 링크 (SCRUM-28). **기본 켜짐**이고 `false`일 때만 꺼짐(대소문자·앞뒤 공백은 무시, `true`·`1`·`yes`·오타 등 그 밖의 값은 모두 켜짐). 운영 BE의 메일 발송은 켜져 있습니다(2026-12-04부터). 가입 문서 v1의 "재설정 기능은 현재 제공하지 않습니다" 문장은 다음 문서 개정(v2) 때 고칩니다. 아래 "비밀번호 찾기·재설정" |
 | `VITE_AI_CHAT` | 비어 있음(꺼짐) | AI 농사 도우미 화면 (SCRUM-109, AI-1~AI-3). 값이 `true`인 경우에만 켜짐. 꺼져 있으면 진입 버튼이 없고 `/ai`는 404 화면. 아래 "AI 농사 도우미" |
-| `VITE_CHALLENGE` | 비어 있음(꺼짐) | 챌린지 메뉴·화면 (SCRUM-113). 값이 `true`인 경우에만 켜짐: 주요 메뉴 다섯 번째에 챌린지가 생기고 `/challenges`(지금은 준비 중 안내)가 등록됨. 꺼져 있으면 주요 메뉴는 4개이고 `/challenges`는 404 화면. 알림은 스위치와 무관하게 헤더 프로필 메뉴에 있음 |
+| `VITE_CHALLENGE` | 비어 있음(꺼짐) | 챌린지 메뉴·화면 (SCRUM-113·114, CH-1~CH-11). 값이 `true`인 경우에만 켜짐: 주요 메뉴 다섯 번째에 챌린지가 생기고 `/challenges`·`/challenges/new`·`/challenges/:challengeId`가 등록되며 홈에 "진행 중인 내 챌린지" 카드가 생김. 꺼져 있으면 주요 메뉴는 4개이고 세 경로는 404 화면, 홈 카드도 없음. 알림은 스위치와 무관하게 헤더 프로필 메뉴에 있음. 아래 "챌린지" |
 | `VITE_SIGNUP_EFFECTIVE_DATE` | 비어 있음(시행 전) | 가입 문서 v1을 공개 배포한 KST 날짜 (SCRUM-21). 잘못된 값·원문 작성일 이전은 빌드 실패 |
 | `VITE_SIGNUP_DOCUMENT_VERSION`, `VITE_SIGNUP_TERMS_URL`, `VITE_SIGNUP_PRIVACY_URL` | 비어 있음(꺼짐) | 가입 문서 버전 기록 연결 (SCRUM-21). 셋 다 설정해야 켜지고 일부·위험한 URL, 시행일이 없거나 시행일 전인 저장소 문서는 빌드 실패. BE 확인·설정 뒤에만 설정. [가입 문서 동의 연결](docs/signup-document-consent.md) |
 | `AGRIHUNGRY_DEV_API_PROXY_TARGET` | 비어 있음(꺼짐) | 개발 서버 전용 `/api` 프록시 대상 로컬 BE origin. `VITE_` 값이 아니라 번들에 들어가지 않음 (아래 "로컬 BE 연결") |
@@ -161,7 +161,7 @@ Vercel CLI 변환 라이브러리 `@vercel/routing-utils` 6.6.1이 이 `source`�
 | A 가입/로그인 | `/auth/oauth/signup` | 소셜 최초 가입 (A-9, 이메일 확인 A-13·A-14, [소셜 가입](docs/scrum28-social-signup.md)) |
 | D 프로필 | `/auth/oauth/reauth` | 소셜 탈퇴 본인 확인의 복귀 (M-16 → FE). `VITE_SOCIAL_WITHDRAWAL=true`일 때만 등록, 꺼져 있으면 404 화면 (아래 "회원 탈퇴") |
 | B 홈/가격 | `/`, `/prices` | B1 홈·B2 가격 (아래 "홈·가격 화면" 참고) |
-| B 홈/가격 | `/challenges` | 챌린지(준비 중 안내). `VITE_CHALLENGE=true`일 때만 등록, 꺼져 있으면 404 화면 |
+| B 홈/가격 | `/challenges`, `/challenges/new`, `/challenges/:challengeId` | 챌린지 목록(CH-2·CH-7)·관리자 등록(CH-1)·상세와 참여·인증(CH-3~CH-6, CH-8~CH-11). `VITE_CHALLENGE=true`일 때만 등록, 꺼져 있으면 404 화면 (아래 "챌린지") |
 | B 홈/가격 | `/ai` | AI 농사 도우미. `VITE_AI_CHAT=true`일 때만 등록, 꺼져 있으면 404 화면 (아래 "AI 농사 도우미") |
 | C 게시판 | `/board`, `/board/posts/:postId`, `/board/new`, `/board/posts/:postId/edit` | 목록(P-1)·상세(P-2)·작성(P-4)·수정(P-5)·삭제(P-6). mock on이면 개발 mock, 그 외 실제 BE (아래 "게시판 화면" 참고) |
 | D 프로필 | `/profile`, `/members/:memberId` | 내 프로필·공개 프로필·팔로우 (아래 "프로필·팔로우 화면" 참고) |
@@ -299,6 +299,23 @@ BE에 해당 경로가 없으면 각 영역에 404 오류 화면이 나옵니다
 
 BE의 일회용 합성 가격 서버(`source=SYNTHETIC`)는 위 live 모드에서 거부됩니다. 로컬 개발 서버에서 합성 표시와 함께 보려면
 [합성 가격의 로컬 시연](docs/synthetic-price-local-demo.md)(SCRUM-77)을 따릅니다.
+
+## 챌린지 (SCRUM-114)
+
+영농 인증 챌린지: 관리자가 기간·목표 횟수를 정해 등록하고, 회원은 참여한 뒤 진행 중인 날에 하루 한 번 인증합니다. 달성도 = min(인증 수, 목표) ÷ 목표. 계약은 Notion 35 API 명세 6-2절(CH-1~CH-11), BE는 SCRUM-112입니다. 시세 맞히기(PRICE_GUESS)·달성 알림·챌린지 수정·다른 회원의 인증 보기는 범위 밖입니다. `VITE_CHALLENGE=true`일 때만 켜집니다.
+
+| 화면 | 내용 |
+| --- | --- |
+| `/challenges` | 탭 "전체 (N)"·"내 챌린지 (N)"(N은 각 목록의 `totalElements`), 전체 탭의 상태 필터(전체·진행 중·예정·종료), 카드(대표 이미지, 제목, 기간, 상태, 참여자 수, 목표, 내 참여 상태·달성도), 번호 쪽 이동. 탭·필터·쪽은 주소 query(`?tab=mine&status=ONGOING&page=2`). 비로그인은 내 챌린지 탭에서 로그인 안내. 관리자에게만 "챌린지 등록" 버튼. 삭제된 챌린지(`deleted:true`)는 내 챌린지에만 "삭제된 챌린지"로 남고 상세 링크가 없음 |
+| `/challenges/:challengeId` | 상세: 참여 전(참여하기·비로그인은 로그인하고 참여하기)·참여 중(오늘 했어요, 한 번 눌러 바로 인증)·오늘 인증 완료(다시 누를 수 없음, 메모·사진 덧붙이기)·예정(미리 참여, 인증은 시작일부터)·달성·종료 미달성·그만둠(종료 전이면 다시 참여하기)·종료된 챌린지. 큰 숫자 "3 / 8회"와 막대(100%에서 멈추고 `progressbar`로 값이 읽힘). 내 인증 기록(날짜·"N회차"·메모·사진)은 진행 중이고 참여 중일 때만 수정·삭제. 그만두기·삭제는 확인을 거침. 관리자(`canDelete`)에게 삭제 |
+| `/challenges/new` | 관리자 등록(CH-1). 로그인 필요, 관리자(M-1 `role` ADMIN)가 아니면 권한 안내. 입력 오류와 서버의 `errors` 필드 오류는 필드 옆에 표시. 등록한 뒤 상세로 이동 |
+| 홈 | 로그인했고 스위치가 켜졌을 때 "진행 중인 내 챌린지" 카드: 내 챌린지 중 진행 중·참여 중·삭제되지 않은 것 최대 2개, 달성도, 오늘 인증 전이면 "인증하러 가기". 없거나 읽기에 실패하면 아무것도 그리지 않음 |
+
+- "N회차"는 저장 값이 아니라 화면이 날짜 오름차순으로 세어 붙입니다(중간 인증을 지우면 번호가 당겨집니다).
+- 이미지: 올리기 전에 형식(대표 이미지 JPEG·PNG·WebP, 인증 사진 JPEG·PNG)과 크기(20,000,000바이트)를 화면에서 먼저 안내합니다. 인증 사진 주소는 Bearer 토큰이 있어야 읽히므로 인증된 요청으로 받아 blob 주소로 보여 주고 화면을 떠나면 해제합니다.
+- 오류 안내: 계약의 코드(ALREADY_CHECKED_IN·CHALLENGE_ENDED·CHALLENGE_NOT_ONGOING·CHALLENGE_NOT_FOUND·CHALLENGE_NOT_JOINED·CHECKIN_NOT_FOUND·INVALID_IMAGE·IMAGE_TOO_LARGE·IMAGE_STORAGE_UNAVAILABLE·AUTH_FORBIDDEN·429·503)마다 한국어 안내가 있고(`src/features/challenges/challengeContract.js`의 `describeChallengeError`), 409·404 뒤에는 화면 상태를 서버 값으로 다시 맞춥니다. 401은 기존 세션 처리에 맡깁니다.
+- 코드: `src/features/challenges/`(계약·화면 규칙·API·소스), `src/components/challenges/`, `src/views/challenges/`, `src/styles/challenge.css`, mock은 `src/mocks/challenge/`.
+- 개발 mock: `VITE_USE_MOCK=true`와 `VITE_CHALLENGE=true`로 개발 서버를 켜면 CH-1~CH-11과 인증 사진 읽기를 mock이 흉내 냅니다(예정·진행 중·종료, 참여 전·참여 중·달성·미달성·그만둠·삭제됨 시드, 날짜는 오늘 기준). 일반 회원은 `mock-farmer@example.test`, 관리자는 `mock-admin@example.test`(비밀번호는 `mock-server/authMock.js`). `/dev/mock-states`의 "챌린지 mock 상태"에서 계약의 오류를 다음 요청에 걸 수 있습니다. 실제 BE와 R2 저장소는 연결해 확인하지 않았습니다.
 
 ## AI 농사 도우미 (SCRUM-109)
 

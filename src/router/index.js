@@ -104,13 +104,26 @@ const routes = [
         },
       ]
     : []),
-  // SCRUM-113: 챌린지. VITE_CHALLENGE=true일 때만 등록한다: 꺼져 있으면 "페이지를 찾을 수 없음"이다. 지금은 준비 중 안내뿐이다.
+  // SCRUM-113·114: 챌린지(목록·상세·등록). VITE_CHALLENGE=true일 때만 등록한다: 꺼져 있으면 모두 "페이지를 찾을 수 없음"이다.
+  // 등록(/challenges/new)은 관리자 전용이다: 로그인이 필요하고(가드), 관리자가 아니면 화면이 권한 안내만 보인다. 고정 경로가 :challengeId보다 먼저다.
   ...(env.challenge
     ? [
         {
           path: '/challenges',
           name: 'challenges',
           component: () => import('@/views/challenges/ChallengesView.vue'),
+          meta: { title: '챌린지', group: 'B' },
+        },
+        {
+          path: '/challenges/new',
+          name: 'challenge-new',
+          component: () => import('@/views/challenges/ChallengeFormView.vue'),
+          meta: { title: '챌린지 등록', group: 'B', requiresAuth: true },
+        },
+        {
+          path: '/challenges/:challengeId([1-9]\\d{0,14})',
+          name: 'challenge-detail',
+          component: () => import('@/views/challenges/ChallengeDetailView.vue'),
           meta: { title: '챌린지', group: 'B' },
         },
       ]
