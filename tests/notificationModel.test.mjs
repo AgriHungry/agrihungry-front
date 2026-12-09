@@ -5,7 +5,6 @@ import { isApiError } from '../src/api/ApiError.js'
 import {
   LINK_MESSAGES,
   badgeText,
-  bellLabel,
   formatNotificationTime,
   normalizeNotification,
   normalizeNotificationPage,
@@ -141,9 +140,6 @@ describe('표시', () => {
     assert.equal(badgeText(0), null)
     assert.equal(badgeText(7), '7')
     assert.equal(badgeText(100), '99+')
-    assert.equal(bellLabel(0), '알림')
-    assert.equal(bellLabel(3), '알림, 읽지 않은 알림 3개')
-    assert.equal(bellLabel(150), '알림, 읽지 않은 알림 99개 이상')
   })
   it('시각은 KST로 표시', () => {
     assert.match(formatNotificationTime('2026-11-20T06:01:00Z'), /11월 20일.*15:01/)

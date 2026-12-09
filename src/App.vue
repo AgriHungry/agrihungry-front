@@ -1,13 +1,16 @@
 <script setup>
 /* global __AGRIHUNGRY_DEV_SERVER__ */
-import { computed, defineAsyncComponent, nextTick, ref } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onMounted, ref } from 'vue'
 import { RouterLink, RouterView, START_LOCATION, useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import LoadingState from '@/components/common/LoadingState.vue'
 import SessionNotice from '@/components/common/SessionNotice.vue'
 import { guardWaiting } from '@/router/guardStatus'
 import { hasPendingResult, hasUnsavedInput } from '@/router/unsavedInput'
-import NotificationBell from '@/components/notifications/NotificationBell.vue'
+import AccountMenu from '@/components/account/AccountMenu.vue'
+import { watchHeaderProfile } from '@/features/account/headerProfile'
+import { mainNavItems } from '@/features/account/mainNav'
+import { useUserStore } from '@/stores/user'
 import { BOARD_PATH, BOARD_SEARCH_HASH } from '@/features/posts/boardSearch'
 import { env } from '@/config/env'
 
@@ -21,16 +24,10 @@ const announcement = ref('')
 
 const auth = useAuthStore()
 
-// 주요 메뉴 5개(홈·가격·게시판·프로필·알림)는 시안 v2와 같은 이름·순서다. 알림은 NotificationBell이 마지막에 그린다.
+// 주요 메뉴: 홈·가격·게시판·프로필, 챌린지 스위치(VITE_CHALLENGE)가 켜지면 다섯 번째에 챌린지 (SCRUM-113). 알림은 주요 메뉴가 아니라 헤더 프로필 메뉴에 있다.
 // 같은 <nav> 하나를 CSS로 767px 이하에서는 화면 아래 고정 탭, 768px 이상에서는 상단 메뉴로 보인다(컴포넌트를 두 번 그리지 않는다).
-// 로그인 상태면 상단 오른쪽에 로그인·회원가입 대신 로그아웃을 보여준다.
-const baseNavItems = [
-  { to: '/', label: '홈', home: true, icon: 'M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 22V12h6v10' },
-  { to: '/prices', label: '가격', icon: 'M3 3v18h18M19 9l-5 5-4-4-3 3' },
-  { to: '/board', label: '게시판', icon: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z' },
-  // 다른 회원의 프로필(/members/…)도 프로필 메뉴에 속한다(시안 D1~D6이 한 메뉴).
-  { to: '/profile', label: '프로필', also: ['/members'], icon: 'M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z' },
-]
+// 로그인 상태면 상단 오른쪽에 로그인·회원가입 대신 프로필 버튼(내 프로필·알림·로그아웃 메뉴)을 보여준다.
+const navItems = mainNavItems(env.challenge)
 const guestNavItems = [
   { to: '/login', label: '로그인' },
   { to: '/signup', label: '회원가입' },
@@ -46,6 +43,9 @@ function navCurrent(item) {
   if (item.home) return null
   return [item.to, ...(item.also ?? [])].some((base) => path.startsWith(`${base}/`)) ? 'true' : null
 }
+// 프로필 버튼의 이미지를 위해 로그인되면 M-1을 한 번 읽는다(사용자 저장소가 중복 요청을 막는다). 서버 렌더링에서는 부르지 않는다.
+const user = useUserStore()
+onMounted(() => watchHeaderProfile(auth, user))
 const guestItems = computed(() => (auth.status === 'authenticated' ? [] : guestNavItems))
 
 // "글 검색"은 새 검색 기능이 아니라 게시판의 검색어 입력으로 가는 링크다 (SCRUM-98). 이미 게시판 목록이면 지금 필터를 유지한다.
@@ -55,7 +55,7 @@ const searchTo = computed(() => ({
   hash: BOARD_SEARCH_HASH,
 }))
 
-// 로그아웃 성공 시 버튼이 사라지므로 포커스를 본문으로 옮긴다 (안내는 SessionNotice가 알린다).
+// 로그아웃 성공 시 프로필 버튼이 사라지므로 포커스를 본문으로 옮긴다 (안내는 SessionNotice가 알린다).
 // 로그인이 필요한 화면에서는 가드가 로그인 화면으로 옮기고, 아래 afterEach가 포커스와 이동 안내를 맡는다(여기서는 옮기지 않는다).
 // 작성 중인 입력·결과 처리 중이라 가드가 옮기지 않는 경우는 그 화면에 머무르므로 여기서 포커스를 옮긴다.
 async function onLogout() {
@@ -90,7 +90,7 @@ router.afterEach(async (to, from, failure) => {
         <RouterLink to="/" class="brand"><span class="brand-mark" aria-hidden="true"></span><span class="brand-text"><span class="brand-name">agrimate</span> <span class="brand-sub">들녘</span></span></RouterLink>
         <nav class="main-nav" aria-label="주요 메뉴">
           <ul class="nav-list">
-            <li v-for="item in baseNavItems" :key="item.to">
+            <li v-for="item in navItems" :key="item.to">
               <RouterLink v-slot="{ href, navigate }" :to="item.to" custom>
                 <a :href="href" class="nav-link tab-link" :class="{ 'is-active': navCurrent(item) }" :aria-current="navCurrent(item) ?? undefined" @click="navigate">
                   <svg class="nav-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">
@@ -100,8 +100,6 @@ router.afterEach(async (to, from, failure) => {
                 </a>
               </RouterLink>
             </li>
-            <!-- 알림: 종 아이콘 + 미읽음 수 (SCRUM-50 / E1). 화면에 하나만 둔다. -->
-            <li><NotificationBell /></li>
           </ul>
         </nav>
         <!-- RouterLink의 기본 aria-current가 붙지 않게 custom으로 그린다(현재 위치 표시는 주요 메뉴 한 곳). -->
@@ -121,11 +119,8 @@ router.afterEach(async (to, from, failure) => {
                 {{ item.label }}
               </RouterLink>
             </li>
-            <li v-if="auth.status === 'authenticated'">
-              <button type="button" class="nav-link nav-button header-logout" :disabled="auth.busy === 'logging-out'" @click="onLogout">
-                {{ auth.busy === 'logging-out' ? '로그아웃 중…' : '로그아웃' }}
-              </button>
-            </li>
+            <!-- 프로필 버튼 + 펼침 메뉴(내 프로필·알림·로그아웃). 화면에 하나만 둔다. -->
+            <li v-if="auth.status === 'authenticated'"><AccountMenu @logout="onLogout" /></li>
           </ul>
         </nav>
       </div>

@@ -59,8 +59,8 @@ describe('화면은 세션을 저장소로 본다', () => {
       assert.match(read(file), /useUserStore\(\)/, file)
     }
   })
-  it('알림 화면·종 아이콘은 알림 저장소를 쓰고, 알림 팩토리를 모듈 수준에서 만드는 곳이 없다', () => {
-    assert.match(read('src/components/notifications/NotificationBell.vue'), /useNotificationStore\(\)/)
+  it('알림 화면·프로필 메뉴(알림 배지)는 알림 저장소를 쓰고, 알림 팩토리를 모듈 수준에서 만드는 곳이 없다', () => {
+    assert.match(read('src/components/account/AccountMenu.vue'), /useNotificationStore\(\)/)
     assert.match(read('src/views/notifications/NotificationsView.vue'), /useNotificationStore\(\)/)
     const creators = walk('src').filter((f) => /createNotificationStore\(/.test(read(f)))
     assert.deepEqual(creators.sort(), ['src/features/notifications/notificationStore.js', 'src/stores/notification.js'])

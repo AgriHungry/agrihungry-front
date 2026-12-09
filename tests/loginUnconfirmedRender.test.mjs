@@ -137,7 +137,7 @@ function assertUnconfirmedScreen(html, { title }) {
   assert.ok(!html.includes(HELD_NOTICE))
   const nav = header(html)
   assert.ok(nav.includes('>로그인<') && nav.includes('>회원가입<'), '머리글은 비로그인 표시')
-  assert.ok(!nav.includes('로그아웃'), '인증된 것처럼 표시하지 않는다')
+  assert.ok(!nav.includes('data-testid="account-menu-button"'), '인증된 것처럼(프로필 버튼) 표시하지 않는다')
 }
 
 describe('첫 로딩 503: 화면은 로그인 확인 실패와 다시 시도를 보이고 로그인 필요라고 단정하지 않는다', () => {
@@ -160,7 +160,7 @@ describe('첫 로딩 503: 화면은 로그인 확인 실패와 다시 시도를 
     assert.ok(!html.includes(UNCONFIRMED_NOTICE))
     assert.ok(!html.includes('data-state="login-unconfirmed"'))
     assert.ok(html.includes('현재 비밀번호'), '복원 뒤 변경 양식')
-    assert.ok(header(html).includes('로그아웃'))
+    assert.ok(header(html).includes('data-testid="account-menu-button"'), '머리글 프로필 버튼(로그인 표시)')
   })
 
   it('다른 탭이 로그아웃하면 종료 안내와 로그인 필요로 바뀐다', async () => {
@@ -205,6 +205,6 @@ describe('토큰을 가진 탭의 503(기존 인증 탭): 로그인을 그대로
     assert.ok(!html.includes('data-state="login-unconfirmed"'))
     assert.ok(!html.includes('로그인이 필요합니다'))
     assert.ok(html.includes('현재 비밀번호'), '인증된 화면을 유지한다')
-    assert.ok(header(html).includes('로그아웃'))
+    assert.ok(header(html).includes('data-testid="account-menu-button"'), '머리글 프로필 버튼(로그인 표시)')
   })
 })
