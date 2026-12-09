@@ -7,6 +7,7 @@ import { env } from '@/config/env'
 import { MOCK_MARKER, MOCK_SCENARIOS, createMockPriceLoader } from '@/mocks/priceMock'
 import { PRICE_MOCK_SCENARIOS } from '@/mocks/price/priceMockServer'
 import AiMockControls from './AiMockControls.vue'
+import ChallengeMockControls from './ChallengeMockControls.vue'
 import DevNav from './DevNav.vue'
 
 const route = useRoute()
@@ -113,5 +114,6 @@ const formatPrice = (value) => `${value.toLocaleString('ko-KR')}원`
     </nav>
 
     <AiMockControls />
+    <ChallengeMockControls />
   </section>
 </template>
