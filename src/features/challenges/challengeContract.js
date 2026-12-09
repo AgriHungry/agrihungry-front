@@ -178,8 +178,8 @@ export const canCheckIn = (challenge) =>
   challenge.my !== null && challenge.my.status !== 'QUIT' && challenge.status === 'ONGOING' && !challenge.deleted
 /** 인증 기록 수정·삭제는 진행 중이고 참여 중일 때만 (CH-10·CH-11). */
 export const canEditCheckins = canCheckIn
-/** 인증 기록을 읽을 수 있는 때: 참여한 적 있고 그만두지 않음 (CH-8은 그만둔 회원에게 404). */
-export const canReadCheckins = (challenge) => challenge.my !== null && challenge.my.status !== 'QUIT'
+/** 인증 기록을 읽을 수 있는 때: 참여한 적 있음. 그만둔 회원도 읽는다(CH-8·사진은 참여한 적이 없을 때만 404). 수정·삭제·인증은 canCheckIn이 따로 막는다. */
+export const canReadCheckins = (challenge) => challenge.my !== null
 /** 참여하기·다시 참여하기는 종료 전까지 (CH-5). */
 export const canJoin = (challenge) => challenge.status !== 'ENDED' && !challenge.deleted && (challenge.my === null || challenge.my.status === 'QUIT')
 /** 그만두기는 참여 중이고 종료 전 (CH-6). */

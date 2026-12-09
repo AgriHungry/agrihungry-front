@@ -443,6 +443,9 @@
   color: var(--color-primary);
   font-weight: 800;
 }
+.ch-record__round {
+  white-space: nowrap;
+}
 .ch-record__memo {
   margin: 0;
   overflow-wrap: anywhere;
@@ -491,9 +494,6 @@
 }
 .ch-quit .button {
   min-height: 48px;
-}
-.ch-quit-note {
-  text-align: center;
 }
 .ch-admin {
   border-color: var(--color-cream-border);
@@ -608,7 +608,7 @@
 .ch-home {
   display: grid;
   gap: 10px;
-  margin: 0 0 16px;
+  margin: 16px 0; /* 홈의 다른 영역 사이(.price-main gap 16px)와 같게 위쪽 카드와 띄운다 */
   padding: 14px 16px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
