@@ -44,6 +44,7 @@ npm run dev                # http://localhost:5173
 | `VITE_OAUTH_PROVIDERS` | 비어 있음(버튼 없음) | 로그인 화면의 소셜 로그인 버튼 (SCRUM-28). `google`, `naver`를 쉼표로. [소셜 로그인과 콜백](docs/scrum28-oauth-callback.md) |
 | `VITE_SOCIAL_WITHDRAWAL` | 비어 있음(꺼짐) | 비밀번호 없는 소셜 계정(google·naver)의 탈퇴 (SCRUM-28, M-15~M-18 → M-6). `true`일 때만 켜지고 복귀 경로 `/auth/oauth/reauth`가 등록됨. **운영에서 켜려면 BE 조건이 먼저**입니다: BE는 `prod` 프로필에서 이 기능을 켜면 기동을 거부합니다(BE `docs/deployment/SCRUM-27-social-withdrawal.md` §6). 아래 "회원 탈퇴" |
 | `VITE_PASSWORD_RESET` | 비어 있음(켜짐) | 비밀번호 찾기·재설정 화면(`/password-reset`, A-10~A-12)과 로그인 화면의 링크 (SCRUM-28). **기본 켜짐**이고 `false`일 때만 꺼짐(대소문자·앞뒤 공백은 무시, `true`·`1`·`yes`·오타 등 그 밖의 값은 모두 켜짐). 운영 BE의 메일 발송은 켜져 있습니다(2026-12-04부터). 가입 문서 v1의 "재설정 기능은 현재 제공하지 않습니다" 문장은 다음 문서 개정(v2) 때 고칩니다. 아래 "비밀번호 찾기·재설정" |
+| `VITE_AI_CHAT` | 비어 있음(꺼짐) | AI 농사 도우미 화면 (SCRUM-109, AI-1~AI-3). 값이 `true`인 경우에만 켜짐. 꺼져 있으면 진입 버튼이 없고 `/ai`는 404 화면. 아래 "AI 농사 도우미" |
 | `VITE_SIGNUP_EFFECTIVE_DATE` | 비어 있음(시행 전) | 가입 문서 v1을 공개 배포한 KST 날짜 (SCRUM-21). 잘못된 값·원문 작성일 이전은 빌드 실패 |
 | `VITE_SIGNUP_DOCUMENT_VERSION`, `VITE_SIGNUP_TERMS_URL`, `VITE_SIGNUP_PRIVACY_URL` | 비어 있음(꺼짐) | 가입 문서 버전 기록 연결 (SCRUM-21). 셋 다 설정해야 켜지고 일부·위험한 URL, 시행일이 없거나 시행일 전인 저장소 문서는 빌드 실패. BE 확인·설정 뒤에만 설정. [가입 문서 동의 연결](docs/signup-document-consent.md) |
 | `AGRIHUNGRY_DEV_API_PROXY_TARGET` | 비어 있음(꺼짐) | 개발 서버 전용 `/api` 프록시 대상 로컬 BE origin. `VITE_` 값이 아니라 번들에 들어가지 않음 (아래 "로컬 BE 연결") |
@@ -159,6 +160,7 @@ Vercel CLI 변환 라이브러리 `@vercel/routing-utils` 6.6.1이 이 `source`�
 | A 가입/로그인 | `/auth/oauth/signup` | 소셜 최초 가입 (A-9, 이메일 확인 A-13·A-14, [소셜 가입](docs/scrum28-social-signup.md)) |
 | D 프로필 | `/auth/oauth/reauth` | 소셜 탈퇴 본인 확인의 복귀 (M-16 → FE). `VITE_SOCIAL_WITHDRAWAL=true`일 때만 등록, 꺼져 있으면 404 화면 (아래 "회원 탈퇴") |
 | B 홈/가격 | `/`, `/prices` | B1 홈·B2 가격 (아래 "홈·가격 화면" 참고) |
+| B 홈/가격 | `/ai` | AI 농사 도우미. `VITE_AI_CHAT=true`일 때만 등록, 꺼져 있으면 404 화면 (아래 "AI 농사 도우미") |
 | C 게시판 | `/board`, `/board/posts/:postId`, `/board/new`, `/board/posts/:postId/edit` | 목록(P-1)·상세(P-2)·작성(P-4)·수정(P-5)·삭제(P-6). mock on이면 개발 mock, 그 외 실제 BE (아래 "게시판 화면" 참고) |
 | D 프로필 | `/profile`, `/members/:memberId` | 내 프로필·공개 프로필·팔로우 (아래 "프로필·팔로우 화면" 참고) |
 | E 알림 | `/notifications` | 알림 목록(N-1~N-4) (아래 "알림·공통 상태 화면" 참고) |
@@ -295,6 +297,38 @@ BE에 해당 경로가 없으면 각 영역에 404 오류 화면이 나옵니다
 
 BE의 일회용 합성 가격 서버(`source=SYNTHETIC`)는 위 live 모드에서 거부됩니다. 로컬 개발 서버에서 합성 표시와 함께 보려면
 [합성 가격의 로컬 시연](docs/synthetic-price-local-demo.md)(SCRUM-77)을 따릅니다.
+
+## AI 농사 도우미 (SCRUM-109)
+
+시안 `v2_ai_chat_mobile`(AI-M1~M8)·`v2_ai_chat_pc`, 계약은 BE `docs/ai/chat-api.md`·`crop-coaching-api.md`. 음성 질문(M9)은 없습니다.
+`VITE_AI_CHAT=true`일 때만 켜집니다(기본 꺼짐. 운영 반영은 꺼진 상태로).
+
+| 항목 | 동작 |
+| --- | --- |
+| 진입 | 홈·가격 화면의 떠 있는 "AI 도우미" 버튼, 가격 화면의 "이 시세 물어보기"(보고 있는 지역·품목의 예시 질문). 1200px 이상은 오른쪽 패널, 그보다 좁으면 `/ai` 화면 |
+| 회원 전용 | 비회원은 화면에서 로그인 안내 → `/login?redirect=…`로 돌아옴 |
+| 대화 | 탭 메모리에만 둠(새로고침하면 사라지고 브라우저 저장소를 쓰지 않음). 로그인이 끝나면 버림. AI-1에는 답을 받은 대화만, 계약의 개수·길이에 맞게 오래된 것부터 빼고 보냄. 사진 코칭은 넣지 않음 |
+| 요청 | 한 번에 하나. FE 제한 60초(서버 45초). 남은 횟수(AI-3)는 화면 진입과 각 요청 뒤 다시 읽음 |
+| 사진 | JPEG·PNG, 10,000,000바이트 이하를 보내기 전에 검사. 저장하지 않고 미리보기 object URL은 가장 최근 사진 하나만 두며 새 사진·로그인 종료 때 해제 |
+| 근거 | 큰 숫자는 `evidence` 값만. `source`가 `KAMIS`가 아니면(`SYNTHETIC` 포함) "시험용 자료" 표시. 링크는 `/prices?…` 주소만 |
+| 횟수 안내 | 오류가 났을 때 횟수가 돌아왔는지는 응답으로 알 수 없어 화면이 단정하지 않음 |
+
+코드: `src/features/ai/`(계약·API·대화 상태), `src/components/ai/`, `src/views/ai/`, `src/styles/ai.css`.
+
+### 개발 mock
+
+`VITE_USE_MOCK=true`와 `VITE_AI_CHAT=true`로 개발 서버를 켜면 `mock-server/aiMock.js`가 `/api/v1/ai/*`에 답합니다(실제 BE·GMS를 부르지 않고 사진 내용을 읽지 않음).
+`mock-farmer@example.test` / `mock-pass-1234`로 로그인한 뒤 `/dev/mock-states`의 "AI 도우미 mock 상태"에서 고릅니다(고른 상태는 바꿀 때까지 유지).
+
+| 상태 | 확인하는 화면 |
+| --- | --- |
+| 정상 | 시세 답(M3), 사진은 후보 고르기(M5) → 고르면 코칭 |
+| 지원 품목 코칭 / 미지원 작물 / 작물 아님 | M6 / M7 / 다시 올리기 |
+| 시험용 자료 근거 / 지역 비교 근거 | `SYNTHETIC` 표시 / 지역별 목록 |
+| 느린 응답 | M4(20초, 12초 뒤 안내 문구 변경)와 취소 |
+| 429 / 503 / 504 | M8 한도 / 잠시 쓸 수 없음 / 답이 늦어짐 |
+| 확인 토큰 무효 | 후보를 누르면 "사진을 다시 올려 주세요" |
+| 기능 꺼짐 | AI-3 `available:false` → 입력 막힘 |
 
 ## 게시판 화면 (SCRUM-31)
 

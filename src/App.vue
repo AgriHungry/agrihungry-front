@@ -9,8 +9,11 @@ import { guardWaiting } from '@/router/guardStatus'
 import { hasPendingResult, hasUnsavedInput } from '@/router/unsavedInput'
 import NotificationBell from '@/components/notifications/NotificationBell.vue'
 import { BOARD_PATH, BOARD_SEARCH_HASH } from '@/features/posts/boardSearch'
+import { env } from '@/config/env'
 
 const DevFooter = __AGRIHUNGRY_DEV_SERVER__ ? defineAsyncComponent(() => import('@/components/dev/DevFooter.vue')) : null
+// SCRUM-109: AI 도우미 진입 버튼·PC 패널. 스위치가 꺼져 있으면 그리지 않는다.
+const AiEntry = env.aiChat ? defineAsyncComponent(() => import('@/components/ai/AiEntry.vue')) : null
 const router = useRouter()
 const route = useRoute()
 const mainRef = ref(null)
@@ -136,6 +139,8 @@ router.afterEach(async (to, from, failure) => {
     <LoadingState v-if="guardWaiting" message="로그인 상태를 확인하는 중입니다…" />
     <RouterView />
   </main>
+
+  <component :is="AiEntry" v-if="AiEntry" />
 
   <!-- 개발 진단 푸터와 개발용 상태 확인 링크는 개발 서버에서만 보인다. 빌드에서는 __AGRIHUNGRY_DEV_SERVER__가 false로 치환돼 이 컴포넌트 코드가 번들에서 빠진다. -->
   <DevFooter v-if="DevFooter" />

@@ -64,6 +64,11 @@ export const env = Object.freeze({
    * 운영에서 켜려면 BE 조건이 먼저다: BE는 prod 프로필에서 이 기능을 켜면 기동을 거부한다(BE docs/deployment/SCRUM-27-social-withdrawal.md §6).
    */
   socialWithdrawal: parseBoolean(import.meta.env.VITE_SOCIAL_WITHDRAWAL),
+  /**
+   * AI 농사 도우미 화면 (SCRUM-109, AI-1~AI-3). VITE_AI_CHAT의 값이 true인 경우에만 켜진다. 기본 꺼짐.
+   * 꺼져 있으면 진입 버튼이 없고 /ai는 라우터에 등록되지 않아 "페이지를 찾을 수 없음"이다.
+   */
+  aiChat: parseBoolean(import.meta.env.VITE_AI_CHAT),
   /** 개발 서버 여부. 빌드 결과물에서는 항상 false */
   isDevServer: IS_DEV_SERVER,
   mode: import.meta.env.MODE,
