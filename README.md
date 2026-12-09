@@ -45,6 +45,7 @@ npm run dev                # http://localhost:5173
 | `VITE_SOCIAL_WITHDRAWAL` | 비어 있음(꺼짐) | 비밀번호 없는 소셜 계정(google·naver)의 탈퇴 (SCRUM-28, M-15~M-18 → M-6). `true`일 때만 켜지고 복귀 경로 `/auth/oauth/reauth`가 등록됨. **운영에서 켜려면 BE 조건이 먼저**입니다: BE는 `prod` 프로필에서 이 기능을 켜면 기동을 거부합니다(BE `docs/deployment/SCRUM-27-social-withdrawal.md` §6). 아래 "회원 탈퇴" |
 | `VITE_PASSWORD_RESET` | 비어 있음(켜짐) | 비밀번호 찾기·재설정 화면(`/password-reset`, A-10~A-12)과 로그인 화면의 링크 (SCRUM-28). **기본 켜짐**이고 `false`일 때만 꺼짐(대소문자·앞뒤 공백은 무시, `true`·`1`·`yes`·오타 등 그 밖의 값은 모두 켜짐). 운영 BE의 메일 발송은 켜져 있습니다(2026-12-04부터). 가입 문서 v1의 "재설정 기능은 현재 제공하지 않습니다" 문장은 다음 문서 개정(v2) 때 고칩니다. 아래 "비밀번호 찾기·재설정" |
 | `VITE_AI_CHAT` | 비어 있음(꺼짐) | AI 농사 도우미 화면 (SCRUM-109, AI-1~AI-3). 값이 `true`인 경우에만 켜짐. 꺼져 있으면 진입 버튼이 없고 `/ai`는 404 화면. 아래 "AI 농사 도우미" |
+| `VITE_CHALLENGE` | 비어 있음(꺼짐) | 챌린지 메뉴·화면 (SCRUM-113). 값이 `true`인 경우에만 켜짐: 주요 메뉴 다섯 번째에 챌린지가 생기고 `/challenges`(지금은 준비 중 안내)가 등록됨. 꺼져 있으면 주요 메뉴는 4개이고 `/challenges`는 404 화면. 알림은 스위치와 무관하게 헤더 프로필 메뉴에 있음 |
 | `VITE_SIGNUP_EFFECTIVE_DATE` | 비어 있음(시행 전) | 가입 문서 v1을 공개 배포한 KST 날짜 (SCRUM-21). 잘못된 값·원문 작성일 이전은 빌드 실패 |
 | `VITE_SIGNUP_DOCUMENT_VERSION`, `VITE_SIGNUP_TERMS_URL`, `VITE_SIGNUP_PRIVACY_URL` | 비어 있음(꺼짐) | 가입 문서 버전 기록 연결 (SCRUM-21). 셋 다 설정해야 켜지고 일부·위험한 URL, 시행일이 없거나 시행일 전인 저장소 문서는 빌드 실패. BE 확인·설정 뒤에만 설정. [가입 문서 동의 연결](docs/signup-document-consent.md) |
 | `AGRIHUNGRY_DEV_API_PROXY_TARGET` | 비어 있음(꺼짐) | 개발 서버 전용 `/api` 프록시 대상 로컬 BE origin. `VITE_` 값이 아니라 번들에 들어가지 않음 (아래 "로컬 BE 연결") |
@@ -154,12 +155,13 @@ Vercel CLI 변환 라이브러리 `@vercel/routing-utils` 6.6.1이 이 `source`�
 
 | 기능군 | 경로 | 화면 |
 | --- | --- | --- |
-| A 가입/로그인 | `/login`, `/signup` | 로그인(A-4)·회원가입(A-1~A-3) 폼. 로그인 상태면 메뉴에 `로그아웃`(A-6) |
+| A 가입/로그인 | `/login`, `/signup` | 로그인(A-4)·회원가입(A-1~A-3) 폼. 로그인 상태면 헤더 오른쪽의 프로필 버튼 메뉴(내 프로필·알림·로그아웃(A-6)) |
 | A 가입/로그인 | `/password-reset` | 비밀번호 찾기·재설정(A-10~A-12). 기본으로 등록되고 `VITE_PASSWORD_RESET=false`이면 등록되지 않아 404 화면 |
 | A 가입/로그인 | `/auth/oauth/callback` | 소셜 로그인 콜백 (A-8 도착, [소셜 로그인과 콜백](docs/scrum28-oauth-callback.md)) |
 | A 가입/로그인 | `/auth/oauth/signup` | 소셜 최초 가입 (A-9, 이메일 확인 A-13·A-14, [소셜 가입](docs/scrum28-social-signup.md)) |
 | D 프로필 | `/auth/oauth/reauth` | 소셜 탈퇴 본인 확인의 복귀 (M-16 → FE). `VITE_SOCIAL_WITHDRAWAL=true`일 때만 등록, 꺼져 있으면 404 화면 (아래 "회원 탈퇴") |
 | B 홈/가격 | `/`, `/prices` | B1 홈·B2 가격 (아래 "홈·가격 화면" 참고) |
+| B 홈/가격 | `/challenges` | 챌린지(준비 중 안내). `VITE_CHALLENGE=true`일 때만 등록, 꺼져 있으면 404 화면 |
 | B 홈/가격 | `/ai` | AI 농사 도우미. `VITE_AI_CHAT=true`일 때만 등록, 꺼져 있으면 404 화면 (아래 "AI 농사 도우미") |
 | C 게시판 | `/board`, `/board/posts/:postId`, `/board/new`, `/board/posts/:postId/edit` | 목록(P-1)·상세(P-2)·작성(P-4)·수정(P-5)·삭제(P-6). mock on이면 개발 mock, 그 외 실제 BE (아래 "게시판 화면" 참고) |
 | D 프로필 | `/profile`, `/members/:memberId` | 내 프로필·공개 프로필·팔로우 (아래 "프로필·팔로우 화면" 참고) |

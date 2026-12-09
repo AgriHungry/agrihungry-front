@@ -8,7 +8,7 @@ import { MOCK_ACCOUNT } from '../mock-server/authMock.js'
 import { createBrowser, createChannelHub, createLockManager, createTab, flushChannelDeliveries, settleAuthHarness, startMockServer } from './helpers/authHarness.mjs'
 
 /**
- * SCRUM-86 2단계: 공통 틀(주요 메뉴 5개·계정 동작·알림 단일 컴포넌트)과 틀 CSS 규칙.
+ * SCRUM-86 2단계·SCRUM-113: 공통 틀(주요 메뉴 4개(챌린지 스위치가 켜지면 5개)·헤더 프로필 메뉴·알림 표시 컴포넌트)과 틀 CSS 규칙.
  * 실제 App.vue를 Vite SSR로 렌더링하고(세션 자리에는 실제 session.js 탭을 꽂는다. loginUnconfirmedRender.test.mjs와 같은 방식),
  * 767px 이하 하단 탭/768px 이상 상단 메뉴 같은 화면 폭 동작은 CSS 규칙 원문을 검사한다. 실제 폭별 측정은 브라우저로 따로 한다(인수 기록).
  */
@@ -100,7 +100,7 @@ async function loggedInSession() {
   stub.useTestSession(tab.session)
 }
 
-const header = (html) => html.slice(html.indexOf('<header'), html.indexOf('</header>'))
+const header = (html) => html.slice(html.indexOf('<header'), html.indexOf('</header>')).replace(/<!--[\s\S]*?-->/g, '')
 const section = (html, label) => {
   const start = html.indexOf(`aria-label="${label}"`)
   return html.slice(start, html.indexOf('</nav>', start))
@@ -108,20 +108,28 @@ const section = (html, label) => {
 const texts = (html) => [...html.matchAll(/>([^<>]+)</g)].map((m) => m[1].trim()).filter(Boolean)
 
 describe('공통 틀: 주요 메뉴와 계정 동작', () => {
-  it('비로그인: 주요 메뉴는 홈·가격·게시판·프로필·알림 순서, 계정에는 로그인·회원가입만 있다', async () => {
+  it('비로그인: 주요 메뉴는 홈·가격·게시판·프로필 4개(챌린지 스위치 꺼짐, 알림 없음), 계정에는 로그인·회원가입만 있다', async () => {
     await guestSession()
     const html = header(await renderPath('/prices'))
-    assert.deepEqual(texts(section(html, '주요 메뉴')), ['홈', '가격', '게시판', '프로필', '알림'])
+    assert.deepEqual(texts(section(html, '주요 메뉴')), ['홈', '가격', '게시판', '프로필'])
     assert.deepEqual(texts(section(html, '계정')), ['로그인', '회원가입'])
-    assert.ok(!html.includes('로그아웃'))
+    assert.ok(!html.includes('로그아웃') && !html.includes('account-menu'))
+    assert.ok(!html.includes('챌린지') && !html.includes('/notifications'))
   })
 
-  it('로그인: 주요 메뉴는 그대로이고 계정에는 로그아웃만 있다', async () => {
+  it('로그인: 주요 메뉴는 그대로이고 계정에는 프로필 버튼만 있다(로그아웃 글자 버튼 없음, 메뉴는 닫힘)', async () => {
     await loggedInSession()
     const html = header(await renderPath('/prices'))
-    assert.deepEqual(texts(section(html, '주요 메뉴')), ['홈', '가격', '게시판', '프로필', '알림'])
-    assert.deepEqual(texts(section(html, '계정')), ['로그아웃'])
+    assert.deepEqual(texts(section(html, '주요 메뉴')), ['홈', '가격', '게시판', '프로필'])
+    const account = section(html, '계정')
+    assert.match(account, /<button[^>]*data-testid="account-menu-button"[^>]*>/)
+    assert.match(account, /aria-label="내 메뉴"/)
+    assert.match(account, /aria-haspopup="menu"/)
+    assert.match(account, /aria-expanded="false"/)
+    assert.equal((account.match(/<button/g) ?? []).length, 1)
+    assert.ok(!account.includes('로그아웃') && !account.includes('role="menu"'))
     assert.ok(!html.includes('>로그인<') && !html.includes('>회원가입<'))
+    assert.ok(!section(html, '주요 메뉴').includes('/notifications'), '주요 메뉴에 알림이 없다')
   })
 
   it('현재 위치는 aria-current로 표시되고 한 곳뿐이다', async () => {
@@ -190,18 +198,22 @@ describe('공통 틀: 주요 메뉴와 계정 동작', () => {
     assert.ok(!section(html, '계정').includes('DEV'))
   })
 
-  it('알림 컴포넌트는 화면에 한 번만 그려지고 주요 메뉴 nav도 하나다 (하단 탭·상단 메뉴가 같은 요소)', async () => {
+  it('프로필 메뉴 컴포넌트는 화면에 한 번만 그려지고 주요 메뉴 nav도 하나다 (하단 탭·상단 메뉴가 같은 요소)', async () => {
     await loggedInSession()
     const html = await renderPath('/')
-    assert.equal((html.match(/data-testid="notification-bell"/g) ?? []).length, 1)
+    assert.equal((html.match(/data-testid="account-menu-button"/g) ?? []).length, 1)
     assert.equal((html.match(/aria-label="주요 메뉴"/g) ?? []).length, 1)
-    assert.equal((read('src/App.vue').match(/<NotificationBell/g) ?? []).length, 1)
+    assert.equal((read('src/App.vue').match(/<AccountMenu/g) ?? []).length, 1)
   })
 
-  it('알림 컴포넌트는 보여 주기만 하고 구독·요청을 만들지 않는다 (구독 수는 앱 전역 store 하나로 변함 없음)', () => {
-    const bell = read('src/components/notifications/NotificationBell.vue')
-    assert.ok(!/\b(fetch|EventSource|onMounted|setInterval|setTimeout|\.start\(|subscribe|openStream)\b/.test(bell.replace(/<template>[\s\S]*<\/template>/, '')))
-    assert.ok(!/\.(start|refresh|connect|subscribe)\(/.test(bell))
+  it('프로필 메뉴 컴포넌트는 보여 주기만 하고 구독·요청을 만들지 않는다 (구독 수는 앱 전역 store 하나로 변함 없음)', () => {
+    const menu = read('src/components/account/AccountMenu.vue')
+    const script = menu.slice(0, menu.indexOf('<template>'))
+    assert.ok(!/\b(fetch|EventSource|onMounted|setInterval|setTimeout|openStream|ensureLoaded|refreshUnread|setUnreadPolling|openList)\b/.test(script))
+    assert.ok(!/\.(start|refresh|load|connect|subscribe)\(/.test(script))
+    assert.ok(!/createNotificationStore|defineStore|authSession|\.getMe\(/.test(script))
+    // 프로필 이미지(M-1) 읽기는 App.vue가 사용자 저장소로 한 번 시작한다.
+    assert.match(read('src/App.vue'), /onMounted\(\(\) => watchHeaderProfile\(auth, user\)\)/)
   })
 })
 
@@ -217,7 +229,7 @@ describe('공통 틀 CSS 규칙', () => {
     const mobile = block(/@media \(max-width: 767px\) \{\n  #app \{[\s\S]*?\n\}\n\n\/\* 768px 이상/)
     assert.match(mobile, /#app \{\s*padding-bottom: calc\(var\(--tabbar-height\) \+ env\(safe-area-inset-bottom/)
     assert.match(mobile, /\.main-nav \{\s*position: fixed;[\s\S]*?bottom: 0;[\s\S]*?env\(safe-area-inset-bottom/)
-    assert.match(mobile, /grid-template-columns: repeat\(5, minmax\(0, 1fr\)\)/)
+    assert.match(mobile, /grid-auto-flow: column;\s*grid-auto-columns: minmax\(0, 1fr\)/, '4개·5개 모두 고르게')
     assert.match(mobile, /\.main-nav \.nav-link \{[\s\S]*?min-height: 56px/)
     assert.match(mobile, /\.main-nav \.nav-link\.is-active \{[\s\S]*?font-weight: 800/)
     assert.match(read('index.html'), /viewport-fit=cover/)

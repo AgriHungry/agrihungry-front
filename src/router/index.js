@@ -104,6 +104,17 @@ const routes = [
         },
       ]
     : []),
+  // SCRUM-113: 챌린지. VITE_CHALLENGE=true일 때만 등록한다: 꺼져 있으면 "페이지를 찾을 수 없음"이다. 지금은 준비 중 안내뿐이다.
+  ...(env.challenge
+    ? [
+        {
+          path: '/challenges',
+          name: 'challenges',
+          component: () => import('@/views/challenges/ChallengesView.vue'),
+          meta: { title: '챌린지', group: 'B' },
+        },
+      ]
+    : []),
   // C. 게시판
   {
     path: '/board',
