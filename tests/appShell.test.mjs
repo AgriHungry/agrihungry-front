@@ -250,10 +250,25 @@ describe('공통 틀 CSS 규칙', () => {
     assert.match(css, /@media \(max-width: 767px\) \{\s*\.price-controls \.field \{\s*flex-basis: 100%;/)
   })
 
-  it('새 애니메이션을 넣지 않고 움직임 줄이기 설정을 유지한다', () => {
+  it('틀의 전환은 고정 헤더 바탕뿐이고 움직임 줄이기 설정에서는 쓰지 않는다', () => {
     assert.match(css, /@media \(prefers-reduced-motion: reduce\)/)
     const shell = css.slice(css.indexOf('/* header / nav'), css.indexOf('/* main / footer */'))
-    assert.ok(!/animation|transition|@keyframes/.test(shell), '틀 규칙에 전환·애니메이션이 없다')
+    assert.ok(!/animation|@keyframes/.test(shell), '틀 규칙에 애니메이션이 없다')
+    const allowed = /@media \(min-width: 768px\) and \(prefers-reduced-motion: no-preference\) \{\s*\.app-header \{\s*transition:[^;]+;\s*\}\s*\}/
+    assert.match(shell, allowed)
+    assert.ok(!shell.replace(allowed, '').includes('transition'))
+  })
+
+  it('768px 이상: 바 없는 고정 헤더, 겹칠 때만 바탕, 앵커·초점이 가리지 않는 여백, 현재 위치는 굵기+밑줄 (SCRUM-120)', () => {
+    const wide = block(/@media \(min-width: 768px\) \{\n  :root \{\n    --header-height[\s\S]*?\n\}\n/)
+    assert.match(wide, /html:has\(\.app-header\) \{\s*scroll-padding-top: var\(--header-height\);/)
+    assert.match(wide, /\n  \.app-header \{\s*position: sticky;\s*top: 0;\s*z-index: 15;/)
+    assert.match(wide, /\.app-header\.is-scrolled \{[^}]*background: var\(--color-header-veil\);/)
+    assert.match(wide, /\.header-inner \{[^}]*border: 0;[^}]*background: none;/)
+    assert.match(wide, /\.main-nav \.nav-link \{[^}]*min-height: 46px;/)
+    assert.match(wide, /\.main-nav \.nav-link\.is-active \{[^}]*font-weight: 800;/)
+    assert.match(wide, /\.main-nav \.nav-link\.is-active::after \{[^}]*height: 3px;/)
+    assert.match(read('src/App.vue'), /'is-scrolled': scrolled/)
   })
 
   it('글꼴: Pretendard를 npm 고정 버전으로 가져오고 font-family 맨 앞에 둔다', () => {

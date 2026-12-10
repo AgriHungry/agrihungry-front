@@ -557,6 +557,12 @@
   min-height: calc(100vh - 56px);
   margin: 0 auto;
 }
+/* 768px 이상은 헤더가 상단에 고정되므로 화면의 위 줄이 그 아래에 붙는다(패널은 자체 스크롤이라 해당 없음). */
+@media (min-width: 768px) {
+  .ai-chat--page .ai-top {
+    top: var(--header-height);
+  }
+}
 @media (max-width: 767px) {
   .ai-chat--page {
     width: auto;
