@@ -186,7 +186,7 @@ describe('홈 히어로', () => {
     disposePinia(pinia)
     assert.equal((html.match(/<h1[\s>]/g) ?? []).length, 1)
     assert.match(html, /<h1 id="page-title"[^>]*>오늘 우리 지역 소매가격을 큰 글씨로 편하게 확인하세요<\/h1>/)
-    assert.match(html, /<svg class="home-hero__art"[^>]*aria-hidden="true"/)
+    assert.match(html, /<div class="home-hero__art" aria-hidden="true">/)
     assert.match(html, /href="\/prices" class="[^"]*home-hero__link--prices/)
     assert.match(html, /href="\/board" class="[^"]*home-hero__link--board/)
     const description = html.match(/<p class="page-description">([^<]*)<\/p>/)[1]
@@ -195,51 +195,43 @@ describe('홈 히어로', () => {
     assert.doesNotMatch(description, /배추|무·|양파|사과|[0-9]/)
   })
 
-  it('일러스트는 시안 v2 PC B1의 580×294 도형·순서·색을 그대로 그리고 윤곽선을 맨 위에 둔다 (SCRUM-102)', () => {
-    const svg = read('src/components/home/HomeHero.vue').match(/<svg class="home-hero__art"[\s\S]*?<\/svg>/)[0]
-    assert.match(svg, /^<svg class="home-hero__art" viewBox="0 0 580 294" aria-hidden="true" focusable="false">/)
-    const shapes = [...svg.matchAll(/<(path|circle|rect) ([^>]*?) \/>/g)].map(([, tag, attrs]) => ({
-      tag,
-      ...Object.fromEntries([...attrs.matchAll(/([\w-]+)="([^"]*)"/g)].map(([, key, value]) => [key, value])),
-    }))
-    const outline = 'M0 294 L0 123 C0 16 130 0 290 0 C450 0 580 16 580 123 L580 294 Z'
-    const placed = (name, at, d, fill) => ({ tag: 'path', class: name, ...(fill && { fill }), transform: `translate(${at})`, d })
-    assert.deepEqual(shapes, [
-      { tag: 'path', class: 'art-sky', fill: '#1f4a37', d: outline },
-      { tag: 'circle', class: 'art-sun', cx: '290', cy: '84', r: '38' },
-      { tag: 'rect', class: 'art-cloud art-cloud--left', x: '75', y: '74', width: '110', height: '8', rx: '4' },
-      { tag: 'rect', class: 'art-cloud art-cloud--right', x: '390', y: '62', width: '120', height: '8', rx: '4' },
-      placed('art-ridge', '2 116', 'M0 176 L103 46 L183 90 L288 0 L393 88 L473 40 L576 176 Z', '#2b5b45'),
-      placed('art-hill', '2 215', 'M0 77.04 C108 -14.95 208 -12.95 288 23.04 C368 -12.95 468 -14.95 576 77.04 Z'),
-      placed('art-soil', '35 243.15', 'M0 48.85 C100 -11.14 185 -9.14 255 18.85 C325 -9.14 410 -11.14 510 48.85 Z', '#c67c4e'),
-      placed('art-page', '10 262.5', 'M0 31.5 C140 -10.5 420 -10.5 560 31.5 Z'),
-      { tag: 'path', class: 'art-frame', d: outline },
-    ])
-
-    const css = read('src/styles/base.css')
-    // 색 변수는 시안 값과 같은 것만 쓴다. 속성으로 둔 색은 CSS fill이 덮지 않아야 한다
-    assert.doesNotMatch(css, /\.art-(sky|ridge|soil)\b/)
-    assert.match(css, /--color-bg: #f7f5ef;/)
-    assert.match(css, /--color-butter: #f6e7b8;/)
-    assert.match(css, /--color-primary-dark: #18392b;/)
-    const rule = (selector) => css.match(new RegExp(`\\n\\${selector} \\{([^}]*)\\}`))[1].trim().replace(/\s*\n\s*/g, ' ')
-    assert.equal(rule('.art-frame'), 'fill: none; stroke: var(--color-bg); stroke-width: 2.2;')
-    assert.equal(rule('.art-sun'), 'fill: var(--color-butter);')
-    assert.equal(rule('.art-cloud'), 'fill: var(--color-bg);')
-    assert.equal(rule('.art-cloud--left'), 'opacity: 0.3;')
-    assert.equal(rule('.art-cloud--right'), 'opacity: 0.28;')
-    assert.equal(rule('.art-hill'), 'fill: var(--color-primary-dark);')
-    assert.equal(rule('.art-page'), 'fill: var(--color-bg);')
-    assert.match(css, /@media \(min-width: 1200px\) \{[^@]*\.home-hero__stage \{\s*grid-template-columns: 132px 580px 132px;/)
+  it('바로가기 2개의 접근 가능한 이름과 순서를 유지한다', async () => {
+    const template = read('src/components/home/HomeHero.vue').split('<template>')[1]
+    const links = [...template.matchAll(/<RouterLink to="([^"]+)"[^>]*>([\s\S]*?)<\/RouterLink>/g)]
+    assert.deepEqual(
+      links.map(([, to, body]) => [to, body.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()]),
+      [['/prices', '소매가격 보러가기 →'], ['/board', '이웃 게시판 보러가기 →']],
+    )
   })
 
-  it('767px 이하에서는 일러스트를 숨기고 바로가기 2개를 나란히 둔다', () => {
+  it('풍경은 해·구름(비율 유지)과 땅(폭에 맞춰 늘림)의 두 장이고 책 모양 테두리가 없다 (SCRUM-120)', () => {
+    const vue = read('src/components/home/HomeHero.vue')
+    assert.match(vue, /<svg class="home-hero__sky" viewBox="660 72 675 312" focusable="false">/)
+    assert.match(vue, /<svg class="home-hero__land" viewBox="0 225 1440 295" preserveAspectRatio="none" focusable="false">/)
+    const sky = vue.match(/<svg class="home-hero__sky"[\s\S]*?<\/svg>/)[0]
+    const land = vue.match(/<svg class="home-hero__land"[\s\S]*?<\/svg>/)[0]
+    assert.equal((sky.match(/<circle /g) ?? []).length, 2, '해와 후광은 늘리지 않는 쪽에 있다')
+    assert.equal((sky.match(/<rect class="art-cloud /g) ?? []).length, 3)
+    assert.doesNotMatch(land, /<circle/)
+    assert.deepEqual(
+      [...land.matchAll(/<path class="([\w-]+)"/g)].map((m) => m[1]),
+      ['art-ridge-far', 'art-ridge', 'art-hill', 'art-soil', 'art-ground'],
+    )
+    const css = read('src/styles/base.css')
+    assert.doesNotMatch(vue + css, /art-frame|art-page/)
+    assert.doesNotMatch(vue, /fill="/, '색은 CSS 변수로 둔다')
+  })
+
+  it('그림은 768px 이상에서만 보이고, 767px 이하는 바로가기 2개를 나란히 둔다', () => {
+    const css = read('src/styles/base.css')
+    assert.match(css, /\n\.home-hero__art \{\s*display: none;/)
+    assert.match(css, /\n\.home-hero__stage \{[^}]*grid-template-areas: 'prices board';/)
+    assert.match(css, /@media \(min-width: 768px\) \{\s*\.home-hero \{[\s\S]*?\.home-hero__art \{[^}]*display: block;/)
     const mobile = mobileRules()
-    assert.match(mobile, /\.home-hero__art \{\s*display: none;/)
-    assert.match(mobile, /\.home-hero__stage \{\s*grid-template-areas: 'prices board';/)
+    assert.doesNotMatch(mobile, /\.home-hero__art \{[^}]*display: (?!none)/)
     assert.match(mobile, /\.price-explorer--home > \.notice--live \{\s*order: 1;/)
     // SCRUM-99: 홈에는 품목 상자가 아예 없다(마크업 확인은 mobilePriceHome.test.mjs). 숨기던 규칙도 남기지 않는다.
-    assert.doesNotMatch(read('src/styles/base.css'), /\.price-explorer--home[^{]*\.field--item/)
+    assert.doesNotMatch(css, /\.price-explorer--home[^{]*\.field--item/)
   })
 
   it('움직임은 움직임 줄이기 설정이 없을 때만 넣고 반복하지 않는다', () => {

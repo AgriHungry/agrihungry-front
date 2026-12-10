@@ -32,6 +32,18 @@
   --color-down-text: #1b4f82;
   --color-focus: #1a5fd0;
   --color-scrim: rgba(26, 33, 30, 0.55); /* 시트 뒤 어두운 바탕 */
+  /* 768px 이상의 헤더·홈 풍경 (SCRUM-120 시안 HH-B·HH-E) */
+  --color-primary-strong: #1d4734; /* 옅은 바탕 위의 초록 글자 */
+  --color-primary-border: #b9d4c5;
+  --color-surface-veil: rgba(255, 255, 255, 0.72); /* 하늘 위에 놓이는 버튼 바탕 */
+  --color-header-veil: rgba(247, 245, 239, 0.94); /* 본문과 겹친 헤더 바탕 */
+  --hero-sky-top: #f2efe4;
+  --hero-sky-mid: #e3efe7;
+  --hero-sky-bottom: #d4e6da;
+  --hero-sun: #e9c772;
+  --hero-ridge-far: #79a48c;
+  --hero-ridge: #2b5b45;
+  --hero-soil: #c67c4e;
   /* 차트: 실측=진한 초록 실선, 예측=파랑 점선·빈 원, 결측=회색 띠 */
   --chart-actual: #23533d;
   --chart-prediction: #1b4f82;
@@ -329,28 +341,121 @@ textarea {
   }
 }
 
-/* 768px 이상: 상단 한 줄 메뉴(아이콘 없이 글자의 알약형 버튼). 기본 컨테이너 960px, 1200px 이상은 시안 PC 폭(max-w-6xl 1152px). */
+/* 768px 이상(SCRUM-120 시안 HH-B·HH-D·HH-E): 바 없이 로고·메뉴·버튼을 배경 위에 두고 상단에 고정한다.
+ * 왼쪽 로고, 오른쪽에 메뉴 묶음과 계정 영역. 본문과 겹칠 때(.is-scrolled)만 옅은 바탕과 아래 구분선이 생긴다.
+ * 기본 컨테이너 960px, 1200px 이상은 시안 PC 폭(max-w-6xl 1152px). */
 @media (min-width: 768px) {
+  :root {
+    --header-height: 85px; /* 위아래 16px + 가장 높은 단추 52px + 구분선 1px */
+  }
+  /* 앵커 이동·초점 이동의 대상이 고정 헤더에 가리지 않게 한다. */
+  html:has(.app-header) {
+    scroll-padding-top: var(--header-height);
+  }
+  /* z-index: 본문과 AI 버튼(9)보다 위, AI 패널(20)·본문 바로가기(30)보다 아래. */
+  .app-header {
+    position: sticky;
+    top: 0;
+    z-index: 15;
+    padding: 16px 0;
+    border-bottom: 1px solid transparent;
+  }
+  .app-header.is-scrolled {
+    border-bottom-color: var(--color-border);
+    background: var(--color-header-veil);
+  }
+  .header-inner {
+    min-height: var(--touch-min);
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+  .brand-mark {
+    width: 40px;
+    height: 40px;
+  }
   .main-nav {
     min-width: 0;
+    margin-left: auto;
   }
   .main-nav .nav-icon {
     display: none;
   }
   .main-nav .nav-link {
-    min-height: 44px;
-    padding: 6px 8px;
-    border: 1px solid var(--color-border);
-    background: var(--color-surface);
-    font-size: 1rem;
-    font-weight: 700;
+    position: relative;
+    min-height: 46px;
+    padding: 8px;
+    font-size: 1.0625rem;
+    font-weight: 600;
   }
-  .main-nav .nav-link:hover {
+  /* 현재 위치: 굵은 글자 + 밑줄(색만으로 구분하지 않는다). */
+  .main-nav .nav-link.is-active {
+    background: var(--color-primary-tint);
+    color: var(--color-primary-dark);
+    font-weight: 800;
+  }
+  .main-nav .nav-link.is-active::after {
+    position: absolute;
+    right: 8px;
+    bottom: 5px;
+    left: 8px;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--color-primary);
+    content: '';
+  }
+  /* 홈 맨 위(하늘 위)에서는 시안 HH-B처럼 밑줄만 둔다. */
+  #app:has(.home-hero) > .app-header:not(.is-scrolled) .main-nav .nav-link.is-active:not(:hover) {
+    background: transparent;
+  }
+  .app-header .header-search {
+    min-height: 46px;
+    margin-left: 4px;
+    border-width: 1.5px;
+    background: var(--color-surface-veil);
+    font-size: 1rem;
+  }
+  .app-header .header-search:hover {
     background: var(--color-primary-tint);
   }
-  .main-nav .nav-link.is-active {
-    border-color: var(--color-primary);
+  .app-header .account-nav .nav-link {
+    min-height: 46px;
+    border: 1.5px solid var(--color-primary);
+    font-size: 1rem;
+  }
+  .account-nav .header-login {
     background: var(--color-primary);
+  }
+  .account-nav .header-login:hover,
+  .account-nav .header-login.is-active {
+    background: var(--color-primary-dark);
+  }
+  .account-nav .header-signup {
+    background: var(--color-surface-veil);
+    color: var(--color-primary);
+  }
+  .account-nav .header-signup:hover {
+    background: var(--color-primary-tint);
+  }
+  .account-nav .header-signup.is-active {
+    background: var(--color-primary-tint);
+    color: var(--color-primary-dark);
+  }
+  .account-nav .nav-link.is-active {
+    text-decoration: underline;
+    text-decoration-thickness: 3px;
+    text-underline-offset: 6px;
+  }
+  .app-header .account-menu__button {
+    border: 2px solid var(--color-primary);
+  }
+}
+@media (min-width: 768px) and (prefers-reduced-motion: no-preference) {
+  .app-header {
+    transition:
+      background-color 0.2s ease,
+      border-color 0.2s ease;
   }
 }
 /* 768~1199px: 한 줄에 넣기 위해 부제(들녘)와 "글 검색" 글자는 숨겨 보이되 읽히게 남긴다. */
@@ -364,7 +469,7 @@ textarea {
     clip: rect(0, 0, 0, 0);
     white-space: nowrap;
   }
-  .account-nav .nav-link {
+  .app-header .account-nav .nav-link {
     padding: 8px 10px;
   }
 }
@@ -372,16 +477,28 @@ textarea {
   :root {
     --container-max: 1152px;
   }
-  .header-inner {
-    gap: 8px 16px;
-    padding: 10px 16px;
+  .brand {
+    gap: 12px;
+    font-size: 1.4375rem;
+  }
+  .brand-sub {
+    margin-left: 6px;
+    font-size: 1rem;
+    font-weight: 600;
   }
   .main-nav .nav-link {
-    padding: 8px 16px;
-    min-width: 72px;
+    padding: 8px 14px;
   }
-  .header-search {
+  .main-nav .nav-link.is-active::after {
+    right: 14px;
+    left: 14px;
+  }
+  .app-header .header-search {
+    margin-left: 10px;
     padding: 8px 16px;
+  }
+  .app-header .account-nav .nav-link {
+    padding: 8px 18px;
   }
 }
 /* 좁은 휴대폰: 상단이 한 줄에 들어가도록 여백을 줄인다. 그래도 모자라면 줄을 바꾼다. */
@@ -1193,8 +1310,8 @@ sup {
   color: var(--color-text-sub);
 }
 
-/* 홈 히어로(시안 v2 B1, SCRUM-98). 바탕(::before)은 화면 폭 전체이고 위로 600px 더 올라가 헤더·세션 안내 뒤를 덮는다.
- * 글자는 그라데이션의 진한 구간(히어로 위 55%)에 있고, 아래는 본문 바탕색으로 옅어진다. 바로가기는 자기 바탕을 가진다. */
+/* 홈 히어로. 바탕(::before)은 화면 폭 전체이고 위로 600px 더 올라가 헤더·세션 안내 뒤를 덮는다.
+ * 여기의 기본 규칙은 767px 이하(시안 v2 B1, SCRUM-98)의 모습이고, 768px 이상의 풍경(SCRUM-120)은 아래 블록이 덮는다. */
 .home-hero {
   position: relative;
   margin-bottom: 16px;
@@ -1212,12 +1329,6 @@ sup {
   z-index: -1;
   width: 100vw;
   margin-left: -50vw;
-  background: linear-gradient(
-    to bottom,
-    var(--color-primary-dark) 600px,
-    var(--color-primary) calc(270px + 55%),
-    var(--color-bg) 100%
-  );
   content: '';
 }
 .home-hero__source {
@@ -1247,43 +1358,12 @@ sup {
 .home-hero__stage {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-areas:
-    'art art'
-    'prices board';
+  grid-template-areas: 'prices board';
   align-items: center;
   gap: 12px 10px;
 }
 .home-hero__art {
-  grid-area: art;
-  width: 100%;
-  max-width: 460px;
-  height: auto;
-  margin: 0 auto;
-  overflow: visible; /* 윤곽선 바깥쪽 반 굵기가 잘리지 않게 */
-}
-/* 일러스트 색: 변수와 같은 값만 여기서 정한다. 하늘·봉우리·황토는 HomeHero.vue의 fill 속성. */
-.art-frame {
-  fill: none;
-  stroke: var(--color-bg);
-  stroke-width: 2.2;
-}
-.art-cloud {
-  fill: var(--color-bg);
-}
-.art-cloud--left {
-  opacity: 0.3;
-}
-.art-cloud--right {
-  opacity: 0.28;
-}
-.art-sun {
-  fill: var(--color-butter);
-}
-.art-hill {
-  fill: var(--color-primary-dark);
-}
-.art-page {
-  fill: var(--color-bg);
+  display: none;
 }
 .home-hero__link {
   display: flex;
@@ -1320,6 +1400,157 @@ sup {
 /* 진한 바탕과 옅은 바탕 어느 쪽에서도 초점 테두리가 보이게 흰 띠를 두른다 */
 .home-hero__link:focus-visible {
   box-shadow: 0 0 0 7px var(--color-surface);
+}
+/* 768px 이상(SCRUM-120 시안 HH-B): 왼쪽 정렬 글·가로 버튼, 화면 폭 전체의 아침 풍경.
+ * 풍경은 아래에 붙고 높이가 정해져 있어, 글이 늘면 히어로가 같이 길어지고 산은 글 아래에 남는다.
+ * --hero-width: 하늘·그림의 폭. AI 패널이 열리면 패널을 뺀 폭이다. */
+@media (min-width: 768px) {
+  .home-hero {
+    --hero-width: 100vw;
+    --hero-sun-x: 72.57%; /* 1440 중 1045 */
+    --hero-sun-y: 120px;
+    --hero-sky-width: clamp(480px, 46.875vw, 675px);
+    --hero-land-height: 220px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    min-height: 412px;
+    padding: 8px 0 134px;
+    color: var(--color-text);
+    text-align: left;
+  }
+  .home-hero::before {
+    background: linear-gradient(to bottom, var(--hero-sky-top) 492px, var(--hero-sky-mid) 794px, var(--hero-sky-bottom) 100%);
+  }
+  .home-hero__art {
+    position: absolute;
+    top: 0;
+    bottom: -1px; /* 본문 바탕과 만나는 곳에 하늘색 실선이 남지 않게 */
+    left: 50%;
+    z-index: -1;
+    display: block;
+    width: var(--hero-width);
+    margin-left: calc(var(--hero-width) / -2);
+    pointer-events: none;
+  }
+  /* 해의 가운데는 viewBox의 (385, 156): 너비를 바꿔도 해는 같은 자리에 둥글게 있다. */
+  .home-hero__sky {
+    position: absolute;
+    top: calc(var(--hero-sun-y) - var(--hero-sky-width) * 156 / 675);
+    left: calc(var(--hero-sun-x) - var(--hero-sky-width) * 385 / 675);
+    width: var(--hero-sky-width);
+    height: calc(var(--hero-sky-width) * 312 / 675);
+  }
+  .home-hero__land {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: var(--hero-land-height);
+  }
+  .home-hero__source {
+    margin-bottom: 14px;
+    border: 1px solid var(--color-primary-border);
+    border-radius: 999px;
+    background: var(--color-surface);
+    color: var(--color-primary-strong);
+  }
+  .home-hero .page-title {
+    max-width: 620px;
+    margin: 0 0 14px;
+    color: var(--color-text);
+    font-size: 2rem;
+    line-height: 1.32;
+    text-wrap: balance;
+  }
+  .home-hero .page-description {
+    margin: 0 0 14px;
+    color: var(--color-text-sub);
+    font-size: 1.25rem;
+  }
+  .home-hero__stage {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+  }
+  .home-hero__link {
+    flex-direction: row;
+    column-gap: 0.3em;
+    min-height: 58px;
+    padding: 8px 24px;
+    border: 2px solid var(--color-primary);
+    border-radius: 14px;
+    font-size: 1.125rem;
+  }
+  .home-hero__go {
+    font-size: inherit;
+  }
+  .home-hero__link--prices {
+    background: var(--color-primary);
+    color: var(--color-primary-contrast);
+  }
+  .home-hero__link--prices .home-hero__go {
+    color: inherit;
+  }
+  .home-hero__link--prices:hover {
+    background: var(--color-primary-dark);
+  }
+  .home-hero__link--board {
+    background: var(--color-surface);
+    color: var(--color-primary-strong);
+  }
+  .home-hero__link--board .home-hero__go {
+    color: inherit;
+  }
+  .home-hero__link--board:hover {
+    background: var(--color-primary-tint);
+  }
+}
+@media (min-width: 1200px) {
+  .home-hero {
+    --hero-land-height: 295px; /* 시안의 1440×520 비율 */
+  }
+  .home-hero .page-title {
+    font-size: 2.375rem;
+  }
+  .ai-panel-open .home-hero {
+    --hero-width: calc(100vw - var(--ai-panel-width));
+    --hero-land-height: 220px;
+  }
+  .ai-panel-open .home-hero::before {
+    width: var(--hero-width);
+    margin-left: calc(var(--hero-width) / -2);
+  }
+}
+/* 풍경의 색 (HomeHero.vue) */
+.art-halo {
+  fill: var(--color-butter);
+  fill-opacity: 0.55;
+}
+.art-disc {
+  fill: var(--hero-sun);
+}
+.art-cloud {
+  fill: var(--color-surface);
+  fill-opacity: 0.85;
+}
+.art-cloud--low {
+  fill-opacity: 0.7;
+}
+.art-ridge-far {
+  fill: var(--hero-ridge-far);
+}
+.art-ridge {
+  fill: var(--hero-ridge);
+}
+.art-hill {
+  fill: var(--color-primary-dark);
+}
+.art-soil {
+  fill: var(--hero-soil);
+}
+.art-ground {
+  fill: var(--color-bg);
 }
 /* 가벼운 등장 움직임: 한 번만(5초 안) 움직이고, 움직임 줄이기 설정에서는 처음부터 멈춰 있다. */
 @media (prefers-reduced-motion: no-preference) {
@@ -1369,12 +1600,6 @@ sup {
   .home-hero .page-description {
     margin-bottom: 10px;
     font-size: var(--font-size-small);
-  }
-  .home-hero__art {
-    display: none;
-  }
-  .home-hero__stage {
-    grid-template-areas: 'prices board';
   }
   .home-hero__link {
     min-height: var(--touch-min);
@@ -2296,24 +2521,6 @@ sup {
   .price-page .page-title {
     font-size: 1.875rem;
   }
-  .home-hero .page-title {
-    font-size: 2rem;
-  }
-  .home-hero .page-description {
-    font-size: 1.25rem;
-  }
-  /* 일러스트 양옆의 원형 바로가기 */
-  .home-hero__stage {
-    grid-template-columns: auto minmax(0, 460px) auto;
-    grid-template-areas: 'prices art board';
-    justify-content: center;
-    gap: 16px;
-  }
-  .home-hero__link {
-    width: 120px;
-    height: 120px;
-    border-radius: 50%;
-  }
   .price-section {
     padding: 24px;
   }
@@ -2352,28 +2559,6 @@ sup {
 
 /* PC 1200px~: 홈은 왼쪽 가격(7) · 오른쪽 게시판 글(5) 두 열 */
 @media (min-width: 1200px) {
-  /* 시안 v2 B1(SCRUM-102): 일러스트 580×294, 지름 132 바로가기가 윤곽에 11px 겹친다(왼쪽 위 58px, 오른쪽 74px). */
-  .home-hero__stage {
-    grid-template-columns: 132px 580px 132px;
-    align-items: start;
-    gap: 0;
-  }
-  .home-hero__art {
-    max-width: 580px;
-  }
-  .home-hero__link {
-    position: relative; /* 겹친 부분에서 일러스트보다 위에 그린다 */
-    width: 132px;
-    height: 132px;
-  }
-  .home-hero__link--prices {
-    left: 11px;
-    margin-top: 58px;
-  }
-  .home-hero__link--board {
-    left: -11px;
-    margin-top: 74px;
-  }
   .price-explorer--home {
     grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
     align-items: start;
@@ -4959,16 +5144,22 @@ input:not([type='checkbox']):not([type='radio']),
     clip: rect(0, 0, 0, 0);
     white-space: nowrap;
   }
-  .ai-panel-open .header-inner {
+  .ai-panel-open .brand {
     gap: 8px;
-    padding: 8px;
+    font-size: 1.125rem;
   }
   .ai-panel-open .main-nav .nav-link {
-    min-width: 0;
-    padding: 6px 8px;
+    padding: 8px;
   }
-  .ai-panel-open .header-search,
-  .ai-panel-open .account-nav .nav-link {
+  .ai-panel-open .main-nav .nav-link.is-active::after {
+    right: 8px;
+    left: 8px;
+  }
+  .ai-panel-open .app-header .header-search {
+    margin-left: 4px;
+    padding: 8px 10px;
+  }
+  .ai-panel-open .app-header .account-nav .nav-link {
     padding: 8px 10px;
   }
 }
