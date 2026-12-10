@@ -11,6 +11,7 @@ import AccountMenu from '@/components/account/AccountMenu.vue'
 import { watchHeaderProfile } from '@/features/account/headerProfile'
 import { mainNavItems } from '@/features/account/mainNav'
 import { useUserStore } from '@/stores/user'
+import { useScrolled } from '@/composables/useScrolled'
 import { BOARD_PATH, BOARD_SEARCH_HASH } from '@/features/posts/boardSearch'
 import { env } from '@/config/env'
 
@@ -20,6 +21,8 @@ const AiEntry = env.aiChat ? defineAsyncComponent(() => import('@/components/ai/
 const router = useRouter()
 const route = useRoute()
 const mainRef = ref(null)
+// SCRUM-120: 768px 이상의 고정 헤더는 본문과 겹칠 때만 바탕을 가진다(모양은 base.css).
+const scrolled = useScrolled()
 const announcement = ref('')
 
 const auth = useAuthStore()
@@ -83,7 +86,7 @@ router.afterEach(async (to, from, failure) => {
   <a class="skip-link" href="#main-content">본문 바로가기</a>
 
   <!-- meta.focused(글 상세·작성·수정, 로그인·가입·비밀번호 찾기·소셜 가입, 회원 프로필·비밀번호 변경·탈퇴): 767px 이하에서는 화면의 위 줄("← 뒤로")이 헤더·하단 탭을 대신한다 (SCRUM-100·101·103). -->
-  <header class="app-header" :class="{ 'app-header--focused': route.meta.focused }">
+  <header class="app-header" :class="{ 'app-header--focused': route.meta.focused, 'is-scrolled': scrolled }">
     <div class="container">
       <div class="header-inner">
         <!-- 브랜드 링크 이름은 "agrimate 들녘"으로 이어서 읽힌다(사이의 공백은 일반 글줄 안의 띄어쓰기). 로고 마크 글자는 CSS 장식이다. -->
