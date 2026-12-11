@@ -4,9 +4,11 @@ import {
   dateToMs,
   daysBetween,
   formatDate,
+  formatPrediction,
   formatPrice,
   formatShortDate,
   isPriceValue,
+  predictionRange,
   priceAxisDomain,
   scalePriceY,
   statusLabel,
@@ -16,15 +18,19 @@ import {
 
 /**
  * 실측 가격 선 차트 (SVG). 값이 없는 날은 회색 띠로 표시하고 선으로 잇지 않는다.
- * 예측은 값이 있는 날마다 빈 원으로 표시하고, 날짜가 하루씩 이어지는 점만 점선으로 잇는다(사이 값을 만들지 않는다).
- * 신뢰구간은 그리지 않는다 (검증된 구간이 없음).
+ * 예측은 값이 있는 날마다 빈 원으로 표시한다. 참고 범위(lowerBound·upperBound)가 있는 점에는 세로 범위 막대를 둔다.
+ * 점이 드물어(기준일 +1·7·14·28일) 점 사이를 칠하는 띠는 쓰지 않는다(없는 날의 범위처럼 보인다).
+ * baseDate가 있으면 기준일까지의 마지막 실측점에서 예측점들을 점선으로 잇고 "예측" 글자를 둔다(예측 흐름 표시이며 사이 날짜의 값은 없다).
+ * baseDate가 없거나 이을 실측점이 없으면 날짜가 하루씩 이어지는 점만 점선으로 잇는다.
  * 같은 값은 아래 요약 문장과 PriceTable(표)로도 제공한다.
  */
 const props = defineProps({
   /** 오름차순 { date, price|null, status } */
   points: { type: Array, required: true },
-  /** 오름차순 { date, price } (없으면 []) */
+  /** 오름차순 { date, price, lowerBound?, upperBound? } (없으면 []) */
   predictions: { type: Array, default: () => [] },
+  /** 예측 기준일. 없으면 null */
+  baseDate: { type: String, default: null },
   currency: { type: String, default: 'KRW' },
   unit: { type: String, default: '' },
   label: { type: String, required: true },
@@ -56,8 +62,10 @@ onBeforeUnmount(() => observer?.disconnect())
 const predictionPoints = computed(() =>
   props.predictions
     .filter((p) => p && isPriceValue(p.price) && !Number.isNaN(dateToMs(p.date)))
-    .map((p) => ({ date: p.date, price: p.price })),
+    .map((p) => ({ date: p.date, price: p.price, ...predictionRange(p) }))
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)),
 )
+const rangePoints = computed(() => predictionPoints.value.filter((p) => predictionRange(p)))
 const allDates = computed(() =>
   [...new Set([...props.points.map((p) => p.date), ...predictionPoints.value.map((p) => p.date)])].sort(),
 )
@@ -74,7 +82,10 @@ const innerH = HEIGHT - PAD_BASE.top - PAD_BASE.bottom
 const dayW = computed(() => innerW.value / spanDays.value)
 
 const domain = computed(() =>
-  priceAxisDomain([...props.points.map((p) => p.price), ...predictionPoints.value.map((p) => p.price)]),
+  priceAxisDomain([
+    ...props.points.map((p) => p.price),
+    ...predictionPoints.value.flatMap((p) => [p.price, p.lowerBound, p.upperBound]),
+  ]),
 )
 
 const xFor = (date) => PAD.value.left + daysBetween(startDate.value, date) * dayW.value
@@ -100,6 +111,28 @@ const xTicks = computed(() => {
 const toPath = (segment) => segment.map((p, i) => `${i ? 'L' : 'M'}${xFor(p.date).toFixed(1)},${yFor(p.price).toFixed(1)}`).join(' ')
 const actualSegments = computed(() => (domain.value ? toLineSegments(props.points) : []))
 const predictionSegments = computed(() => (domain.value ? toLineSegments(predictionPoints.value) : []))
+// 예측 흐름: 기준일까지의 마지막 실측점 → 그 뒤의 예측점
+const anchor = computed(() => {
+  if (!props.baseDate || !predictionPoints.value.length) return null
+  return props.points.filter((p) => isPriceValue(p.price) && p.date <= props.baseDate).at(-1) ?? null
+})
+const flow = computed(() => {
+  if (!anchor.value || !domain.value) return null
+  const ahead = predictionPoints.value.filter((p) => p.date > anchor.value.date)
+  return ahead.length ? [anchor.value, ...ahead] : null
+})
+// 범위 막대 너비: 가까운 두 점(1일·1주 뒤)의 막대가 되도록 겹치지 않게 하루 폭에 맞춘다.
+const barW = computed(() => Math.min(8, Math.max(3, dayW.value * 4)))
+const rangeBars = computed(() =>
+  domain.value
+    ? rangePoints.value.map((p) => ({
+        date: p.date,
+        x: xFor(p.date),
+        top: yFor(p.upperBound),
+        bottom: yFor(p.lowerBound),
+      }))
+    : [],
+)
 // 이웃 날짜가 없는 점은 선이 없으므로 크게, 이어지는 점은 하루 폭에 맞춰 줄인다.
 const predictionMarkers = computed(() =>
   predictionSegments.value.flatMap((segment) =>
@@ -116,12 +149,18 @@ const predictionSummary = computed(() => {
   const list = predictionPoints.value
   if (!list.length) return []
   const dates = list.map((p) => p.date).sort()
-  const parts = [
-    `예측 ${list.length}건(대상일 ${formatDate(dates[0])}~${formatDate(dates.at(-1))})은 빈 원, 날짜가 이어지는 구간만 점선`,
-  ]
+  const line = flow.value ? '마지막 실측값에서 점선으로 연결' : '날짜가 이어지는 구간만 점선'
+  const parts = [`예측 ${list.length}건(대상일 ${formatDate(dates[0])}~${formatDate(dates.at(-1))})은 빈 원, ${line}`]
+  if (rangePoints.value.length) parts.push('세로 막대는 참고용 범위')
   const overlap = list.filter((p) => byDate.value.has(p.date)).length
   if (overlap) parts.push(`${props.observedLabel}과 날짜가 겹치는 예측 ${overlap}건은 두 값을 따로 표시`)
   return parts
+})
+// 점이 적을 때(운영은 네 점)는 값과 범위도 읽어 준다. 화면에는 아래 "참고용 예측" 상자와 표에 있으므로 숨긴다.
+const predictionValues = computed(() => {
+  const list = predictionPoints.value
+  if (!list.length || list.length > 8) return ''
+  return ` ${list.map((p) => `${formatShortDate(p.date)} 예측 ${formatPrediction(p, props.currency)}`).join(', ')}.`
 })
 const summary = computed(() => summarizePoints(props.points))
 const summaryText = computed(() => {
@@ -168,14 +207,15 @@ const hover = computed(() => {
   const x = xFor(hoverDate.value)
   return {
     x,
-    left: `${Math.min(Math.max((x / width.value) * 100, 18), 82)}%`,
+    // 범위까지 적은 툴팁(약 200px)이 카드 밖으로 나가지 않게 양 끝에서 안쪽에 둔다.
+    left: `${Math.min(Math.max((x / width.value) * 100, 34), 66)}%`,
     date: hoverDate.value,
     actual: actual
       ? isPriceValue(actual.price)
         ? formatPrice(actual.price, props.currency)
         : `값 없음 · ${statusLabel(actual.status)}`
       : null,
-    predicted: predicted ? formatPrice(predicted.price, props.currency) : null,
+    predicted: predicted ? formatPrediction(predicted, props.currency) : null,
   }
 })
 </script>
@@ -219,7 +259,13 @@ const hover = computed(() => {
           :width="band.w"
           :height="innerH"
         />
-        <template v-for="(seg, i) in predictionSegments" :key="`p${i}`">
+        <g v-for="bar in rangeBars" :key="`r${bar.date}`" class="price-chart__range">
+          <rect :x="bar.x - barW / 2" :y="bar.top" :width="barW" :height="Math.max(1, bar.bottom - bar.top)" />
+          <line :x1="bar.x - barW / 2 - 1" :x2="bar.x + barW / 2 + 1" :y1="bar.top" :y2="bar.top" />
+          <line :x1="bar.x - barW / 2 - 1" :x2="bar.x + barW / 2 + 1" :y1="bar.bottom" :y2="bar.bottom" />
+        </g>
+        <path v-if="flow" class="price-chart__prediction" :d="toPath(flow)" />
+        <template v-for="(seg, i) in flow ? [] : predictionSegments" :key="`p${i}`">
           <path v-if="seg.length > 1" class="price-chart__prediction" :d="toPath(seg)" />
         </template>
         <template v-for="(seg, i) in actualSegments" :key="`a${i}`">
@@ -234,6 +280,10 @@ const hover = computed(() => {
           :cy="yFor(m.price)"
           :r="m.r"
         />
+        <g v-if="flow" class="price-chart__ahead">
+          <line :x1="xFor(anchor.date)" :x2="xFor(anchor.date)" :y1="PAD.top" :y2="PAD.top + innerH" />
+          <text :x="width - PAD.right" :y="PAD.top + 10" text-anchor="end">예측 →</text>
+        </g>
         <line v-if="hover" class="price-chart__cursor" :x1="hover.x" :x2="hover.x" :y1="PAD.top" :y2="PAD.top + innerH" />
       </svg>
       <p v-else class="price-chart__none">기간 안에 가격이 있는 날이 없어 선을 그릴 수 없습니다.</p>
@@ -245,10 +295,15 @@ const hover = computed(() => {
     </div>
     <ul class="price-chart__legend" aria-hidden="true">
       <li><span class="swatch swatch--line"></span>{{ observedLabel }} ({{ unit }})</li>
-      <li v-if="predictionPoints.length"><span class="swatch swatch--prediction"></span>예측 (빈 원)</li>
+      <li v-if="predictionPoints.length">
+        <span v-if="flow" class="swatch swatch--flow"></span><span class="swatch swatch--prediction"></span>예측 ({{ flow ? '점선·' : '' }}빈 원)
+      </li>
+      <li v-if="rangeBars.length"><span class="swatch swatch--range"></span>참고용 범위 (세로 막대)</li>
       <li v-if="missingBands.length"><span class="swatch swatch--missing"></span>값 없음 (휴장·미거래·수집 실패·결측)</li>
     </ul>
-    <figcaption :id="summaryId" class="price-chart__summary">{{ summaryText }}</figcaption>
+    <figcaption :id="summaryId" class="price-chart__summary">
+      {{ summaryText }}<span v-if="predictionValues" class="visually-hidden">{{ predictionValues }}</span>
+    </figcaption>
   </figure>
 </template>
 
@@ -298,6 +353,24 @@ const hover = computed(() => {
 .price-chart__missing {
   fill: var(--chart-missing);
 }
+.price-chart__range rect {
+  fill: var(--chart-prediction);
+  fill-opacity: 0.18;
+}
+.price-chart__range line {
+  stroke: var(--chart-prediction);
+  stroke-width: 1.5;
+}
+.price-chart__ahead line {
+  stroke: var(--chart-prediction);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+.price-chart__ahead text {
+  fill: var(--chart-prediction);
+  font-size: var(--font-size-small);
+  font-weight: 700;
+}
 .price-chart__cursor {
   stroke: var(--color-muted);
   stroke-width: 1;
@@ -312,6 +385,7 @@ const hover = computed(() => {
   position: absolute;
   top: 4px;
   transform: translateX(-50%);
+  z-index: 1;
   display: flex;
   flex-direction: column;
   padding: 4px 8px;
@@ -351,6 +425,16 @@ const hover = computed(() => {
 }
 .swatch--missing {
   background: var(--chart-missing);
+}
+.swatch--flow {
+  height: 0;
+  border-top: 2px dashed var(--chart-prediction);
+}
+.swatch--range {
+  width: 8px;
+  height: 14px;
+  border-block: 2px solid var(--chart-prediction);
+  background: color-mix(in srgb, var(--chart-prediction) 18%, transparent);
 }
 .price-chart__summary {
   margin-top: 8px;

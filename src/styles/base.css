@@ -1814,6 +1814,18 @@ sup {
 .latest-row__change {
   grid-column: 1 / -1;
 }
+/* 홈의 "품목 더 보기" (SCRUM-123): 지역 칩의 "더 보기"와 같은 점선 버튼 */
+.home-more {
+  width: 100%;
+  margin-top: 10px;
+  padding: 8px 12px;
+  border: 1px dashed var(--color-primary);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-primary);
+  font-weight: 800;
+  cursor: pointer;
+}
 /* 오름·내림 칩: 색 + 화살표 + 글자 + 부호를 함께 쓴다 */
 .change-chip {
   display: inline-flex;
@@ -1974,6 +1986,67 @@ sup {
 }
 .prediction-state strong {
   font-weight: 800;
+}
+/* 참고용 예측 상자 (SCRUM-123): 제목·안내·기준일·점마다 한 줄 */
+.prediction-card {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--color-cream-border);
+  border-radius: var(--radius);
+  background: var(--color-cream);
+  color: var(--color-text);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+.prediction-card p {
+  margin: 0;
+}
+.prediction-card__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  color: var(--color-dev);
+  font-size: 1.0625rem;
+}
+.prediction-card__guide {
+  color: var(--color-dev);
+  font-weight: 700;
+}
+.prediction-card__basis,
+.prediction-card__notes {
+  color: var(--color-text-sub);
+  font-size: var(--font-size-small);
+}
+.prediction-card__rows {
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--color-cream-border);
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+.prediction-card__rows li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--color-cream-border);
+}
+.prediction-card__when small {
+  color: var(--color-muted);
+}
+.prediction-card__value {
+  margin-left: auto;
+  font-weight: 800;
+}
+.prediction-card__model {
+  color: var(--color-muted);
+  font-size: 0.75rem;
 }
 .button--small {
   padding: 8px 14px;
@@ -2247,9 +2320,23 @@ sup {
   font-weight: 800;
   cursor: pointer;
 }
+/* 품목이 많아 시트가 스크롤돼도 제목과 "닫기"는 위에 남는다 (SCRUM-123) */
+.item-sheet__head--sticky {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin-top: -16px;
+  padding-top: 16px;
+  background: var(--color-bg);
+}
+.item-sheet__note {
+  margin: 8px 0 0;
+  font-size: var(--font-size-small);
+  color: var(--color-muted);
+}
 .item-sheet__list {
   display: grid;
-  gap: 10px;
+  gap: 8px;
   margin: 12px 0 0;
   padding: 0;
   list-style: none;
@@ -2260,8 +2347,9 @@ sup {
   justify-content: space-between;
   gap: 12px;
   width: 100%;
-  min-height: 76px;
-  padding: 12px 14px;
+  min-height: 64px;
+  padding: 8px 14px;
+  scroll-margin-top: 80px; /* 초점으로 스크롤될 때 고정 머리에 가리지 않게 */
   border: 2px solid var(--color-border);
   border-radius: var(--radius-card);
   background: var(--color-surface);

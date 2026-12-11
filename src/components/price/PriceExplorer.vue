@@ -45,7 +45,9 @@ const props = defineProps({
 })
 const emit = defineEmits(['selection'])
 
-const ids = { item: useId(), period: useId() }
+const ids = { item: useId(), period: useId(), homeList: useId() }
+/** 홈에서 처음에 보이는 품목 줄 수. 나머지는 "품목 더 보기"로 그 자리에서 편다 (SCRUM-123). */
+const HOME_VISIBLE_COUNT = 6
 // 값 이름·출처 표기. 합성 시연 소스(SCRUM-77)만 바꾼다. source가 바뀌면 key로 다시 만들어진다.
 const wording = props.source.wording ?? DEFAULT_PRICE_WORDING
 // 개발 mock의 표본 글만 상세 화면이 없다. 나머지 소스의 글은 BE에서 온다.
@@ -105,6 +107,16 @@ function changeView(amount, rate, currencyCode) {
 const latestViews = computed(() =>
   latestRows.value.map((row) => ({ row, change: changeView(row.changeAmount, row.changeRate, latest.value?.currency) })),
 )
+const homeExpanded = ref(false)
+const homeViews = computed(() => (homeExpanded.value ? latestViews.value : latestViews.value.slice(0, HOME_VISIBLE_COUNT)))
+const homeHiddenCount = computed(() => Math.max(0, latestViews.value.length - HOME_VISIBLE_COUNT))
+async function toggleHomeList(event) {
+  homeExpanded.value = !homeExpanded.value
+  if (homeExpanded.value) return
+  const button = event.currentTarget
+  await nextTick()
+  button.scrollIntoView?.({ block: 'nearest' }) // 접으면 버튼이 화면 위로 밀려날 수 있다
+}
 const seriesChange = computed(() =>
   changeView(seriesLatest.value?.changeAmount, seriesLatest.value?.changeRate, currency.value),
 )
@@ -218,8 +230,8 @@ watch(
             <div v-if="!latestRows.length" class="state state--empty" role="status">
               <p class="state-message">이 지역은 아직 수집된 가격이 없습니다.</p>
             </div>
-            <ul v-else class="latest-list">
-              <li v-for="{ row, change } in latestViews" :key="row.item.itemId">
+            <ul v-else :id="ids.homeList" class="latest-list">
+              <li v-for="{ row, change } in homeViews" :key="row.item.itemId">
                 <RouterLink :to="pricesLinkFor(row.item.itemId)" class="latest-row">
                   <span class="latest-row__name">{{ rowLabel(row) }}</span>
                   <span class="latest-row__price">
@@ -238,6 +250,17 @@ watch(
                 </RouterLink>
               </li>
             </ul>
+            <button
+              v-if="homeHiddenCount"
+              type="button"
+              class="home-more"
+              :aria-expanded="homeExpanded ? 'true' : 'false'"
+              :aria-controls="ids.homeList"
+              @click="toggleHomeList"
+            >
+              {{ homeExpanded ? '품목 접기' : `품목 더 보기 (${homeHiddenCount}개)` }}
+              <span aria-hidden="true">{{ homeExpanded ? '▲' : '▼' }}</span>
+            </button>
             <p class="price-source">
               <template v-if="latest?.baseDate">기준일 {{ formatDate(latest.baseDate) }} · </template>
               {{ wording.sourceLine(latest) }}
@@ -418,6 +441,7 @@ watch(
                 <PriceChart
                   :points="points"
                   :predictions="predictions"
+                  :base-date="predictionView.baseDate"
                   :currency="currency"
                   :unit="unit"
                   :label="chartLabel"

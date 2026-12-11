@@ -5,12 +5,20 @@
  */
 import { describeApiError } from '../../api/errorPresentation.js'
 import { isApiError } from '../../api/ApiError.js'
-import { formatDate, isPriceValue } from './priceFormat.js'
+import { formatDate, formatPrediction, horizonLabel, isPriceValue, predictionRange } from './priceFormat.js'
 
 /** 예측 서비스 사용 불가: 503 PRICE_API_UNAVAILABLE (BE 8.1). 그 밖의 503은 일시 장애로 본다. */
 export function isPredictionUnavailable(error) {
   return isApiError(error) && error.status === 503 && error.code === 'PRICE_API_UNAVAILABLE'
 }
+
+/** 상태 영역의 제목과 안내. 범위가 없는 예측에는 '범위'라고 말하지 않는다. */
+export const PREDICTION_TITLE = '참고용 예측'
+const GUIDE_TAIL = '실제 가격과 다를 수 있고, 출하·매매를 권하는 것이 아니에요.'
+export const PREDICTION_GUIDE_WITH_RANGE = `과거 가격으로 계산한 참고용 범위예요. ${GUIDE_TAIL}`
+export const PREDICTION_GUIDE = `과거 가격으로 계산한 참고용 예측이에요. ${GUIDE_TAIL}`
+/** 상태 영역에 점마다 한 줄씩 적는 최대 개수 (BE는 기준일 +1·+7·+14·+28일 네 점) */
+const MAX_ROWS = 8
 
 const view = (kind, title = '', message = '', extra = {}) => ({
   kind,
@@ -26,8 +34,12 @@ const view = (kind, title = '', message = '', extra = {}) => ({
  * @param {{ series: null | { unit?: string, currency?: string }, seriesStatus: string, today: string }} context
  *   series는 현재 선택(지역·품목)의 I-3 응답. 없으면 null
  * @returns {{ kind: 'idle'|'loading'|'available'|'waiting'|'none'|'outOfRange'|'mismatch'|'unavailable'|'error',
- *   title: string, message: string, retryable: boolean, points: { date: string, price: number }[] }}
- *   points는 실측 차트·표에 함께 그려도 되는 예측점(날짜 오름차순). 그 밖의 상태는 []
+ *   title: string, message: string, retryable: boolean,
+ *   points: { date: string, price: number, lowerBound?: number, upperBound?: number }[],
+ *   baseDate?: string, basis?: string, rows?: { date: string, label: string, value: string }[],
+ *   notes?: string[], model?: string | null }}
+ *   points는 실측 차트·표에 함께 그려도 되는 예측점(날짜 오름차순). 범위가 쓸 수 있는 점만 lowerBound·upperBound를 갖는다.
+ *   baseDate·basis·rows·notes·model은 'available'에만 있다. 그 밖의 상태의 points는 []
  */
 export function describePrediction(section, { series, seriesStatus, today }) {
   const { status, data, error } = section
@@ -37,7 +49,7 @@ export function describePrediction(section, { series, seriesStatus, today }) {
 
   const range = data?.request ? `${formatDate(data.request.from)} ~ ${formatDate(data.request.to)}` : null
   if (status === 'empty') {
-    if (!data?.baseDate) return view('none', '예측 정보 없음', '이 품목·지역의 가격 예측은 아직 제공되지 않습니다.')
+    if (!data?.baseDate) return view('none', '참고용 예측 없음', '이 품목·지역의 가격 예측은 아직 제공되지 않습니다.')
     return view(
       'outOfRange',
       '선택한 기간에는 예측이 없습니다',
@@ -47,36 +59,51 @@ export function describePrediction(section, { series, seriesStatus, today }) {
 
   const points = data.predictions
     .filter((p) => p && isPriceValue(p.price))
-    .map((p) => ({ date: p.date, price: p.price }))
+    .map((p) => ({ date: p.date, price: p.price, ...predictionRange(p) }))
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
-  const facts = [
+  const basis = [
     `기준일 ${formatDate(data.baseDate)}`,
     `예측 대상 ${formatDate(points[0]?.date)} ~ ${formatDate(points.at(-1)?.date)} (${points.length}건)`,
-    `모델 ${data.modelVersion ?? '미상'}`,
   ].join(' · ')
 
   if (series && (series.unit !== data.unit || series.currency !== data.currency)) {
     return view(
       'mismatch',
-      '예측을 표시하지 않습니다',
+      '참고용 예측을 표시하지 않습니다',
       '예측의 가격 단위나 통화가 현재 가격과 달라 함께 보여 드릴 수 없습니다.',
     )
   }
   if (seriesStatus !== 'success' || !series) {
-    return view('waiting', '예측 있음', `${facts}. 차트와 표에는 기간 가격이 표시될 때 함께 보여 드립니다.`)
+    return view('waiting', PREDICTION_TITLE, `${basis}. 차트와 표에는 기간 가격이 표시될 때 함께 보여 드립니다.`)
   }
+  const hasRange = points.some((p) => predictionRange(p))
   const past = points.filter((p) => p.date <= today).length
   const notes = [
-    '빈 원이 예측값이며 날짜가 이어지는 구간만 점선으로 잇습니다.',
+    hasRange ? '차트의 빈 원은 예측값, 세로 막대는 참고용 범위, 점선은 예측 흐름이에요.' : '차트의 빈 원은 예측값, 점선은 예측 흐름이에요.',
     past ? `오늘까지의 날짜에 대한 예측 ${past}건이 포함되어 있습니다.` : '',
-    '신뢰구간은 검증 전이라 표시하지 않습니다.',
-  ]
-  return view('available', '가격 예측', `${facts}. ${notes.filter(Boolean).join(' ')}`, { points })
+    hasRange ? '' : '신뢰구간은 검증 전이라 표시하지 않습니다.',
+  ].filter(Boolean)
+  const rows =
+    points.length > MAX_ROWS
+      ? []
+      : points.map((p) => ({
+          date: p.date,
+          label: horizonLabel(data.baseDate, p.date),
+          value: formatPrediction(p, data.currency),
+        }))
+  return view('available', PREDICTION_TITLE, hasRange ? PREDICTION_GUIDE_WITH_RANGE : PREDICTION_GUIDE, {
+    points,
+    baseDate: data.baseDate,
+    basis,
+    rows,
+    notes,
+    model: data.modelVersion ?? null,
+  })
 }
 
 function describeFailure(error) {
-  if (isPredictionUnavailable(error)) return view('unavailable', '가격 예측은 현재 제공되지 않습니다')
-  const title = '예측 정보를 확인하지 못했습니다'
+  if (isPredictionUnavailable(error)) return view('unavailable', '참고용 예측은 현재 제공되지 않습니다')
+  const title = '참고용 예측을 확인하지 못했습니다'
   if (!isApiError(error)) return view('error', title, '', { retryable: true })
   // 재시도 여부와 안내는 기간 가격(I-3)과 같은 공통 오류 분류를 따른다.
   const info = describeApiError(error)
