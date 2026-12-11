@@ -91,6 +91,23 @@ const PRESETS = {
   },
 }
 
+/** 구독 오류 코드(EXP-subscription)의 제목·문구. 분류·재시도 여부는 위의 상태별 규칙을 따른다. */
+const CODE_MESSAGES = {
+  SUBSCRIPTION_UNAVAILABLE: { title: '지금은 이용할 수 없습니다', message: '구독 기능을 잠시 쓸 수 없습니다.' },
+  SUBSCRIPTION_TERMS_VERSION_MISMATCH: { title: '이용 조건이 바뀌었습니다', message: '새 조건을 확인하고 다시 동의해 주세요.' },
+  SUBSCRIPTION_PAYMENT_DECLINED: { title: '결제가 거절됐습니다', message: '청구되지 않았습니다. 카드를 확인하고 다시 시도해 주세요.' },
+  SUBSCRIPTION_PAYMENT_UNAVAILABLE: { title: '카드 등록을 확인하지 못했습니다', message: '청구되지 않았습니다. 잠시 뒤 카드 등록부터 다시 해 주세요.' },
+  SUBSCRIPTION_ALREADY_EXISTS: { title: '이미 구독 중입니다', message: '구독 관리에서 상태를 확인해 주세요.' },
+  SUBSCRIPTION_NOT_FOUND: { title: '구독을 찾을 수 없습니다', message: '구독 상태를 다시 확인해 주세요.' },
+  SUBSCRIPTION_STATE_CONFLICT: { title: '지금 상태에서는 할 수 없습니다', message: '구독 상태가 바뀌었습니다. 다시 확인해 주세요.' },
+  SUBSCRIPTION_REFUND_PERIOD_EXPIRED: { title: '환불 기간이 지났습니다', message: '결제 후 환불할 수 있는 기간이 지났습니다.' },
+  SUBSCRIPTION_REFUND_PAID_USAGE: {
+    title: '환불할 수 없습니다',
+    message: '플러스 횟수를 사용했습니다. AI 요청이 아직 처리 중이었다면 몇 분 뒤 다시 시도해 주세요.',
+  },
+  SUBSCRIPTION_REFUND_DECLINED: { title: '환불이 거절됐습니다', message: '결제사가 환불을 받아들이지 않았습니다. 구독은 그대로 유지됩니다.' },
+}
+
 /** ApiError(또는 기타 오류)를 화면 분류로 바꾼다. */
 export function classifyApiError(error) {
   if (!isApiError(error)) return 'unknown'
@@ -121,6 +138,7 @@ export function describeApiError(error) {
     status: isApiError(error) ? error.status : 0,
     code: isApiError(error) ? error.code : null,
     ...preset,
+    ...(isApiError(error) && Object.hasOwn(CODE_MESSAGES, error.code ?? '') ? CODE_MESSAGES[error.code] : null),
     // 검증 실패 항목은 폼에서 필드별로 연결할 수 있도록 보존만 한다 (공통 상태 화면에는 표시하지 않음).
     fieldErrors: isApiError(error) ? error.errors : [],
   }

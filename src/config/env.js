@@ -74,6 +74,13 @@ export const env = Object.freeze({
    * 꺼져 있으면 주요 메뉴가 4개(홈·가격·게시판·프로필)이고 /challenges는 라우터에 등록되지 않아 "페이지를 찾을 수 없음"이다.
    */
   challenge: parseBoolean(import.meta.env.VITE_CHALLENGE),
+  /**
+   * 유료 구독(agrimate 플러스) 화면 (EXP-subscription, 실험). VITE_SUBSCRIPTION의 값이 true인 경우에만 켜진다. 기본 꺼짐.
+   * 꺼져 있으면 /subscription 경로를 등록하지 않고 진입점·안내·등급 표시가 없다.
+   */
+  subscription: parseBoolean(import.meta.env.VITE_SUBSCRIPTION),
+  /** 토스페이먼츠 클라이언트 키(공개 값). 자동결제는 API 개별 연동의 test_ck_ 키만 쓴다. 비밀 키(sk)는 넣지 않는다. */
+  tossClientKey: String(import.meta.env.VITE_TOSS_CLIENT_KEY ?? '').trim(),
   /** 개발 서버 여부. 빌드 결과물에서는 항상 false */
   isDevServer: IS_DEV_SERVER,
   mode: import.meta.env.MODE,

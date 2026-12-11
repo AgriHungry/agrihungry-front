@@ -46,6 +46,8 @@ npm run dev                # http://localhost:5173
 | `VITE_PASSWORD_RESET` | 비어 있음(켜짐) | 비밀번호 찾기·재설정 화면(`/password-reset`, A-10~A-12)과 로그인 화면의 링크 (SCRUM-28). **기본 켜짐**이고 `false`일 때만 꺼짐(대소문자·앞뒤 공백은 무시, `true`·`1`·`yes`·오타 등 그 밖의 값은 모두 켜짐). 운영 BE의 메일 발송은 켜져 있습니다(2026-12-04부터). 가입 문서 v1의 "재설정 기능은 현재 제공하지 않습니다" 문장은 다음 문서 개정(v2) 때 고칩니다. 아래 "비밀번호 찾기·재설정" |
 | `VITE_AI_CHAT` | 비어 있음(꺼짐) | AI 농사 도우미 화면 (SCRUM-109, AI-1~AI-3). 값이 `true`인 경우에만 켜짐. 꺼져 있으면 진입 버튼이 없고 `/ai`는 404 화면. 아래 "AI 농사 도우미" |
 | `VITE_CHALLENGE` | 비어 있음(꺼짐) | 챌린지 메뉴·화면 (SCRUM-113·114, CH-1~CH-11). 값이 `true`인 경우에만 켜짐: 주요 메뉴 다섯 번째에 챌린지가 생기고 `/challenges`·`/challenges/new`·`/challenges/:challengeId`가 등록되며 홈에 "진행 중인 내 챌린지" 카드가 생김. 꺼져 있으면 주요 메뉴는 4개이고 세 경로는 404 화면, 홈 카드도 없음. 알림은 스위치와 무관하게 헤더 프로필 메뉴에 있음. 아래 "챌린지" |
+| `VITE_SUBSCRIPTION` | 비어 있음(꺼짐) | 유료 구독 agrimate 플러스 화면 (EXP-subscription, **실험**). 값이 `true`인 경우에만 켜짐. 꺼져 있으면 구독 경로는 404 화면이고 진입점·안내·등급 표시가 없음. 아래 "유료 구독" |
+| `VITE_TOSS_CLIENT_KEY` | 비어 있음 | 토스페이먼츠 **API 개별 연동 테스트 클라이언트 키**(`test_ck_…`)만. 다른 값이면 구독 시작·카드 변경을 막고 안내. 비어 있으면 개발 서버는 가짜 카드 등록, 빌드는 "준비 중". 비밀 키는 넣지 않음 |
 | `VITE_SIGNUP_EFFECTIVE_DATE` | 비어 있음(시행 전) | 가입 문서 v1을 공개 배포한 KST 날짜 (SCRUM-21). 잘못된 값·원문 작성일 이전은 빌드 실패 |
 | `VITE_SIGNUP_DOCUMENT_VERSION`, `VITE_SIGNUP_TERMS_URL`, `VITE_SIGNUP_PRIVACY_URL` | 비어 있음(꺼짐) | 가입 문서 버전 기록 연결 (SCRUM-21). 셋 다 설정해야 켜지고 일부·위험한 URL, 시행일이 없거나 시행일 전인 저장소 문서는 빌드 실패. BE 확인·설정 뒤에만 설정. [가입 문서 동의 연결](docs/signup-document-consent.md) |
 | `AGRIHUNGRY_DEV_API_PROXY_TARGET` | 비어 있음(꺼짐) | 개발 서버 전용 `/api` 프록시 대상 로컬 BE origin. `VITE_` 값이 아니라 번들에 들어가지 않음 (아래 "로컬 BE 연결") |
@@ -349,6 +351,28 @@ BE의 일회용 합성 가격 서버(`source=SYNTHETIC`)는 위 live 모드에�
 | 429 / 503 / 504 | M8 한도 / 잠시 쓸 수 없음 / 답이 늦어짐 |
 | 확인 토큰 무효 | 후보를 누르면 "사진을 다시 올려 주세요" |
 | 기능 꺼짐 | AI-3 `available:false` → 입력 막힘 |
+
+## 유료 구독 (agrimate 플러스, EXP-subscription 실험)
+
+본 코드에 넣을지는 아직 정하지 않았습니다. BE 계약은 `agrihungry-back-spring` `exp/subscription` 브랜치의 `docs/subscription/subscription-contract.md`입니다.
+유료 혜택은 AI 하루 횟수 확대뿐이며 결제는 테스트 환경(실제 청구 없음)입니다. 가입 문서(약관)는 고치지 않았습니다.
+
+| 경로 | 화면 |
+| --- | --- |
+| `/subscription` | 무료·플러스 비교, 이용 조건, 동의 후 구독 시작 (로그인 필요) |
+| `/subscription/manage` | 상태, 다음 결제, 카드 변경, 해지·해지 취소, 환불, 결제 내역 (로그인 필요) |
+| `/subscription/card/success`, `/subscription/card/fail` | 카드 등록창의 복귀 화면. 주소의 `authKey`는 읽은 뒤 지우고 한 번만 보냄. 비로그인이면 로그인 뒤 돌아와 처리 |
+
+- 켜면 내 프로필과 계정 메뉴에 `agrimate 플러스` 또는 `구독 관리`, AI 화면의 한도 소진 카드(무료 회원)와 결제 실패 안내 띠가 생깁니다. `/subscription/plan`이 503이면 진입점이 없습니다.
+- 카드 등록 왕복 동안 이 탭의 `sessionStorage`에 `customerKey`·동의한 약관 버전만 보관합니다.
+
+로컬에서 보기:
+
+1. **화면만(mock)**: `VITE_SUBSCRIPTION=true VITE_AI_CHAT=true VITE_USE_MOCK=true npm run dev`. mock 계정으로 로그인하고, 상태는 `/dev/mock-states`의 "구독 mock 상태"에서 고릅니다.
+2. **가짜 결제사 BE + 가짜 카드 등록**: BE를 계약 문서 5장대로 켜고(`SUBSCRIPTION_ENABLED=true`, `SUBSCRIPTION_GATEWAY=fake`, 암호화 키), FE는 `VITE_SUBSCRIPTION=true VITE_USE_MOCK=false AGRIHUNGRY_DEV_API_PROXY_TARGET=http://localhost:8080 npm run dev`, `VITE_TOSS_CLIENT_KEY`는 비웁니다. 카드 등록창 자리에 결과(`authKey` 접두어)를 고르는 개발용 화면이 나옵니다.
+3. **토스 테스트 키가 있을 때**: FE에 `VITE_TOSS_CLIENT_KEY=test_ck_…`, BE에 `SUBSCRIPTION_GATEWAY=toss`와 `TOSS_SECRET_KEY=test_sk_…`(BE에만). 테스트 환경의 본인 인증 번호는 `000000`, 카드 번호는 앞 6자리만 실제 발급사 것이면 됩니다.
+
+**확인하지 못한 것**: 클라이언트 키가 없어 **실제 토스 카드 등록창 왕복은 실행하지 못했습니다**(SDK 호출 모양은 문서 기준). 실제 BE와의 연동도 확인하지 않았습니다.
 
 ## 게시판 화면 (SCRUM-31)
 

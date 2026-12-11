@@ -121,11 +121,11 @@ function photoAnswer(scenario) {
 
 /**
  * @param {{ basePath?: string, authenticate: (req: any) => ({ memberId: number } | { code: string }),
- *   delayMs?: number, slowDelayMs?: number }} options
+ *   delayMs?: number, slowDelayMs?: number, limitsOf?: (memberId: number) => ({ 'price-chat': number, 'crop-coaching': number }) }} options
  */
 export function createAiMock(options) {
   const basePath = new URL(options.basePath ?? '/api/v1', 'http://mock.invalid').pathname.replace(/\/+$/, '')
-  const { authenticate, delayMs = 600, slowDelayMs = 20_000 } = options
+  const { authenticate, delayMs = 600, slowDelayMs = 20_000, limitsOf = () => LIMITS } = options
   let scenario = 'normal'
   const used = new Map() // `${memberId}:${profile}` → 쓴 횟수
 
@@ -136,7 +136,7 @@ export function createAiMock(options) {
     return true
   }
   const remaining = (memberId, profile) =>
-    scenario === 'quota' ? 0 : Math.max(0, LIMITS[profile] - (used.get(`${memberId}:${profile}`) ?? 0))
+    scenario === 'quota' ? 0 : Math.max(0, limitsOf(memberId)[profile] - (used.get(`${memberId}:${profile}`) ?? 0))
   const spend = (memberId, profile) => used.set(`${memberId}:${profile}`, (used.get(`${memberId}:${profile}`) ?? 0) + 1)
 
   function send(res, status, body, contentType = 'application/json') {
@@ -201,7 +201,7 @@ export function createAiMock(options) {
     const { memberId } = auth
 
     if (kind === 'usage') {
-      const profile = (name) => ({ available: scenario !== 'off', dailyLimit: LIMITS[name], remaining: remaining(memberId, name) })
+      const profile = (name) => ({ available: scenario !== 'off', dailyLimit: limitsOf(memberId)[name], remaining: remaining(memberId, name) })
       return send(res, 200, { profiles: { 'crop-coaching': profile('crop-coaching'), 'price-chat': profile('price-chat') } })
     }
 

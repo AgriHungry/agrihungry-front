@@ -44,13 +44,18 @@ export function createProfileScreenMockServer(options = {}) {
 
   /** 인증 mock의 회원을 이 mock 데이터에 처음 한 번 추가한다. 표본 팔로우 관계도 함께 만든다. */
   function ensureMember(me) {
-    if (accounts.has(me.memberId)) return
+    if (accounts.has(me.memberId)) {
+      // 구독 mock의 등급(tier)은 요청마다 바뀔 수 있다.
+      if (me.tier) accounts.get(me.memberId).tier = me.tier
+      return
+    }
     accounts.set(me.memberId, {
       email: me.email ?? 'mock@example.com',
       socialProviders: me.socialProviders ?? [],
       hasPassword: me.hasPassword ?? true,
       role: me.role ?? 'USER',
       createdAt: me.createdAt ?? '2026-11-20T14:30:00+09:00',
+      ...(me.tier ? { tier: me.tier } : {}),
     })
     if (me.memberId === 7) return
     // 인증 mock의 회원 ID(100부터)는 표본 회원과 겹칠 수 있다. 겹치면 그 표본 회원과 관계를 이 계정으로 대체한다.

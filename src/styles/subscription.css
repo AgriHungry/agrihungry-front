@@ -1,0 +1,184 @@
+/* agrimate 플러스(구독) 화면 (EXP-subscription). 색·크기·모서리는 base.css 변수만 쓴다. */
+.sub-page {
+  display: grid;
+  gap: 16px;
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.sub-page > *,
+.sub-card > * {
+  min-width: 0;
+}
+.sub-page p,
+.sub-page h2,
+.sub-page ul,
+.sub-page dl,
+.sub-page dd {
+  margin: 0;
+}
+.sub-card {
+  display: grid;
+  gap: 12px;
+  padding: 18px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+.sub-card h2 {
+  font-size: 1.1875rem;
+  line-height: 1.4;
+}
+.sub-card h2:focus {
+  outline: none;
+}
+.sub-badge {
+  justify-self: start;
+  padding: 4px 12px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 999px;
+  background: var(--color-sand);
+  color: var(--color-text-sub);
+  font-size: var(--font-size-small);
+  font-weight: 700;
+}
+.sub-badge--primary {
+  border-color: var(--color-primary);
+  background: var(--color-primary-tint);
+  color: var(--color-primary-dark);
+}
+.sub-badge--accent {
+  border-color: var(--color-cream-border);
+  background: var(--color-cream);
+  color: var(--color-accent);
+}
+.sub-badge--error {
+  border-color: var(--color-error);
+  background: var(--color-error-bg);
+  color: var(--color-error);
+}
+.sub-note {
+  padding: 12px;
+  border: 1px solid var(--color-cream-border);
+  border-radius: var(--radius);
+  background: var(--color-cream);
+  color: var(--color-accent);
+  font-weight: 700;
+}
+.sub-muted {
+  color: var(--color-muted);
+  font-size: var(--font-size-small);
+}
+.sub-price {
+  font-size: 1.5rem;
+  font-weight: 800;
+}
+.sub-compare {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.sub-compare th,
+.sub-compare td {
+  padding: 10px 6px;
+  border-bottom: 1px solid var(--color-border);
+  text-align: center;
+}
+.sub-compare th[scope='row'] {
+  width: 44%;
+  text-align: left;
+}
+.sub-compare thead th:first-child {
+  width: 44%;
+}
+.sub-compare .sub-compare__plus {
+  background: var(--color-primary-tint);
+  font-weight: 800;
+}
+.sub-terms {
+  display: grid;
+  gap: 6px;
+  padding-left: 1.2em;
+}
+.sub-page .check {
+  align-items: flex-start;
+  padding: 12px 0;
+  font-weight: 700;
+}
+.sub-page .check input {
+  flex: none;
+  margin-top: 3px;
+}
+.sub-page .button {
+  min-height: var(--touch-min);
+  text-align: center;
+}
+.sub-button--plain {
+  border-color: var(--color-border-strong);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+.sub-facts {
+  display: grid;
+  gap: 10px;
+}
+.sub-facts div {
+  display: grid;
+  gap: 2px;
+}
+.sub-facts dt {
+  color: var(--color-muted);
+  font-size: var(--font-size-small);
+}
+.sub-facts dd {
+  font-weight: 700;
+}
+.sub-result:empty {
+  display: none;
+}
+.sub-result {
+  padding: 12px;
+  border-left: 4px solid var(--color-primary);
+  background: var(--color-surface);
+  font-weight: 700;
+}
+.sub-payments {
+  display: grid;
+  gap: 0;
+  padding: 0;
+  list-style: none;
+}
+.sub-payments li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+.sub-payments li:last-child {
+  border-bottom: 0;
+}
+.sub-payments strong {
+  font-weight: 700;
+}
+.sub-payments .sub-muted {
+  grid-column: 1 / -1;
+}
+.sub-payments .is-failed {
+  color: var(--color-error);
+  font-weight: 700;
+}
+
+/* 확인 창의 주색 확인 버튼(해지 취소처럼 되돌리는 동작) */
+.confirm-dialog .button[data-tone='primary'] {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+}
+
+/* 내 프로필의 진입 카드 */
+.profile-plus {
+  display: grid;
+  gap: 8px;
+}

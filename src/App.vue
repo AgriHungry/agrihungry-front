@@ -11,6 +11,7 @@ import AccountMenu from '@/components/account/AccountMenu.vue'
 import { watchHeaderProfile } from '@/features/account/headerProfile'
 import { mainNavItems } from '@/features/account/mainNav'
 import { useUserStore } from '@/stores/user'
+import { useSubscriptionStore } from '@/stores/subscription'
 import { useScrolled } from '@/composables/useScrolled'
 import { BOARD_PATH, BOARD_SEARCH_HASH } from '@/features/posts/boardSearch'
 import { env } from '@/config/env'
@@ -49,6 +50,9 @@ function navCurrent(item) {
 // 프로필 버튼의 이미지를 위해 로그인되면 M-1을 한 번 읽는다(사용자 저장소가 중복 요청을 막는다). 서버 렌더링에서는 부르지 않는다.
 const user = useUserStore()
 onMounted(() => watchHeaderProfile(auth, user))
+// EXP-subscription: 계정 메뉴의 구독 진입점은 요금제를 확인한 뒤에 보인다(503이면 없음).
+const subscription = env.subscription ? useSubscriptionStore() : null
+onMounted(() => subscription?.ensurePlan())
 const guestItems = computed(() => (auth.status === 'authenticated' ? [] : guestNavItems))
 
 // "글 검색"은 새 검색 기능이 아니라 게시판의 검색어 입력으로 가는 링크다 (SCRUM-98). 이미 게시판 목록이면 지금 필터를 유지한다.

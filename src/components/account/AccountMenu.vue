@@ -2,9 +2,12 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { accountButtonLabel, accountMenuItems, avatarSrc, nextMenuIndex } from '@/features/account/accountMenu'
+import { env } from '@/config/env'
 import { badgeText } from '@/features/notifications/notificationModel'
+import { subscriptionEntry } from '@/features/subscription/subscriptionContract'
 import { useAuthStore } from '@/stores/auth'
 import { useNotificationStore } from '@/stores/notification'
+import { useSubscriptionStore } from '@/stores/subscription'
 import { useUserStore } from '@/stores/user'
 
 /**
@@ -30,7 +33,17 @@ const open = ref(false)
 const unread = computed(() => (notifications.active && notifications.unread.count !== null ? notifications.unread.count : 0))
 const badge = computed(() => badgeText(unread.value))
 const label = computed(() => accountButtonLabel(unread.value))
-const items = computed(() => accountMenuItems({ unread: unread.value, loggingOut: auth.busy === 'logging-out' }))
+// EXP-subscription: 요금제 확인은 App.vue가 시작한다. 여기서는 저장소 값만 읽는다.
+const plans = env.subscription ? useSubscriptionStore() : null
+const items = computed(() =>
+  accountMenuItems({
+    unread: unread.value,
+    loggingOut: auth.busy === 'logging-out',
+    subscription: plans
+      ? subscriptionEntry({ enabled: true, planStatus: plans.planStatus, status: plans.mine?.status, tier: plans.mine?.tier ?? user.profile?.tier })
+      : null,
+  }),
+)
 
 // 이미지를 못 읽으면(주소가 깨졌거나 막힘) 그 주소만 건너뛰고 기본 아이콘을 보인다. 이미지가 바뀌면 다시 시도한다.
 const failedUrl = ref(null)
