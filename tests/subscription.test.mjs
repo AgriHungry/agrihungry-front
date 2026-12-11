@@ -183,6 +183,35 @@ describe('카드 발급사 이름', () => {
     assert.equal(cardLabel({ issuerCode: '99', last4: '789*' }), '카드 ····789*')
     assert.equal(cardLabel(null), null)
   })
+  it('발급사·뒷자리가 비어 온 카드도 받고, 있는 값만 보인다', () => {
+    for (const [card, label] of [
+      [{ issuerCode: null, last4: '789*' }, '카드 ····789*'],
+      [{ issuerCode: '41', last4: null }, '신한'],
+      [{ issuerCode: '41', last4: '' }, '신한'],
+      [{ issuerCode: null, last4: null }, '카드'],
+    ]) {
+      const raw = sub({ card })
+      assert.equal(assertSubscription(raw), raw, JSON.stringify(card))
+      assert.equal(cardLabel(card), label, JSON.stringify(card))
+      assert.equal(subscriptionView(raw, MOCK_PLAN).card, label)
+      assert.doesNotMatch(cardLabel(card), /null|undefined/)
+    }
+  })
+  it('card가 객체가 아니거나 값이 문자열·null이 아니면 parse 오류', () => {
+    for (const card of ['신한', 41, true, [], undefined, {}, { issuerCode: 41, last4: '789*' }, { issuerCode: '41', last4: 1234 }]) {
+      assert.throws(() => assertSubscription(sub({ card })), { kind: 'parse' }, JSON.stringify(card))
+    }
+  })
+  it('개발 mock의 "카드 정보 없음" 상태는 두 값이 null이다', async () => {
+    const mocks = await startMocks()
+    try {
+      assert.equal(mocks.subscription.setScenario('no-card-info'), true)
+      const mine = await mocks.api.mine()
+      assert.deepEqual([mine.status, mine.tier, mine.card], ['ACTIVE', 'PLUS', { issuerCode: null, last4: null }])
+    } finally {
+      mocks.close()
+    }
+  })
 })
 
 describe('카드 등록 방식과 시작', () => {

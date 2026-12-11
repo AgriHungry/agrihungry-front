@@ -47,7 +47,7 @@ export function assertSubscription(raw) {
     isTextOrNull(raw.currentPeriodEnd) &&
     isTextOrNull(raw.benefitUntil) &&
     isTextOrNull(raw.nextBillingAt) &&
-    (raw.card === null || (isObject(raw.card) && isText(raw.card.issuerCode) && typeof raw.card.last4 === 'string')) &&
+    (raw.card === null || (isObject(raw.card) && isTextOrNull(raw.card.issuerCode) && isTextOrNull(raw.card.last4))) &&
     isObject(raw.refund) &&
     typeof raw.refund.available === 'boolean' &&
     isTextOrNull(raw.refund.deadline) &&
@@ -116,8 +116,12 @@ export const CARD_ISSUERS = Object.freeze({
 })
 export const issuerName = (code) => (Object.hasOwn(CARD_ISSUERS, code) ? CARD_ISSUERS[code] : '카드')
 
-/** last4는 토스가 가린 값이라 `*`가 섞일 수 있다. 받은 그대로 보인다. */
-export const cardLabel = (card) => (card ? `${issuerName(card.issuerCode)} ····${card.last4}` : null)
+/** last4는 토스가 가린 값이라 `*`가 섞일 수 있다. 받은 그대로 보이고, 없으면(null·빈 문자열) 발급사 이름만 보인다. */
+export const cardLabel = (card) => {
+  if (!card) return null
+  const name = issuerName(card.issuerCode)
+  return card.last4 ? `${name} ····${card.last4}` : name
+}
 
 export const formatWon = (value) => `${value.toLocaleString('ko-KR')}원`
 

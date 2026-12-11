@@ -11,6 +11,7 @@ export const SUBSCRIPTION_SCENARIOS = Object.freeze([
   { id: 'active', label: '이용 중 (환불 가능)' },
   { id: 'period-expired', label: '이용 중 (환불 기간 지남)' },
   { id: 'paid-usage', label: '이용 중 (플러스 횟수 사용)' },
+  { id: 'no-card-info', label: '이용 중 (카드 정보 없음)' },
   { id: 'canceling', label: '해지 예약' },
   { id: 'past-due', label: '결제 실패 (유예)' },
   { id: 'refunding', label: '환불 처리 중' },
@@ -86,6 +87,8 @@ export function createSubscriptionMock(options) {
         return live(t - 10 * DAY)
       case 'paid-usage':
         return live(t - 2 * DAY, { paidUsage: true })
+      case 'no-card-info':
+        return live(t - 2 * DAY, { card: { issuerCode: null, last4: null } })
       case 'canceling':
         return live(t - 10 * DAY, { cancelScheduled: true })
       case 'past-due':
