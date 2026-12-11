@@ -56,8 +56,11 @@ export function assertSubscription(raw) {
   return raw
 }
 
+/** 토스 SDK의 customerKey 규칙. 어긋나면 SDK가 INVALID_CUSTOMER_KEY로 거절한다. */
+const CUSTOMER_KEY = /^[A-Za-z0-9\-_=.@]{22,255}$/
+
 export function assertCustomerKey(raw) {
-  if (!isObject(raw) || !isText(raw.customerKey)) throw invalid('customerKey 응답 형식이 올바르지 않습니다.')
+  if (!isObject(raw) || !isText(raw.customerKey) || !CUSTOMER_KEY.test(raw.customerKey)) throw invalid('customerKey 응답 형식이 올바르지 않습니다.')
   return raw
 }
 

@@ -25,6 +25,7 @@ import { createSubscriptionApi } from '../src/features/subscription/subscription
 import {
   aiLoginMessage,
   aiPlusOffer,
+  assertCustomerKey,
   assertPayments,
   assertSubscription,
   cardLabel,
@@ -288,6 +289,51 @@ describe('카드 등록 방식과 시작', () => {
     window.TossPayments = () => {}
     added[0].onload()
     assert.equal(await loading, window.TossPayments)
+  })
+})
+
+describe('customerKey (토스 규칙)', () => {
+  it('개발 mock의 billing-auth는 BE와 같은 모양이고 회원마다 고정이다', async () => {
+    const subscription = createSubscriptionMock({ delayMs: 0, authenticate: (req) => ({ memberId: Number(req.headers['x-member']) }) })
+    const server = createHttpServer((req, res) => subscription.handle(req, res))
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const baseUrl = `http://127.0.0.1:${server.address().port}/api/v1`
+    const keyOf = async (member) => {
+      const api = createSubscriptionApi(createHttpClient({ baseUrl, headers: { 'X-Member': String(member) } }))
+      return (await api.billingAuth()).customerKey
+    }
+    try {
+      const first = await keyOf(1)
+      assert.match(first, /^agm_[0-9a-f]{32}$/)
+      assert.equal(await keyOf(1), first)
+      subscription.setScenario('active')
+      assert.equal(await keyOf(1), first, '상태를 바꿔도 같다')
+      assert.notEqual(await keyOf(2), first)
+    } finally {
+      server.closeAllConnections()
+      server.close()
+    }
+  })
+  it('22~255자의 허용 문자만 통과하고, 어긋나면 parse 오류', () => {
+    for (const customerKey of ['a'.repeat(22), `agm_${'0f'.repeat(16)}`, 'Az09-_=.@'.padEnd(22, 'x'), 'a'.repeat(255)]) {
+      assert.equal(assertCustomerKey({ customerKey }).customerKey, customerKey, customerKey)
+    }
+    const outside = [' ', '+', '/', '#', '가', '\n'].map((c) => 'a'.repeat(22) + c)
+    for (const customerKey of ['a'.repeat(21), 'a'.repeat(256), 'agm_mock_1', ...outside, 12345, undefined]) {
+      assert.throws(() => assertCustomerKey({ customerKey }), { kind: 'parse' }, JSON.stringify(customerKey))
+    }
+  })
+  it('규칙에 어긋난 응답이면 등록창을 열기 전에 막힌다', async () => {
+    const storage = memoryStorage()
+    const client = createHttpClient({
+      env: mockEnv(async () => new Response(JSON.stringify({ customerKey: 'agm_mock_1' }), { headers: { 'Content-Type': 'application/json' } })),
+    })
+    const started = startCardRegistration({ flow: 'change', method: 'toss', api: createSubscriptionApi(client), storage, loadToss: () => assert.fail('SDK') })
+    await assert.rejects(started, { kind: 'parse' })
+    assert.equal(storage.map.size, 0)
+  })
+  it('INVALID_CUSTOMER_KEY는 설정 오류 문구', () => {
+    assert.equal(windowFailureText('INVALID_CUSTOMER_KEY'), '카드 등록 설정이 올바르지 않습니다.')
   })
 })
 

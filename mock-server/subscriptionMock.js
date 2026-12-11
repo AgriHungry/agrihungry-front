@@ -2,6 +2,8 @@
 // - src/ 밖에 두어 브라우저 번들에 들어가지 않는다. 회원 확인은 인증 mock의 Bearer 확인을 그대로 쓴다.
 // - BE docs/subscription/subscription-contract.md의 응답 모양을 흉내 낼 뿐이며 결제사를 부르지 않는다. 날짜·카드는 화면 확인용 임의 값이다.
 // - 상태는 개발 서버 메모리에 남는다(카드 등록 왕복의 새로 고침을 넘긴다). 상태를 고르면 모든 회원이 그 상태에서 다시 시작한다.
+import { createHash } from 'node:crypto'
+
 export const SUBSCRIPTION_MOCK_MARKER = 'AGRIHUNGRY_DEV_MOCK_SUBSCRIPTION'
 export const SUBSCRIPTION_CONTROL_PATH = '/__mock-subscription'
 
@@ -52,6 +54,8 @@ const DAY = 86_400_000
 const KST = 9 * 3_600_000
 const iso = (ms) => (ms === null ? null : `${new Date(ms + KST).toISOString().slice(0, 19)}+09:00`)
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+// BE와 같은 모양(agm_ + 32자리 16진수). 토스 SDK는 22자 미만을 거절한다. 회원마다 고정이다.
+const customerKeyOf = (memberId) => `agm_${createHash('sha256').update(`mock-member:${memberId}`).digest('hex').slice(0, 32)}`
 
 /**
  * @param {{ basePath?: string, authenticate: (req: any) => ({ memberId: number } | { code: string }), delayMs?: number, now?: () => number }} options
@@ -276,7 +280,7 @@ export function createSubscriptionMock(options) {
         .map((p) => ({ ...p, requestedAt: iso(p.requestedAt), approvedAt: iso(p.approvedAt), refundedAt: iso(p.refundedAt) }))
       return send(res, 200, { payments })
     }
-    if (route === 'POST /billing-auth') return send(res, 200, { customerKey: `agm_mock_${memberId}` })
+    if (route === 'POST /billing-auth') return send(res, 200, { customerKey: customerKeyOf(memberId) })
     if (route === 'POST ') return start(res, memberId, body, pathname)
     if (route === 'PUT /payment-method') return changeCard(res, memberId, body, pathname)
     if (route === 'POST /cancel') return act(res, memberId, 'cancel', pathname)

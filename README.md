@@ -370,9 +370,19 @@ BE의 일회용 합성 가격 서버(`source=SYNTHETIC`)는 위 live 모드에�
 
 1. **화면만(mock)**: `VITE_SUBSCRIPTION=true VITE_AI_CHAT=true VITE_USE_MOCK=true npm run dev`. mock 계정으로 로그인하고, 상태는 `/dev/mock-states`의 "구독 mock 상태"에서 고릅니다.
 2. **가짜 결제사 BE + 가짜 카드 등록**: BE를 계약 문서 5장대로 켜고(`SUBSCRIPTION_ENABLED=true`, `SUBSCRIPTION_GATEWAY=fake`, 암호화 키), FE는 `VITE_SUBSCRIPTION=true VITE_USE_MOCK=false AGRIHUNGRY_DEV_API_PROXY_TARGET=http://localhost:8080 npm run dev`, `VITE_TOSS_CLIENT_KEY`는 비웁니다. 카드 등록창 자리에 결과(`authKey` 접두어)를 고르는 개발용 화면이 나옵니다.
-3. **토스 테스트 키가 있을 때**: FE에 `VITE_TOSS_CLIENT_KEY=test_ck_…`, BE에 `SUBSCRIPTION_GATEWAY=toss`와 `TOSS_SECRET_KEY=test_sk_…`(BE에만). 테스트 환경의 본인 인증 번호는 `000000`, 카드 번호는 앞 6자리만 실제 발급사 것이면 됩니다.
+3. **토스 테스트 키가 있을 때**: FE에 `VITE_TOSS_CLIENT_KEY=test_ck_…`, BE에 `SUBSCRIPTION_GATEWAY=toss`와 `TOSS_SECRET_KEY=test_sk_…`(BE에만). 테스트 환경의 등록창 입력 값은 아래와 같습니다.
+   - 카드 종류(개인·법인), 카드 번호 16자리, 유효기간, 주민등록번호 앞 7자리, 약관 동의. 비밀번호 입력과 문자 본인 인증 단계는 나오지 않았습니다.
+   - 카드 번호는 가짜여도 되지만 앞 6자리는 승인되는 발급사 것이어야 합니다. 승인된 앞자리: `451842`, `540926`, `536648`, `949019`, `461771`, `409216`. `433012`는 빌링키는 발급되지만 승인에서 `NOT_SUPPORTED_CARD_TYPE`이 납니다.
 
-**확인하지 못한 것**: 클라이언트 키가 없어 **실제 토스 카드 등록창 왕복은 실행하지 못했습니다**(SDK 호출 모양은 문서 기준). 실제 BE와의 연동도 확인하지 않았습니다.
+**확인한 것** (2026-12-11, 토스 테스트 키):
+
+- 카드 등록창(iframe) 왕복: `requestBillingAuth` 뒤 `successUrl`에 `customerKey`·`authKey`가 붙어 돌아옵니다. 그 `authKey`로 서버에서 빌링키 발급, 990원 승인·취소, 빌링키 삭제까지 됐습니다.
+- 이 FE 화면(mock 모드 + 실제 클라이언트 키): `/subscription` → 등록창 → `/subscription/card/success`에서 "agrimate 플러스를 시작했습니다"가 보이고 주소에 쿼리가 남지 않습니다. 당시 mock의 짧은 `customerKey`는 브라우저에서 임시로 우회했으며, 그 뒤 mock을 고친 상태로는 등록창을 다시 열지 않았습니다.
+- 등록창을 닫으면(상단 "결제 취소") `failUrl`로 가지 않고 `requestBillingAuth`가 `USER_CANCEL`로 거절됩니다.
+- 같은 `authKey`로 빌링키 발급을 두 번 보내면 두 번째는 404 `NOT_FOUND`입니다.
+- `customerKey`는 영문 대소문자·숫자·`-` `_` `=` `.` `@`로 된 22~255자여야 합니다. 어긋나면 SDK가 `INVALID_CUSTOMER_KEY`로 거절합니다.
+
+**확인하지 못한 것**: 실제 BE와의 연동, 휴대전화에서 카드 앱을 거치는 등록.
 
 ## 게시판 화면 (SCRUM-31)
 

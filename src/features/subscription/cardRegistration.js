@@ -82,6 +82,7 @@ export function windowFailureText(code) {
     case 'REJECT_CARD_COMPANY':
       return '카드사에서 카드 등록을 거절했습니다.'
     case 'NOT_SUPPORTED_WIDGET_KEY':
+    case 'INVALID_CUSTOMER_KEY':
       return '카드 등록 설정이 올바르지 않습니다.'
     case 'storage':
       return '이 브라우저에서는 카드 등록을 이어 갈 수 없습니다. 개인 정보 보호 모드를 끄고 다시 시도해 주세요.'
