@@ -165,10 +165,10 @@ const POST = {
   commentCount: 3,
 }
 
-function fakeSource({ items = ITEMS, record = true, posts = [] } = {}) {
+function fakeSource({ items = ITEMS, record = true, posts = [], rowCount = 2 } = {}) {
   const requests = []
-  // 세 번째 품목은 최신 가격 줄이 없다
-  const rows = record ? items.slice(0, 2).map((item, i) => latestRow(item, 2490 + i * 1000)) : []
+  // 기본: 세 번째 품목은 최신 가격 줄이 없다
+  const rows = record ? items.slice(0, rowCount).map((item, i) => latestRow(item, 2490 + i * 1000)) : []
   const api = {
     getRegions: async () => REGIONS,
     getItems: async () => items,
@@ -411,6 +411,67 @@ describe('관련 글이 없을 때', () => {
     assert.ok(plain.querySelector('.post-card__top') === null)
     assert.doesNotMatch(squash(plain), /조회|사진/)
     assert.ok(view.one('.related-link') === null)
+  })
+})
+
+const TWELVE = ['양파', '사과', '대파', '깐마늘', '감자', '고구마', '오이', '애호박', '토마토', '당근', '양배추', '배'].map(
+  (name, i) => ({ itemId: i + 1, name, kind: name, grade: '상품', unit: ['1kg', '10개', '1개', '1포기', '100g'][i % 5] }),
+)
+
+describe('품목 12종 (SCRUM-123)', () => {
+  const names = (view) => view.all('a.latest-row').map((a) => a.props.href.split('item=')[1])
+
+  it('홈은 처음에 6개만 보이고 "품목 더 보기"로 그 자리에서 펴고 접는다', async () => {
+    const view = await mount({ variant: 'home', items: TWELVE, rowCount: 12 })
+    assert.deepEqual(names(view), ['1', '2', '3', '4', '5', '6'])
+    const more = view.one('.home-more')
+    assert.equal(squash(more), '품목 더 보기 (6개) ▼')
+    assert.equal(more.props['aria-expanded'], 'false')
+    assert.equal(more.props['aria-controls'], view.one('.latest-list').props.id)
+
+    await view.click(more)
+    assert.equal(names(view).length, 12)
+    assert.equal(more.props['aria-expanded'], 'true')
+    assert.equal(squash(more), '품목 접기 ▲')
+    assert.ok(view.focused() === more, '초점은 버튼에 남는다')
+
+    await view.click(more)
+    assert.equal(names(view).length, 6)
+    assert.equal(more.props['aria-expanded'], 'false')
+  })
+
+  it('홈은 6개 이하면 지금과 같고 "더 보기"가 없다', async () => {
+    for (const count of [2, 6]) {
+      const view = await mount({ variant: 'home', items: TWELVE.slice(0, count), rowCount: count })
+      assert.equal(names(view).length, count)
+      assert.ok(view.one('.home-more') === null, String(count))
+    }
+  })
+
+  it('품목 시트는 12종을 모두 품종·단위와 함께 보여 주고, 마지막 품목을 고를 수 있다', async () => {
+    const view = await mount({ items: TWELVE, rowCount: 12 })
+    await view.click(view.one('.item-row__change'))
+    const dialog = view.one('dialog')
+    assert.equal(squash(dialog.querySelector('h2')), '품목 선택 (12종)')
+    assert.equal(squash(dialog.querySelector('.item-sheet__note')), '가시에서 제공하는 품목만 보여요.')
+    const options = dialog.querySelectorAll('button.item-option')
+    assert.equal(options.length, 12)
+    options.forEach((option, i) => {
+      const { name, unit } = TWELVE[i]
+      assert.ok(squash(option).startsWith(`${name} · 상품 · ${unit}`), squash(option))
+    })
+    assert.match(squash(options[0]), /✓ 선택됨$/)
+    await view.click(options[11])
+    assert.ok(view.one('dialog') === null)
+    assert.match(squash(view.one('.item-row__name')), /배 · 상품 · 10개/)
+    assert.equal(view.requests.at(-1), 12)
+  })
+
+  it('시트는 화면 안에서 스크롤하고 머리(제목·닫기)가 남으며, 누르는 높이는 44px 이상이다', () => {
+    const css = read('src/styles/base.css')
+    assert.match(css, /\.item-sheet \{[^}]*max-height: 80vh;[^}]*overflow-y: auto;/)
+    assert.match(css, /\.item-sheet__head--sticky \{[^}]*position: sticky;/)
+    assert.match(css, /\.item-option \{[^}]*min-height: 64px;/)
   })
 })
 

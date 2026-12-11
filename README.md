@@ -284,6 +284,7 @@ API 명세 v2 I-0~I-4·P-1 응답 모양(KAMIS 일별 **소매가**, `regionCode
 | `empty` | 모든 지역 미수집 (baseDate·collectedAt null, prices []), 관련 글 없음 |
 | `error` / `error-once` | 가격 요청 실패 → `다시 시도` / 첫 요청만 실패 후 재시도 성공 |
 | `slow` | 요청마다 지연이 달라 빠르게 바꾸면 늦은 응답이 도착 → 마지막 선택만 표시 |
+| `prediction-range` | 기준일 +1·7·14·28일 네 점과 참고용 범위: 마지막 실측점에서 점선, 점마다 세로 범위 막대 |
 | `prediction` | 일별 예측: 빈 원 + 이어지는 날짜의 점선 (신뢰구간 없음). `prediction*`이 아닌 시나리오(오류 제외)는 "예측 정보 없음" |
 | `prediction-sparse` | 1·7·14·28일 뒤의 드문 점, 지난 대상일이 실측과 겹침 |
 | `prediction-old` | 기준일은 있지만 조회 범위에 점 없음 → "선택한 기간에는 예측이 없습니다" |

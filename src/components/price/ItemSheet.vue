@@ -55,10 +55,11 @@ const { onTab } = useModalDialog({
     @click.self="emit('close')"
   >
     <div class="item-sheet__body">
-      <div class="item-sheet__head">
+      <div class="item-sheet__head item-sheet__head--sticky">
         <h2 :id="titleId" class="item-sheet__title">품목 선택 ({{ items.length }}종)</h2>
         <button ref="closeButton" type="button" class="item-sheet__close" @click="emit('close')">닫기</button>
       </div>
+      <p v-if="regionName" class="item-sheet__note">{{ regionName }}에서 제공하는 품목만 보여요.</p>
       <ul ref="list" class="item-sheet__list">
         <li v-for="item in items" :key="item.itemId">
           <button

@@ -192,6 +192,34 @@ export function formatChange(changeAmount, changeRate, currency = 'KRW') {
   return { text: `${sign}${amount}${rate}`, direction }
 }
 
+/**
+ * 예측점(I-4)의 참고 범위. 하한·상한이 둘 다 0 이상의 숫자이고 하한 ≤ 예측값 ≤ 상한일 때만 쓴다.
+ * 한쪽만 있거나 앞뒤가 맞지 않는 값은 범위가 없는 것으로 본다(값을 지어내지 않는다).
+ * @returns {{ lowerBound: number, upperBound: number } | null}
+ */
+export function predictionRange(point) {
+  const { price, lowerBound, upperBound } = point ?? {}
+  if (![price, lowerBound, upperBound].every(isPriceValue)) return null
+  if (lowerBound < 0 || lowerBound > price || price > upperBound) return null
+  return { lowerBound, upperBound }
+}
+
+/** 예측값 표기: '3,200원 (2,900~3,600원)'. 범위가 없으면 값만. */
+export function formatPrediction(point, currency = 'KRW') {
+  const price = formatPrice(point?.price, currency)
+  const range = predictionRange(point)
+  if (!range) return price
+  const lower = formatPrice(range.lowerBound, currency)
+  return `${price} (${currency === 'KRW' ? lower.replace(/원$/, '') : lower}~${formatPrice(range.upperBound, currency)})`
+}
+
+/** 기준일에서 대상일까지를 쉬운 말로: 1일 뒤 · 1주 뒤 · 2주 뒤 · 4주 뒤 */
+export function horizonLabel(baseDate, date) {
+  const days = daysBetween(baseDate, date)
+  if (!Number.isInteger(days) || days < 1) return ''
+  return days % 7 === 0 ? `${days / 7}주 뒤` : `${days}일 뒤`
+}
+
 /** 'YYYY-MM-DD' → '2026.11.27' */
 export function formatDate(date) {
   return typeof date === 'string' && DATE_RE.test(date) ? date.replaceAll('-', '.') : '—'

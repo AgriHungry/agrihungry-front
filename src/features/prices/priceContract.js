@@ -15,7 +15,8 @@ import { dateToMs, msToDate } from './priceFormat.js'
  *   item(itemId·name)·region·unit이 있어야 하고, available은 boolean, predictions는 배열이어야 한다.
  *   각 점은 date(YYYY-MM-DD, 중복 없음)와 price(0 이상 정수 원). baseDate·generatedAt·modelVersion·interval은
  *   키가 있어야 하며 null을 허용한다. available은 점이 하나 이상일 때만 true이고, 그때는 baseDate가 있어야 한다
- *   (화면이 기준일을 반드시 표시한다). lowerBound·upperBound는 검사하지도 그리지도 않는다.
+ *   (화면이 기준일을 반드시 표시한다). lowerBound·upperBound는 여기서 검사하지 않는다: 범위가 이상해도 예측값은 보여 주고,
+ *   화면이 predictionRange()로 쓸 수 있는 범위만 그린다 (SCRUM-123).
  *
  * 개별 행(가격 값·상태)의 해석은 기존 화면 로직(usePriceExplorer·priceFormat)이 담당한다.
  * 요청 취소(AbortError)와 HTTP·network 오류는 그대로 전달한다.

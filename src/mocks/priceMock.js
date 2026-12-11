@@ -18,10 +18,18 @@ export const MOCK_SCENARIOS = [
 ]
 
 const MOCK_PRICES = Object.freeze([
-  { id: 1, item: '배추', unit: '1포기', price: 3200 },
-  { id: 2, item: '무', unit: '1개', price: 1800 },
+  { id: 1, item: '대파', unit: '1kg', price: 3200 },
+  { id: 2, item: '감자', unit: '100g', price: 420 },
   { id: 3, item: '양파', unit: '1kg', price: 2500 },
   { id: 4, item: '사과', unit: '10개', price: 24000 },
+  { id: 5, item: '깐마늘', unit: '1kg', price: 11800 },
+  { id: 6, item: '고구마', unit: '1kg', price: 6300 },
+  { id: 7, item: '오이', unit: '10개', price: 10500 },
+  { id: 8, item: '애호박', unit: '1개', price: 1700 },
+  { id: 9, item: '토마토', unit: '1kg', price: 9400 },
+  { id: 10, item: '당근', unit: '1kg', price: 4100 },
+  { id: 11, item: '양배추', unit: '1포기', price: 4600 },
+  { id: 12, item: '배', unit: '10개', price: 31000 },
 ])
 
 export const DEFAULT_DELAY_MS = 800

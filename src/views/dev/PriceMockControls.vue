@@ -27,7 +27,7 @@ const recent = computed(() => props.source.log.slice(-6).reverse())
         </li>
       </ul>
     </nav>
-    <p class="muted">강릉에는 양파가 없고, 포항은 지원하지만 아직 수집되지 않은 지역입니다.</p>
+    <p class="muted">강릉에는 양파·고구마, 청주에는 사과·배, 전주에는 감자·양배추가 없고, 포항은 지원하지만 아직 수집되지 않은 지역입니다.</p>
     <p class="muted">"예측"으로 시작하는 시나리오는 예측 응답만 바꿉니다. 그 밖의 시나리오(오류 제외)는 "예측 정보 없음"입니다.</p>
     <ol class="log-list" aria-label="최근 요청">
       <li v-for="(entry, i) in recent" :key="i">

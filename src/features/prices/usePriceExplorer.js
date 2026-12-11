@@ -112,7 +112,7 @@ export function usePriceExplorer(api, options = {}) {
         // 사용자가 고른 품목(또는 주소의 품목)이 이 지역에 없으면 대체 사실을 알린다.
         if (preferred !== null && preferred !== undefined) {
           const regionName = findRegionName(code)
-          itemNotice.value = `${regionName}에는 ${previousName ?? '선택한'} 품목이 없어 ${next.name} 품목으로 바꿨습니다.`
+          itemNotice.value = `${regionName}에서는 ${previousName ?? '선택한'} 품목을 제공하지 않아 ${next.name} 품목으로 바꿨습니다.`
         }
       }
       itemId.value = next?.itemId ?? null
