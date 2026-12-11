@@ -80,9 +80,13 @@ export function groupChecklist(checklist) {
   )
 }
 
-/** 가격 화면에서 왔으면 보고 있던 지역·품목, 아니면 시안의 기본 예시(춘천 양파). */
+/**
+ * 가격 화면에서 왔으면 보고 있던 지역·품목의 질문.
+ * 아니면 예시 하나(춘천 양파)와, 특정 품목만 된다고 읽히지 않게 제공 품목을 묻는 질문 (품목 목록은 API가 정한다, SCRUM-123).
+ */
 export function exampleQuestions(context) {
-  const target = context?.regionName && context?.itemName ? `${context.regionName} ${context.itemName}` : '춘천 양파'
+  if (!context?.regionName || !context?.itemName) return ['춘천 양파 소매가 알려줘', '어떤 품목의 소매가를 알려 줄 수 있어?']
+  const target = `${context.regionName} ${context.itemName}`
   return [`${target} 소매가 알려줘`, `${target}값 지난주보다 올랐어?`, `${target}값 다른 지역보다 비싸?`]
 }
 

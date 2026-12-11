@@ -57,7 +57,7 @@ describe('usePriceExplorer', () => {
     ex.selectRegion('3214') // 강릉: 양파 없음
     await settled(ex)
     assert.equal(ex.itemId.value, 1)
-    assert.match(ex.itemNotice.value, /강릉에는 양파 품목이 없어 배추 품목으로/)
+    assert.match(ex.itemNotice.value, /강릉에서는 양파 품목을 제공하지 않아 대파 품목으로/)
     assert.equal(ex.series.data.item.itemId, 1)
     assert.equal(ex.series.data.region, '3214')
     assert.ok(ex.posts.data.every((p) => p.item.itemId === 1))
@@ -70,7 +70,7 @@ describe('usePriceExplorer', () => {
     await settled(ex)
     assert.equal(ex.regionCode.value, '3214')
     assert.equal(ex.itemId.value, 1)
-    assert.match(ex.itemNotice.value, /강릉에는 선택한 품목이 없어 배추 품목으로/)
+    assert.match(ex.itemNotice.value, /강릉에서는 선택한 품목을 제공하지 않아 대파 품목으로/)
     scope.stop()
   })
 
@@ -219,7 +219,7 @@ describe('usePriceExplorer', () => {
     await tick(15) // 지역 목록은 도착, 춘천 개요는 아직
     assert.equal(ex.overview.status, 'loading')
     assert.equal(ex.selectionItemId.value, 3)
-    ex.selectRegion('3511') // 전주: 양파(3) 있음, 첫 품목은 배추(1)
+    ex.selectRegion('3511') // 전주: 양파(3) 있음, 첫 품목은 대파(1)
     await settled(ex)
     await tick(90)
     assert.equal(ex.regionCode.value, '3511')

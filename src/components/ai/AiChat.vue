@@ -132,7 +132,7 @@ const goBack = () => (window.history.state?.back ? router.back() : router.push('
           <div class="ai-card">
             <h2 class="ai-card__title"><AiIcon name="sprout" />무엇을 도와드릴까요?</h2>
             <p class="ai-card__text">
-              양파·사과 소매가 변화를 쉬운 말로 설명해 드리고, 작물 사진을 올리면 출하 전 점검할 점을 알려 드려요.
+              우리 지역 농산물 소매가 변화를 쉬운 말로 설명해 드리고, 작물 사진을 올리면 출하 전 점검할 점을 알려 드려요.
             </p>
           </div>
           <div class="ai-examples">

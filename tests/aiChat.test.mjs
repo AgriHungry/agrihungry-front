@@ -123,7 +123,8 @@ describe('표시 판단', () => {
   })
   it('예시 질문: 가격 화면에서 온 지역·품목, 아니면 기본', () => {
     assert.equal(exampleQuestions({ regionName: '청주', itemName: '사과' })[0], '청주 사과 소매가 알려줘')
-    assert.equal(exampleQuestions(null)[1], '춘천 양파값 지난주보다 올랐어?')
+    assert.deepEqual(exampleQuestions(null), ['춘천 양파 소매가 알려줘', '어떤 품목의 소매가를 알려 줄 수 있어?'])
+    assert.equal(exampleQuestions({ regionName: '청주', itemName: '사과' })[1], '청주 사과값 지난주보다 올랐어?')
   })
   it('체크리스트는 보관·선별·포장 순서로 묶고 없는 분류는 뺀다', () => {
     const groups = groupChecklist([{ category: 'PACKING', text: 'p' }, { category: 'STORAGE', text: 's' }])

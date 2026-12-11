@@ -50,7 +50,10 @@ const WITHDRAWN_NICKNAME = '탈퇴한 회원'
 const AUTH_FAILURE_CODES = ['AUTH_UNAUTHORIZED', 'AUTH_TOKEN_EXPIRED', 'AUTH_STATE_UNAVAILABLE']
 
 /** 게시글 태그용 품목. 가격 mock I-1(region 생략) 합집합과 같은 ID·이름이다 (tests/postMockContract가 확인). */
-export const MOCK_POST_ITEMS = Object.freeze({ 1: '배추', 2: '무', 3: '양파', 4: '사과' })
+export const MOCK_POST_ITEMS = Object.freeze({
+  1: '대파', 2: '감자', 3: '양파', 4: '사과', 5: '깐마늘', 6: '고구마',
+  7: '오이', 8: '애호박', 9: '토마토', 10: '당근', 11: '양배추', 12: '배',
+})
 
 /** mock 회원. 100은 개발 인증 mock 로그인 계정(mock-farmer, 목업농부)의 memberId와 같다. */
 export const MOCK_POST_MEMBERS = Object.freeze({
@@ -229,10 +232,10 @@ function seed() {
   // id 오름차순 = 작성 순서. 직접 쓴 표본 + 번호 목록 확인용 채움 글.
   const featured = {
     24: [OWNER, 'FREE', null, '목업농부의 첫 글', '로그인한 mock 계정(목업농부)이 쓴 글입니다.\n수정·삭제 버튼을 확인할 수 있습니다.'],
-    23: [OTHER, 'PEST', 1, '배추 진딧물 방제 질문', '잎 뒷면에 진딧물이 많습니다.\n친환경 방제 방법이 있을까요?'],
+    23: [OTHER, 'PEST', 1, '대파 진딧물 방제 질문', '잎 뒷면에 진딧물이 많습니다.\n친환경 방제 방법이 있을까요?'],
     22: [QUIET, 'CROP', 3, '양파 모종 정식 시기', '중부 지방 기준으로 양파 모종은 언제 옮겨 심나요?'],
     21: [WITHDRAWN, 'FREE', null, '탈퇴한 회원이 남긴 글', '작성자가 탈퇴해도 글은 남습니다.'],
-    20: [OWNER, 'PEST', 2, '무 잎마름 증상', '무 잎 끝이 누렇게 마릅니다. 병인지 비료 문제인지 궁금합니다.'],
+    20: [OWNER, 'PEST', 2, '감자 잎마름 증상', '감자 잎 끝이 누렇게 마릅니다. 병인지 비료 문제인지 궁금합니다.'],
     19: [OTHER, 'CROP', null, 'Tomato 재배 일지', '방울토마토(TOMATO) 첫 수확 기록입니다.'],
     18: [QUIET, 'FREE', 4, '사과 수확량 100% 달성', '작년 대비 수확량_100% 달성했습니다.'],
   }

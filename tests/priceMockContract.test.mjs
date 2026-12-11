@@ -174,7 +174,7 @@ describe('가격 mock D33 직전 유효 거래 가격', () => {
     const radish = overview.items.find((r) => r.item.itemId === 2)
     assert.equal(typeof radish.price, 'number')
     assert.deepEqual([radish.comparisonDate, radish.changeAmount, radish.changeRate], [null, null, null])
-    // 무는 기준일에 처음 수집된 표본: 그 이전 행이 없다
+    // 감자는 기준일에 처음 수집된 표본: 그 이전 행이 없다
     const series = await api.getSeries({ itemId: 2, region: '3211', from: addDays(BASE_DATE, -30), to: BASE_DATE })
     assert.deepEqual(series.prices.map((p) => p.date), [BASE_DATE])
   })

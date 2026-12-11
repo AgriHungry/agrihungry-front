@@ -11,6 +11,7 @@
  *   error       가격·카탈로그 요청이 계속 500
  *   error-once  최신 개요·기간 가격 첫 요청만 500, 재시도하면 정상
  *   slow        요청마다 지연이 달라 늦게 도착한 이전 응답이 생김 (빠른 선택 변경 확인용)
+ *   prediction-range        기준일의 1·7·14·28일 뒤 점과 하한·상한 (운영 응답 모양, SCRUM-123)
  *   prediction  예측 응답 available:true, 기준일 다음 날부터 일별 (신뢰구간 없음: lowerBound·upperBound null)
  *   prediction-sparse       2주 전 기준일의 1·7·14·28일 뒤 점만 (연속 일자가 아니고, 지난 대상일이 실측과 겹침)
  *   prediction-old          아주 오래된 기준일: 화면의 조회 범위에는 점이 없음 (available:false, baseDate 있음)
@@ -44,6 +45,7 @@ export const PRICE_MOCK_SCENARIOS = Object.freeze([
   { id: 'error', label: '오류 (계속)' },
   { id: 'error-once', label: '오류 후 재시도 성공' },
   { id: 'slow', label: '느린·순서 뒤바뀐 응답' },
+  { id: 'prediction-range', label: '예측 범위 있음' },
   { id: 'prediction', label: '예측 있음' },
   { id: 'prediction-sparse', label: '예측 드문 점·실측과 겹침' },
   { id: 'prediction-old', label: '선택 기간에 예측 없음' },
@@ -55,6 +57,7 @@ export const PRICE_MOCK_SCENARIOS = Object.freeze([
 const SPARSE_HORIZONS = [1, 7, 14, 28]
 /** 예측 시나리오별 표본 배치: 표본 기준일에서 며칠 전에 만든 배치인지와 대상일(기준일 뒤 날수) */
 const PREDICTION_BATCHES = {
+  'prediction-range': { age: 0, horizons: SPARSE_HORIZONS, range: true },
   prediction: { age: 0, horizons: Array.from({ length: 365 }, (_, i) => i + 1) },
   'prediction-sparse': { age: 14, horizons: SPARSE_HORIZONS },
   'prediction-old': { age: 800, horizons: SPARSE_HORIZONS },
@@ -70,14 +73,24 @@ const REGIONS = [
 ]
 
 const ITEMS = {
-  1: { itemId: 1, name: '배추', kind: '가을', grade: '상품', unit: '1포기', base: 4200 },
-  2: { itemId: 2, name: '무', kind: '가을', grade: '상품', unit: '1개', base: 2300 },
+  1: { itemId: 1, name: '대파', kind: '대파', grade: '상품', unit: '1kg', base: 4200 },
+  2: { itemId: 2, name: '감자', kind: '수미', grade: '상품', unit: '100g', base: 450 },
   3: { itemId: 3, name: '양파', kind: '양파', grade: '상품', unit: '1kg', base: 3100 },
   4: { itemId: 4, name: '사과', kind: '후지', grade: '상품', unit: '10개', base: 28000 },
+  5: { itemId: 5, name: '깐마늘', kind: '국산', grade: '상품', unit: '1kg', base: 12000 },
+  6: { itemId: 6, name: '고구마', kind: '밤', grade: '상품', unit: '1kg', base: 6500 },
+  7: { itemId: 7, name: '오이', kind: '다다기계통', grade: '상품', unit: '10개', base: 11000 },
+  8: { itemId: 8, name: '애호박', kind: '애호박', grade: '상품', unit: '1개', base: 1900 },
+  9: { itemId: 9, name: '토마토', kind: '방울토마토', grade: '상품', unit: '1kg', base: 9800 },
+  10: { itemId: 10, name: '당근', kind: '무세척', grade: '상품', unit: '1kg', base: 4300 },
+  11: { itemId: 11, name: '양배추', kind: '양배추', grade: '상품', unit: '1포기', base: 4800 },
+  12: { itemId: 12, name: '배', kind: '신고', grade: '상품', unit: '10개', base: 32000 },
 }
 
-/** 지역별 카탈로그. 강릉에는 양파(3)가 없어 "선택한 품목이 사라지는" 경우를 만든다. */
-const CATALOG = { 3211: [1, 2, 3, 4], 3214: [1, 2, 4], 3311: [1, 2, 3], 3511: [1, 3, 4], 3711: [1, 2] }
+/** 지역별 카탈로그: 12종에서 지역마다 2종쯤 미제공. 강릉에는 양파(3)가 없어 "선택한 품목이 사라지는" 경우를 만든다. */
+const ALL_ITEMS = Object.keys(ITEMS).map(Number)
+const except = (...ids) => ALL_ITEMS.filter((id) => !ids.includes(id))
+const CATALOG = { 3211: ALL_ITEMS, 3214: except(3, 6), 3311: except(4, 12), 3511: except(2, 11), 3711: ALL_ITEMS }
 const UNSAMPLED = new Set(['3711'])
 const REGION_FACTOR = { 3211: 1, 3214: 1.04, 3311: 0.97, 3511: 1.02, 3711: 1 }
 const RETENTION_DAYS = 4 * 366
@@ -187,7 +200,7 @@ export function createPriceMockServer(options = {}) {
   }
 
   /**
-   * missing 시나리오의 무는 기준일에 처음 수집된 품목이다. 그 이전 날짜는 관측 행이 없다(I-3 prices에도 없음).
+   * missing 시나리오의 감자는 기준일에 처음 수집된 품목이다. 그 이전 날짜는 관측 행이 없다(I-3 prices에도 없음).
    * → 최신 가격은 있지만 직전 유효 거래 가격이 없어 비교 불가.
    */
   const hasRow = (itemId, date) => !(scenario === 'missing' && itemId === 2 && date < baseDate)
@@ -350,12 +363,17 @@ export function createPriceMockServer(options = {}) {
     const batchDate = toDate(toMs(baseDate) - batch.age * DAY_MS)
     const last = latestOf(itemId, region).price ?? ITEMS[itemId].base
     const predictions = batch.horizons
-      .map((h) => ({
-        date: toDate(toMs(batchDate) + h * DAY_MS),
-        price: Math.round((last * (1 + Math.sin(h / 9 + itemId) * 0.05)) / 10) * 10,
-        lowerBound: null,
-        upperBound: null,
-      }))
+      .map((h) => {
+        const price = Math.round((last * (1 + Math.sin(h / 9 + itemId) * 0.05)) / 10) * 10
+        // 표본 범위: 먼 날일수록 넓다
+        const spread = batch.range ? 0.04 + 0.03 * Math.sqrt(h / 7) : null
+        return {
+          date: toDate(toMs(batchDate) + h * DAY_MS),
+          price,
+          lowerBound: spread === null ? null : Math.round((price * (1 - spread)) / 10) * 10,
+          upperBound: spread === null ? null : Math.round((price * (1 + spread)) / 10) * 10,
+        }
+      })
       .filter((p) => from === null || (p.date >= from && p.date <= to))
     return {
       ...head,
