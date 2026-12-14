@@ -1,0 +1,546 @@
+/*
+ * 출하 전 시세 지켜보기 (SCRUM-119). Figma 미확인: base.css의 색·서체·여백 토큰과 기존 카드·시트·칩 패턴만 쓴다.
+ * 모바일(~767px) 우선이고, 768px 이상에서는 시트를 가운데 카드로, 목록·항목을 넓은 칸으로 보인다.
+ * 실측과 예측은 섞이지 않게 한다: 실측=흰 카드·초록 표식, 예측=파랑 점선 테두리·파랑 표식(가격 차트의 예측 규칙과 같다).
+ */
+
+/* ---------------------------------------------------------------- 화면 틀 */
+.watch-page {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.watch-page > * {
+  min-width: 0;
+}
+.watch-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.watch-head .page-title {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.watch-head .page-title:focus {
+  outline: none;
+}
+.watch-head__new,
+.watch-head__manage {
+  min-height: 48px;
+}
+.watch-lead {
+  margin: 0;
+  color: var(--color-text-sub);
+}
+.watch-page .notice,
+.watch-failure {
+  margin: 0;
+}
+.watch-off {
+  border-left-color: var(--color-muted);
+}
+
+/* ---------------------------------------------------------------- 그룹 목록 */
+.watch-groups,
+.watch-items {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.watch-group__link {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  min-height: var(--touch-min);
+  padding: 14px 40px 14px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  color: var(--color-text);
+  text-decoration: none;
+}
+.watch-group__link:hover {
+  border-color: var(--color-primary);
+}
+.watch-group__name {
+  font-size: 1.125rem;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.watch-group__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-small);
+  font-variant-numeric: tabular-nums;
+}
+.watch-group__summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.watch-group__go {
+  position: absolute;
+  top: 50%;
+  right: 14px;
+  transform: translateY(-50%);
+  color: var(--color-muted);
+  font-size: 1.5rem;
+}
+.watch-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--color-sand);
+  color: var(--color-text-sub);
+  font-size: var(--font-size-small);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.watch-chip[data-key='up'] {
+  background: var(--color-up-bg);
+  color: var(--color-up-text);
+}
+.watch-chip[data-key='down'] {
+  background: var(--color-down-bg);
+  color: var(--color-down-text);
+}
+
+/* ---------------------------------------------------------------- 항목 카드 */
+.watch-item {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+.watch-item--passed {
+  background: var(--color-bg);
+}
+.watch-item__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.watch-item__title-wrap {
+  min-width: 0;
+}
+.watch-item__title {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.watch-item__meta,
+.watch-item__label {
+  margin: 0;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-small);
+  overflow-wrap: anywhere;
+}
+.watch-item__menu {
+  flex: none;
+  min-height: 44px;
+}
+.watch-item__ship {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.watch-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-text-sub);
+  font-size: var(--font-size-small);
+  font-weight: 700;
+}
+.watch-badge--soon {
+  border-color: var(--color-primary);
+  background: var(--color-primary-tint);
+  color: var(--color-primary);
+}
+.watch-badge--passed {
+  background: var(--color-sand);
+  color: var(--color-muted);
+}
+.watch-badge--off {
+  border-color: var(--color-cream-border);
+  background: var(--color-cream);
+  color: var(--color-accent);
+}
+
+/* 실측·예측 공통 표식 */
+.watch-kind {
+  display: inline-block;
+  padding: 0 8px;
+  border-radius: var(--radius);
+  font-size: var(--font-size-small);
+  font-weight: 800;
+}
+.watch-kind--actual {
+  background: var(--color-primary-tint);
+  color: var(--color-primary);
+}
+.watch-kind--prediction {
+  border: 1px dashed var(--chart-prediction);
+  background: var(--color-surface);
+  color: var(--chart-prediction);
+}
+
+/* 실측 */
+.watch-actual {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+.watch-item--passed .watch-actual {
+  background: var(--color-surface);
+}
+.watch-actual__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  margin: 0;
+  font-size: var(--font-size-small);
+}
+.watch-actual__status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 800;
+}
+.watch-actual[data-tone='up'] .watch-actual__status {
+  color: var(--color-up-text);
+}
+.watch-actual[data-tone='down'] .watch-actual__status {
+  color: var(--color-down-text);
+}
+.watch-actual[data-tone='none'] .watch-actual__status,
+.watch-actual[data-tone='muted'] .watch-actual__status {
+  color: var(--color-text-sub);
+}
+.watch-actual__prices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.watch-actual__prices dt {
+  font-size: var(--font-size-small);
+  color: var(--color-text-sub);
+}
+.watch-actual__prices dd {
+  margin: 0;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.watch-actual__prices small {
+  display: block;
+  font-weight: 500;
+}
+.watch-actual__message {
+  margin: 0;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-small);
+}
+
+/* 예측: 실측과 구분 */
+.watch-prediction {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px dashed var(--chart-prediction);
+  border-radius: var(--radius);
+  background: var(--color-down-bg);
+}
+.watch-prediction[data-status='DISABLED'],
+.watch-prediction[data-status='NOT_SUPPORTED'] {
+  border-color: var(--color-border-strong);
+  background: var(--color-bg);
+}
+.watch-prediction__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: var(--font-size-small);
+  font-weight: 700;
+  color: var(--color-text-sub);
+}
+.watch-prediction__value {
+  margin: 0;
+  color: var(--chart-prediction);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.watch-prediction__message {
+  margin: 0;
+  color: var(--color-text-sub);
+  font-size: var(--font-size-small);
+}
+
+.watch-add {
+  display: grid;
+  gap: 6px;
+}
+
+/* ---------------------------------------------------------------- 시트·입력 */
+.watch-sheet__content {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+.watch-sheet__sub {
+  margin: 0;
+  color: var(--color-text-sub);
+  overflow-wrap: anywhere;
+}
+.watch-sheet .post-sheet__list {
+  margin-top: 0;
+}
+.watch-form,
+.watch-fields {
+  display: grid;
+  gap: 14px;
+}
+.watch-form__lead {
+  margin: 0;
+  color: var(--color-text-sub);
+}
+.watch-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.watch-field .input {
+  width: 100%;
+  min-height: var(--touch-min);
+}
+.watch-field__label {
+  font-weight: 800;
+}
+.watch-field__req,
+.watch-field__opt {
+  margin-left: 4px;
+  font-size: var(--font-size-small);
+  font-weight: 700;
+  color: var(--color-accent);
+}
+.watch-field__opt {
+  color: var(--color-muted);
+}
+.watch-sheet .form-error {
+  margin: 0;
+}
+.watch-sheet .button--block {
+  min-height: var(--touch-min);
+}
+/* 지역 칩: 가격 화면과 같은 칸 나눔(6칸, 좁으면 자동) */
+.watch-sheet .region-group {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.watch-sheet .region-group legend {
+  margin-bottom: 6px;
+  font-weight: 800;
+}
+.watch-sheet .region-chip,
+.watch-sheet .region-more {
+  min-height: 48px;
+}
+
+/* 품목 고르기 줄 (가격 화면 모바일 품목 줄과 같은 모양) */
+.watch-pick {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 4px 4px 14px;
+  border: 2px solid var(--color-primary);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+.watch-pick__name {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 44px;
+  margin: 0;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.watch-pick__change {
+  flex: none;
+  min-height: 44px;
+  padding: 4px 14px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--color-primary-tint);
+  color: var(--color-text);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+/* 가격 화면에서 담기: 대상·그룹 고르기·결과 */
+.watch-target {
+  display: grid;
+  gap: 2px;
+  padding: 12px;
+  border-radius: var(--radius);
+  background: var(--color-primary-tint);
+}
+.watch-target p {
+  margin: 0;
+}
+.watch-target__label {
+  font-size: var(--font-size-small);
+  color: var(--color-text-sub);
+}
+.watch-target__value {
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.watch-choice {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.watch-choice legend {
+  margin-bottom: 6px;
+}
+.watch-choice__option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--touch-min);
+  padding: 8px 12px;
+  border: 2px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  cursor: pointer;
+}
+.watch-choice__option:has(input:checked) {
+  border-color: var(--color-primary);
+  background: var(--color-primary-tint);
+}
+.watch-choice__option.is-disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.watch-choice__option input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--color-primary);
+}
+.watch-choice__text {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.watch-choice__name {
+  font-weight: 800;
+}
+.watch-done {
+  display: grid;
+  gap: 12px;
+}
+.watch-done__text {
+  margin: 0;
+}
+
+/* 가격 화면의 진입 버튼 (AI "이 시세 물어보기"와 같은 높이·모양, 보조 색) */
+.watch-entry__button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 56px;
+  margin-bottom: 12px;
+  border: 2px solid var(--color-primary);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-primary-dark);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+/* ---------------------------------------------------------------- 768px 이상 */
+@media (min-width: 768px) {
+  /* 시트는 아래에 붙은 전체 폭 대신 가운데 카드로 보인다. */
+  .item-sheet.watch-sheet {
+    top: 50%;
+    bottom: auto;
+    left: 50%;
+    right: auto;
+    width: min(560px, calc(100% - 48px));
+    max-height: calc(100% - 64px);
+    transform: translate(-50%, -50%);
+    border-radius: var(--radius-card);
+  }
+  .watch-items {
+    gap: 16px;
+  }
+  .watch-item {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 16px;
+    padding: 18px;
+  }
+  .watch-item__head,
+  .watch-item__ship,
+  .watch-item__label {
+    grid-column: 1 / -1;
+  }
+  .watch-groups {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .watch-entry__button {
+    width: auto;
+    padding: 0 22px;
+  }
+  .watch-add .button--block {
+    width: auto;
+    justify-self: start;
+    padding-inline: 28px;
+  }
+}
