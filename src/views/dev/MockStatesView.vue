@@ -8,6 +8,7 @@ import { MOCK_MARKER, MOCK_SCENARIOS, createMockPriceLoader } from '@/mocks/pric
 import { PRICE_MOCK_SCENARIOS } from '@/mocks/price/priceMockServer'
 import AiMockControls from './AiMockControls.vue'
 import ChallengeMockControls from './ChallengeMockControls.vue'
+import WatchMockControls from './WatchMockControls.vue'
 import DevNav from './DevNav.vue'
 import SubscriptionMockControls from './SubscriptionMockControls.vue'
 
@@ -116,6 +117,7 @@ const formatPrice = (value) => `${value.toLocaleString('ko-KR')}원`
 
     <AiMockControls />
     <ChallengeMockControls />
+    <WatchMockControls />
     <SubscriptionMockControls />
   </section>
 </template>

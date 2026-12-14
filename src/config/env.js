@@ -75,6 +75,11 @@ export const env = Object.freeze({
    */
   challenge: parseBoolean(import.meta.env.VITE_CHALLENGE),
   /**
+   * 출하 전 시세 지켜보기 (SCRUM-119, WG-1~WG-8). VITE_SHIPMENT_WATCH의 값이 true인 경우에만 켜진다. 기본 꺼짐.
+   * 꺼져 있으면 /watch·/watch/:groupId는 라우터에 등록되지 않아 "페이지를 찾을 수 없음"이고, 가격 화면의 "지켜보기"·프로필 메뉴 항목도 없다.
+   */
+  shipmentWatch: parseBoolean(import.meta.env.VITE_SHIPMENT_WATCH),
+  /**
    * 유료 구독(agrimate 플러스) 화면 (EXP-subscription, 실험). VITE_SUBSCRIPTION의 값이 true인 경우에만 켜진다. 기본 꺼짐.
    * 꺼져 있으면 /subscription 경로를 등록하지 않고 진입점·안내·등급 표시가 없다.
    */

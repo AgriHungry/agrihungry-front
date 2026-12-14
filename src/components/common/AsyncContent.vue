@@ -58,7 +58,11 @@ watch(
 
 <template>
   <div ref="region" class="async-region" tabindex="-1">
-    <LoadingState v-if="status === 'loading' || status === 'idle'" :message="loadingMessage" />
+    <template v-if="status === 'loading' || status === 'idle'">
+      <!-- loading 슬롯을 주면 그 모양(스켈레톤)을 그린다. 없으면 지금의 안내 문구다 (SCRUM-128). -->
+      <slot v-if="$slots.loading" name="loading" />
+      <LoadingState v-else :message="loadingMessage" />
+    </template>
     <ApiErrorState v-else-if="status === 'error' && isApiError(error)" :error="error" @retry="onRetry" />
     <ErrorState
       v-else-if="status === 'error'"

@@ -1,0 +1,62 @@
+<script setup>
+import { computed, useId } from 'vue'
+import { WATCH_LIMITS, shipDateBounds, textLength } from '@/features/watch/watchContract'
+import { formatDate } from '@/features/prices/priceFormat'
+
+/**
+ * 출하 예정일(필수, 오늘~+365일)과 메모(선택, 20자) 입력 (SCRUM-119). 검증 문구는 부모가 errors로 넘긴다.
+ * 날짜는 브라우저 date 입력(min·max)을 쓴다. 범위 밖 값은 브라우저가 막지 못할 때도 부모 검증이 잡는다.
+ */
+const shipDate = defineModel('shipDate', { type: String, default: '' })
+const label = defineModel('label', { type: String, default: '' })
+const props = defineProps({
+  today: { type: String, required: true },
+  errors: { type: Object, default: () => ({}) },
+  disabled: { type: Boolean, default: false },
+  autofocus: { type: Boolean, default: false },
+})
+
+const ids = { ship: useId(), shipHint: useId(), shipError: useId(), label: useId(), labelHint: useId(), labelError: useId() }
+const bounds = computed(() => shipDateBounds(props.today))
+const labelCount = computed(() => textLength(label.value))
+const describedBy = (hint, error, hasError) => [hint, hasError ? error : null].filter(Boolean).join(' ')
+</script>
+
+<template>
+  <div class="watch-fields">
+    <div class="watch-field">
+      <label :for="ids.ship" class="watch-field__label">출하 예정일 <span class="watch-field__req">필수</span></label>
+      <input
+        :id="ids.ship"
+        v-model="shipDate"
+        type="date"
+        class="input"
+        :min="bounds.min"
+        :max="bounds.max"
+        :disabled="disabled"
+        :data-autofocus="autofocus ? '' : undefined"
+        :aria-invalid="errors.shipDate ? 'true' : undefined"
+        :aria-describedby="describedBy(ids.shipHint, ids.shipError, Boolean(errors.shipDate))"
+        required
+      />
+      <p :id="ids.shipHint" class="field-hint">오늘({{ formatDate(bounds.min) }})부터 1년 안({{ formatDate(bounds.max) }}까지)으로 골라 주세요.</p>
+      <p v-if="errors.shipDate" :id="ids.shipError" class="field-message field-message--error" role="alert">{{ errors.shipDate }}</p>
+    </div>
+    <div class="watch-field">
+      <label :for="ids.label" class="watch-field__label">메모 <span class="watch-field__opt">선택</span></label>
+      <input
+        :id="ids.label"
+        v-model="label"
+        type="text"
+        class="input"
+        autocomplete="off"
+        placeholder="예: 1차, 저장고 출하"
+        :disabled="disabled"
+        :aria-invalid="errors.label ? 'true' : undefined"
+        :aria-describedby="describedBy(ids.labelHint, ids.labelError, Boolean(errors.label))"
+      />
+      <p :id="ids.labelHint" class="field-hint watch-field__count">같은 작물의 여러 출하 건을 구분할 때 써요. {{ labelCount }}/{{ WATCH_LIMITS.label }}자</p>
+      <p v-if="errors.label" :id="ids.labelError" class="field-message field-message--error" role="alert">{{ errors.label }}</p>
+    </div>
+  </div>
+</template>

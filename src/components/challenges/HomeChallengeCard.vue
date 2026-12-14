@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { isAbortError } from '@/api/ApiError'
+import SkeletonBlock from '@/components/common/SkeletonBlock.vue'
 import { useAuthStore } from '@/stores/auth'
 import { waitForAuthSettled } from '@/features/posts/authReady'
 import { HOME_FETCH_SIZE, formatPeriod, homeCards } from '@/features/challenges/challengeContract'
@@ -16,6 +17,8 @@ import '@/styles/challenge.css'
  */
 const auth = useAuthStore()
 const items = shallowRef([])
+// 처음 읽는 동안만 스켈레톤을 둔다.
+const loading = ref(false)
 const cards = computed(() => (auth.isAuthenticated ? homeCards(items.value) : []))
 let controller = null
 let mounted = true
@@ -23,7 +26,9 @@ let mounted = true
 async function load() {
   controller?.abort()
   items.value = []
+  loading.value = false
   if (!auth.isAuthenticated) return
+  loading.value = true
   controller = new AbortController()
   const mine = controller
   try {
@@ -33,6 +38,7 @@ async function load() {
   } catch (error) {
     if (!isAbortError(error)) items.value = [] // 조용히 숨긴다
   }
+  if (mounted && mine === controller) loading.value = false
 }
 
 onMounted(async () => {
@@ -52,7 +58,9 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section v-if="cards.length > 0" class="ch-home" aria-labelledby="ch-home-title" data-testid="home-challenges">
+  <!-- 참여 중인 챌린지가 없을 수도 있어 150ms 전에는 자리를 잡지 않는다(reserve=false). -->
+  <SkeletonBlock v-if="loading && auth.isAuthenticated" variant="challenge" :count="1" :reserve="false" label="내 챌린지를 불러오는 중입니다…" />
+  <section v-else-if="cards.length > 0" class="ch-home" aria-labelledby="ch-home-title" data-testid="home-challenges">
     <div class="ch-home__head">
       <h2 id="ch-home-title" class="section-title">진행 중인 내 챌린지</h2>
       <RouterLink class="ch-home__all" :to="{ name: 'challenges', query: { tab: 'mine' } }">내 챌린지 전체 보기</RouterLink>

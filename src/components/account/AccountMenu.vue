@@ -1,8 +1,8 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
-import { accountButtonLabel, accountMenuItems, avatarSrc, nextMenuIndex } from '@/features/account/accountMenu'
 import { env } from '@/config/env'
+import { accountButtonLabel, accountMenuItems, avatarSrc, nextMenuIndex } from '@/features/account/accountMenu'
 import { badgeText } from '@/features/notifications/notificationModel'
 import { subscriptionEntry } from '@/features/subscription/subscriptionContract'
 import { useAuthStore } from '@/stores/auth'
@@ -33,12 +33,13 @@ const open = ref(false)
 const unread = computed(() => (notifications.active && notifications.unread.count !== null ? notifications.unread.count : 0))
 const badge = computed(() => badgeText(unread.value))
 const label = computed(() => accountButtonLabel(unread.value))
-// EXP-subscription: 요금제 확인은 App.vue가 시작한다. 여기서는 저장소 값만 읽는다.
+// SCRUM-130: 요금제 확인은 App.vue가 시작한다. 여기서는 저장소 값만 읽는다.
 const plans = env.subscription ? useSubscriptionStore() : null
 const items = computed(() =>
   accountMenuItems({
     unread: unread.value,
     loggingOut: auth.busy === 'logging-out',
+    watch: env.shipmentWatch,
     subscription: plans
       ? subscriptionEntry({ enabled: true, planStatus: plans.planStatus, status: plans.mine?.status, tier: plans.mine?.tier ?? user.profile?.tier })
       : null,

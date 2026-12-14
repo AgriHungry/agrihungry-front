@@ -95,6 +95,18 @@ const UNSAMPLED = new Set(['3711'])
 const REGION_FACTOR = { 3211: 1, 3214: 1.04, 3311: 0.97, 3511: 1.02, 3711: 1 }
 const RETENTION_DAYS = 4 * 366
 
+/**
+ * 출하 지켜보기 mock(SCRUM-119)이 같은 지역·품목 표본을 쓰도록 내보낸다(가격 화면의 "지켜보기"가 같은 코드로 담기게).
+ * 읽기 전용 사본이다. 값은 화면 확인용 표본이다.
+ */
+export const MOCK_PRICE_CATALOG = Object.freeze({
+  regions: REGIONS.map((r) => ({ ...r })),
+  items: Object.fromEntries(Object.entries(ITEMS).map(([id, item]) => [id, { ...item }])),
+  catalog: Object.fromEntries(Object.entries(CATALOG).map(([region, ids]) => [region, [...ids]])),
+  unsampled: [...UNSAMPLED],
+  regionFactor: { ...REGION_FACTOR },
+})
+
 const PROBLEMS = {
   INVALID_INPUT: [400, 'Bad Request', '요청 값이 올바르지 않습니다.'],
   REGION_NOT_FOUND: [404, 'Not Found', '지원하지 않는 지역입니다.'],

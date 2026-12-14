@@ -5,6 +5,7 @@ import { authSession } from '@/auth/appSession'
 import { installAuthGuard } from '@/auth/routeGuard'
 import HomeView from '@/views/home/HomeView.vue'
 import { setGuardWaiting } from './guardStatus'
+import { scrollPosition } from './scrollBehavior'
 import { subscriptionRoutes } from './subscriptionRoutes'
 import { hasPendingResult, hasUnsavedInput } from './unsavedInput'
 
@@ -129,6 +130,24 @@ const routes = [
         },
       ]
     : []),
+  // SCRUM-119: 출하 전 시세 지켜보기(WG-1~WG-8). VITE_SHIPMENT_WATCH=true일 때만 등록한다: 꺼져 있으면 모두 "페이지를 찾을 수 없음"이다.
+  // 모든 API가 회원 전용이라 두 경로 모두 로그인이 필요하다(가드가 /login?redirect=로 보낸다). groupId는 1 이상 정수만.
+  ...(env.shipmentWatch
+    ? [
+        {
+          path: '/watch',
+          name: 'watch-groups',
+          component: () => import('@/views/watch/WatchGroupsView.vue'),
+          meta: { title: '출하 지켜보기', group: 'B', requiresAuth: true },
+        },
+        {
+          path: '/watch/:groupId([1-9]\\d{0,14})',
+          name: 'watch-group',
+          component: () => import('@/views/watch/WatchGroupDetailView.vue'),
+          meta: { title: '관찰 그룹', group: 'B', requiresAuth: true },
+        },
+      ]
+    : []),
   // C. 게시판
   {
     path: '/board',
@@ -244,9 +263,7 @@ routes.push({
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes,
-  scrollBehavior() {
-    return { top: 0 }
-  },
+  scrollBehavior: (to, from) => scrollPosition(to, from, window.history.state),
 })
 
 // SCRUM-90: 로그인이 필요한 라우트(meta.requiresAuth)는 비로그인이면 /login?redirect=원래주소로 보낸다. 세션 복원은 main.js·콜백 화면이 시작한다.
