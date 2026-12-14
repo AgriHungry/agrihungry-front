@@ -272,7 +272,7 @@ describe('화면 렌더링 (켜짐)', () => {
       globalThis.__watchTestAuth = 'authenticated'
       const signed = await render(vite, '/src/components/watch/WatchPriceButton.vue', { path: '/prices?region=3211&item=4', props: { region: { regionCode: '3211', name: '춘천' }, item: baseItem.item } })
       assert.match(signed, /data-testid="watch-open"/)
-      assert.match(signed, /출하 전 시세 지켜보기/)
+      assert.match(signed, /출하 지켜보기에 담기/)
     }))
 
   it('가격 화면 시트: 품목·지역을 지금 화면 값으로 채우고, 기존 그룹 또는 새 그룹·출하 예정일(오늘~+365)·메모를 받는다', () =>

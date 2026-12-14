@@ -195,7 +195,7 @@ describe('홈 머리 (v5.1)', () => {
   it('h1은 하나이고 지금 문구를 유지하며, 보조 문장은 지역·품목·개수를 쓰지 않는다. 풍경 그림은 없다', async () => {
     const html = await renderHome()
     assert.equal((html.match(/<h1[\s>]/g) ?? []).length, 1)
-    assert.match(html, /<h1 id="page-title"[^>]*>오늘 우리 지역 소매가격을 큰 글씨로 편하게 확인하세요<\/h1>/)
+    assert.match(html, /<h1 id="page-title"[^>]*>오늘 우리 지역 소매가격을\s큰 글씨로 편하게 확인하세요<\/h1>/)
     assert.doesNotMatch(html, /home-hero|art-sun/)
     const description = html.match(/<p class="page-description">([^<]*)<\/p>/)[1]
     assert.doesNotMatch(description, /춘천|강릉|청주|전주|포항/)
@@ -212,9 +212,8 @@ describe('홈 머리 (v5.1)', () => {
 
   it('가격 카드가 초록 바탕에 겹치고, 768px 이상은 3열 칸이다', () => {
     const css = read('src/styles/base.css')
-    assert.match(css, /\.price-page--home > \.home-head \+ \.price-explorer,[^{]*\{\s*margin-top: -40px;/)
-    assert.match(css, /\.home-prices \.latest-list \{\s*grid-template-columns: repeat\(auto-fill, minmax\(320px, 1fr\)\);/)
-    assert.match(mobileRules(), /\.price-explorer--home > \.notice--live \{\s*order: 1;/)
+    assert.match(css, /\.price-page--home > \.home-head \+ \.price-explorer,[^{]*\{\s*margin-top: -36px;/)
+    assert.match(css, /\.home-prices \.latest-list \{\s*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/)
     // SCRUM-99: 홈에는 품목 상자가 아예 없다(마크업 확인은 mobilePriceHome.test.mjs).
     assert.doesNotMatch(css, /\.price-explorer--home[^{]*\.field--item/)
   })

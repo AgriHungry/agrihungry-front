@@ -1,15 +1,17 @@
 <script setup>
 import SkeletonBlock from '@/components/common/SkeletonBlock.vue'
-import { formatDate } from '@/features/prices/priceFormat'
+import { formatShortDate } from '@/features/prices/priceFormat'
 
 /**
  * 예측(I-4) 상태 안내 영역 (SCRUM-48). 문구·재시도 여부는 describePrediction()이 정한다.
- * 영역은 항상 남아 있어 상태가 바뀌면 aria-live로 알린다.
+ * 영역은 항상 남아 있어 상태가 바뀌면 aria-live로 알린다. 모양은 v5.1(SCRUM-131) "가격 예측" 카드다.
  */
 defineProps({
   view: { type: Object, required: true },
   /** 합성 시연 소스의 값 표시 (SCRUM-77). 없으면 null */
   badge: { type: String, default: null },
+  /** 768px 이상이면 제목이 "가격 예측"이다 */
+  wide: { type: Boolean, default: false },
 })
 const emit = defineEmits(['retry'])
 </script>
@@ -20,28 +22,33 @@ const emit = defineEmits(['retry'])
     <div v-else-if="view.kind === 'available'" class="prediction-card">
       <p class="prediction-card__title">
         <span v-if="badge && view.points.length" class="status-badge">{{ badge }}</span>
-        <strong>{{ view.title }}</strong>
+        <strong>{{ wide ? '가격 예측' : view.title }}</strong>
+        <span class="prediction-card__tag">참고용</span>
       </p>
       <p class="prediction-card__guide">{{ view.message }}</p>
-      <p class="prediction-card__basis">{{ view.basis }}</p>
       <ul v-if="view.rows?.length" class="prediction-card__rows">
         <li v-for="row in view.rows" :key="row.date">
           <span class="prediction-card__when">
-            <strong v-if="row.label">{{ row.label }}</strong> <small>{{ formatDate(row.date) }}</small>
+            <strong v-if="row.label">{{ row.label }}</strong> <small>{{ formatShortDate(row.date) }}</small>
           </span>
-          <span class="prediction-card__value">예측 {{ row.value }}</span>
+          <span class="prediction-card__value">
+            <strong><span class="visually-hidden">예측 </span>{{ row.price }}</strong> <small v-if="row.range">{{ row.range }}</small>
+          </span>
         </li>
       </ul>
-      <p class="prediction-card__notes">{{ view.notes?.join(' ') }}</p>
+      <p class="prediction-card__basis">예측 {{ view.basis }}</p>
+      <!-- 첫 문장은 차트 표시 설명이라 눈에는 범례가 대신한다. -->
+      <p v-if="view.notes?.length" class="visually-hidden">{{ view.notes[0] }}</p>
+      <p v-if="view.notes?.length > 1" class="prediction-card__notes">{{ view.notes.slice(1).join(' ') }}</p>
       <p v-if="view.model" class="prediction-card__model">예측 모델 {{ view.model }}</p>
     </div>
-    <p v-else-if="view.kind !== 'idle'" class="price-note">
-      <span v-if="badge && view.points.length" class="status-badge">{{ badge }}</span>
-      <strong>{{ view.title }}</strong>
-      <template v-if="view.message"> — {{ view.message }}</template>
-      <button v-if="view.retryable" type="button" class="button button--secondary button--small" @click="emit('retry')">
-        다시 확인
-      </button>
-    </p>
+    <div v-else-if="view.kind !== 'idle'" class="prediction-empty">
+      <p class="prediction-empty__title">
+        <span v-if="badge && view.points.length" class="status-badge">{{ badge }}</span>
+        <strong>{{ view.title }}</strong>
+      </p>
+      <p v-if="view.message" class="prediction-empty__message">{{ view.message }}</p>
+      <button v-if="view.retryable" type="button" class="price-more" @click="emit('retry')">다시 확인</button>
+    </div>
   </div>
 </template>
