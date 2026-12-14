@@ -46,7 +46,7 @@ const progressTone = computed(() => {
     </div>
     <div class="ch-card__body">
       <p class="ch-card__badges">
-        <span v-if="!c.deleted" class="ch-badge" :class="`ch-badge--${status.key}`" data-testid="status-badge">{{ status.label }}</span>
+        <span v-if="!c.deleted" class="ch-badge" :class="`ch-badge--${status.key}`" data-testid="status-badge">{{ status.key === 'upcoming' ? '예정' : status.label }}</span>
         <span v-else class="ch-badge ch-badge--ended">종료</span>
         <span class="ch-badge ch-badge--type">영농 인증</span>
         <span v-if="mine" class="ch-badge" :class="`ch-badge--my-${mine.key}`" data-testid="my-badge">{{ mine.label }}</span>

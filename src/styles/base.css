@@ -107,6 +107,11 @@ select,
 textarea {
   font: inherit;
 }
+input,
+select,
+textarea {
+  color: var(--color-text);
+}
 
 :focus-visible {
   outline: 3px solid var(--color-focus);
@@ -3033,7 +3038,7 @@ button.item-row {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 0 11px;
+  gap: 0 7px;
   margin: 1px 0 0;
   font-variant-numeric: tabular-nums;
 }
@@ -3169,6 +3174,13 @@ button.item-row {
 .prediction-card p,
 .prediction-empty p {
   margin: 0;
+}
+/* 가격을 불러오지 못한 카드 (시안 states_mobile): 제목·설명·버튼 간격 */
+.price-explorer .async-region > .api-error > .state {
+  padding: 24px 4px 20px; /* 겉 카드(.panel)의 여백 16px를 더하면 시안의 40·36 */
+}
+.price-explorer .async-region > .api-error .state-actions {
+  margin-top: 11px;
 }
 .prediction-card__title {
   display: flex;
@@ -4159,6 +4171,10 @@ summary.price-table__head {
   color: var(--color-muted);
   font-weight: 400;
 }
+/* 시안: 고를 수 없는 품목도 이름은 다른 칸과 같은 굵기 */
+.item-picker .item-option.is-missing .item-option__name {
+  font-weight: 700;
+}
 .item-picker .item-option__pick {
   position: absolute;
   top: 50%;
@@ -4179,7 +4195,7 @@ summary.price-table__head {
     border-radius: 20px;
   }
   .item-picker .item-sheet__body {
-    padding: 28px 32px 24px;
+    padding: 28px 32px 35px;
   }
   .item-picker .item-sheet__body::before {
     display: none;
@@ -5361,6 +5377,7 @@ a.post-article__author::after {
   align-items: center;
   gap: 4px 24px;
   min-height: 34px;
+  column-gap: 32px;
   margin-bottom: -7px;
   padding-top: 7px;
   border-top: 1px solid var(--color-border);
@@ -5693,7 +5710,7 @@ span.post-sibling {
 .post-writer .post-writer__stats {
   align-self: start;
   min-height: 18px;
-  margin: 6px 0 0;
+  margin: 1px 0 0;
   color: var(--color-sub);
   font-size: 0.8125rem;
 }
@@ -6093,6 +6110,9 @@ span.post-sibling {
     top: -8px;
     right: -10px;
   }
+  .post-reactions {
+    column-gap: 40px;
+  }
   .post-article .post-content {
     margin-block: 8px;
     font-size: 1rem;
@@ -6273,7 +6293,7 @@ span.post-sibling {
 .confirm-dialog__body {
   display: grid;
   gap: 12px;
-  padding: 24px;
+  padding: 27px 24px;
 }
 .confirm-dialog__body h2,
 .confirm-dialog__body p {
@@ -6313,7 +6333,7 @@ span.post-sibling {
     border-radius: 20px;
   }
   .confirm-dialog__body {
-    padding: 32px;
+    padding: 36px 32px;
   }
   .confirm-dialog .post-confirm__title {
     font-size: 1.375rem;
@@ -8071,4 +8091,9 @@ input:not([type='checkbox']):not([type='radio']),
   .price-explorer--prices .price-actions:empty {
     min-height: 44px;
   }
+}
+
+/* 시안 대조(SCRUM-138): 가격 예측 빈 카드의 높이 */
+.prediction-state > .prediction-empty {
+  padding: 16px 0 10px;
 }
