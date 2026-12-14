@@ -1,8 +1,8 @@
 <script setup>
-import { computed, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, onMounted, shallowRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AuthTopBar from '@/components/auth/AuthTopBar.vue'
-import LoadingState from '@/components/common/LoadingState.vue'
+import SkeletonBlock from '@/components/common/SkeletonBlock.vue'
 import PublicProfilePanel from '@/components/profile/PublicProfilePanel.vue'
 import { useAuthStore } from '@/stores/auth'
 import { loadProfileSource } from '@/features/profile/profileSource'
@@ -15,10 +15,6 @@ const auth = useAuthStore()
 const memberId = computed(() => Number(route.params.memberId))
 const authenticated = computed(() => auth.status === 'authenticated')
 const source = shallowRef(null)
-// 위 줄 제목: 조회가 끝나야 남(이웃)인지 나인지 안다. 불러오는 중·오류(탈퇴한 회원 등)에는 중립 제목이다.
-const isMe = ref(null)
-const title = computed(() => (isMe.value === null ? '회원 프로필' : isMe.value ? '내 공개 프로필' : '이웃 프로필'))
-watch([memberId, authenticated], () => (isMe.value = null))
 onMounted(async () => {
   source.value = await loadProfileSource()
 })
@@ -27,10 +23,10 @@ onMounted(async () => {
 <template>
   <section class="profile-page profile-screen" aria-label="회원 프로필">
     <AuthTopBar class="profile-quiet-topbar" @back="leaveMemberProfile(router, { signedIn: authenticated })">
-      <h1 class="page-title post-topbar__title">{{ title }}</h1>
+      <h1 class="page-title post-topbar__title">프로필</h1>
     </AuthTopBar>
     <p v-if="source?.notice" class="notice notice--sample">{{ source.notice }}</p>
-    <LoadingState v-if="!source || auth.status === 'initializing'" message="프로필을 준비하는 중입니다…" />
+    <SkeletonBlock v-if="!source || auth.status === 'initializing'" variant="profile" label="프로필을 준비하는 중입니다…" :count="2" />
     <!-- 다른 화면으로 떠나는 중(memberId 없음)에는 요청하지 않는다 -->
     <PublicProfilePanel
       v-else-if="Number.isSafeInteger(memberId) && memberId > 0"
@@ -38,7 +34,6 @@ onMounted(async () => {
       :api="source.api"
       :member-id="memberId"
       :authenticated="authenticated"
-      @viewer="isMe = $event"
     />
   </section>
 </template>

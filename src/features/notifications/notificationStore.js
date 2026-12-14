@@ -329,9 +329,11 @@ export function createNotificationStore({
    * 전체 읽음 뒤 서버 기준으로 목록을 다시 맞춘다. 보이는 항목은 유지한 채 첫 페이지를 다시 받고,
    * 그 전에 보낸 목록 요청(첫 페이지·다음 페이지)의 응답은 버린다. 실패하면 기존 목록을 두고 안내만 한다.
    */
-  function refreshListAfterReadAll(seq) {
+  function refreshListAfterReadAll(seq, covered) {
     const current = list.value
     if (!current) return
+    // "더 보기"로 펼친 목록은 첫 페이지로 줄이지 않는다. 다만 요청 뒤에 도착한 줄이 있으면 서버에 다시 물어 확정한다.
+    if (current.loadedPages.value > 1 && current.items.value.every((item) => covered.has(item.notificationId))) return
     current.refresh().then((result) => {
       if (result === 'error' && isCurrent(seq) && list.value === current) {
         feedback.value = '모든 알림을 읽음으로 표시했습니다. 목록을 새로 고치지 못했어요. 잠시 후 다시 열어 주세요.'
@@ -364,7 +366,7 @@ export function createNotificationStore({
           readAllState.value = { status: 'idle', error: null }
           feedback.value = '모든 알림을 읽음으로 표시했습니다.'
           refreshUnread()
-          refreshListAfterReadAll(seq)
+          refreshListAfterReadAll(seq, coveredSet)
           return { ok: true }
         },
         (error) => {

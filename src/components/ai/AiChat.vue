@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, onMounted, ref, useId, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import LoadingState from '@/components/common/LoadingState.vue'
+import SkeletonBlock from '@/components/common/SkeletonBlock.vue'
 import LoginUnconfirmedState from '@/components/common/LoginUnconfirmedState.vue'
 import { loginLocation } from '@/auth/routeGuard'
 import { env } from '@/config/env'
@@ -50,17 +50,34 @@ const blocks = computed(() => {
   }
   return list
 })
+// 시안의 두 칸(시세 질문·사진 코칭): 대화는 한 목록이고 보고 있는 칸의 것만 보인다. 새 카드가 생기면 그 칸으로 옮긴다.
+const MODES = [
+  { id: 'chat', label: '시세 질문' },
+  { id: 'photo', label: '사진 코칭' },
+]
+const modeOf = (entry) => (entry?.type === 'chat' ? 'chat' : 'photo')
+const mode = ref(state.entries.length ? modeOf(state.entries.at(-1)) : 'chat')
+watch(
+  () => state.entries.at(-1)?.id,
+  (id, before) => {
+    if (id !== undefined && (before === undefined || id > before)) mode.value = modeOf(state.entries.at(-1))
+  },
+)
+const shownEntries = computed(() => state.entries.filter((e) => modeOf(e) === mode.value).length)
+
+// 보고 있는 칸의 남은 횟수 (등급마다 다른 하루 한도는 /ai/usage의 값)
 const usageLine = computed(() => {
-  const part = (name, p) => (p ? `${name} ${p.available ? `${p.remaining}/${p.dailyLimit}회` : '사용 불가'}` : null)
-  const parts = [part('질문', chatUsage.value), part('사진', photoUsage.value)].filter(Boolean)
-  if (parts.length) return `오늘 남음: ${parts.join(' · ')}`
+  const [name, p] = mode.value === 'chat' ? ['질문', chatUsage.value] : ['사진', photoUsage.value]
+  if (p) return p.available ? `오늘 남은 ${name} ${p.remaining}/${p.dailyLimit}회` : `지금은 ${name} 기능을 쓸 수 없어요`
   return state.usage.status === 'error' ? '남은 횟수를 확인하지 못했어요' : '남은 횟수를 확인하는 중이에요'
 })
-
-const title = computed(() => (state.entries.at(-1)?.type === 'photo' ? '출하 준비 코칭' : 'AI 농사 도우미'))
 const examples = computed(() => exampleQuestions(launcher.context))
 const exampleTitle = computed(() =>
   launcher.context ? `${launcher.context.regionName} · ${launcher.context.itemName} 기준 예시 질문` : '예시 질문',
+)
+
+const disclaimer = computed(() =>
+  mode.value === 'chat' ? 'AI 답변은 참고용이에요. 언제 팔지 권하지 않아요.' : '품질을 판정하거나 언제 팔지 권하지 않아요.',
 )
 
 const question = ref('')
@@ -122,17 +139,26 @@ const goBack = () => (window.history.state?.back ? router.back() : router.push('
         <button v-if="variant === 'page'" type="button" class="ai-head__button" aria-label="뒤로" @click="goBack">
           <AiIcon name="back" />
         </button>
-        <span v-else class="ai-head__mark"><AiIcon name="sprout" /></span>
-        <div class="ai-head__text">
-          <component :is="variant === 'page' ? 'h1' : 'h2'" :id="ids.title" class="ai-head__title" tabindex="-1">{{ title }}</component>
-          <p>agrimate · 회원 전용</p>
-        </div>
-        <span class="ai-badge ai-badge--accent">참고용</span>
+        <component :is="variant === 'page' ? 'h1' : 'h2'" :id="ids.title" class="ai-head__title" tabindex="-1">AI 농사 도우미</component>
         <button v-if="variant === 'panel'" type="button" class="ai-head__button ai-head__close" @click="emit('close')">
-          <AiIcon name="close" />닫기
+          <AiIcon name="close" /><span class="visually-hidden">닫기</span>
         </button>
       </header>
-      <p v-if="signedIn" class="ai-usage" data-testid="ai-usage"><AiIcon name="sprout" />{{ usageLine }}</p>
+      <div v-if="signedIn" class="ai-modes">
+        <div class="seg" role="group" aria-label="도우미 기능">
+          <button
+            v-for="m in MODES"
+            :key="m.id"
+            type="button"
+            class="seg__item"
+            :class="{ 'is-active': mode === m.id }"
+            :aria-pressed="mode === m.id ? 'true' : 'false'"
+            @click="mode = m.id"
+          >
+            {{ m.label }}
+          </button>
+        </div>
+      </div>
     </div>
 
     <p v-if="pastDue" class="ai-note ai-pastdue" role="status" data-testid="ai-past-due">
@@ -143,56 +169,34 @@ const goBack = () => (window.history.state?.back ? router.back() : router.push('
     <p class="visually-hidden" role="status" aria-live="polite" data-testid="ai-live">{{ state.announcement }}</p>
 
     <div class="ai-body">
-      <LoadingState v-if="auth.status === 'initializing'" message="로그인 상태를 확인하는 중입니다…" />
+      <SkeletonBlock v-if="auth.status === 'initializing'" variant="comments" label="로그인 상태를 확인하는 중입니다…" :count="2" />
       <LoginUnconfirmedState v-else-if="auth.loginUnconfirmed" />
       <AiStateCard v-else-if="!signedIn" state="login" :message="loginMessage">
         <RouterLink :to="loginLocation(route.fullPath)" class="ai-button ai-button--primary">로그인 하러 가기</RouterLink>
       </AiStateCard>
 
       <template v-else>
-        <template v-if="!state.entries.length">
-          <div class="ai-card">
-            <h2 class="ai-card__title"><AiIcon name="sprout" />무엇을 도와드릴까요?</h2>
-            <p class="ai-card__text">
-              우리 지역 농산물 소매가 변화를 쉬운 말로 설명해 드리고, 작물 사진을 올리면 출하 전 점검할 점을 알려 드려요.
-            </p>
-          </div>
-          <div class="ai-examples">
-            <p class="ai-examples__title">{{ exampleTitle }}</p>
-            <button
-              v-for="example in examples"
-              :key="example"
-              type="button"
-              class="ai-example"
-              :disabled="state.busy || chatBlock !== null"
-              @click="send(example)"
-            >
-              <AiIcon name="chat" /><span>{{ example }}</span><AiIcon name="next" />
-            </button>
-          </div>
-          <div class="ai-card ai-card--cream">
-            <h2 class="ai-card__label ai-card__label--accent">사진으로 출하 준비 코칭 받기</h2>
-            <button type="button" class="ai-button ai-button--accent" :disabled="photoDisabled" @click="pickPhoto">
-              <AiIcon name="camera" />작물 사진 올리기
-            </button>
-            <p class="ai-card__sub">보관·선별·포장 점검표 안내 (품질 판정 제외)</p>
-          </div>
-          <p class="ai-note ai-note--sand">
-            <AiIcon name="info" /><span>AI 답변은 참고용이에요. 시세 예측이나 언제 팔지 권유는 하지 않아요.</span>
-          </p>
-        </template>
+        <p class="ai-usage" data-testid="ai-usage">{{ usageLine }}</p>
 
-        <ol v-else ref="list" class="ai-list" aria-label="대화">
-          <li v-for="entry in state.entries" :key="entry.id" class="ai-entry" tabindex="-1">
+        <div v-if="!shownEntries && mode === 'chat'" class="ai-card ai-intro">
+          <h2 class="ai-card__title">무엇을 도와드릴까요?</h2>
+          <p class="ai-card__text">우리 지역 농산물 소매가 변화를 쉬운 말로 설명해 드려요.</p>
+        </div>
+        <div v-else-if="!shownEntries" class="ai-card ai-intro">
+          <h2 class="ai-card__title">사진으로 출하 준비 코칭 받기</h2>
+          <p class="ai-card__text">작물 사진을 올리면 보관·선별·포장 점검표를 알려 드려요. (품질 판정 제외)</p>
+        </div>
+
+        <ol v-if="state.entries.length" v-show="shownEntries" ref="list" class="ai-list" aria-label="대화">
+          <li v-for="entry in state.entries" v-show="modeOf(entry) === mode" :key="entry.id" class="ai-entry" tabindex="-1">
             <template v-if="entry.type === 'chat'">
-              <p class="ai-mine__label">내 질문</p>
+              <p class="ai-mine__label visually-hidden">내 질문</p>
               <p class="ai-mine">{{ entry.question }}</p>
               <AiWaiting v-if="entry.status === 'loading'" @cancel="aiChat.cancel()" />
               <article v-else-if="entry.status === 'done'" class="ai-card ai-card--answer" data-testid="ai-answer">
-                <p class="ai-badge ai-badge--primary"><AiIcon name="sprout" />agrimate AI 답변</p>
+                <p class="ai-by"><strong>agrimate AI</strong><span class="ai-badge ai-badge--accent">참고용</span></p>
                 <p class="ai-answer">{{ entry.result.answer }}</p>
                 <AiEvidence :evidence="entry.result.evidence" :links="entry.result.links" />
-                <p class="ai-card__sub">AI 답변은 참고용이며 언제 팔지 권유하지 않아요.</p>
               </article>
               <p v-else-if="entry.status === 'cancelled'" class="ai-cancelled">질문을 취소했어요.</p>
               <AiStateCard v-else :state="entry.failure">
@@ -239,27 +243,48 @@ const goBack = () => (window.history.state?.back ? router.back() : router.push('
           <AiPlusOffer v-if="block.reason === 'quota'" :text="plusOffer" />
           <RouterLink to="/prices" class="ai-button ai-button--outline">소매가격 화면으로 이동</RouterLink>
         </AiStateCard>
+
+        <!-- 예시 질문은 답 아래에도 남는다(시안). 기다리는 동안에는 자리를 둔 채 누를 수 없다. -->
+        <div v-if="mode === 'chat'" class="ai-examples">
+          <p class="ai-examples__title">{{ exampleTitle }}</p>
+          <button
+            v-for="example in examples"
+            :key="example"
+            type="button"
+            class="ai-example"
+            :disabled="state.busy || chatBlock !== null"
+            @click="send(example)"
+          >
+            {{ example }}
+          </button>
+        </div>
+        <p v-if="variant === 'page'" class="ai-disclaimer">{{ disclaimer }}</p>
       </template>
     </div>
 
     <form v-if="signedIn" class="ai-composer" @submit.prevent="send(question)">
+      <p v-if="variant === 'panel'" class="ai-disclaimer">{{ disclaimer }}</p>
       <input ref="fileInput" type="file" class="visually-hidden" :accept="PHOTO_ACCEPT" tabindex="-1" aria-hidden="true" @change="onFile" />
-      <button type="button" class="ai-composer__camera" aria-label="작물 사진 올리기" :disabled="photoDisabled" @click="pickPhoto">
-        <AiIcon name="camera" />
+      <div v-if="mode === 'chat'" class="ai-composer__row">
+        <label :for="ids.question" class="visually-hidden">궁금한 시세</label>
+        <input
+          :id="ids.question"
+          v-model="question"
+          class="ai-input"
+          type="text"
+          autocomplete="off"
+          enterkeyhint="send"
+          :maxlength="CHAT_LIMITS.user"
+          :disabled="chatBlock !== null"
+          :placeholder="state.busy ? '답변 뒤에 입력해요' : chatBlock ? '지금은 질문할 수 없어요' : '시세를 물어보세요'"
+        />
+        <button type="submit" class="ai-composer__send" :disabled="state.busy || chatBlock !== null || !question.trim()">
+          <AiIcon name="send" /><span class="visually-hidden">전송</span>
+        </button>
+      </div>
+      <button v-else type="button" class="ai-button ai-button--primary ai-composer__photo" :disabled="photoDisabled" @click="pickPhoto">
+        <AiIcon name="camera" />작물 사진 올리기
       </button>
-      <label :for="ids.question" class="visually-hidden">궁금한 시세</label>
-      <input
-        :id="ids.question"
-        v-model="question"
-        class="ai-input"
-        type="text"
-        autocomplete="off"
-        enterkeyhint="send"
-        :maxlength="CHAT_LIMITS.user"
-        :disabled="chatBlock !== null"
-        :placeholder="state.busy ? '답변 뒤에 입력해요' : chatBlock ? '지금은 질문할 수 없어요' : '시세를 물어보세요'"
-      />
-      <button type="submit" class="ai-composer__send" :disabled="state.busy || chatBlock !== null || !question.trim()">전송</button>
     </form>
   </section>
 </template>

@@ -1,17 +1,21 @@
 <script setup>
 import { computed, watch } from 'vue'
-import { RouterLink } from 'vue-router'
+import PostPager from '@/components/board/PostPager.vue'
+import PostRows from '@/components/board/PostRows.vue'
 import AsyncContent from '@/components/common/AsyncContent.vue'
+import SkeletonBlock from '@/components/common/SkeletonBlock.vue'
 import { usePageList } from '@/composables/usePageList'
-import { CATEGORY_LABELS, formatPostDateTime } from '@/features/posts/postContract'
 import { PROFILE_POSTS_SIZE } from '@/features/profile/profileContract'
+import { hasContent, isWaiting, useHeldView } from '@/features/ui/heldView'
 
-/** 작성글(M-8)·좋아요한 글(M-9) 페이지 번호 목록. 페이지는 주소 query가 기준이라 부모가 넘기고 이동을 요청받는다. */
+/**
+ * 작성글(M-8)·좋아요한 글(M-9) 페이지 번호 목록. 페이지는 주소 query가 기준이라 부모가 넘기고 이동을 요청받는다.
+ * 줄 모양은 게시판과 같은 PostRows다(v5.1). 쪽을 넘기는 동안에는 이전 줄을 그대로 둔다(features/ui/heldView.js).
+ */
 const props = defineProps({
   fetchPage: { type: Function, required: true },
   page: { type: Number, required: true },
   emptyTitle: { type: String, required: true },
-  showAuthor: { type: Boolean, default: false },
 })
 const emit = defineEmits(['navigate'])
 
@@ -25,86 +29,39 @@ watch(
   (next) => pager.goTo(next),
 )
 
-const beyond = computed(() => nav.value.outOfRange && (data.value?.totalElements ?? 0) > 0)
-const showPager = computed(
-  () => (status.value === 'success' || status.value === 'empty') && (data.value?.totalPages ?? 0) > 0,
+const { view, held } = useHeldView(
+  () => ({ status: status.value, data: data.value, nav: nav.value }),
+  { pending: (v) => isWaiting(v.status), drawable: (v) => hasContent(v.status) },
 )
+
+const beyond = computed(() => view.value.nav.outOfRange && (view.value.data?.totalElements ?? 0) > 0)
+const showPager = computed(() => hasContent(view.value.status) && (view.value.data?.totalPages ?? 0) > 0)
 </script>
 
 <template>
-  <div>
-    <p v-if="data && showPager" class="muted" aria-live="polite">
-      총 {{ data.totalElements }}건 · {{ nav.page }} / {{ nav.lastPage }}페이지
+  <div class="profile-posts held" :class="{ 'is-refreshing': held }" :aria-busy="held ? 'true' : undefined">
+    <p v-if="view.data && showPager" class="visually-hidden" aria-live="polite">
+      총 {{ view.data.totalElements }}건 · {{ view.nav.page }} / {{ view.nav.lastPage }}페이지
     </p>
     <AsyncContent
-      :status="status"
-      :data="data"
+      :status="view.status"
+      :data="view.data"
       :error="error"
-      loading-message="글을 불러오는 중입니다…"
       :empty-title="beyond ? '이 페이지에는 글이 없습니다' : emptyTitle"
       @retry="pager.retry"
     >
+      <template #loading>
+        <SkeletonBlock variant="post-rows" label="글을 불러오는 중입니다…" :count="3" />
+      </template>
       <template #default="{ data: result }">
-        <ul class="post-list">
-          <!-- 게시판 목록과 같은 카드: 카드 전체가 누르는 영역이고 링크는 제목 하나다(작성자 이름은 글자로만 보인다). -->
-          <li v-for="post in result.content" :key="post.postId" class="post-card">
-            <p class="post-card__badges">
-              <span class="post-badge" :data-category="post.category">{{ CATEGORY_LABELS[post.category] }}</span>
-              <span v-if="post.item" class="post-badge post-badge--item">#{{ post.item.name }}</span>
-            </p>
-            <RouterLink class="post-card__title" :to="{ name: 'post-detail', params: { postId: post.postId } }">
-              {{ post.title }}
-            </RouterLink>
-            <p v-if="post.excerpt" class="post-card__excerpt">{{ post.excerpt }}</p>
-            <div class="post-card__foot">
-              <p class="post-card__byline">
-                <span v-if="showAuthor" class="post-card__author">
-                  {{ post.author.withdrawn || !post.author.memberId ? '탈퇴한 회원' : post.author.nickname }}
-                </span>
-                <span>{{ formatPostDateTime(post.createdAt) }}</span>
-              </p>
-              <p class="post-card__stats">
-                조회 {{ post.viewCount }} · 좋아요 {{ post.likeCount }} · 댓글 {{ post.commentCount }}
-              </p>
-            </div>
-          </li>
-        </ul>
+        <PostRows :posts="result.content" />
       </template>
       <template #empty-actions>
-        <button v-if="beyond" type="button" class="button button--secondary" @click="emit('navigate', nav.lastPage)">
+        <button v-if="beyond" type="button" class="button button--secondary" @click="emit('navigate', view.nav.lastPage)">
           마지막 페이지로 이동
         </button>
       </template>
     </AsyncContent>
-    <nav v-if="showPager" class="toolbar board-pager" aria-label="페이지 이동">
-      <button type="button" class="button button--secondary" :disabled="!nav.canFirst" @click="emit('navigate', 1)">
-        처음
-      </button>
-      <button
-        type="button"
-        class="button button--secondary"
-        :disabled="!nav.canPrev"
-        @click="emit('navigate', nav.prevPage)"
-      >
-        이전
-      </button>
-      <span aria-current="page">{{ nav.page }} / {{ nav.lastPage }}</span>
-      <button
-        type="button"
-        class="button button--secondary"
-        :disabled="!nav.canNext"
-        @click="emit('navigate', nav.nextPage)"
-      >
-        다음
-      </button>
-      <button
-        type="button"
-        class="button button--secondary"
-        :disabled="!nav.canLast"
-        @click="emit('navigate', nav.lastPage)"
-      >
-        마지막
-      </button>
-    </nav>
+    <PostPager v-if="showPager && view.data.totalPages > 1" :nav="view.nav" @go="emit('navigate', $event)" />
   </div>
 </template>

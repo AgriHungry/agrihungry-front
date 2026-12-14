@@ -36,13 +36,8 @@ function submitCrop() {
 
 <template>
   <div class="ai-photo" :data-photo-status="entry.status">
-    <div v-if="entry.previewUrl && entry.status !== 'coached'" class="ai-card">
-      <div class="ai-card__head">
-        <h2 class="ai-card__label">올린 작물 사진 미리보기</h2>
-        <button type="button" class="ai-chip-button" :disabled="busy || photoBlocked" @click="emit('repick')">다시 고르기</button>
-      </div>
-      <img class="ai-photo__preview" :src="entry.previewUrl" alt="올린 작물 사진" />
-    </div>
+    <!-- 내가 올린 사진(오른쪽). 다시 고르기는 아래 "작물 사진 올리기"가 한다. -->
+    <img v-if="entry.previewUrl" class="ai-photo__preview" :src="entry.previewUrl" alt="올린 작물 사진" />
 
     <AiWaiting
       v-if="entry.status === 'loading'"
@@ -94,34 +89,25 @@ function submitCrop() {
       </form>
     </div>
 
-    <template v-else-if="entry.status === 'coached'">
-      <div class="ai-card" :class="entry.result.priceSupported ? 'ai-card--answer' : 'ai-card--accent'">
-        <p v-if="entry.result.priceSupported" class="ai-badge ai-badge--primary"><AiIcon name="check" />지원 품목</p>
-        <p v-else class="ai-badge ai-badge--accent"><AiIcon name="info" />AI가 만든 일반 정보</p>
-        <h2 class="ai-card__title ai-card__title--crop">{{ entry.result.crop }}</h2>
-        <img v-if="entry.previewUrl" class="ai-photo__preview" :src="entry.previewUrl" alt="올린 작물 사진" />
-        <p class="ai-note"><AiIcon name="info" /><span>{{ entry.notice }}</span></p>
-      </div>
-
-      <div v-if="entry.result.checklist.length" class="ai-card">
-        <h2 class="ai-card__title">보관 · 선별 · 포장 체크리스트</h2>
-        <section v-for="group in groupChecklist(entry.result.checklist)" :key="group.id" class="ai-checklist">
-          <h3>{{ group.label }}</h3>
-          <ul>
-            <li v-for="(text, i) in group.items" :key="i"><AiIcon name="check" /><span>{{ text }}</span></li>
-          </ul>
-        </section>
-      </div>
-
-      <div v-if="entry.result.marketNote" class="ai-card ai-card--answer">
-        <h2 class="ai-card__title">지금 시세 흐름에서 확인할 점</h2>
-        <p class="ai-card__text">{{ entry.result.marketNote.text }}</p>
+    <div v-else-if="entry.status === 'coached'" class="ai-card ai-card--answer">
+      <p class="ai-by">
+        <strong>agrimate AI</strong>
+        <span class="ai-badge ai-badge--accent">{{ entry.result.priceSupported ? '지원 품목' : 'AI가 만든 일반 정보' }}</span>
+      </p>
+      <h2 class="ai-card__title ai-card__title--crop">{{ entry.result.crop }} · 출하 준비 점검표</h2>
+      <ul v-if="entry.result.checklist.length" class="ai-checklist">
+        <template v-for="group in groupChecklist(entry.result.checklist)" :key="group.id">
+          <li v-for="(text, i) in group.items" :key="i"><span class="ai-checklist__tag">{{ group.label }}</span><span>{{ text }}</span></li>
+        </template>
+      </ul>
+      <p class="ai-card__sub">{{ entry.notice }}</p>
+      <div v-if="entry.result.marketNote" class="ai-market">
+        <h3>지금 시세 흐름에서 확인할 점</h3>
+        <p>{{ entry.result.marketNote.text }}</p>
         <AiEvidence :evidence="entry.result.marketNote.evidence" :links="entry.result.marketNote.links" />
       </div>
-      <RouterLink v-else-if="!entry.result.priceSupported" to="/prices" class="ai-button ai-button--outline">
-        <AiIcon name="chart" />소매가격 화면 보기
-      </RouterLink>
-    </template>
+      <RouterLink v-else-if="!entry.result.priceSupported" to="/prices" class="ai-link">소매가격 화면 보기<AiIcon name="next" /></RouterLink>
+    </div>
 
     <div v-else-if="entry.status === 'not-crop'" class="ai-card ai-card--accent">
       <p class="ai-badge ai-badge--accent"><AiIcon name="camera" />작물을 찾지 못함</p>

@@ -208,7 +208,8 @@ const routes = [
     path: '/members/:memberId([1-9]\\d{0,14})',
     name: 'member-profile',
     component: () => import('@/views/profile/MemberProfileView.vue'),
-    meta: { title: '회원 프로필', group: 'D', focused: true },
+    // tabBar: 767px 이하에서 위 줄은 화면이 그리고 하단 탭은 남는다 (v5.1 시안)
+    meta: { title: '회원 프로필', group: 'D', focused: true, tabBar: true },
   },
   // SCRUM-130: 유료 구독. 목록은 subscriptionRoutes.js
   ...(env.subscription ? subscriptionRoutes() : []),
@@ -217,7 +218,8 @@ const routes = [
     path: '/notifications',
     name: 'notifications',
     component: () => import('@/views/notifications/NotificationsView.vue'),
-    meta: { title: '알림', group: 'E', requiresAuth: true },
+    // 767px 이하에서는 화면이 위 줄(뒤로·모두 읽음)을 그리고 하단 탭은 남긴다 (v5.1)
+    meta: { title: '알림', group: 'E', requiresAuth: true, focused: true, tabBar: true },
   },
 ]
 

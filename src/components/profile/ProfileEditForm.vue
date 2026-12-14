@@ -7,7 +7,7 @@ import { BIO_MAX, buildProfilePatch, validateProfilePatch } from '@/features/pro
 
 /**
  * M-2 내 정보(닉네임·자기소개) 수정. 실패해도 입력은 그대로 둔다.
- * changed·busy는 위 줄의 "저장"(767px 이하)과 이탈 확인이 읽는다.
+ * changed는 이탈 확인이 읽는다.
  */
 const props = defineProps({
   api: { type: Object, required: true },
@@ -41,7 +41,7 @@ const changed = computed(() => Object.keys(buildProfilePatch(props.profile, form
 defineExpose({ changed, busy })
 
 const formRef = ref(null)
-/** 위 줄의 "저장"으로 보냈을 때 오류가 화면 밖에 남지 않게 첫 오류 칸으로 초점을 옮긴다. */
+/** 아래 "저장"으로 보냈을 때 오류가 화면 밖에 남지 않게 첫 오류 칸으로 초점을 옮긴다. */
 async function focusFirstError() {
   await nextTick()
   formRef.value?.querySelector('[aria-invalid="true"]')?.focus()
@@ -104,10 +104,9 @@ async function onSubmit() {
           :aria-invalid="errors.bio ? 'true' : undefined"
           aria-describedby="profile-bio-hint profile-bio-msg"
         ></textarea>
-        <p id="profile-bio-hint" class="field-hint">{{ bioLength }} / {{ BIO_MAX }}자. 비우면 지워집니다.</p>
+        <p id="profile-bio-hint" class="field-hint">{{ BIO_MAX }}자 이하. 비우면 지워집니다. ({{ bioLength }}자)</p>
         <p id="profile-bio-msg" class="field-message field-message--error" role="status">{{ errors.bio }}</p>
       </div>
-      <!-- 767px 이하에서는 위 줄의 "저장"이 같은 폼을 보낸다. -->
       <div class="profile-edit__actions">
         <button type="submit" class="button" :disabled="!changed || busy">{{ busy ? '저장 중…' : '저장' }}</button>
       </div>
