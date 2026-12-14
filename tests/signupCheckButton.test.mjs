@@ -166,20 +166,38 @@ describe('가입 화면 초기 모습: 중복 확인 버튼이 없다', () => {
     assert.doesNotMatch(html, /field-row/)
   })
 
-  it('버튼은 가입하기(submit) 하나다. 문서 불일치 때만 보이는 새로고침은 이 상태에 없다', async () => {
+  // SCRUM-136: 시안의 "글자 보기"를 넣어 버튼이 하나 늘었다. 제출 버튼은 그대로 하나다.
+  it('버튼은 비밀번호 "글자 보기"와 가입하기(submit) 둘이다. 문서 불일치 때만 보이는 새로고침은 이 상태에 없다', async () => {
     const html = body(await render())
     const buttons = html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? []
-    assert.equal(buttons.length, 1, buttons.join('\n'))
-    assert.match(buttons[0], /type="submit"/)
-    assert.match(buttons[0], /가입하기/)
+    assert.equal(buttons.length, 2, buttons.join('\n'))
+    assert.match(buttons[0], /type="button"[^>]*aria-controls="signup-password"[^>]*aria-pressed="false"[\s\S]*글자 보기/)
+    assert.match(buttons[1], /type="submit"/)
+    assert.match(buttons[1], /가입하기/)
   })
+
+  it('"글자 보기"를 누르면 글자가 보이고, 제출할 때는 다시 가린다', async () => {
+    const html = await render()
+    assert.match(html, /<input id="signup-password"[^>]*type="password" name="password" autocomplete="new-password"/)
+    const source = readFileSync(new URL('../src/views/auth/SignupView.vue', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+    assert.match(source, /:type="showPassword \? 'text' : 'password'"/)
+    assert.match(source, /@click="showPassword = !showPassword"/)
+  })
+
+  it('가입을 누르면 보이던 비밀번호를 다시 가린다', withScreen(async ({ screen, fill }) => {
+    await fill({ password: 'x' })
+    screen.showPassword = true
+    await screen.onSubmit()
+    assert.equal(screen.showPassword, false)
+  }))
 
   it('입력칸은 비밀번호 칸과 같은 구조다: 한 field 안에 label·input·메시지 줄(aria-live)이 차례로 있다', async () => {
     const html = await render()
     for (const id of ['email', 'nickname', 'password']) {
       const field = html.match(new RegExp(`<div class="field"><label for="signup-${id}">[\\s\\S]*?</div>`))?.[0]
       assert.ok(field, id)
-      assert.match(field, new RegExp(`<label for="signup-${id}">[^<]*</label><input id="signup-${id}"[^>]*class="input"`), id)
+      const row = id === 'password' ? '<div class="input-row">' : ''
+      assert.match(field, new RegExp(`<label for="signup-${id}">[^<]*</label>${row}<input id="signup-${id}"[^>]*class="input"`), id)
     }
     // 메시지 줄은 항상 남는다(레이아웃이 밀리지 않음)와 읽어 주기(aria-live)
     assert.match(html, /<p id="signup-email-msg" class="field-message field-message--slot" aria-live="polite">/)

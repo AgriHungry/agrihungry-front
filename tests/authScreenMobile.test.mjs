@@ -143,7 +143,7 @@ before(async () => {
     ],
   })
   Vue = await import('vue')
-  const files = { ...VIEWS, AuthTopBar: 'src/components/auth/AuthTopBar.vue', ConfirmDialog: 'src/components/common/ConfirmDialog.vue' }
+  const files = { ...VIEWS, 'password-change': 'src/views/profile/PasswordChangeView.vue', AuthTopBar: 'src/components/auth/AuthTopBar.vue', ConfirmDialog: 'src/components/common/ConfirmDialog.vue' }
   components = Object.fromEntries(await Promise.all(Object.entries(files).map(async ([name, rel]) => [name, await clientComponent(rel)])))
 })
 after(async () => {
@@ -177,6 +177,7 @@ async function makeRouter(component = () => blank) {
       { path: '/profile', name: 'profile', component: blank, meta: { requiresAuth: true } },
       { path: '/board/new', name: 'post-new', component: blank, meta: { requiresAuth: true } },
       { path: '/login', name: 'login', component: component('login') },
+      { path: '/profile/password', name: 'password-change', component: component('password-change') },
       { path: '/signup', name: 'signup', component: component('signup') },
       { path: '/password-reset', name: 'password-reset', component: component('password-reset') },
       { path: '/auth/oauth/signup', name: 'social-signup', component: component('social-signup') },
@@ -236,7 +237,7 @@ async function mount(url) {
   const back = () => click(button('← 뒤로'))
   const path = () => router.currentRoute.value.fullPath
   const title = () => squash(one('h1'))
-  return { host, errors, router, one, all, fire, click, button, input, type, back, path, title, dialog: () => one('dialog') }
+  return { host, errors, pinia, router, one, all, fire, click, button, input, type, back, path, title, dialog: () => one('dialog') }
 }
 
 const json = (status, body) =>
@@ -503,5 +504,46 @@ describe('색·터치 영역', () => {
 
   it('새 누름 링크는 52px(--touch-min) 이상이다', () => {
     assert.match(read('src/styles/base.css'), /\.auth-aside-link \{[^}]*min-height: var\(--touch-min\)/)
+  })
+})
+
+// SCRUM-136: 가입·비밀번호 변경의 비밀번호 칸에도 로그인 화면과 같은 "글자 보기"를 둔다.
+describe('비밀번호 "글자 보기" (SCRUM-136)', () => {
+  const toggle = (view, id) => view.all('button').find((n) => n.props['aria-controls'] === id) ?? null
+
+  it('가입: 누를 때마다 글자를 보이고 가린다. autocomplete는 그대로다', async () => {
+    backend({})
+    const view = await mount('/signup')
+    const button = toggle(view, 'signup-password')
+    assert.equal(squash(button), '글자 보기')
+    assert.equal(button.props.type, 'button', '폼을 제출하지 않는다')
+    assert.equal(button.props['aria-pressed'], false)
+    assert.equal(view.input('signup-password').props.type, 'password')
+    await view.click(button)
+    assert.equal(view.input('signup-password').props.type, 'text')
+    assert.equal(button.props['aria-pressed'], true)
+    assert.equal(view.input('signup-password').props.autocomplete, 'new-password')
+    await view.click(button)
+    assert.equal(view.input('signup-password').props.type, 'password')
+  })
+
+  it('비밀번호 변경: 현재·새 비밀번호만 따로 켜고, 확인 칸에는 없다(시안). 제출하면 다시 가린다', async () => {
+    backend({})
+    const view = await mount('/profile/password')
+    globalThis.document.getElementById = () => null // 검증 실패 때의 초점 이동
+    const { useAuthStore } = await vite.ssrLoadModule('/src/stores/auth.js')
+    useAuthStore(view.pinia).$patch({ status: 'authenticated' })
+    await settle()
+    assert.equal(toggle(view, 'password-confirm'), null)
+    await view.click(toggle(view, 'password-new'))
+    assert.equal(view.input('password-new').props.type, 'text')
+    assert.equal(view.input('password-current').props.type, 'password')
+    await view.click(toggle(view, 'password-current'))
+    assert.equal(view.input('password-current').props.type, 'text')
+    assert.equal(view.input('password-current').props.autocomplete, 'current-password')
+    assert.equal(view.input('password-new').props.autocomplete, 'new-password')
+    await view.fire(view.one('form'), 'onSubmit')
+    assert.equal(view.input('password-current').props.type, 'password')
+    assert.equal(view.input('password-new').props.type, 'password')
   })
 })

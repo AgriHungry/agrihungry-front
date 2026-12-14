@@ -322,6 +322,7 @@ async function onDelete() {
       :data="post"
       :error="error"
       error-title="글을 불러오지 못했습니다"
+      :error-back="{ to: listTo, label: '게시판 목록으로' }"
       @retry="load"
     >
       <template #loading>
@@ -513,8 +514,5 @@ async function onDelete() {
       @confirm="onDelete"
     />
 
-    <p v-if="status === 'error'" class="post-detail__return">
-      <RouterLink :to="listTo" class="button button--secondary">게시판 목록으로</RouterLink>
-    </p>
   </section>
 </template>
