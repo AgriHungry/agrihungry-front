@@ -67,6 +67,8 @@ export const useAuthStore = defineStore('auth', () => {
     refresh: () => authSession.refresh(),
     changePassword: (payload) => authSession.changePassword(payload),
     dismissNotice: () => authSession.dismissNotice(),
+    /** 이 브라우저에서 로그인한 적이 있는지. 알 수 없으면 true */
+    hasLoginTrace: () => authSession.hasLoginTrace?.() ?? true,
     clearLocalSession: () => authSession.clearLocalSession(),
     isExternalLoginPending: () => authSession.isExternalLoginPending(),
     /** 비동기 결과를 처리하는 중에 지금 세션 상태를 직접 확인한다 (화면 갱신을 기다리지 않는 값) */

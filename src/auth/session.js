@@ -1303,6 +1303,11 @@ export function createAuthSession(options) {
     clearLocalSession,
     handleUnauthorized,
     dismissNotice: () => setState({ notice: null }),
+    /**
+     * 이 브라우저에서 로그인한 적이 있는지 (SCRUM-135). 화면 표시 판단에만 쓴다: 로그인 순번은 로그인 성공 때만 늘고 지우지 않는다.
+     * 순번을 읽을 수 없으면 알 수 없으므로 있다고 본다. 토큰·계정 정보는 읽지 않는다.
+     */
+    hasLoginTrace: () => barrier.readLoginSeq() !== 0,
     dispose() {
       channel?.removeEventListener?.('message', onChannelMessage)
       channel?.close?.()

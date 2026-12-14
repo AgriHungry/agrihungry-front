@@ -255,11 +255,13 @@ function backend(routes) {
 }
 
 describe('인증 화면은 767px 이하에서 헤더·하단 탭 대신 위 줄을 쓴다', () => {
-  it('다섯 화면(A1~A5, 비밀번호 찾기·재설정은 한 라우트)의 라우트가 meta.focused다. 콜백·가입 문서는 아니다', () => {
+  it('다섯 화면(A1~A5, 비밀번호 찾기·재설정은 한 라우트)과 가입 문서의 라우트가 meta.focused다. 콜백은 아니다', () => {
     const router = read('src/router/index.js')
     const route = (name) => router.match(new RegExp(`name: '${name}',[\\s\\S]*?meta: \\{[^}]*\\}`))[0]
     for (const name of Object.keys(VIEWS)) assert.match(route(name), /focused: true/, name)
-    for (const name of ['oauth-callback', 'legal-terms', 'legal-privacy']) assert.doesNotMatch(route(name), /focused/, name)
+    // SCRUM-135: 시안 legal_mobile은 위 줄(뒤로·문서 이름)을 쓴다.
+    for (const document of ['terms', 'privacy']) assert.match(router, new RegExp(`document: '${document}', focused: true`), document)
+    assert.doesNotMatch(route('oauth-callback'), /focused/)
     assert.match(mobileRules(), /\.app-header--focused \{\s*display: none;/)
   })
 
@@ -493,11 +495,10 @@ describe('색·터치 영역', () => {
     assert.doesNotMatch(read('src/styles/base.css').match(/^\.auth-aside \{[^}]*\}/m)[0], /display:/)
   })
 
-  it('네이버 버튼의 흰 글자 대비는 4.5:1 이상이다', () => {
-    const hex = read('src/styles/base.css').match(/--color-naver: #([0-9a-f]{6});/)[1]
-    const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
-    const contrast = 1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05)
-    assert.ok(contrast >= 4.5, String(contrast))
+  it('간편 로그인 버튼은 시안대로 둘 다 글자만 있는 테두리 버튼이다 (SCRUM-135: 네이버 초록 바탕을 쓰지 않는다)', () => {
+    const css = read('src/styles/base.css')
+    assert.doesNotMatch(css, /\[data-provider='naver'\]/)
+    assert.match(css, /\.social-login \.button > span \{\s*display: none;/)
   })
 
   it('새 누름 링크는 52px(--touch-min) 이상이다', () => {

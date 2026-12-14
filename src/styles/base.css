@@ -19,7 +19,6 @@
   /* 참고용·개발 표시 */
   --color-warn-bg: #fbf0e2;
   --color-warn-text: #9a5a1f;
-  --color-naver: #007a37; /* 네이버 버튼 바탕: 흰 글자 대비 4.5:1 이상 */
   /* 오류·상승·하락 */
   --color-error: #a3321b;
   --color-error-bg: #fdece6;
@@ -825,19 +824,20 @@ textarea {
   color: var(--color-primary-contrast);
 }
 
-/* common states (시안 E2·E4·E5·E6): 흰 카드 + 둥근 아이콘 + 큰 글자 + 큰 버튼.
- * 컴포넌트 속성·슬롯·문구는 그대로이고 모양만 바꾼다. 카드 안(.panel·.price-section)에서는 겹테두리를 없앤다. */
+/* common states — 공통 상태 (v5.1 states·states2, SCRUM-135): 흰 카드 + 그림 없이 제목 · 한 줄 설명 · 버튼.
+ * 컴포넌트의 속성·슬롯·문구·알림 방식은 그대로다. 카드 안(.panel·.price-section·.auth-card)에서는 겹테두리를 없앤다. */
 .state {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
-  padding: 24px 20px;
+  gap: 7px;
+  padding: 40px 20px 36px;
   text-align: center;
   background: var(--color-surface);
   border-radius: var(--radius-card);
 }
-.state p {
+.state p,
+.state h1 {
   margin: 0;
 }
 .panel .state,
@@ -847,138 +847,79 @@ textarea {
   border: 0;
 }
 .state-title {
-  font-size: 1.1875rem;
-  font-weight: 800;
+  font-size: 1.125rem;
+  font-weight: 700;
   line-height: 1.4;
+  word-break: keep-all;
 }
 .state-message {
   max-width: 100%;
   overflow-wrap: anywhere;
-  font-size: var(--font-size-base);
-  line-height: 1.6;
-  color: var(--color-text-sub);
-}
-/* 상태 아이콘: 장식이므로 읽지 않게 대체 글자를 비워 둔다(미지원 브라우저는 앞 줄의 글자를 쓴다). */
-.state--error::before,
-.state--empty::before,
-.state[data-state='preview']::before,
-.state[data-state='login-unconfirmed']::before {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: 52px;
-  height: 52px;
-  border-radius: 50%;
-  background: var(--color-error-bg);
-  color: var(--color-error);
-  font-size: 1.5rem;
-  font-weight: 800;
-  line-height: 1;
-  content: '!';
-  content: '!' / '';
-}
-.state--empty::before {
-  border-radius: var(--radius-card);
-  background: var(--color-seg);
-  color: var(--color-text-sub);
-  content: '\2014';
-  content: '\2014' / '';
-}
-/* E3 검색·필터 결과 없음만 "?"이고, 그 밖의 빈 목록은 줄표다. */
-.state--search::before {
-  content: '?';
-  content: '?' / '';
-}
-.state[data-state='preview']::before,
-.state[data-state='login-unconfirmed']::before,
-.state--retry::before {
-  background: var(--color-warn-bg);
-  color: var(--color-warn-text);
-}
-/* 다시 시도할 수 있는 오류(연결 문제 등)는 새로 고침 표시 (시안 E4) */
-.state--retry::before {
-  content: '\21BB';
-  content: '\21BB' / '';
-}
-/* E5 로그인 유도(알림·프로필·비밀번호·탈퇴의 로그인 필요, 글 작성의 401): 아이콘 없이 제목·설명·가득 찬 버튼 */
-.state--login::before,
-:where(.api-error[data-error-kind='unauthorized']) > .state::before {
-  display: none;
+  word-break: keep-all;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: var(--color-sub);
 }
 .state-actions {
   display: flex;
   flex-direction: column;
+  align-items: center;
   width: 100%;
-  max-width: 360px;
   gap: 8px;
-  margin-top: 4px;
+  margin-top: 11px;
 }
 .state-actions .button {
-  width: 100%;
-  min-height: 56px;
-  font-size: var(--font-size-base);
+  display: inline-flex;
+  min-width: 160px;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 8px 16px;
+  font-size: 0.875rem;
+  font-weight: 700;
 }
-.state--retry .state-actions .button:not(.button--secondary) {
-  background: var(--color-primary);
-  border-color: var(--color-primary);
+/* 다시 시도·보조 동작은 테두리 버튼 */
+.state-actions .button--secondary,
+.state--retry .state-actions button.button {
+  border-color: var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-weight: 500;
 }
-/* E2 불러오는 중: 바탕 위에 왼쪽 정렬 글자 + 뼈대 카드 */
+/* 전체 화면 기다림 (states2): 고리 · 제목 · 설명 */
 .state.state--loading {
-  align-items: stretch;
-  padding: 4px 0;
-  background: none;
-  border: 0;
-  text-align: left;
+  padding: 30px 20px 24px;
+}
+.state-spinner {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin-bottom: 9px;
+  border: 3px solid var(--color-border);
+  border-top-color: var(--color-primary);
+  border-right-color: var(--color-primary);
+  border-radius: 50%;
+  animation: state-spin 0.9s linear infinite;
+}
+.state--loading .state-title {
+  font-size: 1.0625rem;
 }
 .state--loading .state-message {
-  font-weight: 800;
-  color: var(--color-text-sub);
+  font-size: 0.8125rem;
 }
-.skeleton {
-  display: grid;
-  gap: 12px;
+@keyframes state-spin {
+  to {
+    transform: rotate(1turn);
+  }
 }
-.skeleton-card {
-  display: grid;
-  gap: 10px;
-  padding: 16px;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
+@media (prefers-reduced-motion: reduce) {
+  .state-spinner {
+    animation: none;
+  }
 }
-.skeleton-line {
-  display: block;
-  height: 12px;
-  border-radius: 6px;
-  background: var(--color-seg);
-}
-.skeleton-line--tag {
-  width: 25%;
-  height: 16px;
-  background: var(--color-seg);
-}
-.skeleton-line--title {
-  width: 78%;
-  height: 16px;
-  background: var(--color-seg);
-}
-.skeleton-line--text {
-  width: 56%;
-}
-.panel .skeleton-card:nth-child(n + 2),
-.price-section .skeleton-card:nth-child(n + 2),
-.notification-more .skeleton-card:nth-child(n + 2) {
-  display: none;
-}
-.sk-bar,
-.skeleton-line {
+.sk-bar {
   animation: skeleton-pulse 1.4s ease-in-out infinite;
 }
 @media (prefers-reduced-motion: reduce) {
-  .skeleton-line {
-    animation: none;
-  }
   .sk-bar {
     animation: none;
   }
@@ -986,45 +927,6 @@ textarea {
 @keyframes skeleton-pulse {
   50% {
     opacity: 0.55;
-  }
-}
-@media (min-width: 768px) {
-  .state {
-    padding: 40px 32px;
-  }
-  .panel .state,
-  .price-section .state {
-    padding: 24px 16px;
-  }
-  .state-title {
-    font-size: 1.5rem;
-  }
-  .state-actions {
-    flex-direction: row;
-    flex-wrap: wrap;
-    justify-content: center;
-    max-width: none;
-  }
-  .state-actions .button {
-    width: auto;
-    min-width: 200px;
-    padding: 12px 24px;
-  }
-}
-/* 767px 이하 (SCRUM-104, 시안 v2 E3·E6): 빈 상태와 권한 없음은 카드 없이 바탕 위에 둔다. 카드 안의 작은 오류 상자(.post-action-error)는 그대로다. */
-@media (max-width: 767px) {
-  .state--empty:not(.state--login) {
-    background: none;
-    border: 0;
-  }
-  :where(.api-error[data-error-kind='forbidden']) > .state {
-    padding-block: 48px;
-    background: none;
-    border: 0;
-  }
-  :where(.api-error[data-error-kind='forbidden']) > .state::before {
-    width: 64px;
-    height: 64px;
   }
 }
 
@@ -1542,8 +1444,9 @@ sup {
   overflow-wrap: anywhere;
 }
 .legal-page h2 {
-  margin: 24px 0 8px;
-  font-size: 1.1rem;
+  margin: 20px 0 5px;
+  font-size: 0.9375rem;
+  line-height: 21px;
 }
 .legal-page {
   overflow-wrap: anywhere;
@@ -1555,7 +1458,7 @@ sup {
 .legal-table table {
   width: 100%;
   border-collapse: collapse;
-  font-size: var(--font-size-small);
+  font-size: 0.8125rem;
 }
 .legal-table th,
 .legal-table td {
@@ -1590,207 +1493,695 @@ sup {
   margin-top: 16px;
 }
 
-/* A1·A2·A5 인증, D5 비밀번호 변경, 소셜 로그인 콜백 (SCRUM-23 → SCRUM-86 3단계 다: 시안 v2 모양. 입력·검증·요청 흐름은 그대로)
- * 모바일은 배경 위에 바로, 768px 이상은 흰 카드로 가운데에 놓는다. */
+/* A1·A2·A5 인증, D5 비밀번호 변경, D6 회원 탈퇴, 소셜 로그인 콜백 (SCRUM-23 → SCRUM-135: v5.1 시안의 흰 카드 한 장. 입력·검증·요청 흐름은 그대로)
+ * 모바일 ~767px: 흰 위 줄 + 카드(16px 여백) + 카드 아래 이동 줄. 768px~: 가운데 480(로그인 440) 카드, 화면 제목이 카드의 머리다. */
 .auth-page {
-  display: grid;
-  gap: 16px;
+  display: flex;
+  flex-direction: column;
   width: 100%;
-  max-width: 560px;
+  max-width: 480px;
   min-width: 0;
   margin-inline: auto;
 }
-.auth-page .page-title {
+.auth-page[data-page='login'] {
+  max-width: 440px;
+}
+.auth-page > * {
+  min-width: 0;
+}
+.auth-page > .page-title {
+  margin: 0 0 16px;
+  font-size: 1.375rem;
+  line-height: 1.4;
+}
+.auth-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 18px;
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  line-height: 1.4;
+}
+.auth-card > p,
+.auth-card > div > p {
   margin: 0;
-  font-size: 1.5rem;
-  line-height: 1.3;
+}
+.auth-page .auth-card__title {
+  margin: 0 0 16px;
+  font-size: 1.25rem;
+  font-weight: 700;
 }
 .auth-page .notice {
-  margin: 0;
-  border-radius: var(--radius);
-}
-.auth-page .form {
-  gap: 20px;
-}
-.auth-page .form-fields {
-  gap: 20px;
-}
-.auth-page .form .field {
-  gap: 6px;
-}
-.auth-page .form .field label,
-.auth-page .agreements legend {
-  font-size: var(--font-size-base);
-  font-weight: 700;
-}
-.auth-page .form .field .input {
-  min-height: 54px;
-  background: var(--color-surface);
-  font-size: var(--font-size-base);
-}
-.auth-page .field-message {
-  font-weight: 700;
-}
-.auth-page .form-error {
-  font-size: 1rem;
-  font-weight: 700;
-}
-.auth-page .button--block {
-  min-height: 56px;
-  font-size: 1.125rem;
-  font-weight: 800;
-}
-.auth-page .agreements {
-  gap: 4px;
-  padding: 16px;
-  border-color: var(--color-border);
-}
-.auth-page .agreements.is-invalid {
-  border-color: var(--color-error);
-}
-.auth-page .agreements legend {
-  padding: 0 4px;
-}
-.auth-page .check {
-  font-weight: 600;
-}
-.auth-page .check input {
-  width: 24px;
-  height: 24px;
-  accent-color: var(--color-primary);
-}
-/* "내용 보기" 자리: 문서 링크는 글줄 안 링크가 아니라 단독 버튼 모양이다 */
-.auth-page .agreement-link {
-  display: inline-flex;
-  align-items: center;
-  justify-self: start;
-  min-height: var(--touch-min);
-  margin: 0 0 8px;
-  padding: 8px 16px;
-  border: 1px solid var(--color-border-strong);
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border: 0;
   border-radius: var(--radius);
   background: var(--color-bg);
-  color: var(--color-text-sub);
+  font-size: 0.8125rem;
+}
+.auth-page [data-testid$='-resend'] > .field-hint:first-of-type {
+  margin-top: 6px;
+}
+.auth-page [data-testid$='-resend'] .button {
+  width: 100%;
+}
+.auth-page .auth-card [data-testid='reset-sent-to'] {
+  margin-bottom: 18px;
+}
+.auth-page .muted {
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+  font-size: 0.8125rem;
+}
+.auth-page .form {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.auth-page .form + .form {
+  margin-top: 14px;
+}
+.auth-page .form > p:not([class]) {
+  margin: 0 0 16px;
+  font-size: 0.875rem;
+}
+.auth-page .form-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.auth-page .form .field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+/* 결과 한 줄의 자리(18px)를 늘 남긴다: 안내가 나타나도 아래 칸이 움직이지 않고, 다음 칸까지의 간격은 시안의 18px 그대로다. */
+.auth-page .form .field:has(.field-message--slot) {
+  margin-bottom: 0;
+}
+.auth-page .form .field label {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 18px;
+}
+.auth-page .form .field .input {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  font-size: 1rem; /* 16px 미만이면 iOS가 화면을 확대한다 */
+}
+.auth-page .form .field .input::placeholder {
+  color: var(--color-muted);
+}
+.auth-page .form .field .input[aria-invalid='true'] {
+  border-color: var(--color-error);
+}
+.auth-page .field-hint,
+.auth-page .field-message {
+  font-size: 0.75rem;
+  line-height: 15px;
+}
+.auth-page .field-message--slot {
+  min-height: 18px;
+  margin: -8px 0 0;
+  padding-top: 3px;
+}
+.auth-page .field-message--error:not(.field-message--slot) {
+  margin-top: -4px;
+}
+.auth-page .field-message--error:not(.field-message--slot):empty {
+  display: none;
+}
+.auth-page .field-message--error {
+  color: var(--color-error);
+}
+.auth-page .form-error {
+  margin: 0 0 12px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  word-break: keep-all;
+}
+.auth-page .button--block {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 8px 16px;
+  font-size: 0.875rem;
+  font-weight: 700; /* .button의 font: inherit이 굵기를 지운다 */
+}
+.auth-page .button--block + .button--block,
+.auth-page .form-error + .button--secondary {
+  margin-top: 8px;
+}
+.auth-page .form-error + .button--secondary {
+  margin: 0 0 12px;
+}
+.auth-page .button--secondary {
+  border-color: var(--color-border);
+  color: var(--color-text);
+  font-weight: 500;
+}
+/* 글자 모양 보조 동작("이메일 다시 입력") */
+.auth-textbutton {
+  align-self: center;
+  min-height: var(--touch-min);
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: var(--color-muted);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+/* 비밀번호 "글자 보기"와 인증 코드 남은 시간: 입력칸 안 오른쪽 */
+.input-row {
+  position: relative;
+}
+.auth-page .form .field .input-row .input {
+  padding-right: 84px;
+}
+.auth-page .form .field .input-row--time .input {
+  padding-right: 140px;
+}
+.password-toggle {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  bottom: 2px;
+  min-height: 0;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--color-muted);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.password-toggle[aria-pressed='true'] {
+  color: var(--color-primary);
   font-weight: 700;
+}
+.auth-remaining {
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.input-row .auth-remaining {
+  position: absolute;
+  top: 50%;
+  right: 14px;
+  transform: translateY(-50%);
+  white-space: nowrap;
+}
+/* 로그인: 버튼 아래 "비밀번호 찾기". display를 정하지 않는다. */
+.auth-aside {
+  height: 18px;
+  margin: 14px 0 0;
+  text-align: center;
+  line-height: 18px;
+}
+.auth-aside-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-min);
+  margin-top: -14px;
+  padding: 0 16px;
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
   text-decoration: none;
 }
-/* 이동 줄이 연달아 오면(로그인: 비밀번호 찾기 → 가입) 구분선은 맨 위에 한 번만 긋는다 */
-.auth-page .form-footer + .form-footer {
-  margin-top: 0;
-  padding-top: 0;
-  border-top: 0;
+/* 브랜드 (로그인) */
+.auth-brand p {
+  margin: 0;
 }
-/* 입력한 이메일 같은 긴 값이 좁은 화면에서 밖으로 넘치지 않게 한다 */
-.auth-page .muted {
-  overflow-wrap: anywhere;
+.auth-brand__name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 36px;
 }
-/* 아래쪽 이동 줄: "처음 오셨나요?"처럼 글 + 단독 링크를 한 줄에 */
-.auth-page .form-footer,
-.legal-page .form-footer {
+.auth-brand .brand-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  font-size: 1.0625rem;
+}
+.auth-brand__intro {
+  margin-top: 12px !important;
+  color: var(--color-sub);
+  font-size: 0.875rem;
+  line-height: 20px;
+  word-break: keep-all;
+}
+.auth-page .auth-brand {
+  margin-bottom: 20px;
+}
+/* 약관 동의: 위 선 · 제목 · 40px 줄 */
+.auth-page .agreements {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 0 0 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.auth-page .agreements legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 11px;
+  padding: 16px 0 0;
+  border-top: 1px solid var(--color-border);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 21px;
+}
+.auth-page .agreements.is-invalid legend {
+  border-top-color: var(--color-error);
+}
+.auth-page .agreements > .field-hint {
+  margin: -4px 0 10px;
+}
+.agreement-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 40px;
+}
+.auth-page .check {
+  min-height: 44px;
+  margin: -11px 0;
+  gap: 10px;
+  font-size: 0.875rem;
+}
+.auth-page .agreement-row .check {
+  flex: 1;
+  min-width: 0;
+  word-break: keep-all;
+}
+.auth-page .check input {
+  appearance: none;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  border: 1.5px solid var(--color-faint);
+  border-radius: 6px;
+  background: var(--color-surface);
+  cursor: pointer;
+}
+.auth-page .check input:checked {
+  border-color: var(--color-primary);
+  background: var(--color-primary)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E")
+    center / 16px no-repeat;
+}
+.auth-page .check input:disabled {
+  opacity: 0.6;
+}
+.auth-page .agreement-link {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 52px;
+  min-height: 44px;
+  margin: -11px 0;
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+/* 비밀번호 찾기: 3칸 진행 표시 */
+.auth-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.auth-steps span {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--color-seg);
+}
+.auth-steps .is-done {
+  background: var(--color-primary);
+}
+.auth-page .auth-steps__label {
+  margin: 12px 0 13px;
+  color: var(--color-primary);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+.auth-lead,
+.auth-welcome {
+  margin-bottom: 18px;
+  word-break: keep-all;
+}
+.auth-lead p,
+.auth-welcome p {
+  margin: 0;
+  color: var(--color-sub);
+  font-size: 0.8125rem;
+}
+.auth-lead .auth-lead__title,
+.auth-welcome .auth-welcome__title,
+.auth-page .auth-card > .auth-lead__title {
+  margin-bottom: 6px;
+  color: var(--color-text);
+  font-size: 1.0625rem;
+  font-weight: 700;
+  word-break: keep-all;
+}
+/* 비밀번호 변경의 안내 상자 */
+.auth-page .auth-note {
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--color-bg);
+  color: var(--color-muted);
+  font-size: 0.75rem;
+  word-break: keep-all;
+}
+/* 카드 아래 이동 줄: "처음 오셨나요? 회원가입 하기" */
+.auth-page .form-footer {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px 16px;
-  margin: 4px 0 0;
-  padding-top: 16px;
-  border-top: 1px solid var(--color-border);
-  color: var(--color-text-sub);
+  justify-content: center;
+  gap: 0 6px;
+  margin: 24px 0 0;
+  color: var(--color-sub);
+  font-size: 0.875rem;
+  line-height: 20px;
 }
 .auth-page .form-footer a,
-.legal-page .form-footer a,
-.auth-page > p:not(.form-footer, .notice) > a:only-child,
+.auth-page > p:not(.form-footer, .notice) > a:only-child {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-min);
+  margin: -16px 0;
+  color: var(--color-primary);
+  font-weight: 700;
+  text-decoration: none;
+}
+.auth-page .form-footer--back a {
+  color: var(--color-muted);
+  font-weight: 500;
+}
+/* 상태 카드가 위 줄 아래에 바로 올 때, 카드 안에 있을 때 */
+.auth-card .state {
+  padding: 24px 0;
+  background: none;
+}
+/* 소셜 콜백 결과: 가운데 카드 */
+.auth-page [data-oauth-result] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 11px;
+  padding: 40px 20px 36px;
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  text-align: center;
+}
+.auth-page [data-oauth-result]:has(> .state) {
+  padding: 0;
+  background: none;
+}
+.auth-page [data-oauth-result] p {
+  margin: 0;
+  word-break: keep-all;
+}
 .auth-page [data-oauth-result] p:not(.notice, .form-error) > a:only-child {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: var(--touch-min);
+  min-width: 160px;
+  min-height: 44px;
   padding: 8px 16px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
-  background: var(--color-warn-bg);
-  color: var(--color-warn-text);
-  font-weight: 800;
-  text-decoration: none;
-}
-.auth-page .form-footer--back a,
-.legal-page .form-footer a,
-.auth-page > p:not(.form-footer, .notice) > a:only-child,
-.auth-page [data-oauth-result] p:not(.notice, .form-error) > a:only-child {
-  border-color: var(--color-border-strong);
-  background: var(--color-surface);
   color: var(--color-text);
-}
-.auth-page [data-oauth-result] {
-  display: grid;
-  gap: 12px;
-}
-.auth-page [data-oauth-result] p {
-  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-decoration: none;
 }
 /* 간편 로그인 (제공자를 설정했을 때만 나온다) */
 .social-login {
-  gap: 12px;
-  margin-top: 0;
+  display: grid;
+  gap: 8px;
+  margin-top: 20px;
+}
+.auth-page .social-login__title {
+  margin: 0 0 7px;
 }
 .social-login__title {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin: 0;
+  margin: 0 0 7px;
   color: var(--color-muted);
-  font-weight: 700;
+  font-size: 0.75rem;
+  line-height: 18px;
 }
 .social-login__title::before,
 .social-login__title::after {
   flex: 1;
   height: 1px;
-  background: var(--color-border-strong);
+  background: var(--color-border);
   content: '';
 }
-.auth-page .social-login .button {
-  min-height: 54px;
-  border-color: var(--color-border-strong);
-  font-size: var(--font-size-base);
+.auth-page .social-login .button + .button {
+  margin-top: 0;
+}
+/* 시안은 제공자 버튼 둘 다 글자만 있는 테두리 버튼이다("G ·"·"N ·" 장식은 그리지 않는다). */
+.social-login .button > span {
+  display: none;
 }
 @media (min-width: 768px) {
-  .auth-page {
-    padding: 32px 40px;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-card);
+  .app-main:has(> .auth-page) {
+    padding-top: 60px;
+    padding-bottom: 70px;
+  }
+  /* 화면 제목 줄이 카드의 머리가 된다. */
+  .auth-page > .auth-topbar {
+    gap: 0;
+  }
+  .auth-page > .auth-topbar:has(~ .auth-card) {
+    padding: 32px 36px 0;
+    border-radius: 20px 20px 0 0;
     background: var(--color-surface);
   }
-  .auth-page .page-title {
-    font-size: 1.625rem;
+  .auth-page > .auth-topbar .post-topbar__title {
+    margin: 0;
+    font-size: 1.5rem;
+    line-height: 34px;
   }
-  .auth-page .agreements {
-    background: var(--color-bg);
+  .auth-page > .auth-topbar ~ .auth-card {
+    padding: 22px 36px 36px;
+    border-radius: 0 0 20px 20px;
+  }
+  .auth-page > .auth-card {
+    padding: 36px;
+    border-radius: 20px;
+  }
+  .auth-page > .auth-brand {
+    order: -1;
+  }
+  .auth-page .auth-card .state {
+    padding: 24px 0;
+  }
+  .auth-page .form .field {
+    margin-bottom: 20px;
+  }
+  .auth-page .form .field:has(.field-message--slot) {
+    margin-bottom: 0;
+  }
+  .auth-page .form .field label {
+    font-size: 0.875rem;
+    line-height: 20px;
+  }
+  .auth-page .form .field .input {
+    padding: 0 16px;
+    font-size: 0.9375rem;
+  }
+  .auth-page .field-message--slot {
+    min-height: 20px;
+  }
+  .auth-page .field-hint,
+  .auth-page .field-message,
+  .auth-page .auth-steps__label,
+  .auth-page .auth-note {
+    font-size: 0.8125rem;
+  }
+  .auth-page .auth-steps__label {
+    margin-bottom: 8px;
+  }
+  .auth-page .muted {
+    font-size: 0.875rem;
+  }
+  .auth-page .button--block {
+    font-size: 0.9375rem;
+  }
+  .auth-page .agreements legend {
+    padding-top: 18px;
+    margin-bottom: 13px;
+    font-size: 1rem;
+  }
+  .agreement-row {
+    min-height: 42px;
+  }
+  .auth-page .check {
+    font-size: 0.9375rem;
+  }
+  .auth-page .agreement-link,
+  .auth-page .auth-aside-link {
+    font-size: 0.875rem;
+  }
+  .auth-aside {
+    margin-top: 16px;
+    height: 20px;
+    line-height: 20px;
+  }
+  .social-login {
+    margin-top: 22px;
+  }
+  .auth-page .social-login__title {
+    margin-bottom: 10px;
+    font-size: 0.8125rem;
+  }
+  .auth-page .social-login .button {
+    font-size: 0.9375rem;
+  }
+  .auth-page .form-footer {
+    gap: 0 8px;
+    font-size: 0.9375rem;
+  }
+  .state-title {
+    line-height: 1.4;
   }
 }
 
-/* 가입 문서 원문 (LegalDocumentView): 본문은 그대로 두고 바깥 모양만 카드로 맞춘다 */
+/* 가입 문서 원문 (LegalDocumentView, v5.1 legal): 위 줄 + 흰 카드 한 장. 본문 글은 그대로다. */
 .legal-page {
   width: 100%;
   max-width: 760px;
   min-width: 0;
   margin-inline: auto;
-  padding: 20px 16px;
-  border: 1px solid var(--color-border);
+}
+.legal-doc {
+  padding: 18px;
   border-radius: var(--radius-card);
   background: var(--color-surface);
-  line-height: 1.7;
+  color: var(--color-sub);
+  font-size: 0.875rem;
+  line-height: 1.65;
+}
+.legal-doc h2,
+.legal-doc .page-title,
+.legal-doc th {
+  color: var(--color-text);
 }
 .legal-page .page-title {
   margin: 0 0 4px;
-  font-size: 1.5rem;
-  line-height: 1.3;
+  font-size: 1.25rem;
+  line-height: 28px;
+}
+.legal-page .page-eyebrow {
+  margin: 0 0 16px;
+  padding-bottom: 13px;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-muted);
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+.legal-doc p {
+  margin: 0 0 8px;
+}
+.legal-doc .page-eyebrow {
+  margin-bottom: 16px;
+}
+.legal-doc ul {
+  margin: 0 0 8px;
+  padding-left: 1.25em;
+}
+.legal-page .form-footer {
+  margin: 20px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--color-border);
+}
+.legal-page .form-footer a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-min);
+  color: var(--color-primary);
+  font-weight: 700;
+}
+@media (max-width: 767px) {
+  .app-main:has(> .legal-page) {
+    padding-top: 0;
+  }
+  .app-main:has(> [data-page='not-found']) {
+    padding-top: 16px;
+  }
+  .legal-page > .page-bar {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    align-items: center;
+    height: 56px;
+    margin: 0 -16px 16px;
+    padding: 0 6px;
+    border-bottom: 1px solid var(--color-border);
+    background: var(--color-surface);
+  }
+  .legal-page > .page-bar .board-back a {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--color-text);
+  }
+  .legal-page > .page-bar .sub-bar__title {
+    overflow: hidden;
+    color: var(--color-text);
+    font-size: 1rem;
+    font-weight: 700;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
 @media (min-width: 768px) {
-  .legal-page {
-    padding: 32px 40px;
+  .legal-page .sub-bar__title {
+    display: none;
+  }
+  .legal-doc {
+    padding: 36px;
+    border-radius: 20px;
+    font-size: 0.9375rem;
   }
   .legal-page .page-title {
-    font-size: 1.625rem;
+    font-size: 1.5rem;
+    line-height: 34px;
   }
 }
 
@@ -6626,64 +7017,75 @@ span.post-sibling {
   color: var(--color-sub);
 }
 
-/* D6 회원 탈퇴 (SCRUM-89): 안내 박스는 크림 바탕, 되돌릴 수 없는 버튼은 꽉 찬 붉은색. 취소가 앞(왼쪽·위)에 온다 */
+/* D6 회원 탈퇴 (SCRUM-89 → SCRUM-135 v5.1): 카드 한 장에 안내 → 입력 → 동의 → 빨간 테두리 버튼 → 취소 */
 .withdrawal {
-  display: grid;
-  gap: 20px;
   min-width: 0;
 }
+.withdrawal > * + * {
+  margin-top: 16px;
+}
 .withdrawal-notes {
-  padding: 16px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  background: var(--color-warn-bg);
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--color-border);
 }
 .withdrawal-notes__title {
-  margin: 0 0 8px;
-  font-size: 1.25rem;
-  line-height: 1.4;
+  margin: 0 0 14px;
+  font-size: 1.0625rem;
+  line-height: 24px;
+  word-break: keep-all;
 }
 .withdrawal-notes__list {
   display: grid;
   gap: 8px;
   margin: 0;
-  padding-left: 1.25em;
-  font-weight: 600;
+  padding-left: 14px;
+  color: var(--color-sub);
+  font-size: 0.875rem;
+  line-height: 20px;
   overflow-wrap: anywhere;
+  word-break: keep-all;
 }
 .auth-page .withdrawal-agree {
-  align-items: flex-start;
-  padding: 12px 16px;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius);
-  background: var(--color-surface);
-  font-weight: 700;
+  align-items: center;
+  margin: -11px 0;
   overflow-wrap: anywhere;
 }
-.auth-page .withdrawal-agree input {
-  flex: none;
-  margin-top: 2px;
-}
-.auth-page .withdrawal-agree.is-invalid {
+.auth-page .withdrawal-agree.is-invalid input {
   border-color: var(--color-error);
+}
+@media (min-width: 768px) {
+  /* 시안(PC)은 화면 제목 아래에 바로 목록이 온다. 안내 제목은 읽히게만 둔다. */
+  .auth-page .withdrawal-notes__title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
 }
 .withdrawal-confirm {
   display: grid;
-  gap: 12px;
-  padding: 16px;
-  border: 2px solid var(--color-up-btn);
+  gap: 8px;
+  padding: 18px;
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
-  background: var(--color-error-bg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-float);
 }
 .withdrawal-confirm__title {
   margin: 0;
-  color: var(--color-error);
-  font-size: 1.25rem;
-  line-height: 1.4;
+  font-size: 1.0625rem;
+  line-height: 24px;
 }
 .withdrawal-confirm p {
   margin: 0;
-  font-weight: 700;
+  color: var(--color-sub);
+  font-size: 0.875rem;
+}
+.withdrawal-confirm .withdrawal-actions {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 8px;
 }
 /* 소셜 전용 계정의 본인 확인 단계·복귀 화면 (SCRUM-28) */
 .withdrawal-social {
@@ -6696,20 +7098,34 @@ span.post-sibling {
 }
 .withdrawal-actions {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
 }
 .withdrawal-actions .button {
   min-width: 0;
-  min-height: var(--touch-min);
-  font-size: var(--font-size-base);
+  min-height: 48px;
+  font-size: 0.875rem;
   text-align: center;
   overflow-wrap: anywhere;
 }
-@media (max-width: 359px) {
-  .withdrawal-actions {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.auth-page .withdrawal-actions .button--secondary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--color-border);
+  text-decoration: none;
+}
+/* 되돌릴 수 없는 동작은 빨간 테두리(시안). 마지막 확인의 버튼만 채운다. */
+.auth-page .withdrawal > form > .withdrawal-actions .button--danger-solid,
+.auth-page .withdrawal-social .button--danger-solid {
+  border: 1px solid var(--color-up);
+  background: var(--color-surface);
+  color: var(--color-up);
+  font-weight: 500;
+}
+/* 시안에는 카드 안의 돌아가기 버튼 하나뿐이다: 폼이 있으면 카드 아래 링크는 그리지 않는다. */
+.withdrawal-page .auth-card:has(.withdrawal-actions, .withdrawal-social) ~ .form-footer--back {
+  display: none;
 }
 
 /* 프로필의 목록 카드: 세그먼트 + 글 줄(PostRows) 또는 회원 줄 */
@@ -7237,6 +7653,10 @@ span.post-sibling {
     flex-direction: column;
     gap: 16px;
   }
+  /* 비밀번호 변경·탈퇴: 위 줄 아래 간격은 위 줄의 16px 하나다. */
+  .auth-page.profile-screen {
+    gap: 0;
+  }
   .profile-page.profile-screen > .auth-topbar {
     margin-top: -16px;
   }
@@ -7264,6 +7684,7 @@ span.post-sibling {
 
   /* 흰 위 줄: 뒤로(꺾쇠) · 제목 */
   .profile-screen .post-topbar.auth-topbar,
+  .auth-screen .post-topbar.auth-topbar,
   .profile-relations-topbar.post-topbar,
   .profile-edit-topbar.post-topbar {
     grid-template-columns: 44px minmax(0, 1fr) 44px;
@@ -7273,6 +7694,7 @@ span.post-sibling {
     background: var(--color-surface);
   }
   .profile-screen .auth-topbar .auth-back,
+  .auth-screen .auth-topbar .auth-back,
   .profile-relations-topbar .auth-back,
   .profile-edit-topbar .auth-back {
     position: relative;
@@ -7285,6 +7707,7 @@ span.post-sibling {
     font-size: 0;
   }
   .profile-screen .auth-topbar .auth-back::before,
+  .auth-screen .auth-topbar .auth-back::before,
   .profile-relations-topbar .auth-back::before,
   .profile-edit-topbar .auth-back::before {
     position: absolute;
@@ -7298,6 +7721,7 @@ span.post-sibling {
     transform: scaleX(-1);
   }
   .profile-screen .auth-topbar .post-topbar__title,
+  .auth-screen .auth-topbar .post-topbar__title,
   .profile-relations-topbar .post-topbar__title,
   .profile-edit-topbar .post-topbar__title {
     font-size: 1rem;
@@ -7333,25 +7757,9 @@ span.post-sibling {
   .profile-manage__body > .auth-topbar {
     margin: -16px -16px -4px;
   }
-
-  /* D6: 시안의 큰 버튼 */
-  .withdrawal-actions .button {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 56px;
-    font-weight: 800;
-  }
 }
 
-/* 시안 v2 A1~A5 (SCRUM-101): 인증 화면의 새 부품. 위 줄·"← 뒤로" 배치는 아래 767px 구간.
- * .auth-page는 프로필의 비밀번호 변경·탈퇴 화면도 쓰므로, 공통 부품을 바꾸는 규칙은 네 인증 화면의 .auth-screen에만 건다. */
-.input-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px;
-}
-.password-toggle,
+/* 인증 화면의 "← 뒤로" (SCRUM-101). 흰 위 줄에서의 모양은 위 "D 프로필"의 규칙을 함께 쓴다. */
 .auth-back {
   padding: 8px 14px;
   border: 1px solid var(--color-border-strong);
@@ -7361,118 +7769,6 @@ span.post-sibling {
   font-weight: 800;
   white-space: nowrap;
   cursor: pointer;
-}
-.password-toggle {
-  background: var(--color-seg);
-  font-size: var(--font-size-small);
-}
-.password-toggle[aria-pressed='true'] {
-  border-color: var(--color-primary);
-  background: var(--color-primary-tint);
-  box-shadow: inset 0 0 0 1px var(--color-primary);
-}
-/* display를 정하지 않는다: .only-narrow의 숨김(768px 이상)이 그대로 먹어야 한다. */
-.auth-aside {
-  margin: 0;
-  text-align: right;
-}
-.auth-aside-link {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--touch-min);
-  padding: 8px 20px;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius);
-  background: var(--color-bg);
-  color: var(--color-text-sub);
-  font-size: var(--font-size-small);
-  font-weight: 800;
-  text-decoration: none;
-}
-.auth-brand {
-  text-align: center;
-}
-.auth-brand .brand-mark {
-  width: 68px;
-  height: 68px;
-  border-radius: var(--radius-card);
-  font-size: 1.75rem;
-  font-weight: 800;
-}
-.auth-brand p {
-  margin: 0;
-}
-.auth-brand__name {
-  font-size: 1.625rem;
-  font-weight: 800;
-  line-height: 1.4;
-}
-.auth-brand__intro {
-  color: var(--color-text-sub);
-  font-size: var(--font-size-small);
-  font-weight: 700;
-  word-break: keep-all;
-}
-.auth-page .social-login .button {
-  color: var(--color-text);
-}
-.auth-page .social-login .button[data-provider='naver'] {
-  border-color: var(--color-naver);
-  background: var(--color-naver);
-  color: var(--color-primary-contrast);
-}
-/* 약관 한 줄: 동의 체크와 "내용 보기" */
-.agreement-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.agreement-row .check {
-  flex: 1;
-  min-width: 0;
-  word-break: keep-all;
-}
-.auth-page .agreement-row .agreement-link {
-  flex: none;
-  margin: 0;
-  font-size: var(--font-size-small);
-}
-.auth-lead {
-  word-break: keep-all;
-}
-.auth-lead p {
-  margin: 0;
-  color: var(--color-text-sub);
-}
-.auth-lead .auth-lead__title {
-  margin-bottom: 4px;
-  color: var(--color-text);
-  font-size: 1.1875rem;
-  font-weight: 800;
-  line-height: 1.4;
-}
-.auth-welcome {
-  padding: 16px 20px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  background: var(--color-warn-bg);
-  color: var(--color-warn-text);
-  font-weight: 700;
-  word-break: keep-all;
-}
-.auth-welcome p {
-  margin: 0;
-}
-.auth-welcome .auth-welcome__title {
-  margin-bottom: 4px;
-  color: var(--color-text);
-  font-size: 1.125rem;
-  font-weight: 800;
-}
-.auth-remaining {
-  display: inline-block;
-  color: var(--color-error);
-  font-variant-numeric: tabular-nums;
 }
 /* 안내·오류 줄 앞의 표시: 장식이므로 읽지 않게 대체 글자를 비운다. 빈 줄에는 붙이지 않는다. */
 .auth-screen .field-message--ok:not(:empty)::before {
@@ -7485,45 +7781,43 @@ span.post-sibling {
 }
 
 @media (max-width: 767px) {
+  /* 위 줄이 있는 화면만 위 여백을 없앤다(소셜 로그인 복귀는 머리말 아래 16px). */
+  .app-main:has(> .auth-page > .auth-topbar) {
+    padding-top: 0;
+  }
+  .app-main:has(> .auth-page [data-oauth-result]) {
+    padding-top: 16px;
+  }
   /* flex: 위 줄(sticky)이 화면 전체 높이에서 고정되게 한다(grid 칸 안에서는 고정되지 않는다). */
   .auth-screen {
     display: flex;
     flex-direction: column;
-    gap: 12px;
   }
-  .auth-page .auth-topbar {
-    grid-template-columns: minmax(80px, auto) minmax(0, 1fr) minmax(80px, auto);
-    margin-top: -16px;
+  .auth-page > .auth-topbar {
+    margin: 0 -16px 16px;
   }
-  .auth-topbar .post-topbar__title {
+  .auth-page > .auth-brand {
+    margin: 8px 4px 20px;
+  }
+  /* 로그인: 화면 제목은 카드 안에 보이고, 위 줄에는 뒤로만 남는다(h1은 읽히게 둔다). */
+  .auth-page[data-page='login'] .auth-topbar .post-topbar__title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+  /* 글자 줄이 16px 안쪽 여백 안에 오게 */
+  .auth-screen .auth-topbar .post-topbar__title {
     word-break: keep-all;
   }
   .auth-topbar .post-topbar__title:focus {
     outline-offset: -2px;
   }
-  .auth-screen .form,
-  .auth-screen .form-fields {
-    gap: 14px;
-  }
   /* .auth-page .form-footer의 display가 .only-wide보다 세므로 여기서 다시 숨긴다. */
   .auth-page .form-footer.only-wide {
     display: none;
-  }
-  .auth-page .auth-flash {
-    padding: 14px 16px;
-    border-left: 0;
-    background: var(--color-primary-dark);
-    color: var(--color-warn-bg);
-    font-weight: 700;
-    word-break: keep-all;
-  }
-  .auth-page .auth-join,
-  .auth-page .auth-switch {
-    border-top: 0;
-  }
-  .auth-page .auth-switch {
-    justify-content: center;
-    padding-top: 0;
   }
 }
 

@@ -287,217 +287,219 @@ const profileFormError = computed(() => (step.value === 'profile' && error.value
     <AuthTopBar @back="onBack">
       <h1 id="page-title" ref="headingRef" class="page-title post-topbar__title" tabindex="-1">{{ step === 'profile' ? '별명 설정' : '소셜 계정으로 가입' }}</h1>
     </AuthTopBar>
-    <p v-if="step === 'email' || step === 'code'" class="muted" data-testid="social-steps">
-      <template v-if="step === 'email'">이메일 확인 · 이메일 입력</template>
-      <template v-else>이메일 확인 · 인증 코드 입력</template>
-    </p>
-    <!-- 시안 A5의 안내 카드. 콜백은 제공자 이름을 주지 않으므로 "소셜 계정"이라고만 말한다. -->
-    <div v-else-if="step === 'profile'" class="auth-welcome" data-testid="social-steps">
-      <p class="auth-welcome__title">소셜 계정으로 처음 오셨네요!</p>
-      <p>agrimate에서 쓸 별명을 정하고 약관에 동의해 주세요.</p>
-    </div>
+    <div class="auth-card">
+      <p v-if="step === 'email' || step === 'code'" class="muted" data-testid="social-steps">
+        <template v-if="step === 'email'">이메일 확인 · 이메일 입력</template>
+        <template v-else>이메일 확인 · 인증 코드 입력</template>
+      </p>
+      <!-- 시안 A5의 안내 카드. 콜백은 제공자 이름을 주지 않으므로 "소셜 계정"이라고만 말한다. -->
+      <div v-else-if="step === 'profile'" class="auth-welcome" data-testid="social-steps">
+        <p class="auth-welcome__title">소셜 계정으로 처음 오셨네요!</p>
+        <p>agrimate에서 쓸 별명을 정하고 약관에 동의해 주세요.</p>
+      </div>
 
-    <p v-if="notice" class="notice" role="status" data-testid="social-notice">{{ notice }}</p>
-    <p class="visually-hidden" role="status" data-testid="social-time-announcement">{{ timeAnnouncement }}</p>
-    <p class="visually-hidden" role="status" data-testid="social-resend-announcement">{{ resendAnnouncement }}</p>
+      <p v-if="notice" class="notice" role="status" data-testid="social-notice">{{ notice }}</p>
+      <p class="visually-hidden" role="status" data-testid="social-time-announcement">{{ timeAnnouncement }}</p>
+      <p class="visually-hidden" role="status" data-testid="social-resend-announcement">{{ resendAnnouncement }}</p>
 
-    <!-- 가입을 이어 갈 수 없는 끝 단계: 계정 존재 여부는 추측하게 하지 않고 정해진 문구만 보인다 -->
-    <div v-if="terminal" class="form" :data-social-end="step" data-testid="social-end">
-      <p id="social-error" ref="errorRef" class="form-error" role="alert" tabindex="-1">{{ error?.message }}</p>
-      <RouterLink v-if="step === 'conflict'" class="button button--block" to="/login">이메일로 로그인</RouterLink>
-      <template v-else-if="step === 'unavailable'">
-        <RouterLink class="button button--block" to="/signup" data-testid="social-end-signup">이메일로 회원가입</RouterLink>
-        <RouterLink class="button button--secondary button--block" to="/login" data-testid="social-end-login">로그인</RouterLink>
-      </template>
-      <RouterLink v-else class="button button--block" to="/login">로그인 화면에서 소셜 로그인 다시 시작</RouterLink>
-    </div>
+      <!-- 가입을 이어 갈 수 없는 끝 단계: 계정 존재 여부는 추측하게 하지 않고 정해진 문구만 보인다 -->
+      <div v-if="terminal" class="form" :data-social-end="step" data-testid="social-end">
+        <p id="social-error" ref="errorRef" class="form-error" role="alert" tabindex="-1">{{ error?.message }}</p>
+        <RouterLink v-if="step === 'conflict'" class="button button--block" to="/login">이메일로 로그인</RouterLink>
+        <template v-else-if="step === 'unavailable'">
+          <RouterLink class="button button--block" to="/signup" data-testid="social-end-signup">이메일로 회원가입</RouterLink>
+          <RouterLink class="button button--secondary button--block" to="/login" data-testid="social-end-login">로그인</RouterLink>
+        </template>
+        <RouterLink v-else class="button button--block" to="/login">로그인 화면에서 소셜 로그인 다시 시작</RouterLink>
+      </div>
 
-    <!-- A-9 성공 뒤 로그인 화면으로 옮기는 중이거나 옮기지 못했을 때: 빈 화면으로 두지 않는다 -->
-    <div v-else-if="step === 'done'" class="form" data-testid="social-done">
-      <p class="notice" role="status">{{ SOCIAL_SIGNUP_DONE_FLASH }}</p>
-      <RouterLink class="button button--block" to="/login" data-testid="social-done-login">로그인 화면으로</RouterLink>
-    </div>
+      <!-- A-9 성공 뒤 로그인 화면으로 옮기는 중이거나 옮기지 못했을 때: 빈 화면으로 두지 않는다 -->
+      <div v-else-if="step === 'done'" class="form" data-testid="social-done">
+        <p class="notice" role="status">{{ SOCIAL_SIGNUP_DONE_FLASH }}</p>
+        <RouterLink class="button button--block" to="/login" data-testid="social-done-login">로그인 화면으로</RouterLink>
+      </div>
 
-    <template v-else>
-      <p v-if="errorMessage" id="social-error" ref="errorRef" class="form-error" role="alert" tabindex="-1" data-testid="social-error">{{ errorMessage }}</p>
-
-      <!-- 이메일 확인: 이메일 입력 -->
-      <form v-if="step === 'email'" class="form" novalidate :aria-busy="busy" @submit.prevent="onRequestCode">
-        <p class="muted">소셜 계정에서 이메일을 확인할 수 없어 이메일 확인이 필요합니다. 사용할 이메일을 입력하면 인증 코드를 보내 드립니다.</p>
-        <div class="field">
-          <label for="social-email">이메일</label>
-          <input
-            id="social-email"
-            ref="emailRef"
-            v-model="email"
-            class="input"
-            type="email"
-            name="email"
-            autocomplete="email"
-            inputmode="email"
-            required
-            :readonly="busy"
-            :aria-invalid="inputInvalid ? 'true' : undefined"
-            :aria-describedby="describedBy"
-          />
-        </div>
-        <button class="button button--block" type="submit" :disabled="busy">{{ busy ? '보내는 중…' : '인증 코드 보내기' }}</button>
-        <button
-          v-if="state.canEnterReceivedCode"
-          class="button button--secondary button--block"
-          type="button"
-          :disabled="busy"
-          data-testid="social-use-received"
-          @click="onUseReceivedCode"
-        >
-          {{ state.receivedEmail }}(으)로 받은 코드가 있으면 입력하기
-        </button>
-        <!-- A-14 결과 불명: 이메일 단계로 돌아와도 넘어가는 길이 남는다 -->
-        <button v-if="state.canContinue" class="button button--secondary button--block" type="button" :disabled="busy" data-testid="social-continue" @click="onContinue">
-          닉네임·약관 입력으로 넘어가기
-        </button>
-      </form>
-
-      <!-- 이메일 확인: 코드 입력 -->
-      <template v-else-if="step === 'code'">
-        <!-- 코드가 간 이메일은 사실대로만 보인다: 발송이 확인된 이메일과 보냈을 수 있는(결과를 못 받은) 이메일을 구분한다 -->
-        <p v-if="state.sentEmail && !state.maybeEmails.length" class="muted" data-testid="social-sent-to">입력한 이메일: <strong>{{ state.sentEmail }}</strong></p>
-        <div v-else-if="state.sentEmail || state.maybeEmails.length" class="muted" data-testid="social-sent-to">
-          <p v-if="state.sentEmail">발송이 확인된 이메일: <strong>{{ state.sentEmail }}</strong></p>
-          <p v-for="maybe in state.maybeEmails" :key="maybe">보냈을 수 있는 이메일(발송 결과를 확인하지 못함): <strong>{{ maybe }}</strong></p>
-          <p>어느 이메일로 간 코드인지 확실하지 않을 수 있습니다. 메일함에서 받은 코드를 입력해 주세요.</p>
-        </div>
-        <!-- 남은 시간을 알면 그 값만 보인다(증명의 남은 수명으로 5분보다 짧을 수 있다). 모르면 "최대"만 말한다. -->
-        <p class="muted" data-testid="social-lifetime">
-          <!-- 스크린 리더에는 초 단위 시간 대신 시간 제한이 있다는 정적 문장만 읽힌다(재설정 화면과 같은 방식) -->
-          <template v-if="codeKnown">
-            코드에는 사용 시간 제한이 있습니다.
-            <strong class="auth-remaining" aria-hidden="true" data-testid="social-remaining">코드 남은 시간 {{ clockText }}</strong>
-          </template>
-          <template v-else>코드는 보낸 때부터 최대 5분 동안 쓸 수 있고, 남은 시간은 알 수 없습니다.</template>
-        </p>
-        <p v-if="timeUp" class="form-error" role="status" data-testid="social-time-up">코드 시간이 지났습니다. 아래 "인증 코드 다시 보내기"를 눌러 주세요.</p>
-        <form class="form" novalidate :aria-busy="busy" @submit.prevent="onVerify">
+      <template v-else>
+        <!-- 이메일 확인: 이메일 입력 -->
+        <form v-if="step === 'email'" class="form" novalidate :aria-busy="busy" @submit.prevent="onRequestCode">
+          <p class="muted">소셜 계정에서 이메일을 확인할 수 없어 이메일 확인이 필요합니다. 사용할 이메일을 입력하면 인증 코드를 보내 드립니다.</p>
           <div class="field">
-            <label for="social-code">인증 코드 (숫자 {{ CODE_LENGTH }}자리)</label>
+            <label for="social-email">이메일</label>
             <input
-              id="social-code"
-              ref="codeRef"
-              v-model="code"
+              id="social-email"
+              ref="emailRef"
+              v-model="email"
               class="input"
-              type="text"
-              name="one-time-code"
-              inputmode="numeric"
-              autocomplete="one-time-code"
-              pattern="[0-9]*"
+              type="email"
+              name="email"
+              autocomplete="email"
+              inputmode="email"
               required
               :readonly="busy"
-              :disabled="!state.codeUsable"
               :aria-invalid="inputInvalid ? 'true' : undefined"
               :aria-describedby="describedBy"
             />
           </div>
-          <button class="button button--block" type="submit" :disabled="busy || !state.codeUsable || timeUp" data-testid="social-verify">{{ busy ? '확인 중…' : '코드 확인' }}</button>
-          <!-- A-14 결과 불명: 이메일 확인이 이미 끝났을 수 있다. 자동으로 넘기지 않고 사용자가 고른다. -->
+          <p v-if="errorMessage" id="social-error" ref="errorRef" class="form-error" role="alert" tabindex="-1" data-testid="social-error">{{ errorMessage }}</p>
+          <button class="button button--block" type="submit" :disabled="busy">{{ busy ? '보내는 중…' : '인증 코드 보내기' }}</button>
+          <button
+            v-if="state.canEnterReceivedCode"
+            class="button button--secondary button--block"
+            type="button"
+            :disabled="busy"
+            data-testid="social-use-received"
+            @click="onUseReceivedCode"
+          >
+            {{ state.receivedEmail }}(으)로 받은 코드가 있으면 입력하기
+          </button>
+          <!-- A-14 결과 불명: 이메일 단계로 돌아와도 넘어가는 길이 남는다 -->
           <button v-if="state.canContinue" class="button button--secondary button--block" type="button" :disabled="busy" data-testid="social-continue" @click="onContinue">
             닉네임·약관 입력으로 넘어가기
           </button>
         </form>
 
-        <div class="form" data-testid="social-resend">
-          <p id="social-resend-hint" class="field-hint">
-            다시 보내면 이전 코드는 쓸 수 없습니다. {{ RESEND_INTERVAL_SECONDS }}초가 지나야 다시 보낼 수 있습니다.
-          </p>
-          <button
-            class="button button--secondary button--block"
-            type="button"
-            :disabled="!canResend"
-            aria-describedby="social-resend-hint"
-            data-testid="social-resend-button"
-            @click="onResend"
-          >
-            인증 코드 다시 보내기
-          </button>
-          <p v-if="resendSeconds > 0" class="field-hint" aria-hidden="true" data-testid="social-resend-wait">{{ waitText(resendSeconds) }}에 다시 보낼 수 있습니다.</p>
-          <button class="button button--secondary button--block" type="button" :disabled="busy" data-testid="social-change-email" @click="onChangeEmail">이메일 다시 입력</button>
-        </div>
-      </template>
-
-      <!-- 닉네임·약관 동의 -->
-      <form v-else-if="step === 'profile'" ref="profileFormRef" class="form" novalidate :aria-busy="busy" @submit.prevent="onSubmit">
-        <p v-if="profileFormError" ref="errorRef" class="form-error" role="alert" tabindex="-1" data-testid="social-profile-error">{{ profileFormError }}</p>
-        <button v-if="documentsOutdated" class="button button--secondary" type="button" @click="reloadPage">새로고침</button>
-
-        <fieldset class="form-fields" :disabled="busy">
-          <div class="field">
-            <label for="social-nickname">별명 (닉네임)</label>
-            <input
-              id="social-nickname"
-              v-model="form.nickname"
-              class="input"
-              type="text"
-              name="nickname"
-              autocomplete="nickname"
-              maxlength="12"
-              required
-              :aria-invalid="nicknameMessage?.tone === 'error' ? 'true' : undefined"
-              :aria-describedby="`social-nickname-hint${nicknameMessage ? ' social-nickname-msg' : ''}`"
-              @blur="checkNickname"
-            />
-            <p id="social-nickname-hint" class="field-hint">한글·영문·숫자 2~12자</p>
-            <p
-              id="social-nickname-msg"
-              class="field-message field-message--slot"
-              :class="nicknameMessage ? `field-message--${nicknameMessage.tone}` : null"
-              aria-live="polite"
-            >
-              {{ nicknameMessage?.text }}
-            </p>
+        <!-- 이메일 확인: 코드 입력 -->
+        <template v-else-if="step === 'code'">
+          <!-- 코드가 간 이메일은 사실대로만 보인다: 발송이 확인된 이메일과 보냈을 수 있는(결과를 못 받은) 이메일을 구분한다 -->
+          <p v-if="state.sentEmail && !state.maybeEmails.length" class="muted" data-testid="social-sent-to">입력한 이메일: <strong>{{ state.sentEmail }}</strong></p>
+          <div v-else-if="state.sentEmail || state.maybeEmails.length" class="muted" data-testid="social-sent-to">
+            <p v-if="state.sentEmail">발송이 확인된 이메일: <strong>{{ state.sentEmail }}</strong></p>
+            <p v-for="maybe in state.maybeEmails" :key="maybe">보냈을 수 있는 이메일(발송 결과를 확인하지 못함): <strong>{{ maybe }}</strong></p>
+            <p>어느 이메일로 간 코드인지 확실하지 않을 수 있습니다. 메일함에서 받은 코드를 입력해 주세요.</p>
           </div>
+          <!-- 남은 시간을 알면 그 값만 보인다(증명의 남은 수명으로 5분보다 짧을 수 있다). 모르면 "최대"만 말한다. -->
+          <p class="muted" data-testid="social-lifetime">
+            <!-- 스크린 리더에는 초 단위 시간 대신 시간 제한이 있다는 정적 문장만 읽힌다(재설정 화면과 같은 방식) -->
+            <template v-if="codeKnown">
+              코드에는 사용 시간 제한이 있습니다.
+              <strong class="auth-remaining" aria-hidden="true" data-testid="social-remaining">코드 남은 시간 {{ clockText }}</strong>
+            </template>
+            <template v-else>코드는 보낸 때부터 최대 5분 동안 쓸 수 있고, 남은 시간은 알 수 없습니다.</template>
+          </p>
+          <p v-if="timeUp" class="form-error" role="status" data-testid="social-time-up">코드 시간이 지났습니다. 아래 "인증 코드 다시 보내기"를 눌러 주세요.</p>
+          <form class="form" novalidate :aria-busy="busy" @submit.prevent="onVerify">
+            <div class="field">
+              <label for="social-code">인증 코드 (숫자 {{ CODE_LENGTH }}자리)</label>
+              <input
+                id="social-code"
+                ref="codeRef"
+                v-model="code"
+                class="input"
+                type="text"
+                name="one-time-code"
+                inputmode="numeric"
+                autocomplete="one-time-code"
+                pattern="[0-9]*"
+                required
+                :readonly="busy"
+                :disabled="!state.codeUsable"
+                :aria-invalid="inputInvalid ? 'true' : undefined"
+                :aria-describedby="describedBy"
+              />
+            </div>
+            <p v-if="errorMessage" id="social-error" ref="errorRef" class="form-error" role="alert" tabindex="-1" data-testid="social-error">{{ errorMessage }}</p>
+            <button class="button button--block" type="submit" :disabled="busy || !state.codeUsable || timeUp" data-testid="social-verify">{{ busy ? '확인 중…' : '코드 확인' }}</button>
+            <!-- A-14 결과 불명: 이메일 확인이 이미 끝났을 수 있다. 자동으로 넘기지 않고 사용자가 고른다. -->
+            <button v-if="state.canContinue" class="button button--secondary button--block" type="button" :disabled="busy" data-testid="social-continue" @click="onContinue">
+              닉네임·약관 입력으로 넘어가기
+            </button>
+          </form>
 
-          <fieldset class="agreements" :class="{ 'is-invalid': agreementsMessage }" :disabled="signupBlocked">
-            <legend>약관 동의</legend>
-            <p v-if="documents.status === 'ready'" class="field-hint">문서를 확인한 뒤 동의해 주세요. 문서 버전: {{ documents.version }}</p>
-            <p v-else-if="documents.status === 'off'" class="field-hint">가입 문서는 아직 이 화면에 연결되지 않았습니다.</p>
-            <div class="agreement-row">
-              <label class="check">
-                <input
-                  v-model="form.terms"
-                  type="checkbox"
-                  name="terms"
-                  :aria-invalid="agreementsMessage && !form.terms ? 'true' : undefined"
-                  :aria-describedby="agreementsMessage ? 'social-agreements-msg' : undefined"
-                  @change="touched.agreements = true"
-                />
-                서비스 이용약관 (필수)
-              </label>
-              <a v-if="documents.status === 'ready'" class="agreement-link" :href="documents.termsUrl" target="_blank" rel="noopener noreferrer"
-                ><span class="visually-hidden">서비스 이용약관 </span>내용 보기<span class="visually-hidden"> (새 창)</span></a
+          <div class="form" data-testid="social-resend">
+            <button
+              class="button button--secondary button--block"
+              type="button"
+              :disabled="!canResend"
+              aria-describedby="social-resend-hint"
+              data-testid="social-resend-button"
+              @click="onResend"
+            >
+              인증 코드 다시 보내기
+            </button>
+            <p id="social-resend-hint" class="field-hint">
+              다시 보내면 이전 코드는 쓸 수 없습니다. {{ RESEND_INTERVAL_SECONDS }}초가 지나야 다시 보낼 수 있습니다.
+            </p>
+            <p v-if="resendSeconds > 0" class="field-hint" aria-hidden="true" data-testid="social-resend-wait">{{ waitText(resendSeconds) }}에 다시 보낼 수 있습니다.</p>
+            <button class="auth-textbutton" type="button" :disabled="busy" data-testid="social-change-email" @click="onChangeEmail">이메일 다시 입력</button>
+          </div>
+        </template>
+
+        <!-- 닉네임·약관 동의 -->
+        <form v-else-if="step === 'profile'" ref="profileFormRef" class="form" novalidate :aria-busy="busy" @submit.prevent="onSubmit">
+          <fieldset class="form-fields" :disabled="busy">
+            <div class="field">
+              <label for="social-nickname">별명 (닉네임)</label>
+              <input
+                id="social-nickname"
+                v-model="form.nickname"
+                class="input"
+                type="text"
+                name="nickname"
+                autocomplete="nickname"
+                placeholder="한글·영문·숫자 2~12자"
+                maxlength="12"
+                required
+                :aria-invalid="nicknameMessage?.tone === 'error' ? 'true' : undefined"
+                :aria-describedby="`social-nickname-hint${nicknameMessage ? ' social-nickname-msg' : ''}`"
+                @blur="checkNickname"
+              />
+              <p id="social-nickname-hint" class="field-hint visually-hidden">한글·영문·숫자 2~12자</p>
+              <p
+                id="social-nickname-msg"
+                class="field-message field-message--slot"
+                :class="nicknameMessage ? `field-message--${nicknameMessage.tone}` : null"
+                aria-live="polite"
               >
+                {{ nicknameMessage?.text }}
+              </p>
             </div>
-            <div class="agreement-row">
-              <label class="check">
-                <input
-                  v-model="form.privacy"
-                  type="checkbox"
-                  name="privacy"
-                  :aria-invalid="agreementsMessage && !form.privacy ? 'true' : undefined"
-                  :aria-describedby="agreementsMessage ? 'social-agreements-msg' : undefined"
-                  @change="touched.agreements = true"
-                />
-                개인정보 수집·이용 (필수)
-              </label>
-              <a v-if="documents.status === 'ready'" class="agreement-link" :href="documents.privacyUrl" target="_blank" rel="noopener noreferrer"
-                ><span class="visually-hidden">개인정보 처리방침 </span>내용 보기<span class="visually-hidden"> (새 창)</span></a
-              >
-            </div>
-            <p v-if="agreementsMessage" id="social-agreements-msg" class="field-message field-message--error">{{ agreementsMessage }}</p>
+
+            <fieldset class="agreements" :class="{ 'is-invalid': agreementsMessage }" :disabled="signupBlocked">
+              <legend>약관 동의</legend>
+              <p v-if="documents.status === 'ready'" class="field-hint">문서를 확인한 뒤 동의해 주세요. 문서 버전: {{ documents.version }}</p>
+              <p v-else-if="documents.status === 'off'" class="field-hint">가입 문서는 아직 이 화면에 연결되지 않았습니다.</p>
+              <div class="agreement-row">
+                <label class="check">
+                  <input
+                    v-model="form.terms"
+                    type="checkbox"
+                    name="terms"
+                    :aria-invalid="agreementsMessage && !form.terms ? 'true' : undefined"
+                    :aria-describedby="agreementsMessage ? 'social-agreements-msg' : undefined"
+                    @change="touched.agreements = true"
+                  />
+                  서비스 이용약관 (필수)
+                </label>
+                <a v-if="documents.status === 'ready'" class="agreement-link" :href="documents.termsUrl" target="_blank" rel="noopener noreferrer"
+                  ><span class="visually-hidden">서비스 이용약관 </span>내용 보기<span class="visually-hidden"> (새 창)</span></a
+                >
+              </div>
+              <div class="agreement-row">
+                <label class="check">
+                  <input
+                    v-model="form.privacy"
+                    type="checkbox"
+                    name="privacy"
+                    :aria-invalid="agreementsMessage && !form.privacy ? 'true' : undefined"
+                    :aria-describedby="agreementsMessage ? 'social-agreements-msg' : undefined"
+                    @change="touched.agreements = true"
+                  />
+                  개인정보 수집·이용 (필수)
+                </label>
+                <a v-if="documents.status === 'ready'" class="agreement-link" :href="documents.privacyUrl" target="_blank" rel="noopener noreferrer"
+                  ><span class="visually-hidden">개인정보 처리방침 </span>내용 보기<span class="visually-hidden"> (새 창)</span></a
+                >
+              </div>
+              <p v-if="agreementsMessage" id="social-agreements-msg" class="field-message field-message--error">{{ agreementsMessage }}</p>
+            </fieldset>
           </fieldset>
-        </fieldset>
 
-        <button class="button button--block" type="submit" :disabled="busy || signupBlocked">{{ busy ? '가입 중…' : '가입하기' }}</button>
-      </form>
-    </template>
+          <p v-if="profileFormError" ref="errorRef" class="form-error" role="alert" tabindex="-1" data-testid="social-profile-error">{{ profileFormError }}</p>
+          <button v-if="documentsOutdated" class="button button--secondary" type="button" @click="reloadPage">새로고침</button>
+          <button class="button button--block" type="submit" :disabled="busy || signupBlocked">{{ busy ? '가입 중…' : '가입하기' }}</button>
+        </form>
+      </template>
+    </div>
 
     <p class="form-footer auth-switch"><RouterLink to="/login">로그인으로 돌아가기</RouterLink></p>
 

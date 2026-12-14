@@ -81,111 +81,109 @@ async function onSubmit() {
 </script>
 
 <template>
-  <section class="page auth-page auth-screen" aria-labelledby="page-title">
+  <section class="page auth-page auth-screen" aria-labelledby="page-title" data-page="login">
     <AuthTopBar @back="leaveLogin(router)">
       <h1 id="page-title" class="page-title post-topbar__title">로그인</h1>
     </AuthTopBar>
 
-    <!-- 시안 A1의 브랜드 영역 (767px 이하) -->
-    <div class="auth-brand only-narrow">
-      <span class="brand-mark" aria-hidden="true"></span>
-      <p class="auth-brand__name">agrimate</p>
+    <!-- 시안 A1의 브랜드 영역 -->
+    <div class="auth-brand">
+      <p class="auth-brand__name"><span class="brand-mark" aria-hidden="true"></span>agrimate</p>
       <p class="auth-brand__intro">들녘 · 우리 지역 농산물 소매가격과 게시판</p>
     </div>
 
-    <p v-if="flash" class="notice auth-flash" role="status">{{ flash }}</p>
-    <p v-if="redirectTarget && auth.status !== 'authenticated'" class="notice" role="status" data-testid="login-required-notice">
-      로그인 후 이용할 수 있습니다. 로그인하면 보시던 화면으로 돌아갑니다.
-    </p>
+    <div class="auth-card">
+      <p class="auth-card__title only-narrow" aria-hidden="true">로그인</p>
 
-    <template v-if="auth.status === 'authenticated'">
-      <p>이미 로그인되어 있습니다.</p>
-      <p v-if="redirectTarget"><RouterLink :to="redirectTarget">원래 보시던 화면으로 이동</RouterLink></p>
-      <p v-else><RouterLink to="/">홈으로 이동</RouterLink></p>
-    </template>
-
-    <form v-else class="form" novalidate :aria-busy="submitting" @submit.prevent="onSubmit">
-      <p v-if="formError || emailError || passwordError" id="login-error" ref="errorRef" class="form-error" role="alert" tabindex="-1">
-        {{ emailError || passwordError || formError }}
+      <p v-if="flash" class="notice auth-flash" role="status">{{ flash }}</p>
+      <p v-if="redirectTarget && auth.status !== 'authenticated'" class="notice" role="status" data-testid="login-required-notice">
+        로그인 후 이용할 수 있습니다. 로그인하면 보시던 화면으로 돌아갑니다.
       </p>
 
-      <div class="field">
-        <label for="login-email">이메일 주소</label>
-        <input
-          id="login-email"
-          v-model="email"
-          class="input"
-          type="email"
-          name="email"
-          autocomplete="username"
-          inputmode="email"
-          required
-          :aria-invalid="emailError ? 'true' : undefined"
-          :aria-describedby="emailError ? 'login-error' : undefined"
-          @input="emailError = ''"
-        />
-      </div>
+      <template v-if="auth.status === 'authenticated'">
+        <p>이미 로그인되어 있습니다.</p>
+        <p v-if="redirectTarget"><RouterLink :to="redirectTarget">원래 보시던 화면으로 이동</RouterLink></p>
+        <p v-else><RouterLink to="/">홈으로 이동</RouterLink></p>
+      </template>
 
-      <div class="field">
-        <label for="login-password">비밀번호</label>
-        <div class="input-row">
+      <form v-else class="form" novalidate :aria-busy="submitting" @submit.prevent="onSubmit">
+        <div class="field">
+          <label for="login-email">이메일 주소</label>
           <input
-            id="login-password"
-            v-model="password"
+            id="login-email"
+            v-model="email"
             class="input"
-            :type="showPassword ? 'text' : 'password'"
-            name="password"
-            autocomplete="current-password"
-            autocapitalize="off"
-            spellcheck="false"
+            type="email"
+            name="email"
+            autocomplete="username"
+            inputmode="email"
             required
-            :aria-invalid="passwordError ? 'true' : undefined"
-            :aria-describedby="passwordError ? 'login-error' : undefined"
-            @input="passwordError = ''"
+            placeholder="name@example.com"
+            :aria-invalid="emailError ? 'true' : undefined"
+            :aria-describedby="emailError ? 'login-error' : undefined"
+            @input="emailError = ''"
           />
-          <button
-            type="button"
-            class="password-toggle"
-            aria-label="비밀번호 글자 보기"
-            aria-controls="login-password"
-            :aria-pressed="showPassword"
-            @click="showPassword = !showPassword"
-          >
-            글자 보기
-          </button>
         </div>
+
+        <div class="field">
+          <label for="login-password">비밀번호</label>
+          <div class="input-row">
+            <input
+              id="login-password"
+              v-model="password"
+              class="input"
+              :type="showPassword ? 'text' : 'password'"
+              name="password"
+              autocomplete="current-password"
+              autocapitalize="off"
+              spellcheck="false"
+              required
+              placeholder="비밀번호 입력"
+              :aria-invalid="passwordError ? 'true' : undefined"
+              :aria-describedby="passwordError ? 'login-error' : undefined"
+              @input="passwordError = ''"
+            />
+            <button
+              type="button"
+              class="password-toggle"
+              aria-label="비밀번호 글자 보기"
+              aria-controls="login-password"
+              :aria-pressed="showPassword"
+              @click="showPassword = !showPassword"
+            >
+              글자 보기
+            </button>
+          </div>
+        </div>
+
+        <p v-if="formError || emailError || passwordError" id="login-error" ref="errorRef" class="form-error" role="alert" tabindex="-1">
+          {{ emailError || passwordError || formError }}
+        </p>
+
+        <button class="button button--block" type="submit" :disabled="submitting">
+          {{ submitting ? '로그인 중…' : '로그인 하기' }}
+        </button>
+
+        <p v-if="env.passwordReset" class="auth-aside">
+          <RouterLink class="auth-aside-link" :to="{ name: 'password-reset' }" data-testid="password-reset-link">비밀번호 찾기</RouterLink>
+        </p>
+      </form>
+
+      <div v-if="auth.status !== 'authenticated' && env.oauthProviders.length" class="social-login" role="group" aria-label="소셜 로그인">
+        <p class="social-login__title" aria-hidden="true">간편 로그인</p>
+        <button
+          v-for="provider in env.oauthProviders"
+          :key="provider.id"
+          type="button"
+          class="button button--secondary button--block"
+          :data-provider="provider.id"
+          :disabled="socialDisabled"
+          @click="onSocialLogin(provider.id)"
+        >
+          <span aria-hidden="true">{{ provider.id === 'google' ? 'G' : 'N' }} ·&nbsp;</span>{{ provider.label }}
+        </button>
       </div>
-
-      <!-- 767px 이하의 비밀번호 찾기 자리(시안 A1). 768px 이상은 아래 이동 줄이 같은 곳으로 간다. -->
-      <p v-if="env.passwordReset" class="auth-aside only-narrow">
-        <RouterLink class="auth-aside-link" :to="{ name: 'password-reset' }">비밀번호 찾기</RouterLink>
-      </p>
-
-      <button class="button button--block" type="submit" :disabled="submitting">
-        {{ submitting ? '로그인 중…' : '로그인 하기' }}
-      </button>
-    </form>
-
-    <div v-if="auth.status !== 'authenticated' && env.oauthProviders.length" class="social-login" role="group" aria-label="소셜 로그인">
-      <p class="social-login__title" aria-hidden="true">간편 로그인</p>
-      <button
-        v-for="provider in env.oauthProviders"
-        :key="provider.id"
-        type="button"
-        class="button button--secondary button--block"
-        :data-provider="provider.id"
-        :disabled="socialDisabled"
-        @click="onSocialLogin(provider.id)"
-      >
-        <span aria-hidden="true">{{ provider.id === 'google' ? 'G' : 'N' }} ·&nbsp;</span>{{ provider.label }}
-      </button>
     </div>
-
-    <!-- 가입 줄과 같은 "글 + 링크" 줄(.form-footer a). 두 줄은 구분선을 한 번만 긋는다(base.css .form-footer + .form-footer). -->
-    <p v-if="auth.status !== 'authenticated' && env.passwordReset" class="form-footer only-wide">
-      로그인이 안 되나요?
-      <RouterLink :to="{ name: 'password-reset' }" data-testid="password-reset-link">비밀번호를 잊으셨나요?</RouterLink>
-    </p>
 
     <p class="form-footer auth-join">처음 오셨나요? <RouterLink :to="signupLocation">회원가입 하기</RouterLink></p>
   </section>
