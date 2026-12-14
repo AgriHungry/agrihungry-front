@@ -485,11 +485,10 @@ describe('댓글 화면 구조 (소스 확인)', () => {
     }
   })
 
-  it('작성자 이름은 프로필 링크(탈퇴한 회원은 글자만), 프로필 사진은 기존 avatar 규칙으로 보인다', () => {
+  it('작성자 이름은 프로필 링크(탈퇴한 회원은 글자만), 댓글 줄에는 프로필 사진이 없다 (SCRUM-132, v5.1)', () => {
     assert.match(comments, /<strong v-if="c\.author\.withdrawn \|\| !c\.author\.memberId" class="post-comment__author">탈퇴한 회원<\/strong>/)
     assert.match(comments, /:to="\{ name: 'member-profile', params: \{ memberId: c\.author\.memberId \} \}"/)
-    assert.match(comments, /v-if="c\.author\.profileImageUrl && !c\.author\.withdrawn"[\s\S]{0,120}class="avatar avatar--small"[\s\S]{0,80}:src="c\.author\.profileImageUrl"/)
-    assert.match(comments, /avatar avatar--small avatar--empty" aria-hidden="true"/)
+    assert.doesNotMatch(comments, /class="avatar/)
     assert.match(css, /\.post-comments a\.post-comment__author \{/)
     assert.match(css, /\.post-comments \.post-comment__author \{[^}]*min-height: var\(--touch-min\)/)
   })
@@ -501,7 +500,7 @@ describe('댓글 화면 구조 (소스 확인)', () => {
   })
 
   it('새 CSS는 base.css 변수만 쓰고(색 하드코딩 없음), 누르는 버튼은 52px 이상이다', () => {
-    const start = css.indexOf('.post-comment__head {')
+    const start = css.indexOf('.post-comment .post-comment__meta {')
     const mine = css.slice(start, css.indexOf('.mention-options {', start))
     assert.ok(mine.length > 500)
     assert.doesNotMatch(mine, /#[0-9a-fA-F]{3,8}\b|rgba?\(/)
@@ -762,7 +761,7 @@ describe('화면 연결 (소스 확인: 동작 규칙을 실행하는 위 테스
     assert.match(comments, /:aria-label="`\$\{numberOf\(index\)\}번째 댓글 삭제`"\s+:disabled="saving"/)
     assert.doesNotMatch(comments, /\bconfirm\(|window\.confirm/)
     // 화면 안 확인: 계속 수정이 앞, 버리고 계속은 위험 색
-    const leave = comments.slice(comments.indexOf('v-if="leaveConfirm"'), comments.indexOf('</form>'))
+    const leave = comments.slice(comments.indexOf('v-if="leaveConfirm"'), comments.indexOf('</form>', comments.indexOf('v-if="leaveConfirm"')))
     assert.match(leave, /role="alertdialog"/)
     assert.ok(leave.indexOf('keepEditing') < leave.indexOf('discardAndLeave'))
     assert.match(leave, /class="button button--danger-solid" @click="discardAndLeave"/)

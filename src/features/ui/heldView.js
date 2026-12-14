@@ -13,10 +13,11 @@ import { ref, shallowRef, watch } from 'vue'
  * @template T
  * @param {() => T} read 지금 상태의 스냅샷
  * @param {{ pending: (value: T) => boolean, drawable: (value: T) => boolean }} rules
+ * @param {T | null} [initial] 먼저 그릴 보관한 값(뒤로 가기로 돌아온 목록)
  * @returns {{ view: import('vue').ShallowRef<T>, held: import('vue').Ref<boolean> }}
  */
-export function useHeldView(read, { pending, drawable }) {
-  const view = shallowRef(read())
+export function useHeldView(read, { pending, drawable }, initial = null) {
+  const view = shallowRef(initial ?? read())
   const held = ref(false)
   watch(read, (next) => {
     held.value = pending(next) && drawable(view.value)
