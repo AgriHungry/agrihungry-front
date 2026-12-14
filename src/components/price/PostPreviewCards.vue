@@ -3,10 +3,11 @@ import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import AsyncContent from '@/components/common/AsyncContent.vue'
 import SkeletonBlock from '@/components/common/SkeletonBlock.vue'
-import { CATEGORY_LABELS } from '@/features/posts/postContract'
+import { formatListDate } from '@/features/posts/listDate'
+import { CATEGORY_LABELS, formatPostDateTime } from '@/features/posts/postContract'
 
 /**
- * 게시글 미리보기 카드 2개 (P-1 size=2).
+ * 게시글 미리보기 카드 (P-1: 가격 화면 size=2, 홈 size=4 중 모바일은 2개).
  * linkDetail(실제 API 소스)이면 제목을 상세 화면(SCRUM-31)에 연결한다.
  * 가격 개발 mock의 표본 글은 게시판 mock에 없는 postId라 연결하지 않는다.
  * 분류·품목 태그, 사진 첨부, 조회 수는 응답에 있을 때만 보인다 (SCRUM-99).
@@ -29,13 +30,6 @@ const emit = defineEmits(['retry'])
 
 /** post-detail 라우트가 받는 postId(1 이상 정수, 15자리 이하)인지 */
 const hasDetail = (postId) => Number.isSafeInteger(postId) && postId > 0 && postId < 1e15
-
-const formatDate = (value) => {
-  const ms = Date.parse(value ?? '')
-  return Number.isNaN(ms)
-    ? ''
-    : new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric' }).format(ms)
-}
 </script>
 
 <template>
@@ -66,7 +60,7 @@ const formatDate = (value) => {
                   <span v-if="categoryLabel(post.category)" class="post-badge" :data-category="post.category">{{ categoryLabel(post.category) }}</span>
                   <span v-if="post.item" class="post-badge post-badge--item">#{{ post.item.name }}</span>
                 </p>
-                <span v-if="post.thumbnailUrl" class="post-card__photo">사진 첨부</span>
+                <img v-if="post.thumbnailUrl" class="post-card__photo" :src="post.thumbnailUrl" alt="사진 첨부" loading="lazy" />
               </div>
               <p class="post-card__title">
                 <RouterLink v-if="linkDetail && hasDetail(post.postId)" :to="{ name: 'post-detail', params: { postId: post.postId } }">
@@ -77,7 +71,7 @@ const formatDate = (value) => {
               <p v-if="post.excerpt" class="post-card__excerpt">{{ post.excerpt }}</p>
               <p class="post-card__meta">
                 <span>{{ post.author?.withdrawn ? '탈퇴한 회원' : post.author?.nickname }}</span>
-                <span>{{ formatDate(post.createdAt) }}</span>
+                <time :datetime="post.createdAt" :title="formatPostDateTime(post.createdAt)">{{ formatListDate(post.createdAt) }}</time>
                 <span v-if="Number.isInteger(post.viewCount)">조회 {{ post.viewCount }}</span>
                 <span>좋아요 {{ post.likeCount ?? 0 }}</span>
                 <span>댓글 {{ post.commentCount ?? 0 }}</span>
