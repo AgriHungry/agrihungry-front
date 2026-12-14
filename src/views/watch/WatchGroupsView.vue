@@ -121,7 +121,7 @@ function onCreated(detail) {
     <EmptyState
       v-else-if="groups.length === 0"
       title="아직 만든 관찰 그룹이 없어요"
-      description="그룹을 만들고 출하할 작물과 출하 예정일을 담으면, 등록할 때의 소매 시세와 지금 시세를 비교해 보여 드려요. 가격 화면의 &quot;지켜보기&quot;로도 담을 수 있어요."
+      description="그룹을 만들고 출하할 작물과 출하 예정일을 담아 보세요."
     >
       <button ref="newButton" type="button" class="button" data-testid="new-group" @click="creating = true">새 그룹 만들기</button>
       <RouterLink to="/prices" class="button button--secondary">가격 화면으로 가기</RouterLink>

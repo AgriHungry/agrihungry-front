@@ -113,8 +113,9 @@ async function openTarget(row) {
               :data-notification-id="row.item.notificationId"
             >
               <div class="notification-body">
-                <p class="notification-meta">
-                  <span class="notification-type">{{ TYPE_LABELS[row.item.type] ?? '알림' }}</span>
+                <p class="notification-meta" :class="{ 'notification-meta--plain': row.item.type === 'FOLLOW' }">
+                  <!-- 팔로우 알림은 시안처럼 둘째 줄이 없다(문장이 종류를 말한다). 종류 이름은 읽히기만 한다. -->
+                  <span :class="row.item.type === 'FOLLOW' ? 'visually-hidden' : 'notification-type'">{{ TYPE_LABELS[row.item.type] ?? '알림' }}</span>
                   <span class="notification-state" :class="{ 'notification-state--unread': !row.item.read }">{{ row.item.read ? '읽음' : '읽지 않음' }}</span>
                 </p>
                 <p class="notification-message">{{ row.item.message }}</p>
@@ -234,6 +235,9 @@ async function openTarget(row) {
   font-size: 0.75rem;
   line-height: 17px;
 }
+.notification-body .notification-meta--plain {
+  margin-top: 0 !important;
+}
 .notification-type {
   color: var(--color-sub);
   font-size: 0.75rem;
@@ -348,8 +352,11 @@ async function openTarget(row) {
   color: var(--color-muted);
   font-size: 0.75rem;
 }
+.notifications-page :deep(.state-actions:empty) {
+  display: none;
+}
 .notifications-page :deep(.state--empty) {
-  padding: 40px 18px;
+  padding: 30px 18px 28px;
   border: 0;
   border-radius: var(--radius-card);
   background: var(--color-surface);

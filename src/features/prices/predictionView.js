@@ -49,7 +49,7 @@ export function describePrediction(section, { series, seriesStatus, today }) {
 
   const range = data?.request ? `${formatDate(data.request.from)} ~ ${formatDate(data.request.to)}` : null
   if (status === 'empty') {
-    if (!data?.baseDate) return view('none', '아직 예측이 없어요', '이 품목·지역의 가격 예측은 아직 제공되지 않습니다.')
+    if (!data?.baseDate) return view('none', '아직 예측이 없어요', '이 품목·지역의 가격 예측은 아직 제공되지 않습니다.', { retryable: true })
     return view(
       'outOfRange',
       '선택한 기간에는 예측이 없습니다',

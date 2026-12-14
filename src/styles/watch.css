@@ -954,3 +954,18 @@
     }
   }
 }
+
+/* 시안 대조(SCRUM-138): 그룹 카드 높이, 설명 줄과 첫 카드의 간격, 참고용 꼬리표 자리 */
+@media (max-width: 767px) {
+  .watch-group__link {
+    padding-block: 21px 20px;
+  }
+}
+@media (min-width: 768px) {
+  .watch-list .watch-lead {
+    margin-bottom: -4px;
+  }
+  .watch-prediction__head {
+    column-gap: 8px;
+  }
+}

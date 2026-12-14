@@ -1406,3 +1406,10 @@
     column-gap: 24px;
   }
 }
+
+/* 시안 대조(SCRUM-138): 상세 머리 카드의 아래 여백 */
+@media (max-width: 767px) {
+  .ch-hero__body {
+    padding-bottom: 26px;
+  }
+}
