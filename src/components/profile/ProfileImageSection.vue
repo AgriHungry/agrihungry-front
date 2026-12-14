@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vu
 import { storeToRefs } from 'pinia'
 import { RouterLink } from 'vue-router'
 import ApiErrorState from '@/components/common/ApiErrorState.vue'
+import UiIcon from '@/components/common/UiIcon.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useUserStore } from '@/stores/user'
 import { waitForAuthSettled } from '@/features/posts/authReady'
@@ -146,19 +147,18 @@ async function onRemove() {
     <p v-else-if="status === 'loading'" class="muted" role="status">불러오는 중입니다…</p>
     <ApiErrorState v-else-if="status === 'error'" :error="loadError" @retry="user.load" />
 
-    <div v-else class="form">
+    <div v-else class="profile-photo__body">
+      <!-- 고른 사진이 있으면 그 미리보기를 같은 자리에 보인다(아직 올리기 전). -->
       <div class="profile-photo__current">
-        <img v-if="currentUrl" class="avatar" :src="currentUrl" :alt="`${nickname} 프로필 이미지`" />
+        <img v-if="pickedPreview" class="avatar" :src="pickedPreview" alt="올릴 프로필 이미지 미리보기" />
+        <img v-else-if="currentUrl" class="avatar" :src="currentUrl" :alt="`${nickname} 프로필 이미지`" />
         <template v-else>
-          <span class="avatar avatar--empty" aria-hidden="true">{{ [...nickname][0] }}</span>
-          <p class="muted">등록된 프로필 이미지가 없습니다.</p>
+          <span class="avatar avatar--empty" aria-hidden="true"><UiIcon name="user" :size="36" /></span>
+          <p class="visually-hidden">등록된 프로필 이미지가 없습니다.</p>
         </template>
+        <span class="profile-photo__badge" aria-hidden="true"><UiIcon name="camera" :size="14" :stroke="2" /></span>
       </div>
-
-      <div v-if="pickedPreview" class="profile-photo__preview">
-        <p class="field-hint">올릴 이미지 미리보기</p>
-        <img class="avatar" :src="pickedPreview" alt="올릴 프로필 이미지 미리보기" />
-      </div>
+      <p v-if="pickedPreview" class="profile-photo__note">올릴 이미지 미리보기</p>
 
       <!-- 시안 D4의 "사진 바꾸기": 파일 입력은 화면에서만 숨기고 라벨이 버튼 모양이다(키보드 초점은 입력에 있다). -->
       <div class="field">
@@ -172,21 +172,21 @@ async function onRemove() {
             aria-describedby="profile-image-hint profile-image-msg"
             @change="onPick"
           />
-          <label for="profile-image-input" class="button button--secondary">사진 바꾸기</label>
+          <label for="profile-image-input" class="profile-photo__link">사진 바꾸기</label>
         </div>
-        <p id="profile-image-hint" class="field-hint">JPEG·PNG·WebP, 20MB(20,000,000바이트) 이하. 형식은 서버가 최종 확인합니다.</p>
+        <p id="profile-image-hint" class="profile-photo__hint" :class="{ 'visually-hidden': !picked && !pickError && !actionError }">JPEG·PNG·WebP, 20MB(20,000,000바이트) 이하. 형식은 서버가 최종 확인합니다.</p>
         <p id="profile-image-msg" class="field-message field-message--error" role="status">{{ pickError || actionError }}</p>
       </div>
 
-      <div class="toolbar profile-photo__actions">
-        <button type="button" class="button" :disabled="!picked || busy" @click="onUpload">
-          {{ busy && picked ? '올리는 중…' : '이 이미지로 바꾸기' }}
+      <div class="profile-photo__actions">
+        <button v-if="picked" type="button" class="button" :disabled="busy" @click="onUpload">
+          {{ busy ? '올리는 중…' : '이 이미지로 바꾸기' }}
         </button>
         <button v-if="picked" type="button" class="button button--secondary" :disabled="busy" @click="setPicked(null)">
           선택 취소
         </button>
         <template v-if="currentUrl">
-          <button v-if="!confirmingRemove" type="button" class="button button--danger" :disabled="busy" @click="confirmingRemove = true">
+          <button v-if="!confirmingRemove" type="button" class="profile-photo__remove" :disabled="busy" @click="confirmingRemove = true">
             사진 지우기
           </button>
           <template v-else>

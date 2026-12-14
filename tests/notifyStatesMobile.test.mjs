@@ -72,7 +72,7 @@ const item = (id, read) => ({
   createdAt: '2026-12-01T00:00:00Z',
 })
 
-async function renderNotifications(items) {
+async function renderNotifications(items, extra = {}) {
   globalThis.__notify = {
     auth: { status: 'authenticated', busy: null, notice: null },
     store: {
@@ -88,6 +88,7 @@ async function renderNotifications(items) {
       pendingIds: new Set(),
       itemErrors: new Map(),
       feedback: '',
+      ...extra,
     },
   }
   return render('views/notifications/NotificationsView.vue')
@@ -111,6 +112,13 @@ describe('알림 카드 (E1)', () => {
     assert.doesNotMatch(unread, /준비 중/)
     // 점은 장식(대체 글자 없음)이고 글자를 대신하지 않는다
     assert.match(read('src/views/notifications/NotificationsView.vue'), /\.notification-state--unread::before \{\s*content: '\\25CF\\00a0';\s*content: '\\25CF\\00a0' \/ '';/)
+  })
+
+  it('더 불러오는 동안에도 같은 버튼 자리를 두고 뼈대·불러오는 상자로 바꾸지 않는다 (SCRUM-134)', async () => {
+    const html = await renderNotifications([item(1, false)], { hasMore: false, moreStatus: 'loading' })
+    assert.match(html, /<button type="button" class="button button--secondary" data-testid="load-more" aria-disabled="true" aria-busy="true"[^>]*>\s*불러오는 중…/)
+    assert.doesNotMatch(html, /data-state="loading"/)
+    assert.match(html, /data-notification-id="1"/)
   })
 
   it('계약에 없는 보관 기간 문구는 두지 않고, 끝 안내와 "모두 읽음"은 그대로다', async () => {
@@ -178,7 +186,8 @@ describe('공통 상태 부품의 구조', () => {
 
 describe('프로필 글 목록의 페이지 이동', () => {
   it('767px 이하에서 게시판처럼 줄바꿈하지 않는다', () => {
-    assert.match(mobile, /\.profile-tabs \.board-pager \{\s*flex-wrap: nowrap;/)
-    assert.match(mobile, /\.profile-tabs \.board-pager \.button \{\s*flex: 1 1 0;\s*min-width: 0;/)
+    // v5.1: 게시판과 같은 PostPager(꺾쇠 · "n / m")라 긴 버튼 글자가 없어 줄이 바뀌지 않는다 (SCRUM-134)
+    assert.match(read('src/components/profile/ProfilePostList.vue'), /<PostPager /)
+    assert.match(css, /\.post-pager \{[^}]*display: flex;/)
   })
 })

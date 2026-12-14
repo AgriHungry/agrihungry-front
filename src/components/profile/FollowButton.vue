@@ -9,6 +9,10 @@ const props = defineProps({
   memberId: { type: Number, required: true },
   nickname: { type: String, required: true },
   following: { type: Boolean, required: true },
+  /** 팔로우 중일 때 보이는 글자 (프로필 화면은 시안의 "팔로잉") */
+  followingLabel: { type: String, default: '팔로우 해제' },
+  /** 요청 중에도 글자를 바꾸지 않는다: 누른 자리에서 결과만 바뀐다(깜빡임 없음). 중복 요청 방지와 aria-disabled는 같다. */
+  steady: { type: Boolean, default: false },
 })
 const emit = defineEmits(['changed'])
 
@@ -44,12 +48,12 @@ async function toggle() {
     <button
       type="button"
       class="button button--small"
-      :class="{ 'button--secondary': isFollowing }"
+      :class="{ 'button--secondary': isFollowing, 'is-steady': steady }"
       :aria-disabled="busy ? 'true' : undefined"
-      :aria-label="`${nickname} ${isFollowing ? '팔로우 해제' : '팔로우'}`"
+      :aria-label="`${nickname} ${isFollowing ? (followingLabel === '팔로우 해제' ? '팔로우 해제' : `${followingLabel}, 팔로우 해제`) : '팔로우'}`"
       @click="toggle"
     >
-      {{ busy ? '처리 중…' : isFollowing ? '팔로우 해제' : '팔로우' }}
+      {{ busy && !steady ? '처리 중…' : isFollowing ? followingLabel : '팔로우' }}
     </button>
     <ApiErrorState v-if="error" :error="error" :retryable="false" />
   </div>

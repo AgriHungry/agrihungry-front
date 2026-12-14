@@ -157,6 +157,10 @@ before(async () => {
     'src/components/common/EmptyState.vue',
     'src/components/common/ErrorState.vue',
     'src/components/common/LoadingState.vue',
+    'src/components/common/SkeletonBlock.vue',
+    'src/components/common/UiIcon.vue',
+    'src/components/board/PostPager.vue',
+    'src/components/board/PostRows.vue',
     'src/components/auth/AuthTopBar.vue',
     'src/components/profile/FollowButton.vue',
     'src/components/profile/MemberRelationList.vue',
@@ -233,6 +237,7 @@ async function mount(name, { url = '/profile', props, api = {}, narrow = true } 
       { path: '/login', name: 'login', component: blank },
       { path: '/notifications', name: 'notifications', component: blank },
       { path: '/profile', name: 'profile', component: name === 'MyProfilePanel' ? page : blank },
+      { path: '/board/posts/:postId', name: 'post-detail', component: blank },
       { path: '/profile/password', name: 'profile-password', component: blank },
       { path: '/profile/withdrawal', name: 'profile-withdrawal', component: blank },
       { path: '/members/:memberId', name: 'member-profile', component: name === 'MemberProfileView' ? page : blank },
@@ -361,20 +366,16 @@ describe('위 줄과 meta.focused', () => {
     assert.match(mobileRules(), /\.profile-screen \{\s*display: flex;/, '위 줄이 고정되려면 grid 칸 안이면 안 된다')
   })
 
-  it('회원 프로필: 남이면 "이웃 프로필", 본인이면 "내 공개 프로필", 없는(탈퇴한) 회원이면 중립 제목. "← 뒤로"는 직전 화면', async () => {
+  it('회원 프로필: 위 줄의 제목은 남·본인·없는(탈퇴한) 회원 모두 "프로필"(v5.1 시안). "← 뒤로"는 직전 화면', async () => {
     const { ApiError } = await vite.ssrLoadModule('/src/api/ApiError.js')
     const missing = async () => {
       throw new ApiError({ kind: 'http', status: 404, code: 'MEMBER_NOT_FOUND' })
     }
     const member = { ...ME, joinedAt: '2026-11-20', isFollowing: false }
-    for (const [getMember, title] of [
-      [async () => ({ ...member, isMe: false }), '이웃 프로필'],
-      [async () => ({ ...member, isMe: true }), '내 공개 프로필'],
-      [missing, '회원 프로필'],
-    ]) {
+    for (const getMember of [async () => ({ ...member, isMe: false }), async () => ({ ...member, isMe: true }), missing]) {
       const view = await mount('MemberProfileView', { url: '/members/100', api: { getMember } })
       const bar = view.one('.auth-topbar')
-      assert.equal(squash(bar.querySelector('h1')), title)
+      assert.equal(squash(bar.querySelector('h1')), '프로필')
       assert.equal(squash(bar.querySelector('button')), '← 뒤로')
       view.router.options.history.state.back = '/board'
       const moves = []
@@ -386,35 +387,37 @@ describe('위 줄과 meta.focused', () => {
 })
 
 describe('내 프로필 (D1)', () => {
-  it('제목 "프로필" → 카드(숫자 2칸, 팔로잉·팔로워, 수정하기) → 탭 → 로그아웃 순서다', async () => {
+  it('제목 "프로필" → 카드(숫자 4칸, 수정) → 계정 메뉴 → 글 탭 순서다', async () => {
     const view = await myProfile()
     const text = squash(view.host)
     let at = -1
-    for (const needle of ['프로필', '합성농부', '작성 글', '받은 좋아요', '팔로잉 4명', '팔로워 5명', '프로필 수정하기', '내가 쓴 글', '좋아요 누른 글', '로그아웃']) {
+    // PC에서는 왼쪽(요약·메뉴)과 오른쪽(글)이 나란하고, 모바일에서는 이 순서로 쌓인다.
+    for (const needle of ['프로필', '합성농부', '작성 글', '받은 좋아요', '팔로잉', '4명', '팔로워', '5명', '프로필 수정', '알림', '공개 프로필 보기', '비밀번호 변경', '로그아웃', '내가 쓴 글', '좋아요 누른 글']) {
       const next = text.indexOf(needle, at + 1)
       assert.ok(next > at, needle)
       at = next
     }
-    assert.equal(view.all('dt').length, 2)
+    assert.equal(view.all('dt').length, 4)
+    assert.doesNotMatch(text, /출하 지켜보기/, '지켜보기 스위치가 꺼져 있으면 메뉴에 그 줄이 없다')
     await view.click(view.button('로그아웃'))
     assert.equal(globalThis.__profile.logouts, 1)
   })
 
-  it('767px 이하에서 수정 상태는 헤더·하단 탭과 나머지 내용을 숨기고, 아래 저장 버튼 대신 위 줄의 저장을 쓴다', () => {
+  it('수정 상태는 나머지 내용을 숨긴다. 767px 이하에서는 헤더·하단 탭 대신 위 줄, 768px 이상에서는 480px 카드다', () => {
     const css = mobileRules()
     assert.match(css, /#app:has\(\.profile-manage\[open\]\) > \.app-header \{\s*display: none;/)
-    assert.match(css, /\.profile-page--mine:has\(> \.profile-manage\[open\]\) > :not\(\.profile-manage\) \{\s*display: none;/)
-    assert.match(css, /\.profile-edit__actions \{\s*display: none;/)
+    const base = readFileSync(new URL('../src/styles/base.css', import.meta.url), 'utf8')
+    assert.match(base, /\.profile-page--mine:has\(\.profile-manage\[open\]\) \.profile-side > :not\(\.profile-manage\),\s*\.profile-page--mine:has\(\.profile-manage\[open\]\) > :not\(\.profile-side\) \{\s*display: none;/)
+    assert.match(base, /\.profile-page--mine:has\(\.profile-manage\[open\]\) \{\s*width: min\(480px, 100%\);/)
   })
 
-  it('위 줄의 "저장"은 같은 폼을 보내며 바뀐 것이 있을 때만 켜진다. 열면 제목에, "← 뒤로"로 닫으면 버튼에 초점', async () => {
+  it('저장은 카드 안 버튼 하나이고 바뀐 것이 있을 때만 켜진다. 열면 제목에, "← 뒤로"로 닫으면 버튼에 초점', async () => {
     const view = await myProfile()
     const details = view.one('details')
     await view.fire(details, 'onToggle', { target: { open: true } })
     const bar = view.one('.profile-edit-topbar')
     assert.equal(globalThis.document.activeElement, bar.querySelector('h1'))
-    const save = view.button('저장', bar)
-    assert.equal(save.props.form, 'profile-edit-form')
+    const save = view.button('저장', details)
     assert.equal(save.props.disabled, true)
     await view.type('profile-nickname', '새농부')
     assert.equal(save.props.disabled, false)
@@ -423,6 +426,40 @@ describe('내 프로필 (D1)', () => {
     await view.fire(details, 'onToggle', { target: { open: false } })
     assert.equal(globalThis.document.activeElement, view.one('summary'))
     assert.ok(squash(view.host).includes('저장하지 않은 수정 내용이 있습니다.'))
+  })
+
+  it('글 쪽을 넘기는 동안에는 이전 줄이 그대로 있고, 뼈대로 바꾸지 않는다', async () => {
+    const post = (id) => ({
+      postId: id, category: 'FREE', item: null, title: `합성 글 ${id}`, excerpt: '합성 본문', thumbnailUrl: null,
+      author: { memberId: 100, nickname: '합성농부', withdrawn: false }, createdAt: '2026-12-01T00:00:00Z', edited: false,
+      viewCount: 0, likeCount: 0, commentCount: 0,
+    })
+    let release
+    const listMemberPosts = (memberId, { page }) =>
+      page === 1
+        ? Promise.resolve({ content: [post(1)], page: 1, size: 20, totalElements: 21, totalPages: 2 })
+        : new Promise((resolve) => (release = () => resolve({ content: [post(2)], page: 2, size: 20, totalElements: 21, totalPages: 2 })))
+    const view = await mount('MyProfilePanel', {
+      props: () => ({ api: globalThis.__profile.api }),
+      api: { listMemberPosts },
+    })
+    await view.go('/profile?page=2')
+    assert.match(squash(view.host), /합성 글 1/)
+    assert.doesNotMatch(squash(view.host), /글을 불러오는 중입니다/)
+    release()
+    await settle()
+    assert.match(squash(view.host), /합성 글 2/)
+  })
+
+  it('팔로워·팔로잉 화면(?tab=)은 위 줄에 별명, 그 아래 두 탭만 둔다', async () => {
+    const view = await myProfile()
+    await view.go('/profile?tab=followers')
+    assert.equal(squash(view.one('.profile-relations-topbar').querySelector('h2')), '합성농부')
+    assert.ok(view.one('.profile-page--relations'))
+    const tabs = squash(view.one('.profile-tabs').querySelector('nav'))
+    assert.match(tabs, /팔로워\s*5\s*팔로잉\s*4/)
+    assert.doesNotMatch(tabs, /내가 쓴 글/)
+    assert.match(mobileRules(), /\.profile-page--relations > \.profile-side,\s*\.profile-page--relations > \.profile-page__title \{\s*display: none;/)
   })
 })
 
