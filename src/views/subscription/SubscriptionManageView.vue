@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { isApiError } from '@/api/ApiError'
 import { describeApiError } from '@/api/errorPresentation'
@@ -28,21 +28,36 @@ const store = useSubscriptionStore()
 
 const payments = shallowRef(null)
 const paymentsError = shallowRef(null)
+let paymentsRequest = 0
 async function loadPayments() {
+  const request = ++paymentsRequest
   paymentsError.value = null
   try {
-    payments.value = await subscriptionApi.payments()
+    const list = await subscriptionApi.payments()
+    if (request === paymentsRequest) payments.value = list
   } catch (failed) {
+    if (request !== paymentsRequest) return
     payments.value = null
     paymentsError.value = failed
   }
 }
 function load() {
   store.loadPlan() // 금액·환불 기간 표시용. 실패해도 관리 화면은 보인다.
-  loadPayments()
+  if (auth.hasAccountSession) loadPayments()
   return store.loadMine()
 }
 onMounted(load)
+// 가드가 기다리다 화면을 통과시킨 뒤에 세션이 확인될 수 있다. 그때 받지 않으면 '불러오는 중'에 머문다.
+watch(
+  () => auth.hasAccountSession,
+  (ok) => {
+    if (ok) return load()
+    // 이전 계정의 내역은 남기지 않는다(내 구독은 저장소가 비운다).
+    paymentsRequest += 1
+    payments.value = null
+    paymentsError.value = null
+  },
+)
 
 const view = computed(() => (store.mine ? subscriptionView(store.mine, store.plan) : null))
 const rows = computed(() => (payments.value ? paymentRows(payments.value) : []))
@@ -84,7 +99,11 @@ function closeDialog() {
 }
 
 const DONE = {
-  cancel: (next) => (next.status === 'EXPIRED' ? '해지했습니다. 플러스가 끝났습니다.' : '해지를 예약했습니다.'),
+  cancel: (next) => {
+    if (next.status === 'EXPIRED') return '해지했습니다. 플러스가 끝났습니다.'
+    // 기간이 이미 지난 구독의 해지: 예약이 아니라 더 결제되지 않는다는 뜻이다.
+    return next.tier === 'PLUS' ? '해지를 예약했습니다.' : '해지했습니다. 더 결제되지 않습니다.'
+  },
   resume: () => '해지를 취소했습니다. 계속 이용합니다.',
   refund: (next) => (next.status === 'REFUNDING' ? '환불을 확인하고 있습니다.' : '환불이 끝났습니다. 플러스가 종료됐습니다.'),
 }

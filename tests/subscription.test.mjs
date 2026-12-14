@@ -151,7 +151,7 @@ describe('상태별 화면 모델', () => {
     const expired = view({ status: 'EXPIRED', tier: 'FREE', card: null })
     assert.deepEqual([expired.kind, expired.badge, actions(expired)], ['expired', '종료됨', ['restart']])
     const lapsed = view({ tier: 'FREE' })
-    assert.deepEqual([lapsed.kind, actions(lapsed)], ['lapsed', ['recheck']])
+    assert.deepEqual([lapsed.kind, actions(lapsed)], ['lapsed', ['cancel', 'changeCard', 'recheck']])
   })
   it('요금제를 모르면 금액을 지어내지 않는다', () => {
     assert.equal(subscriptionView(sub(), null).nextPayment.amount, null)
@@ -647,7 +647,8 @@ const stubPlugin = {
   load: (id) =>
     id === STUB
       ? `const state = () => ({ status: globalThis.__subAuth ?? 'anonymous', busy: null, notice: null })
-         export const authSession = { getState: state, subscribe: () => () => {} }
+         const listeners = (globalThis.__subListeners ??= new Set())
+         export const authSession = { getState: state, subscribe: (fn) => (listeners.add(fn), () => listeners.delete(fn)) }
          export const authInterceptors = (instance) => instance.interceptors.request.use((config) => (config.headers.Authorization = 'Bearer t', config))`
       : null,
 }
@@ -668,8 +669,52 @@ async function withVite(env, run) {
     await vite.close()
     for (const key of Object.keys(env)) delete process.env[key]
     delete globalThis.__subAuth
+    delete globalThis.__subListeners
   }
 }
+
+/** 스텁 세션의 상태를 바꾸고 구독자에게 알린다. */
+function setSession(status) {
+  globalThis.__subAuth = status
+  for (const listener of globalThis.__subListeners ?? []) listener({ status, busy: null, notice: null })
+}
+
+/** 화면의 setup과 생명 주기만 마운트한다(템플릿은 그리지 않는다). */
+async function mountScreen(vite, name) {
+  const [{ createRenderer }, { createRouter, createMemoryHistory }, { default: View }] = await Promise.all([
+    import('vue'),
+    import('vue-router'),
+    vite.ssrLoadModule(`/src/views/subscription/${name}.vue`),
+  ])
+  const noop = () => {}
+  const node = () => ({})
+  const app = createRenderer({
+    createElement: node, createText: node, createComment: node, insert: noop, remove: noop, patchProp: noop,
+    setText: noop, setElementText: noop, parentNode: () => null, nextSibling: () => null,
+  }).createApp({ ...View, ssrRender: undefined, render: () => null })
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:p(.*)*', component: { render: () => null } }] })
+  await router.push('/')
+  const pinia = createPinia()
+  app.use(pinia).use(router)
+  app.provide(Symbol.for('v-scx'), {})
+  const errors = []
+  app.config.errorHandler = (error) => errors.push(error)
+  app.config.warnHandler = noop
+  const screen = app.mount({}).$.setupState
+  return {
+    screen,
+    errors,
+    unmount() {
+      app.unmount()
+      disposePinia(pinia)
+    },
+  }
+}
+const until = async (check) => {
+  for (let i = 0; i < 400 && !check(); i += 1) await new Promise((resolve) => setTimeout(resolve, 5))
+  assert.ok(check(), '기다린 상태가 되지 않았습니다')
+}
+const settleRequests = () => new Promise((resolve) => setTimeout(resolve, 50))
 
 async function render(vite, componentPath, { pinia = createPinia() } = {}) {
   const [{ default: component }, { createSSRApp }, { renderToString }, { createRouter, createMemoryHistory }] = await Promise.all([
@@ -835,4 +880,157 @@ describe('VITE_SUBSCRIPTION 스위치', () => {
     assert.match(read('.env.example'), /# VITE_SUBSCRIPTION=true/)
     assert.match(read('.env.example'), /# VITE_TOSS_CLIENT_KEY=/)
   })
+})
+
+describe('코드 검토 결함과 요청 제한 (FE-5)', () => {
+  const pay = (sequence, status, at) => ({ sequence, amount: 990, status, requestedAt: at, approvedAt: status === 'FAILED' ? null : at, refundedAt: null })
+
+  it('결제 내역의 키: 같은 회차의 실패 2건과 다시 구독한 1회차가 섞여도 모두 다르다', () => {
+    const rows = paymentRows([
+      pay(1, 'SUCCEEDED', '2026-12-10T09:00:00+09:00'), // 다시 구독
+      pay(2, 'FAILED', '2026-11-02T09:00:00+09:00'),
+      pay(2, 'FAILED', '2026-11-02T09:00:00+09:00'), // 요청 시각까지 같아도
+      pay(1, 'SUCCEEDED', '2026-10-01T09:00:00+09:00'),
+    ])
+    assert.equal(new Set(rows.map((r) => r.key)).size, 4)
+    assert.deepEqual(rows.map((r) => r.title), ['1회차 · 990원', '2회차 · 990원', '2회차 · 990원', '1회차 · 990원'])
+  })
+
+  it('개발 mock: 같은 회차의 실패 여러 건, 다시 구독하면 1회차부터', async () => {
+    const mocks = await startMocks()
+    try {
+      mocks.subscription.setScenario('lapsed')
+      const lapsed = paymentRows(await mocks.api.payments())
+      assert.deepEqual(lapsed.map((r) => r.title[0]), ['2', '2', '1', '1'])
+      assert.equal(new Set(lapsed.map((r) => r.key)).size, 4)
+      mocks.subscription.setScenario('expired')
+      await mocks.api.start({ authKey: 'fake-ok-again', termsVersion: MOCK_PLAN.termsVersion })
+      const again = await mocks.api.payments()
+      assert.deepEqual(again.map((p) => p.sequence), [1, 1])
+      assert.equal(new Set(paymentRows(again).map((r) => r.key)).size, 2)
+    } finally {
+      mocks.close()
+    }
+  })
+
+  it('lapsed + 해지 예약 아님: 다음 시도 시각, 해지·카드 변경·다시 확인. 환불은 없다', () => {
+    const v = subscriptionView(sub({ tier: 'FREE', nextBillingAt: '2026-12-15T10:00:00+09:00' }), MOCK_PLAN)
+    assert.equal(v.title, '이용 기간이 지났습니다')
+    assert.equal(v.description, '결제를 다시 시도하고 있습니다. 다음 시도는 2026년 12월 15일 10:00입니다. 결제되면 그때부터 한 달 동안 이용할 수 있습니다.')
+    assert.equal(v.cancelDialog, '지금 해지하면 더 결제하지 않고 구독이 끝납니다.')
+    assert.deepEqual([v.actions.cancel, v.actions.changeCard, v.actions.recheck, v.actions.resume], [true, true, true, false])
+    assert.equal(v.refund, null)
+    const unknown = subscriptionView(sub({ tier: 'FREE', nextBillingAt: null }), MOCK_PLAN)
+    assert.equal(unknown.description, '결제를 다시 시도하고 있습니다. 결제되면 그때부터 한 달 동안 이용할 수 있습니다.')
+  })
+
+  it('lapsed + 해지 예약: 다시 확인만', () => {
+    const v = subscriptionView(sub({ tier: 'FREE', cancelScheduled: true, nextBillingAt: null }), MOCK_PLAN)
+    assert.deepEqual([v.kind, v.title, v.description], ['lapsed', '이용 기간이 끝났습니다', '더 결제되지 않으며 곧 구독이 종료 처리됩니다.'])
+    assert.deepEqual(Object.keys(v.actions).filter((k) => v.actions[k]), ['recheck'])
+    assert.deepEqual([v.refund, v.cancelDialog, v.nextPayment], [null, null, null])
+  })
+
+  it('429 TOO_MANY_REQUESTS: 시작·카드 변경의 복귀 화면은 청구되지 않았다고 알린다', async () => {
+    const problem = { type: 'about:blank', title: 'x', status: 429, detail: 'x', code: 'TOO_MANY_REQUESTS' }
+    const api = createSubscriptionApi(
+      createHttpClient({
+        env: mockEnv(async () => new Response(JSON.stringify(problem), { status: 429, headers: { 'Content-Type': 'application/problem+json', 'Retry-After': '30' } })),
+      }),
+    )
+    for (const [flow, message, to] of [
+      ['start', '청구되지 않았습니다. 잠시 뒤 카드 등록부터 다시 해 주세요.', '/subscription'],
+      ['change', '기존 카드를 그대로 사용합니다. 잠시 뒤 카드 등록부터 다시 해 주세요.', '/subscription/manage'],
+    ]) {
+      const storage = memoryStorage()
+      savePendingCard(storage, { flow, customerKey: 'a', termsVersion: flow === 'start' ? 'v' : null })
+      const controller = createCardReturnController({ api, storage: () => storage })
+      controller.receive('success', { authKey: `k-${flow}`, customerKey: 'a' })
+      await controller.submit()
+      assert.equal(controller.state.status, 'limited')
+      const view = cardReturnView(controller.state)
+      assert.deepEqual([view.title, view.message, view.action.to], ['요청이 너무 많습니다', message, to])
+    }
+  })
+})
+
+describe('화면이 뜬 뒤에 확인되는 로그인과 lapsed 화면 (FE-5, Vite SSR)', () => {
+  let restore
+  before(() => (restore = stubBrowser()))
+  after(() => restore())
+
+  async function withScreens(run) {
+    const mocks = await startMocks()
+    try {
+      await withVite({ VITE_SUBSCRIPTION: 'true', VITE_API_BASE_URL: mocks.baseUrl }, (vite) => run(vite, mocks))
+    } finally {
+      mocks.close()
+    }
+  }
+  const count = (mocks, path) => mocks.requests.filter((r) => r === `GET /api/v1/subscription${path}`).length
+
+  for (const initial of ['initializing', 'anonymous']) {
+    it(`${initial}로 화면이 뜬 뒤 로그인이 확인되면 내 구독·결제 내역을 받는다`, () =>
+      withScreens(async (vite, mocks) => {
+        mocks.subscription.setScenario('active')
+        for (const name of ['SubscriptionPlanView', 'SubscriptionManageView']) {
+          globalThis.__subAuth = initial
+          mocks.requests.length = 0
+          const view = await mountScreen(vite, name)
+          await settleRequests()
+          assert.deepEqual([count(mocks, ''), count(mocks, '/payments')], [0, 0], `${name}: 확인 전에는 회원 요청이 없다`)
+          setSession('authenticated')
+          const manage = name === 'SubscriptionManageView'
+          await until(() => (manage ? view.screen.view && view.screen.rows.length : view.screen.mine))
+          assert.deepEqual([count(mocks, ''), count(mocks, '/payments')], [1, manage ? 1 : 0], name)
+          if (manage) {
+            setSession('anonymous')
+            await settleRequests()
+            assert.deepEqual([view.screen.view, view.screen.payments], [null, null], '로그인이 끝나면 비운다')
+          } else assert.equal(view.screen.loading, false)
+          assert.deepEqual(view.errors, [])
+          view.unmount()
+        }
+      }))
+  }
+
+  it('lapsed 관리 화면에서 해지하면 해지 예약 화면이 되고, 해지 취소는 409다', () =>
+    withScreens(async (vite, mocks) => {
+      mocks.subscription.setScenario('lapsed')
+      globalThis.__subAuth = 'authenticated'
+      const view = await mountScreen(vite, 'SubscriptionManageView')
+      await until(() => view.screen.view)
+      assert.equal(view.screen.view.actions.cancel, true)
+      view.screen.ask('cancel', { currentTarget: {} })
+      assert.equal(view.screen.dialogMessage, '지금 해지하면 더 결제하지 않고 구독이 끝납니다.')
+      await view.screen.confirm()
+      assert.equal(view.screen.message, '해지했습니다. 더 결제되지 않습니다.')
+      assert.equal(view.screen.view.title, '이용 기간이 끝났습니다')
+      assert.equal(view.screen.view.actions.resume, false)
+      await assert.rejects(mocks.api.resume(), { code: 'SUBSCRIPTION_STATE_CONFLICT' })
+      assert.deepEqual(view.errors, [])
+      view.unmount()
+    }))
+
+  it('lapsed 두 경우의 관리 화면에 나오는 버튼', () =>
+    withScreens(async (vite, mocks) => {
+      globalThis.__subAuth = 'authenticated'
+      const { useSubscriptionStore } = await vite.ssrLoadModule('/src/stores/subscription.js')
+      async function screen(scenario) {
+        mocks.subscription.setScenario(scenario)
+        const pinia = createPinia()
+        setActivePinia(pinia)
+        const store = useSubscriptionStore(pinia)
+        await Promise.all([store.loadPlan(), store.loadMine()])
+        const html = await render(vite, '/src/views/subscription/SubscriptionManageView.vue', { pinia })
+        disposePinia(pinia)
+        return html
+      }
+      const retrying = await screen('lapsed')
+      for (const text of ['이용 기간이 지났습니다', '다음 시도는', '구독 해지', '카드 변경', '상태 다시 확인']) assert.ok(retrying.includes(text), text)
+      assert.doesNotMatch(retrying, /해지 취소|환불 요청|data-testid="sub-refund"/)
+      const canceling = await screen('lapsed-canceling')
+      for (const text of ['이용 기간이 끝났습니다', '상태 다시 확인']) assert.ok(canceling.includes(text), text)
+      assert.doesNotMatch(canceling, /구독 해지|해지 취소|카드 변경<|환불 요청|data-testid="sub-refund"/)
+    }))
 })

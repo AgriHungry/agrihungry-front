@@ -16,6 +16,8 @@ export const SUBSCRIPTION_SCENARIOS = Object.freeze([
   { id: 'no-card-info', label: '이용 중 (카드 정보 없음)' },
   { id: 'canceling', label: '해지 예약' },
   { id: 'past-due', label: '결제 실패 (유예)' },
+  { id: 'lapsed', label: '기간 지남 (결제 재시도 중)' },
+  { id: 'lapsed-canceling', label: '기간 지남 (해지 예약)' },
   { id: 'refunding', label: '환불 처리 중' },
   { id: 'expired', label: '종료됨' },
   { id: 'off', label: '기능 꺼짐 (503)' },
@@ -105,6 +107,24 @@ export function createSubscriptionMock(options) {
           card,
           payments: [payment(2, 'FAILED', t - DAY), payment(1, 'SUCCEEDED', t - 32 * DAY)],
         }
+      case 'lapsed':
+      case 'lapsed-canceling':
+        // 기간이 지난 ACTIVE. 결제 내역에는 같은 회차의 실패 2건과, 다시 구독하기 전(환불)의 1회차가 함께 있다.
+        return {
+          ...record,
+          status: 'ACTIVE',
+          cancelScheduled: scenario === 'lapsed-canceling',
+          start: t - 32 * DAY,
+          end: t - DAY,
+          retryAt: t + DAY,
+          card,
+          payments: [
+            payment(2, 'FAILED', t - DAY / 24),
+            payment(2, 'FAILED', t - DAY),
+            payment(1, 'SUCCEEDED', t - 32 * DAY),
+            payment(1, 'REFUNDED', t - 90 * DAY, t - 89 * DAY),
+          ],
+        }
       case 'refunding':
         return live(t - 2 * DAY, { status: 'REFUNDING' })
       default:
@@ -136,7 +156,7 @@ export function createSubscriptionMock(options) {
       currentPeriodStart: live ? iso(r.start) : null,
       currentPeriodEnd: live ? iso(r.status === 'PAST_DUE' ? r.retryAt - DAY : r.end) : null,
       benefitUntil: live ? iso(r.end) : null,
-      nextBillingAt: r.status === 'PAST_DUE' ? iso(r.retryAt) : r.status === 'ACTIVE' && !r.cancelScheduled ? iso(r.end) : null,
+      nextBillingAt: r.status === 'PAST_DUE' ? iso(r.retryAt) : r.status === 'ACTIVE' && !r.cancelScheduled ? iso(r.retryAt ?? r.end) : null,
       card: r.status === 'EXPIRED' || r.status === 'NONE' ? null : r.card,
       refund: refundOf(r),
     }
@@ -183,17 +203,18 @@ export function createSubscriptionMock(options) {
     if (key.startsWith('fake-issue-decline') || key.startsWith('fake-pay-decline')) return problem(res, 'SUBSCRIPTION_PAYMENT_DECLINED', instance)
     if (key.startsWith('fake-issue-unknown')) return problem(res, 'SUBSCRIPTION_PAYMENT_UNAVAILABLE', instance)
     const t = now()
-    const sequence = (r.payments[0]?.sequence ?? 0) + 1
     const pending = key.startsWith('fake-pay-unknown')
     Object.assign(r, {
       status: pending ? 'PENDING' : 'ACTIVE',
       cancelScheduled: false,
       start: t,
       end: t + 31 * DAY,
+      retryAt: null,
       card: pending ? null : { issuerCode: '11', last4: '1234' },
       paidUsage: false,
       refundMode: key.startsWith('fake-refund-decline') ? 'decline' : key.startsWith('fake-refund-unknown') ? 'unknown' : 'ok',
-      payments: [payment(sequence, pending ? 'PROCESSING' : 'SUCCEEDED', t), ...r.payments],
+      // 회차는 구독마다 1부터다. 내역에는 이전 구독의 결제도 함께 남는다(BE와 같다).
+      payments: [payment(1, pending ? 'PROCESSING' : 'SUCCEEDED', t), ...r.payments],
     })
     return send(res, pending ? 202 : 201, view(memberId))
   }
@@ -220,6 +241,7 @@ export function createSubscriptionMock(options) {
     }
     if (r.status !== 'ACTIVE') return problem(res, 'SUBSCRIPTION_STATE_CONFLICT', instance)
     if (action === 'resume') {
+      if (now() >= r.end) return problem(res, 'SUBSCRIPTION_STATE_CONFLICT', instance)
       r.cancelScheduled = false
       return send(res, 200, view(memberId))
     }

@@ -183,6 +183,7 @@ export function refundReasonText(reason, plan, status = null) {
 /**
  * 구독 관리 화면의 모델.
  * kind: none | pending | active | canceling | past-due | refunding | expired | lapsed(ACTIVE인데 혜택 기간이 지남)
+ * lapsed는 BE가 결제를 계속 다시 시도하는 동안 오래갈 수 있어, 해지 예약이 아니면 해지·카드 변경을 연다. 해지 취소는 BE가 409다.
  * @param {object} sub 내 구독 응답
  * @param {object | null} plan 요금제 응답(모르면 금액·환불 기간 숫자를 비운다)
  */
@@ -217,10 +218,21 @@ export function subscriptionView(sub, plan = null) {
       break
     case 'ACTIVE':
       if (sub.tier !== 'PLUS') {
-        set(
-          { kind: 'lapsed', badge: '기간 지남', tone: 'accent', title: '이용 기간이 지났습니다', description: '다음 결제 상태를 확인하고 있습니다.' },
-          { recheck: true },
-        )
+        const lapsed = { kind: 'lapsed', badge: '기간 지남', tone: 'accent' }
+        if (sub.cancelScheduled) {
+          set({ ...lapsed, title: '이용 기간이 끝났습니다', description: '더 결제되지 않으며 곧 구독이 종료 처리됩니다.' }, { recheck: true })
+        } else {
+          const next = sub.nextBillingAt ? `다음 시도는 ${formatDateTime(sub.nextBillingAt)}입니다. ` : ''
+          set(
+            {
+              ...lapsed,
+              title: '이용 기간이 지났습니다',
+              description: `결제를 다시 시도하고 있습니다. ${next}결제되면 그때부터 한 달 동안 이용할 수 있습니다.`,
+              cancelDialog: '지금 해지하면 더 결제하지 않고 구독이 끝납니다.',
+            },
+            { cancel: true, changeCard: true, recheck: true },
+          )
+        }
       } else if (sub.cancelScheduled) {
         set(
           {
@@ -281,8 +293,9 @@ export function subscriptionView(sub, plan = null) {
 }
 
 export function paymentRows(payments) {
-  return payments.map((p) => ({
-    key: p.sequence,
+  // 회차(sequence)는 겹친다: 거절된 시도가 같은 회차로 여러 건 오고, 다시 구독하면 1부터 다시 시작한다.
+  return payments.map((p, index) => ({
+    key: `${index}:${p.requestedAt}`,
     title: `${p.sequence}회차 · ${formatWon(p.amount)}`,
     status: PAYMENT_STATUSES[p.status],
     failed: p.status === 'FAILED',

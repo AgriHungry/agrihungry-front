@@ -28,6 +28,9 @@ export function cardReturnFailure(error) {
       return 'conflict'
     case 'SUBSCRIPTION_UNAVAILABLE':
       return 'off'
+    case 'TOO_MANY_REQUESTS':
+      // 결제사를 부르기 전에 거절되므로 청구되지 않았다.
+      return 'limited'
     default:
       // 연결 끊김·시간 초과·알 수 없는 응답: 청구 여부를 단정하지 않는다.
       return 'unknown'
@@ -134,6 +137,14 @@ export function cardReturnView({ status, flow, code }) {
       return view('accent', '상태 변경', '지금 상태에서는 할 수 없습니다', '구독 상태를 확인해 주세요.')
     case 'off':
       return view('error', '이용 불가', '지금은 이용할 수 없습니다', '잠시 뒤 다시 시도해 주세요.', retry)
+    case 'limited':
+      return view(
+        'error',
+        '요청 제한',
+        '요청이 너무 많습니다',
+        change ? '기존 카드를 그대로 사용합니다. 잠시 뒤 카드 등록부터 다시 해 주세요.' : '청구되지 않았습니다. 잠시 뒤 카드 등록부터 다시 해 주세요.',
+        retry,
+      )
     case 'unknown':
       return view('error', '확인 필요', '결과를 확인하지 못했습니다', '다시 시도하기 전에 구독 관리에서 상태를 확인해 주세요.')
     case 'window-failed':

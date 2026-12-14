@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { describeApiError } from '@/api/errorPresentation'
 import { isApiError } from '@/api/ApiError'
@@ -24,6 +24,13 @@ const store = useSubscriptionStore()
 
 const load = () => Promise.all([store.loadPlan(), store.loadMine()])
 onMounted(load)
+// 가드가 기다리다 화면을 통과시킨 뒤에 세션이 확인될 수 있다. 그때 받지 않으면 '불러오는 중'에 머문다.
+watch(
+  () => auth.hasAccountSession,
+  (ok) => {
+    if (ok) store.loadMine()
+  },
+)
 
 const plan = computed(() => store.plan)
 const mine = computed(() => store.mine)
