@@ -466,9 +466,9 @@
 }
 .ai-checklist__tag {
   flex: none;
-  min-width: 36px;
+  min-width: 31px;
   height: 20px;
-  padding: 0 6px;
+  padding: 0 5px;
   border-radius: var(--radius-tag);
   background: var(--color-primary-tint);
   color: var(--color-primary);
@@ -618,4 +618,9 @@
   min-height: 44px;
   padding: 0 4px;
   color: inherit;
+}
+
+/* 기다림 카드는 답변 카드와 달리 네 모서리가 같다 (시안 states2) */
+.ai-card.ai-card--answer.ai-waiting {
+  border-radius: var(--radius-card);
 }

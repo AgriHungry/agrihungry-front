@@ -210,13 +210,15 @@ describe('화면 렌더링 (켜짐)', () => {
       assert.doesNotMatch(html, EMOJI)
     }))
 
-  it('카드: 대표 이미지가 없으면 기본 표지, 예정이면 시작일, 참여 전이면 달성도가 없다', () =>
+  it('카드: 대표 이미지가 없으면 기본 표지, 예정이면 "예정"과 시작일, 참여 전이면 달성도가 없다', () =>
     withVite('true', async (vite) => {
       const html = await render(vite, '/src/components/challenges/ChallengeCard.vue', {
         props: { challenge: { ...challenge, imageUrl: null, status: 'UPCOMING', startDate: '2026-12-15', my: null } },
       })
       assert.match(html, /대표 이미지 없음/)
-      assert.match(html, /예정 · 12월 15일 시작/)
+      // 꼬리표는 시안처럼 "예정"만, 시작일은 기간 줄이 말한다 (SCRUM-138)
+      assert.match(html, /data-testid="status-badge"[^>]*>예정<\/span>/)
+      assert.match(html, /12\.15 ~/)
       assert.doesNotMatch(html, /progressbar|data-testid="my-badge"/)
     }))
 

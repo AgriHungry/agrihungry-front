@@ -83,6 +83,7 @@ async function onConfirm() {
         <input
           id="withdrawal-password"
           ref="passwordRef"
+          placeholder="현재 비밀번호 입력"
           class="input"
           type="password"
           name="password"

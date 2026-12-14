@@ -213,7 +213,7 @@ describe('예측 상태 구분', () => {
     const view = describePrediction(section('empty', { ...noBatch(), request }), context)
     assert.equal(view.kind, 'none')
     assert.match(view.message, /아직 제공되지 않습니다/)
-    assert.equal(view.retryable, false)
+    assert.equal(view.retryable, true)
     assert.deepEqual(view.points, [])
     noInternalWords(view)
   })

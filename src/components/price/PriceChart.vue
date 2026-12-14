@@ -98,9 +98,9 @@ const yFor = (v) => scalePriceY(domain.value, v, PAD_BASE.top, innerH.value)
 
 const yTicks = computed(() => {
   if (!domain.value) return []
-  const ticks = []
-  for (let v = domain.value.min; v <= domain.value.max + 1e-9; v += domain.value.step) ticks.push(v)
-  return ticks
+  // 시안(v5.1)의 가로선은 셋이다. 축 범위는 그대로 두고 아래·가운데·위만 적는다.
+  const { min, max } = domain.value
+  return [min, (min + max) / 2, max]
 })
 const todayInRange = computed(
   () => Boolean(props.today && startDate.value && predictionPoints.value.length && props.today >= startDate.value && props.today <= endDate.value),
@@ -422,7 +422,7 @@ const hover = computed(() => {
 .price-chart__legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 22px;
+  gap: 4px 24px;
   margin: 8px 0 0;
   padding: 0;
   list-style: none;
@@ -431,16 +431,24 @@ const hover = computed(() => {
 }
 @media (min-width: 768px) {
   .price-chart__legend {
+    column-gap: 30px;
     margin-top: 17px;
     font-size: 0.8125rem;
+  }
+  .swatch {
+    margin-right: 8px;
   }
 }
 .swatch {
   display: inline-block;
   width: 16px;
   height: 10px;
-  margin-right: 4px;
+  margin-right: 6px;
   vertical-align: middle;
+}
+.swatch--line,
+.swatch--flow {
+  width: 18px;
 }
 .swatch--line {
   border-top: 2px solid var(--chart-actual);
