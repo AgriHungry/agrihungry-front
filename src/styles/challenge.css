@@ -35,7 +35,7 @@
   gap: 6px;
   padding: 6px;
   border-radius: var(--radius-card);
-  background: var(--color-sand-strong);
+  background: var(--color-seg);
 }
 .ch-tab {
   display: flex;
@@ -77,9 +77,9 @@
   line-height: 1.3;
 }
 .ch-badge--type {
-  border-color: var(--color-cream-border);
-  background: var(--color-cream);
-  color: var(--color-accent);
+  border-color: var(--color-border);
+  background: var(--color-warn-bg);
+  color: var(--color-warn-text);
 }
 .ch-badge--ongoing,
 .ch-badge--my-joined {
@@ -93,16 +93,16 @@
   color: var(--color-down-text);
 }
 .ch-badge--ended {
-  background: var(--color-sand);
+  background: var(--color-seg);
   color: var(--color-muted);
 }
 .ch-badge--my-completed {
-  border-color: var(--color-accent);
-  background: var(--color-butter);
-  color: var(--color-accent);
+  border-color: var(--color-warn-text);
+  background: var(--color-warn-bg);
+  color: var(--color-warn-text);
 }
 .ch-badge--my-failed {
-  background: var(--color-sand);
+  background: var(--color-seg);
   color: var(--color-text-sub);
 }
 .ch-badge--my-quit,
@@ -112,9 +112,9 @@
   color: var(--color-muted);
 }
 .ch-badge--admin {
-  border-color: var(--color-accent);
-  background: var(--color-cream);
-  color: var(--color-accent);
+  border-color: var(--color-warn-text);
+  background: var(--color-warn-bg);
+  color: var(--color-warn-text);
 }
 
 /* 목록 카드 */
@@ -139,8 +139,8 @@
   border: 2px solid var(--color-primary);
 }
 .ch-card--completed {
-  border: 2px solid var(--color-accent);
-  background: var(--color-cream);
+  border: 2px solid var(--color-warn-text);
+  background: var(--color-warn-bg);
 }
 .ch-card--failed {
   border-color: var(--color-border-strong);
@@ -171,7 +171,7 @@
   place-items: center;
   aspect-ratio: auto;
   min-height: 56px;
-  background: var(--color-sand);
+  background: var(--color-seg);
 }
 .ch-card__placeholder {
   color: var(--color-muted);
@@ -244,7 +244,7 @@
   overflow: hidden;
   height: 12px;
   border-radius: 999px;
-  background: #e0dacd;
+  background: var(--color-seg);
 }
 .ch-progress__fill {
   display: block;
@@ -253,11 +253,11 @@
   background: var(--color-primary);
 }
 .ch-progress--done .ch-progress__fill {
-  background: var(--color-accent);
+  background: var(--color-warn-text);
 }
 .ch-progress--done .ch-progress__label,
 .ch-progress--done .ch-progress__value {
-  color: var(--color-accent);
+  color: var(--color-warn-text);
 }
 .ch-progress--muted .ch-progress__fill {
   background: #6f7a73;
@@ -278,7 +278,7 @@
   line-height: 1.2;
 }
 .ch-progress--large.ch-progress--done .ch-progress__value {
-  color: var(--color-accent);
+  color: var(--color-warn-text);
 }
 .ch-progress--large.ch-progress--muted .ch-progress__value {
   color: var(--color-text-sub);
@@ -344,8 +344,8 @@
   border: 2px solid var(--color-primary);
 }
 .ch-panel--completed {
-  border: 2px solid var(--color-accent);
-  background: var(--color-cream);
+  border: 2px solid var(--color-warn-text);
+  background: var(--color-warn-bg);
 }
 .ch-panel--upcoming {
   border-color: #b9d0e6;
@@ -387,7 +387,7 @@
   box-shadow: none;
   opacity: 1;
   border-color: var(--color-border-strong);
-  background: var(--color-sand);
+  background: var(--color-seg);
   color: var(--color-text);
   cursor: default;
 }
@@ -496,12 +496,12 @@
   min-height: 48px;
 }
 .ch-admin {
-  border-color: var(--color-cream-border);
-  background: var(--color-cream);
+  border-color: var(--color-border);
+  background: var(--color-warn-bg);
 }
 .ch-admin .section-title {
   margin: 0;
-  color: var(--color-accent);
+  color: var(--color-warn-text);
 }
 .ch-failure a {
   margin-left: 8px;
@@ -576,10 +576,10 @@
 .ch-warning {
   margin: 0;
   padding: 10px 12px;
-  border: 1px solid var(--color-cream-border);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius);
-  background: var(--color-cream);
-  color: var(--color-accent);
+  background: var(--color-warn-bg);
+  color: var(--color-warn-text);
   font-weight: 700;
 }
 .ch-form__body {
@@ -605,12 +605,12 @@
 }
 
 /* 홈 카드 */
+/* 홈의 "진행 중인 내 챌린지" (v5.1): 테두리 없는 흰 카드. 이름, 기간·목표, 막대와 그 아래 숫자, "인증하러 가기". */
 .ch-home {
   display: grid;
   gap: 10px;
   margin: 16px 0; /* 홈의 다른 영역 사이(.price-main gap 16px)와 같게 위쪽 카드와 띄운다 */
-  padding: 14px 16px;
-  border: 1px solid var(--color-border);
+  padding: 18px;
   border-radius: var(--radius-card);
   background: var(--color-surface);
 }
@@ -627,24 +627,47 @@
 .ch-home__all {
   display: inline-flex;
   align-items: center;
+  gap: 4px;
   min-height: 44px;
-  font-weight: 700;
+  color: var(--color-muted);
+  font-size: var(--font-size-small);
+  text-decoration: none;
+}
+.ch-home__all::after {
+  content: '\203A';
+  content: '\203A' / '';
 }
 .ch-home__list {
   display: grid;
-  gap: 10px;
+  gap: 0;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .ch-home__item {
   display: grid;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
-  padding: 12px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  background: var(--color-bg);
+  padding: 8px 0;
+}
+.ch-home__item + .ch-home__item {
+  border-top: 1px solid var(--color-border);
+}
+.ch-home__item .ch-card__meta {
+  margin: 0;
+}
+.ch-home .ch-progress {
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.ch-home .ch-progress__bar {
+  order: -1;
+  height: 8px;
+}
+.ch-home .ch-progress__value {
+  font-size: var(--font-size-small);
 }
 .ch-home__title {
   margin: 0;
@@ -655,6 +678,7 @@
   display: inline-block;
   padding: 4px 0;
   color: var(--color-text);
+  text-decoration: none;
 }
 .ch-home__go {
   min-height: 52px;
@@ -681,8 +705,32 @@
     margin-inline: auto;
     width: 100%;
   }
-  .ch-home__list {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .ch-home {
+    padding: 24px 36px;
+    border-radius: 20px;
+  }
+  .ch-home__item {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 180px;
+    grid-template-areas:
+      'title progress action'
+      'meta progress action';
+    align-content: center;
+    align-items: center;
+    column-gap: 32px;
+    row-gap: 0;
+  }
+  .ch-home__title {
+    grid-area: title;
+  }
+  .ch-home__item .ch-card__meta {
+    grid-area: meta;
+  }
+  .ch-home .ch-progress {
+    grid-area: progress;
+  }
+  .ch-home__go,
+  .ch-home__done {
+    grid-area: action;
   }
   .ch-big,
   .ch-checkin,

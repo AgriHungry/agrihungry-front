@@ -5,6 +5,7 @@ import { authSession } from '@/auth/appSession'
 import { installAuthGuard } from '@/auth/routeGuard'
 import HomeView from '@/views/home/HomeView.vue'
 import { setGuardWaiting } from './guardStatus'
+import { scrollPosition } from './scrollBehavior'
 import { hasPendingResult, hasUnsavedInput } from './unsavedInput'
 
 // 시행 전인 가입 문서는 탭 제목에도 남긴다
@@ -259,9 +260,7 @@ routes.push({
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes,
-  scrollBehavior() {
-    return { top: 0 }
-  },
+  scrollBehavior: (to, from) => scrollPosition(to, from, window.history.state),
 })
 
 // SCRUM-90: 로그인이 필요한 라우트(meta.requiresAuth)는 비로그인이면 /login?redirect=원래주소로 보낸다. 세션 복원은 main.js·콜백 화면이 시작한다.

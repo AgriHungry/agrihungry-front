@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import AsyncContent from '@/components/common/AsyncContent.vue'
+import SkeletonBlock from '@/components/common/SkeletonBlock.vue'
 import { CATEGORY_LABELS } from '@/features/posts/postContract'
 
 /**
@@ -12,6 +13,8 @@ import { CATEGORY_LABELS } from '@/features/posts/postContract'
  * emptyLink를 주면 글이 없을 때 빈 상태 카드 대신 그 링크 한 줄만 둔다.
  */
 const props = defineProps({
+  /** 'home'이면 홈의 최근 글 모양(v5.1)이다 */
+  layout: { type: String, default: null },
   title: { type: String, required: true },
   state: { type: Object, required: true },
   emptyTitle: { type: String, default: '아직 글이 없습니다' },
@@ -36,7 +39,7 @@ const formatDate = (value) => {
 </script>
 
 <template>
-  <section class="post-preview" :class="linkOnly ? 'post-preview--link' : 'price-section'" :aria-label="title">
+  <section class="post-preview" :class="[linkOnly ? 'post-preview--link' : 'price-section', { 'post-preview--home': layout === 'home' }]" :aria-label="title">
     <div v-if="!linkOnly" class="price-section__head">
       <h2 class="section-title">{{ title }}</h2>
       <RouterLink to="/board">{{ moreLabel }}</RouterLink>
@@ -46,11 +49,13 @@ const formatDate = (value) => {
       :status="linkOnly ? 'success' : state.status"
       :data="state.data"
       :error="state.error"
-      loading-message="글을 불러오는 중입니다…"
       :empty-title="emptyTitle"
       error-title="글을 불러오지 못했습니다"
       @retry="emit('retry')"
     >
+      <template #loading>
+        <SkeletonBlock variant="posts" :count="2" label="글을 불러오는 중입니다…" />
+      </template>
       <template #default="{ data: posts }">
         <RouterLink v-if="linkOnly" :to="emptyLink.to" class="related-link">{{ emptyLink.label }}</RouterLink>
         <template v-else>

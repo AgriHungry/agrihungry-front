@@ -235,10 +235,10 @@ describe('공통 틀 CSS 규칙', () => {
     assert.match(read('index.html'), /viewport-fit=cover/)
   })
 
-  it('768px 이상: 상단 한 줄(줄바꿈 없음), 1200px 이상은 시안 PC 폭 1152px', () => {
+  it('768px 이상: 상단 한 줄(줄바꿈 없음), 1200px 이상은 v5.1 본문 폭 1200px(좌우 여백 포함 1232px)', () => {
     assert.match(block(/\.header-inner \{[^}]*\}/), /flex-wrap: nowrap/)
     assert.match(css, /@media \(min-width: 768px\) \{[\s\S]*?\.main-nav \.nav-icon \{\s*display: none;/)
-    assert.match(css, /@media \(min-width: 1200px\) \{\s*:root \{\s*--container-max: 1152px;/)
+    assert.match(css, /@media \(min-width: 1200px\) \{\s*:root \{\s*--container-max: 1232px;/)
   })
 
   it('14px 하한: small·sub·sup과 버튼·입력은 기본 축소 글자 크기를 쓰지 않는다', () => {
@@ -259,13 +259,13 @@ describe('공통 틀 CSS 규칙', () => {
     assert.ok(!shell.replace(allowed, '').includes('transition'))
   })
 
-  it('768px 이상: 바 없는 고정 헤더, 겹칠 때만 바탕, 앵커·초점이 가리지 않는 여백, 현재 위치는 굵기+밑줄 (SCRUM-120)', () => {
+  it('768px 이상: 72px 고정 헤더, 겹칠 때 바탕, 앵커·초점이 가리지 않는 여백, 현재 위치는 굵기+밑줄 (SCRUM-120·128)', () => {
     const wide = block(/@media \(min-width: 768px\) \{\n  :root \{\n    --header-height[\s\S]*?\n\}\n/)
     assert.match(wide, /html:has\(\.app-header\) \{\s*scroll-padding-top: var\(--header-height\);/)
     assert.match(wide, /\n  \.app-header \{\s*position: sticky;\s*top: 0;\s*z-index: 15;/)
     assert.match(wide, /\.app-header\.is-scrolled \{[^}]*background: var\(--color-header-veil\);/)
     assert.match(wide, /\.header-inner \{[^}]*border: 0;[^}]*background: none;/)
-    assert.match(wide, /\.main-nav \.nav-link \{[^}]*min-height: 46px;/)
+    assert.match(wide, /\.main-nav \.nav-link \{[^}]*min-height: 72px;/)
     assert.match(wide, /\.main-nav \.nav-link\.is-active \{[^}]*font-weight: 800;/)
     assert.match(wide, /\.main-nav \.nav-link\.is-active::after \{[^}]*height: 3px;/)
     assert.match(read('src/App.vue'), /'is-scrolled': scrolled/)
