@@ -63,7 +63,7 @@ async function onConfirm() {
 </script>
 
 <template>
-  <div class="withdrawal" data-testid="withdrawal-panel">
+  <div class="withdrawal auth-card" data-testid="withdrawal-panel">
     <section class="withdrawal-notes" aria-labelledby="withdrawal-notes-title">
       <h2 id="withdrawal-notes-title" class="withdrawal-notes__title">{{ WITHDRAWAL_TEXT.notesTitle }}</h2>
       <ul class="withdrawal-notes__list">
@@ -77,23 +77,6 @@ async function onConfirm() {
       <p v-if="state.message" ref="messageRef" class="form-error" role="alert" tabindex="-1" data-testid="withdrawal-error">
         {{ state.message }}
       </p>
-
-      <div class="field">
-        <label class="check withdrawal-agree" :class="{ 'is-invalid': state.errors.agreed }">
-          <input
-            ref="agreeRef"
-            type="checkbox"
-            name="agreed"
-            :checked="state.agreed"
-            :disabled="state.submitting || state.step === 'confirm'"
-            :aria-invalid="state.errors.agreed ? 'true' : undefined"
-            aria-describedby="withdrawal-agree-msg"
-            @change="flow.setAgreed($event.target.checked)"
-          />
-          {{ WITHDRAWAL_TEXT.agreeLabel }}
-        </label>
-        <p id="withdrawal-agree-msg" class="field-message field-message--error" role="status">{{ state.errors.agreed }}</p>
-      </div>
 
       <div class="field">
         <label for="withdrawal-password">{{ WITHDRAWAL_TEXT.passwordLabel }}</label>
@@ -113,6 +96,23 @@ async function onConfirm() {
         />
         <p id="withdrawal-password-hint" class="field-hint">{{ WITHDRAWAL_TEXT.passwordHint }}</p>
         <p id="withdrawal-password-msg" class="field-message field-message--error" role="status">{{ state.errors.password }}</p>
+      </div>
+
+      <div class="field">
+        <label class="check withdrawal-agree" :class="{ 'is-invalid': state.errors.agreed }">
+          <input
+            ref="agreeRef"
+            type="checkbox"
+            name="agreed"
+            :checked="state.agreed"
+            :disabled="state.submitting || state.step === 'confirm'"
+            :aria-invalid="state.errors.agreed ? 'true' : undefined"
+            aria-describedby="withdrawal-agree-msg"
+            @change="flow.setAgreed($event.target.checked)"
+          />
+          {{ WITHDRAWAL_TEXT.agreeLabel }}
+        </label>
+        <p id="withdrawal-agree-msg" class="field-message field-message--error" role="status">{{ state.errors.agreed }}</p>
       </div>
 
       <!-- 화면 안에 끼워진 비모달 확인 구역: 글·댓글 삭제 확인(post-confirm)과 같이 role=alertdialog + tabindex=-1에 초점을 두고
@@ -152,10 +152,10 @@ async function onConfirm() {
         </div>
       </section>
       <div v-else class="withdrawal-actions">
-        <RouterLink :to="{ name: 'profile' }" class="button button--secondary">{{ WITHDRAWAL_TEXT.cancel }}</RouterLink>
         <button ref="submitRef" type="submit" class="button button--danger-solid" :disabled="state.submitting">
           {{ WITHDRAWAL_TEXT.submit }}
         </button>
+        <RouterLink :to="{ name: 'profile' }" class="button button--secondary">{{ WITHDRAWAL_TEXT.cancel }}</RouterLink>
       </div>
     </form>
   </div>

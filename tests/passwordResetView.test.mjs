@@ -101,7 +101,7 @@ describe('설정 기본 켜짐: 설정이 없거나 비어 있거나 false가 �
         html: await renderSsr(vite, LOGIN, '/login'),
         resolved: await resolveWithRealRouter(vite, '/password-reset'),
       }))
-      assert.ok(html.includes('비밀번호를 잊으셨나요?'))
+      assert.ok(html.includes('>비밀번호 찾기</a>'))
       assert.equal(resolved.name, 'password-reset')
     })
   }
@@ -114,7 +114,7 @@ describe('설정 기본 켜짐: 설정이 없거나 비어 있거나 false가 �
         html: await renderSsr(vite, LOGIN, '/login'),
         resolved: await resolveWithRealRouter(vite, '/password-reset'),
       }))
-      assert.ok(html.includes('비밀번호를 잊으셨나요?'))
+      assert.ok(html.includes('>비밀번호 찾기</a>'))
       assert.equal(resolved.name, 'password-reset')
     } finally {
       if (saved !== undefined) process.env.VITE_PASSWORD_RESET = saved
@@ -126,7 +126,7 @@ describe('설정 꺼짐: VITE_PASSWORD_RESET=false일 때만 링크 없음, 주�
   for (const value of ['false', ' False ', 'FALSE']) {
     it(`VITE_PASSWORD_RESET=${JSON.stringify(value)}: 로그인 화면에 링크가 없다`, async () => {
       const html = await withVite({ VITE_PASSWORD_RESET: value }, (vite) => renderSsr(vite, LOGIN, '/login'))
-      assert.ok(!html.includes('비밀번호를 잊으셨나요?'))
+      assert.ok(!html.includes('>비밀번호 찾기</a>'))
       assert.ok(!html.includes('password-reset'))
       assert.ok(html.includes('id="login-email"'), '로그인 폼은 그대로')
     })
@@ -139,23 +139,21 @@ describe('설정 꺼짐: VITE_PASSWORD_RESET=false일 때만 링크 없음, 주�
 })
 
 describe('설정 켜짐: VITE_PASSWORD_RESET=true', () => {
-  it('로그인 화면에 "비밀번호를 잊으셨나요?" 링크가 가입 링크와 같은 이동 줄(.form-footer a, 최소 높이 --touch-min)로 보인다', async () => {
+  it('로그인 화면에 "비밀번호 찾기" 링크가 버튼 아래에 하나 보인다 (SCRUM-135, 최소 높이 --touch-min)', async () => {
     const html = await withVite({ VITE_PASSWORD_RESET: 'true' }, (vite) => renderSsr(vite, LOGIN, '/login'))
-    // SCRUM-101: 이동 줄은 768px 이상 전용이 됐고, 767px 이하는 폼 안의 "비밀번호 찾기"(시안 A1)가 같은 곳으로 간다.
-    assert.match(html, /<p class="auth-aside only-narrow">\s*<a href="\/password-reset" class="auth-aside-link">비밀번호 찾기<\/a>\s*<\/p>/)
-    assert.match(html, /<p class="form-footer only-wide">\s*로그인이 안 되나요\?\s*<a href="\/password-reset"[^>]*>비밀번호를 잊으셨나요\?<\/a>\s*<\/p>/)
-    for (const link of html.match(/<a href="\/password-reset"[^>]*>/g)) assert.doesNotMatch(link, /button/, '버튼 클래스와 .form-footer a 규칙이 겹치지 않는다')
-    assert.equal((html.match(/class="form-footer[ "]/g) ?? []).length, 2, '비밀번호 찾기 줄 + 가입 줄')
+    assert.match(html, /<p class="auth-aside">\s*<a href="\/password-reset" class="auth-aside-link" data-testid="password-reset-link">비밀번호 찾기<\/a>\s*<\/p>/)
+    assert.equal(html.match(/<a href="\/password-reset"/g).length, 1)
+    assert.ok(html.indexOf('type="submit"') < html.indexOf('auth-aside'), '로그인 버튼 아래')
+    assert.equal((html.match(/class="form-footer[ "]/g) ?? []).length, 1, '카드 아래는 가입 줄 하나')
     const css = readFileSync(new URL('../src/styles/base.css', import.meta.url), 'utf8')
-    assert.match(css, /\.auth-page \.form-footer a,[\s\S]*?min-height: var\(--touch-min\)/)
-    assert.match(css, /\.auth-page \.form-footer \+ \.form-footer \{[^}]*border-top: 0/, '구분선은 한 번만')
+    assert.match(css, /\.auth-aside-link \{[^}]*min-height: var\(--touch-min\)/)
     assert.match(css, /--touch-min:\s*(5[2-9]|[6-9]\d)px/)
     assert.ok(html.includes('id="login-email"'))
   })
 
   it('로그인 상태에서는 링크가 보이지 않는다', async () => {
     const html = await withVite({ VITE_PASSWORD_RESET: 'true' }, (vite) => renderSsr(vite, LOGIN, '/login', 'authenticated'))
-    assert.ok(!html.includes('비밀번호를 잊으셨나요?'))
+    assert.ok(!html.includes('>비밀번호 찾기</a>'))
   })
 
   it('/password-reset이 공개(guestOnly) 라우트로 등록된다', async () => {

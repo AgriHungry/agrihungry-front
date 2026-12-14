@@ -53,7 +53,7 @@ async function onStart(provider) {
 </script>
 
 <template>
-  <div class="withdrawal" data-testid="social-withdrawal-panel">
+  <div class="withdrawal auth-card" data-testid="social-withdrawal-panel">
     <section class="withdrawal-notes" aria-labelledby="withdrawal-notes-title">
       <h2 id="withdrawal-notes-title" class="withdrawal-notes__title">{{ WITHDRAWAL_TEXT.notesTitle }}</h2>
       <ul class="withdrawal-notes__list">

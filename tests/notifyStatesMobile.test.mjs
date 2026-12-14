@@ -130,30 +130,31 @@ describe('알림 카드 (E1)', () => {
 })
 
 describe('공통 상태 부품의 구조', () => {
-  it('불러오는 중: 알림 방식은 그대로이고 뼈대는 읽지 않는다', async () => {
-    const html = await render('components/common/LoadingState.vue', { message: '합성 불러오는 중' })
+  it('전체 화면 기다림: 알림 방식은 그대로이고 고리는 읽지 않는다 (v5.1 states2)', async () => {
+    const html = await render('components/common/LoadingState.vue', { message: '합성 불러오는 중', description: '합성 설명' })
     assert.match(html, /role="status" aria-live="polite" aria-busy="true" data-state="loading"/)
-    assert.match(html, /<div class="skeleton" aria-hidden="true">/)
-    assert.equal(html.match(/class="skeleton-card"/g).length, 3)
-    assert.equal(text(html), '합성 불러오는 중')
+    assert.match(html, /<span class="state-spinner" aria-hidden="true"><\/span>/)
+    assert.equal(text(html), '합성 불러오는 중 합성 설명')
   })
 
-  it('움직임 줄이기 설정에서는 뼈대가 움직이지 않는다', () => {
-    const on = css.indexOf('animation: skeleton-pulse')
-    const off = css.search(/@media \(prefers-reduced-motion: reduce\) \{\s*\.skeleton-line \{\s*animation: none;/)
-    assert.ok(on > 0 && off > on, '끄는 규칙이 켜는 규칙 뒤에 있어야 한다')
-    assert.equal(css.match(/animation: skeleton-pulse/g).length, 1)
+  it('움직임 줄이기 설정에서는 고리와 뼈대가 움직이지 않는다', () => {
+    for (const [on, off] of [['animation: state-spin', '.state-spinner'], ['animation: skeleton-pulse', '.sk-bar']]) {
+      const at = css.indexOf(on)
+      const stop = css.slice(at).search(new RegExp(`@media \\(prefers-reduced-motion: reduce\\) \\{\\s*\\${off} \\{\\s*animation: none;`))
+      assert.ok(at > 0 && stop > 0, `${off}: 끄는 규칙이 켜는 규칙 뒤에 있어야 한다`)
+      assert.equal(css.split(on).length, 2)
+    }
   })
 
-  it('검색 결과 없음만 "?" 표시이고 그 밖의 빈 상태는 아니다', async () => {
+  it('검색 결과 없음은 따로 표시하되(state--search) 어느 상태에도 그림이 없다', async () => {
     const props = { status: 'empty', emptyTitle: '합성 빈 상태' }
     assert.match(await render('components/common/AsyncContent.vue', { ...props, emptySearch: true }), /class="state state--empty state--search"/)
     assert.doesNotMatch(await render('components/common/AsyncContent.vue', props), /state--search/)
-    assert.match(css, /\.state--search::before \{\s*content: '\?';\s*content: '\?' \/ '';/)
+    assert.doesNotMatch(css, /(^|\n)\.state(--[\w-]+)?(\[[^\]]*\])?::before/)
     assert.match(read('src/views/board/BoardView.vue'), /:empty-search="Boolean\(emptyDescription\)"/)
   })
 
-  it('이동만 할 수 있는 오류는 채운 버튼 하나, 다시 시도할 수 있는 오류는 새로 고침 표시와 "다시 시도"', async () => {
+  it('이동만 할 수 있는 오류는 채운 버튼 하나, 다시 시도할 수 있는 오류는 테두리 버튼 "다시 시도"', async () => {
     const of = (status) => render('components/common/ApiErrorState.vue', { error: new ApiError({ kind: 'http', status }) })
     for (const [status, kind, label] of [[404, 'notFound', '홈으로 이동'], [403, 'forbidden', '홈으로 이동'], [401, 'unauthorized', '로그인으로 이동']]) {
       const html = await of(status)
@@ -164,19 +165,19 @@ describe('공통 상태 부품의 구조', () => {
     const retry = await of(503)
     assert.match(retry, /class="state state--error state--retry" role="alert"/)
     assert.match(retry, /<button type="button" class="button">\s*다시 시도\s*<\/button>/)
-    assert.match(css, /\.state--retry::before \{\s*content: '\\21BB';\s*content: '\\21BB' \/ '';/)
+    assert.match(css, /\.state--retry \.state-actions button\.button \{\s*border-color: var\(--color-border\);/)
   })
 
-  it('767px 이하: 빈 상태·권한 없음은 카드 없이, 카드 안의 작은 오류 상자보다 약한 선택자로 적용한다', () => {
-    assert.match(mobile, /\.state--empty:not\(\.state--login\) \{\s*background: none;\s*border: 0;/)
-    assert.match(mobile, /:where\(\.api-error\[data-error-kind='forbidden'\]\) > \.state \{/)
+  it('빈 상태·권한 없음은 모든 폭에서 흰 카드다 (v5.1 states)', () => {
+    assert.match(css, /\n\.state \{[^}]*background: var\(--color-surface\);\s*border-radius: var\(--radius-card\);/)
+    assert.doesNotMatch(mobile, /\.state--empty:not\(\.state--login\) \{\s*background: none;/)
+    assert.doesNotMatch(mobile, /data-error-kind='forbidden'/)
   })
 
   it('로그인 유도 상태는 같은 모양(아이콘 없음)을 쓴다', () => {
     for (const file of ['views/notifications/NotificationsView.vue', 'views/profile/ProfileView.vue', 'views/profile/PasswordChangeView.vue', 'views/profile/WithdrawalView.vue']) {
       assert.match(read(`src/${file}`), /state--login/, file)
     }
-    assert.match(css, /\.state--login::before,\s*:where\(\.api-error\[data-error-kind='unauthorized'\]\) > \.state::before \{\s*display: none;/)
   })
 
   it('없는 주소 화면에는 숫자 코드를 쓰지 않는다', () => {

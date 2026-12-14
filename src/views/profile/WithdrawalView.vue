@@ -5,6 +5,7 @@ import AuthTopBar from '@/components/auth/AuthTopBar.vue'
 import ApiErrorState from '@/components/common/ApiErrorState.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import LoadingState from '@/components/common/LoadingState.vue'
+import SkeletonBlock from '@/components/common/SkeletonBlock.vue'
 import LoginUnconfirmedState from '@/components/common/LoginUnconfirmedState.vue'
 import SocialWithdrawalPanel from '@/components/profile/SocialWithdrawalPanel.vue'
 import WithdrawalPanel from '@/components/profile/WithdrawalPanel.vue'
@@ -94,12 +95,12 @@ const withdraw = createGuardedWithdraw({ completion, router, getState: () => aut
       <RouterLink :to="{ name: 'login' }" class="button">로그인으로 이동</RouterLink>
     </EmptyState>
     <template v-else>
-      <LoadingState v-if="status === 'idle' || status === 'loading'" message="내 정보를 불러오는 중입니다…" />
+      <SkeletonBlock v-if="status === 'idle' || status === 'loading'" variant="profile" label="내 정보를 불러오는 중입니다…" :count="2" />
       <ApiErrorState v-else-if="status === 'error'" :error="error" @retry="loadMe" />
       <SocialWithdrawalPanel v-else-if="socialProviders.length" :providers="socialProviders">
         <template v-if="WithdrawalSubscriptionNotice" #after-notes><WithdrawalSubscriptionNotice /></template>
       </SocialWithdrawalPanel>
-      <p v-else-if="withdrawalAvailability(profile) === 'unsupported'" class="notice" data-testid="withdrawal-unsupported">
+      <p v-else-if="withdrawalAvailability(profile) === 'unsupported'" class="notice auth-card" data-testid="withdrawal-unsupported">
         {{ WITHDRAWAL_TEXT.unsupported }}
       </p>
       <WithdrawalPanel v-else :withdraw="withdraw">

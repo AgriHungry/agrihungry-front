@@ -118,11 +118,9 @@ async function onSubmit() {
     >
       <RouterLink :to="{ name: 'login' }" class="button">로그인으로 이동</RouterLink>
     </EmptyState>
-    <template v-else>
-      <p class="muted">변경하면 이 기기는 로그인이 유지되고 다른 기기에서는 다시 로그인해야 합니다.</p>
+    <div v-else class="auth-card">
       <p v-if="message" class="notice" role="status" data-testid="password-done">{{ message }}</p>
       <form class="form" novalidate :aria-busy="submitting" @submit.prevent="onSubmit">
-        <p v-if="formError" ref="errorRef" class="form-error" role="alert" tabindex="-1">{{ formError }}</p>
         <div v-for="field in FIELDS" :key="field.name" class="field">
           <label :for="field.id">{{ field.label }}</label>
           <input
@@ -140,13 +138,15 @@ async function onSubmit() {
             @input="errors[field.name] = ''"
           />
           <p v-if="field.hint" class="field-hint">{{ field.hint }}</p>
-          <p :id="`${field.id}-msg`" class="field-message field-message--error" role="status">{{ errors[field.name] }}</p>
+          <p :id="`${field.id}-msg`" class="field-message field-message--slot field-message--error" role="status">{{ errors[field.name] }}</p>
         </div>
+        <p class="auth-note">변경하면 이 기기는 로그인이 유지되고 다른 기기에서는 다시 로그인해야 합니다.</p>
+        <p v-if="formError" ref="errorRef" class="form-error" role="alert" tabindex="-1">{{ formError }}</p>
         <button class="button button--block" type="submit" :disabled="submitting || auth.busy === 'logging-out'">
           {{ submitting ? '변경 중…' : '비밀번호 변경' }}
         </button>
       </form>
-    </template>
+    </div>
 
     <!-- 767px 이하에서는 위 줄의 "← 뒤로"가 대신한다. -->
     <p class="form-footer form-footer--back only-wide"><RouterLink :to="{ name: 'profile' }">프로필로 돌아가기</RouterLink></p>

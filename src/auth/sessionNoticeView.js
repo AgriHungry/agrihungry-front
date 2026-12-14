@@ -19,6 +19,15 @@ const LOGOUT_FAILED_TEXT = {
 }
 
 /**
+ * 로그인 여부를 확인하지 못했다는 안내(첫 확인 실패)인지. 로그인한 적 없는 방문자에게는 띠를 보이지 않는다 (SCRUM-135):
+ * 첫 방문의 재발급이 한 번이라도 불명확하게 끝나면 재발급 표식이 남아 로그인하기 전까지 매번 이 안내가 뜨기 때문이다.
+ * 상태·재발급 규칙은 바꾸지 않는다. 로그인이 필요한 화면의 '확인하지 못함 + 다시 시도'(LoginUnconfirmedState)는 그대로다.
+ */
+export function isStartupCheckNotice(notice) {
+  return notice?.kind === 'startup-unknown' || (notice?.kind === 'refresh-unavailable' && notice.session === 'unconfirmed')
+}
+
+/**
  * 세션 안내 문구 (재발급 일시 장애, 재로그인 필요, 로그아웃 실패, 다른 탭 종료, 비밀번호 변경 결과).
  * SessionNotice.vue가 쓴다. 서버 원문은 표시하지 않는다.
  * @param {{ kind: string, cause?: string, retry?: string, session?: string } | null} notice getState().notice

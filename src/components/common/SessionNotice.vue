@@ -2,12 +2,13 @@
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
-import { describeSessionNotice } from '@/auth/sessionNoticeView'
+import { describeSessionNotice, isStartupCheckNotice } from '@/auth/sessionNoticeView'
 
 /** 세션 상태 안내. 문구는 sessionNoticeView.js. */
 const auth = useAuthStore()
 
-const view = computed(() => describeSessionNotice(auth.notice))
+// 로그인 흔적은 안내가 바뀔 때마다 다시 읽는다(다른 탭의 로그인은 알림으로 안내가 바뀐다).
+const view = computed(() => (isStartupCheckNotice(auth.notice) && !auth.hasLoginTrace() ? null : describeSessionNotice(auth.notice)))
 
 const busy = computed(() => auth.busy !== null)
 

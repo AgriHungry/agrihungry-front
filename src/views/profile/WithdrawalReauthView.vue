@@ -177,7 +177,7 @@ function restart() {
       <h1 id="page-title" class="page-title post-topbar__title">{{ SOCIAL_TEXT.pageTitle }}</h1>
     </AuthTopBar>
 
-    <div class="withdrawal" data-testid="reauth-return" :data-step="step">
+    <div class="withdrawal auth-card" data-testid="reauth-return" :data-step="step">
       <p v-if="finished" class="notice" data-testid="withdrawal-finished">{{ WITHDRAWN_DONE_TEXT }}</p>
       <template v-else-if="step === 'waiting'">
         <LoginUnconfirmedState v-if="auth.loginUnconfirmed" />

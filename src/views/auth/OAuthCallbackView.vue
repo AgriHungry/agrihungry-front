@@ -97,9 +97,9 @@ onMounted(async () => {
 
 <template>
   <section class="page auth-page" aria-labelledby="page-title">
-    <h1 id="page-title" class="page-title">소셜 로그인</h1>
+    <h1 id="page-title" class="page-title" :class="{ 'visually-hidden': view === 'SUCCESS' || view === 'CHECKING' }">소셜 로그인</h1>
 
-    <LoadingState v-if="view === 'SUCCESS' || view === 'CHECKING'" message="로그인을 확인하는 중…" />
+    <LoadingState v-if="view === 'SUCCESS' || view === 'CHECKING'" message="로그인을 확인하는 중…" description="소셜 로그인 뒤 잠깐 보이는 화면이에요." />
 
     <div v-else ref="resultRef" :data-oauth-result="view" tabindex="-1">
       <LoginUnconfirmedState v-if="view === 'UNAVAILABLE'" />

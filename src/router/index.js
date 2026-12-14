@@ -74,13 +74,13 @@ const routes = [
     path: '/legal/v1/terms',
     name: 'legal-terms',
     component: () => import('@/views/legal/LegalDocumentView.vue'),
-    meta: { title: `서비스 이용약관${legalTitleSuffix}`, group: 'A', document: 'terms' },
+    meta: { title: `서비스 이용약관${legalTitleSuffix}`, group: 'A', document: 'terms', focused: true },
   },
   {
     path: '/legal/v1/privacy',
     name: 'legal-privacy',
     component: () => import('@/views/legal/LegalDocumentView.vue'),
-    meta: { title: `개인정보 처리방침${legalTitleSuffix}`, group: 'A', document: 'privacy' },
+    meta: { title: `개인정보 처리방침${legalTitleSuffix}`, group: 'A', document: 'privacy', focused: true },
   },
   // B. 홈/가격
   {
