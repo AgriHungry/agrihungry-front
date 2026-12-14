@@ -679,12 +679,12 @@ function setSession(status) {
   for (const listener of globalThis.__subListeners ?? []) listener({ status, busy: null, notice: null })
 }
 
-/** 화면의 setup과 생명 주기만 마운트한다(템플릿은 그리지 않는다). */
-async function mountScreen(vite, name) {
+/** 컴포넌트의 setup과 생명 주기만 마운트한다(템플릿은 그리지 않는다). prepare는 마운트 전에 저장소를 준비한다. */
+async function mountComponent(vite, path, prepare = async () => {}) {
   const [{ createRenderer }, { createRouter, createMemoryHistory }, { default: View }] = await Promise.all([
     import('vue'),
     import('vue-router'),
-    vite.ssrLoadModule(`/src/views/subscription/${name}.vue`),
+    vite.ssrLoadModule(path),
   ])
   const noop = () => {}
   const node = () => ({})
@@ -700,6 +700,8 @@ async function mountScreen(vite, name) {
   const errors = []
   app.config.errorHandler = (error) => errors.push(error)
   app.config.warnHandler = noop
+  setActivePinia(pinia)
+  await prepare(pinia)
   const screen = app.mount({}).$.setupState
   return {
     screen,
@@ -710,6 +712,7 @@ async function mountScreen(vite, name) {
     },
   }
 }
+const mountScreen = (vite, name) => mountComponent(vite, `/src/views/subscription/${name}.vue`)
 const until = async (check) => {
   for (let i = 0; i < 400 && !check(); i += 1) await new Promise((resolve) => setTimeout(resolve, 5))
   assert.ok(check(), '기다린 상태가 되지 않았습니다')
@@ -730,6 +733,44 @@ async function render(vite, componentPath, { pinia = createPinia() } = {}) {
 
 const PATHS = ['/subscription', '/subscription/manage', '/subscription/card/success', '/subscription/card/fail', '/dev/subscription/fake-card']
 const OLD_LOGIN = 'AI 농사 도우미는 회원만 쓸 수 있어요. 로그인하면 하루 질문 30회, 사진 10회까지 이용할 수 있어요.'
+
+describe('계정 메뉴: 출하 지켜보기·구독 스위치의 네 경우', () => {
+  let restore
+  before(() => (restore = stubBrowser()))
+  after(() => restore())
+
+  const BASE = ['profile', 'notifications', 'logout']
+  for (const [watch, subscription, keys] of [
+    [false, false, BASE],
+    [true, false, ['profile', 'watch', 'notifications', 'logout']],
+    [false, true, ['profile', 'notifications', 'subscription', 'logout']],
+    [true, true, ['profile', 'watch', 'notifications', 'subscription', 'logout']],
+  ]) {
+    it(`출하 지켜보기 ${watch ? '켜짐' : '꺼짐'} · 구독 ${subscription ? '켜짐' : '꺼짐'} → ${keys.join(', ')}`, async () => {
+      const mocks = await startMocks()
+      const switches = { VITE_API_BASE_URL: mocks.baseUrl }
+      if (watch) switches.VITE_SHIPMENT_WATCH = 'true'
+      if (subscription) switches.VITE_SUBSCRIPTION = 'true'
+      try {
+        await withVite(switches, async (vite) => {
+          globalThis.__subAuth = 'authenticated'
+          // 헤더의 메뉴 컴포넌트가 스위치를 읽어 만드는 항목을 그대로 본다. 요금제 확인은 App.vue가 하므로 여기서는 직접 한다.
+          const menu = await mountComponent(vite, '/src/components/account/AccountMenu.vue', async (pinia) => {
+            if (!subscription) return
+            const { useSubscriptionStore } = await vite.ssrLoadModule('/src/stores/subscription.js')
+            await useSubscriptionStore(pinia).loadPlan()
+          })
+          assert.deepEqual(menu.screen.items.map((item) => item.key), keys)
+          assert.deepEqual(menu.errors, [])
+          if (!subscription) assert.ok(!mocks.requests.some((r) => r.includes('/subscription')), '꺼져 있으면 구독 요청이 없다')
+          menu.unmount()
+        })
+      } finally {
+        mocks.close()
+      }
+    })
+  }
+})
 
 describe('VITE_SUBSCRIPTION 스위치', () => {
   let restore
