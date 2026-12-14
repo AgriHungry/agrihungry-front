@@ -372,17 +372,25 @@ BE의 일회용 합성 가격 서버(`source=SYNTHETIC`)는 위 live 모드에�
 2. **가짜 결제사 BE + 가짜 카드 등록**: BE를 계약 문서 5장대로 켜고(`SUBSCRIPTION_ENABLED=true`, `SUBSCRIPTION_GATEWAY=fake`, 암호화 키), FE는 `VITE_SUBSCRIPTION=true VITE_USE_MOCK=false AGRIHUNGRY_DEV_API_PROXY_TARGET=http://localhost:8080 npm run dev`, `VITE_TOSS_CLIENT_KEY`는 비웁니다. 카드 등록창 자리에 결과(`authKey` 접두어)를 고르는 개발용 화면이 나옵니다.
 3. **토스 테스트 키가 있을 때**: FE에 `VITE_TOSS_CLIENT_KEY=test_ck_…`, BE에 `SUBSCRIPTION_GATEWAY=toss`와 `TOSS_SECRET_KEY=test_sk_…`(BE에만). 테스트 환경의 등록창 입력 값은 아래와 같습니다.
    - 카드 종류(개인·법인), 카드 번호 16자리, 유효기간, 주민등록번호 앞 7자리, 약관 동의. 비밀번호 입력과 문자 본인 인증 단계는 나오지 않았습니다.
-   - 카드 번호는 가짜여도 되지만 앞 6자리는 승인되는 발급사 것이어야 합니다. 승인된 앞자리: `451842`, `540926`, `536648`, `949019`, `461771`, `409216`. `433012`는 빌링키는 발급되지만 승인에서 `NOT_SUPPORTED_CARD_TYPE`이 납니다.
+   - 카드 번호는 가짜여도 되지만 앞 6자리는 승인되는 발급사 것이어야 합니다. 승인된 앞자리: `451842`, `540926`, `536648`, `949019`, `461771`, `409216`. `433012`는 등록창이 카드 등록 단계에서 거절하고 `failUrl`로 보냅니다(`code=NOT_SUPPORTED_CARD_TYPE`, BE에는 요청이 가지 않음). 서버 API에 카드 번호를 직접 보내 발급하면 빌링키는 나오고 승인에서 거절됩니다.
 
 **확인한 것** (2026-12-11, 토스 테스트 키):
 
 - 카드 등록창(iframe) 왕복: `requestBillingAuth` 뒤 `successUrl`에 `customerKey`·`authKey`가 붙어 돌아옵니다. 그 `authKey`로 서버에서 빌링키 발급, 990원 승인·취소, 빌링키 삭제까지 됐습니다.
-- 이 FE 화면(mock 모드 + 실제 클라이언트 키): `/subscription` → 등록창 → `/subscription/card/success`에서 "agrimate 플러스를 시작했습니다"가 보이고 주소에 쿼리가 남지 않습니다. 당시 mock의 짧은 `customerKey`는 브라우저에서 임시로 우회했으며, 그 뒤 mock을 고친 상태로는 등록창을 다시 열지 않았습니다.
+- 이 FE 화면(mock 모드 + 실제 클라이언트 키): `/subscription` → 등록창 → `/subscription/card/success`에서 "agrimate 플러스를 시작했습니다"가 보이고 주소에 쿼리가 남지 않습니다. 당시 mock의 짧은 `customerKey`는 브라우저에서 임시로 우회했고, mock을 고친 뒤 우회 없이 등록창 왕복을 다시 확인해 통과했습니다.
 - 등록창을 닫으면(상단 "결제 취소") `failUrl`로 가지 않고 `requestBillingAuth`가 `USER_CANCEL`로 거절됩니다.
 - 같은 `authKey`로 빌링키 발급을 두 번 보내면 두 번째는 404 `NOT_FOUND`입니다.
 - `customerKey`는 영문 대소문자·숫자·`-` `_` `=` `.` `@`로 된 22~255자여야 합니다. 어긋나면 SDK가 `INVALID_CUSTOMER_KEY`로 거절합니다.
 
-**확인하지 못한 것**: 실제 BE와의 연동, 휴대전화에서 카드 앱을 거치는 등록.
+**실제 BE 연동 통합 확인** (2026-12-14, Mac, BE `c37538d`의 `SUBSCRIPTION_GATEWAY=toss` + FE `c6ba5a8` + 토스 테스트 환경):
+
+- 시작, 복귀 뒤 새로 고침·뒤로 가기, 해지·해지 취소, 환불, 다시 구독, 갱신, 갱신 거절 → `PAST_DUE` → 만료, 카드 변경(`ACTIVE`·`PAST_DUE`), 탈퇴, 스위치 끔에서 화면과 DB가 계약대로였습니다.
+- 여기서 나온 화면 문구 3건(등록 거절 사유, 탈퇴 화면의 구독 안내, `PAST_DUE`의 환불 칸)은 그 뒤에 고쳤고, 실제 BE·토스로는 다시 확인하지 않았습니다.
+
+**확인하지 못한 것**:
+
+- 휴대전화에서 카드 앱을 거치는 등록, 실제 휴대전화에서의 등록창.
+- AI 화면의 한도·안내. 통합 확인 환경에 AI 설정이 없어 API 응답으로만 확인했습니다(하루 질문·사진: 플러스 100·30, 무료 30·10).
 
 ## 게시판 화면 (SCRUM-31)
 

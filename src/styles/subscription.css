@@ -177,6 +177,25 @@
   background: var(--color-primary);
 }
 
+/* 탈퇴 안내의 구독 문구 */
+.withdrawal-plus {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.withdrawal-plus p {
+  margin: 0;
+}
+.withdrawal-plus a {
+  display: flex;
+  align-items: center;
+  justify-self: start;
+  min-height: var(--touch-min);
+  gap: 4px;
+}
+
 /* 내 프로필의 진입 카드 */
 .profile-plus {
   display: grid;

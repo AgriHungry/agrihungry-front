@@ -36,6 +36,7 @@ import {
   subscriptionEntry,
   subscriptionView,
   termsSummary,
+  withdrawalNotice,
 } from '../src/features/subscription/subscriptionContract.js'
 import { mockEnv } from '../src/mocks/mockTransport.js'
 import { readVercelConfig, resolveVercelRequest, spaRewriteMatcher } from '../scripts/vercelSpaRouting.mjs'
@@ -475,6 +476,69 @@ describe('시작 왕복의 복귀', () => {
   })
 })
 
+describe('통합 확인에서 나온 문구 (FE-4)', () => {
+  const FALLBACK = '카드 등록을 마치지 못했습니다. 다시 시도해 주세요.'
+  const DECLINED = '카드사에서 카드 등록을 거절했습니다. 카드를 확인하거나 다른 카드를 사용해 주세요.'
+  const UNSUPPORTED = '이 카드는 등록할 수 없습니다. 다른 카드를 사용해 주세요.'
+
+  it('등록 거절 code: 지원하지 않는 카드, 카드 거절, 모르는 코드', () => {
+    assert.equal(windowFailureText('NOT_SUPPORTED_CARD_TYPE'), UNSUPPORTED)
+    for (const code of [
+      'REJECT_CARD_COMPANY', 'INVALID_REJECT_CARD', 'INVALID_STOPPED_CARD', 'INVALID_CARD_EXPIRATION', 'EXCEED_MAX_AUTH_COUNT',
+      'NOT_AVAILABLE_PAYMENT', 'INVALID_PASSWORD',
+    ]) {
+      assert.equal(windowFailureText(code), DECLINED, code)
+    }
+    for (const code of ['SOMETHING_NEW', 'INVALID_REQUEST', 'NOT_SUPPORTED_METHOD', 'X_REJECT_CARD', null, undefined]) {
+      assert.equal(windowFailureText(code), FALLBACK, String(code))
+    }
+  })
+
+  it('failUrl로 돌아온 NOT_SUPPORTED_CARD_TYPE: 우리 문구만 보이고 message 쿼리는 쓰지 않는다', () => {
+    const storage = memoryStorage()
+    savePendingCard(storage, { flow: 'start', customerKey: 'a', termsVersion: 'v' })
+    const controller = createCardReturnController({ api: {}, storage: () => storage })
+    const message = '주소에 담긴 문구'
+    controller.receive('fail', { code: 'NOT_SUPPORTED_CARD_TYPE', message })
+    const view = cardReturnView(controller.state)
+    assert.deepEqual([view.title, view.message, view.action.to], ['카드를 등록하지 못했습니다', UNSUPPORTED, '/subscription'])
+    assert.doesNotMatch(JSON.stringify([view, controller.state]), new RegExp(message))
+  })
+
+  it('NOT_ACTIVE 환불 문구: PAST_DUE만 바뀌고 다른 상태·사유는 그대로다', () => {
+    const generic = refundReasonText('NOT_ACTIVE', MOCK_PLAN)
+    const refund = (status, reason) => subscriptionView(sub({ status, refund: { available: false, deadline: null, reason } }), MOCK_PLAN).refund
+    assert.equal(refund('PAST_DUE', 'NOT_ACTIVE').reason, '이번 회차는 결제되지 않아 환불할 금액이 없습니다.')
+    assert.equal(refund('ACTIVE', 'NOT_ACTIVE').reason, generic)
+    assert.equal(refund('PAST_DUE', 'SOMETHING_NEW').reason, generic)
+    assert.equal(refundReasonText('NOT_ACTIVE', MOCK_PLAN, 'REFUNDING'), generic)
+    assert.match(generic, /잠시 뒤 다시/)
+  })
+
+  it('탈퇴 안내: 스위치 끔 / 구독 없음·종료 / 살아 있는 구독 / 상태 모름', () => {
+    const notice = (mineStatus, mine, enabled = true) => withdrawalNotice({ enabled, mineStatus, mine })
+    assert.equal(notice('ready', sub(), false), null)
+    assert.equal(notice('idle', null, false), null)
+    assert.equal(notice('ready', none()), null)
+    assert.equal(notice('ready', sub({ status: 'EXPIRED', tier: 'FREE' })), null)
+    for (const status of ['PENDING', 'ACTIVE', 'PAST_DUE', 'REFUNDING']) {
+      assert.match(notice('ready', sub({ status })), /^agrimate 플러스는 탈퇴와 함께 바로 끝나고.*자동으로 환불되지 않습니다.*환불을 요청/, status)
+    }
+    for (const mineStatus of ['idle', 'loading', 'error', 'unavailable']) {
+      assert.match(notice(mineStatus, null), /^agrimate 플러스를 구독 중이라면/, mineStatus)
+    }
+  })
+
+  it('탈퇴 화면: 메일·소셜 패널의 안내 목록 아래에 두고, 스위치가 꺼져 있으면 만들지 않는다', () => {
+    const view = read('src/views/profile/WithdrawalView.vue')
+    assert.match(view, /env\.subscription\s*\? defineAsyncComponent/)
+    assert.equal((view.match(/<template v-if="WithdrawalSubscriptionNotice" #after-notes>/g) ?? []).length, 2)
+    for (const panel of ['WithdrawalPanel', 'SocialWithdrawalPanel']) {
+      assert.match(read(`src/components/profile/${panel}.vue`), /<\/ul>\s*<\/section>\s*<slot name="after-notes" \/>/, panel)
+    }
+  })
+})
+
 describe('해지·환불·결제 내역 (개발 mock)', () => {
   let mocks
   before(async () => (mocks = await startMocks()))
@@ -712,6 +776,37 @@ describe('VITE_SUBSCRIPTION 스위치', () => {
         await store.loadPlan()
         assert.equal(store.planStatus, 'unavailable')
         disposePinia(pinia)
+      })
+    } finally {
+      mocks.close()
+    }
+  })
+
+  it('켜짐: 탈퇴 안내는 상태에 맞게 그려진다', async () => {
+    const mocks = await startMocks()
+    try {
+      await withVite({ VITE_SUBSCRIPTION: 'true', VITE_API_BASE_URL: mocks.baseUrl }, async (vite) => {
+        globalThis.__subAuth = 'authenticated'
+        const { useSubscriptionStore } = await vite.ssrLoadModule('/src/stores/subscription.js')
+        for (const [scenario, expected] of [
+          [null, /구독 중이라면/],
+          ['none', null],
+          ['active', /플러스는 탈퇴와 함께/],
+          ['off', /구독 중이라면/],
+        ]) {
+          const pinia = createPinia()
+          setActivePinia(pinia)
+          if (scenario) {
+            mocks.subscription.setScenario(scenario)
+            await useSubscriptionStore(pinia).loadMine()
+          }
+          const html = await render(vite, '/src/components/subscription/WithdrawalSubscriptionNotice.vue', { pinia })
+          if (expected) {
+            assert.match(html, expected, String(scenario))
+            assert.match(html, /href="\/subscription\/manage"/)
+          } else assert.doesNotMatch(html, /withdrawal-plus|플러스/, scenario)
+          disposePinia(pinia)
+        }
       })
     } finally {
       mocks.close()

@@ -165,8 +165,9 @@ export function planRows(plan) {
 /** 살아 있는 구독(다시 시작할 수 없는 상태) */
 export const isLiveStatus = (status) => ['PENDING', 'ACTIVE', 'PAST_DUE', 'REFUNDING'].includes(status)
 
-/** 환불할 수 없는 이유를 문장으로. */
-export function refundReasonText(reason, plan) {
+/** 환불할 수 없는 이유를 문장으로. status는 내 구독 상태다. */
+export function refundReasonText(reason, plan, status = null) {
+  if (reason === 'NOT_ACTIVE' && status === 'PAST_DUE') return '이번 회차는 결제되지 않아 환불할 금액이 없습니다.'
   switch (reason) {
     case 'PERIOD_EXPIRED':
       return `환불 기간(결제 후 ${refundPeriod(plan)})이 지났습니다.`
@@ -203,7 +204,7 @@ export function subscriptionView(sub, plan = null) {
   const refund = () =>
     sub.refund.available
       ? { available: true, deadline: formatDateTime(sub.refund.deadline), reason: null }
-      : { available: false, deadline: '', reason: refundReasonText(sub.refund.reason, plan) }
+      : { available: false, deadline: '', reason: refundReasonText(sub.refund.reason, plan, sub.status) }
   const nextPayment = () =>
     sub.nextBillingAt ? { at: formatDateTime(sub.nextBillingAt), amount: plan ? formatWon(plan.amount) : null } : null
 
@@ -300,6 +301,21 @@ export function subscriptionEntry({ enabled, planStatus, status = null, tier = n
   if (!enabled || planStatus !== 'ready') return null
   const plus = tier === 'PLUS'
   return plus || isLiveStatus(status) ? { label: '구독 관리', to: MANAGE_PATH, plus } : { label: 'agrimate 플러스', to: PLUS_PATH, plus }
+}
+
+/* ---------- 탈퇴 화면 ---------- */
+
+const WITHDRAWAL_REFUND = '이미 결제한 금액은 자동으로 환불되지 않습니다. 환불 대상이면 탈퇴하기 전에 구독 관리에서 환불을 요청해 주세요.'
+
+/**
+ * 탈퇴 화면의 구독 안내. BE는 탈퇴하면 구독과 혜택을 즉시 끝내고, 승인된 결제는 자동 환불하지 않는다.
+ * 내 구독을 읽기 전이거나 읽지 못했으면 구독 중이라고 단정하지 않는다. 구독이 없거나 끝났으면 null.
+ * @param {{ enabled: boolean, mineStatus: string, mine?: { status: string } | null }} state
+ */
+export function withdrawalNotice({ enabled, mineStatus, mine = null }) {
+  if (!enabled) return null
+  if (mineStatus !== 'ready' || !mine) return `agrimate 플러스를 구독 중이라면 탈퇴와 함께 바로 끝나고, ${WITHDRAWAL_REFUND}`
+  return isLiveStatus(mine.status) ? `agrimate 플러스는 탈퇴와 함께 바로 끝나고, ${WITHDRAWAL_REFUND}` : null
 }
 
 /* ---------- AI 화면 ---------- */

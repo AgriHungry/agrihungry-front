@@ -71,6 +71,12 @@ export class CardRegistrationError extends Error {
   }
 }
 
+// BE의 카드 거절 분류와 같은 목록이다.
+const DECLINE_PREFIXES = ['REJECT_', 'INVALID_REJECT_', 'INVALID_STOPPED_', 'INVALID_CARD_', 'EXCEED_']
+const DECLINE_CODES = ['NOT_AVAILABLE_PAYMENT', 'INVALID_PASSWORD']
+const isCardDeclined = (code) =>
+  typeof code === 'string' && (DECLINE_CODES.includes(code) || DECLINE_PREFIXES.some((prefix) => code.startsWith(prefix)))
+
 /** 카드 등록의 code → 문구. 주소·SDK의 message 원문은 화면에 쓰지 않는다. */
 export function windowFailureText(code) {
   switch (code) {
@@ -79,8 +85,8 @@ export function windowFailureText(code) {
       return '카드 등록을 취소했습니다.'
     case 'PAY_PROCESS_ABORTED':
       return '카드 등록이 중간에 멈췄습니다.'
-    case 'REJECT_CARD_COMPANY':
-      return '카드사에서 카드 등록을 거절했습니다.'
+    case 'NOT_SUPPORTED_CARD_TYPE':
+      return '이 카드는 등록할 수 없습니다. 다른 카드를 사용해 주세요.'
     case 'NOT_SUPPORTED_WIDGET_KEY':
     case 'INVALID_CUSTOMER_KEY':
       return '카드 등록 설정이 올바르지 않습니다.'
@@ -89,6 +95,7 @@ export function windowFailureText(code) {
     case 'sdk':
       return '카드 등록창을 불러오지 못했습니다. 네트워크를 확인하고 다시 시도해 주세요.'
     default:
+      if (isCardDeclined(code)) return '카드사에서 카드 등록을 거절했습니다. 카드를 확인하거나 다른 카드를 사용해 주세요.'
       return '카드 등록을 마치지 못했습니다. 다시 시도해 주세요.'
   }
 }
