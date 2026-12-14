@@ -156,10 +156,16 @@ before(async () => {
     PostComments: 'src/components/board/PostComments.vue',
     PostManageSheet: 'src/components/board/PostManageSheet.vue',
     PostPhotoViewer: 'src/components/board/PostPhotoViewer.vue',
+    PostPhotoLightbox: 'src/components/board/PostPhotoLightbox.vue',
+    PostRows: 'src/components/board/PostRows.vue',
+    PostPager: 'src/components/board/PostPager.vue',
+    SkeletonBlock: 'src/components/common/SkeletonBlock.vue',
+    UiIcon: 'src/components/common/UiIcon.vue',
     PostImageAttachments: 'src/components/board/PostImageAttachments.vue',
     PostFormView: 'src/views/board/PostFormView.vue',
     FollowButton: 'src/components/profile/FollowButton.vue',
     BoardView: 'src/views/board/BoardView.vue',
+    SearchView: 'src/views/search/SearchView.vue',
     PostDetailView: 'src/views/board/PostDetailView.vue',
   }
   components = Object.fromEntries(await Promise.all(Object.entries(files).map(async ([name, rel]) => [name, await clientComponent(rel)])))
@@ -172,6 +178,7 @@ afterEach(() => {
   delete globalThis.window
   delete globalThis.matchMedia
   delete globalThis.__board
+  delete globalThis.localStorage
 })
 
 /* ---- 합성 데이터 ---- */
@@ -220,7 +227,7 @@ async function settle() {
   }
 }
 
-async function mount(name, { url = '/board', props, auth = 'authenticated', narrow = true, api = {} } = {}) {
+async function mount(name, { url = '/board', props, auth = 'authenticated', narrow = true, api = {}, returning = false } = {}) {
   const { createRouter, createMemoryHistory } = await import('vue-router')
   const host = element('root')
   const body = element('body')
@@ -234,7 +241,7 @@ async function mount(name, { url = '/board', props, auth = 'authenticated', narr
   globalThis.window = Object.assign(new EventTarget(), { location: { origin: 'https://app.test' } })
   const media = new Set()
   globalThis.matchMedia = (query) => ({
-    matches: query === '(max-width: 767px)' && narrow,
+    matches: narrow ? query === '(max-width: 767px)' : query === '(min-width: 768px)',
     addEventListener: (_, fn) => media.add({ query, fn }),
     removeEventListener: (_, fn) => media.forEach((m) => m.fn === fn && media.delete(m)),
   })
@@ -273,10 +280,13 @@ async function mount(name, { url = '/board', props, auth = 'authenticated', narr
       { path: '/members/:memberId', name: 'member-profile', component: blank },
       { path: '/login', name: 'login', component: blank },
       { path: '/notifications', name: 'notifications', component: blank },
+      { path: '/search', name: 'search', component: blank },
+      { path: '/', name: 'home', component: blank },
     ],
   })
   if (routed) await router.push('/board') // 브라우저 뒤로 가기로 돌아갈 곳
   await router.push(url)
+  if (returning) router.options.history.state.forward = '/board/posts/1'
   const { RouterView } = await import('vue-router')
   const app = Vue.createRenderer(nodeOps).createApp({ render: () => Vue.h(routed ? RouterView : components[name], props) })
   const pinia = createPinia()
@@ -343,11 +353,13 @@ describe('내 글 관리 시트 (C3)', () => {
     assert.equal(view.button('내 글 관리').props['aria-haspopup'], 'dialog')
   })
 
-  it('남의 글을 지울 수 있는 경우의 삭제 버튼은 767px 이하에서도 숨기지 않는다', async () => {
+  it('남의 글을 지울 수만 있으면 "글 관리" 시트에 삭제만 있다 (SCRUM-132: ⋮ 하나가 화면 안 버튼을 대신한다)', async () => {
     const view = await openDetail({ canDelete: true })
-    assert.ok(!matches(view.one('.post-actions'), '.post-actions--mine'))
-    assert.ok(view.button('삭제하기'))
-    assert.match(rules('max-width: 767px'), /\.post-actions--mine \{\s*display: none;/)
+    await view.click(view.button('글 관리'))
+    const dialog = view.one('dialog')
+    assert.equal(squash(dialog.querySelector('h2')), '게시글 관리')
+    assert.equal(dialog.querySelector('a.post-sheet__option'), null)
+    assert.ok(view.button('게시글 삭제하기', dialog))
   })
 
   it('이름 있는 모달 대화상자로 열려 첫 항목에 초점을 두고 뒤 스크롤을 잠근다', async () => {
@@ -377,16 +389,12 @@ describe('내 글 관리 시트 (C3)', () => {
     assert.ok(view.focused() === last)
   })
 
-  it('"닫기"·Esc(cancel 포함)·바깥 누름·넓어짐으로 닫히고, 닫히면 "내 글 관리"로 초점이 돌아온다', async () => {
+  it('"닫기"·Esc(cancel 포함)·바깥 누름으로 닫히고, 닫히면 "내 글 관리"로 초점이 돌아온다', async () => {
     const ways = {
       닫기: (view, dialog) => view.click(view.button('닫기', dialog)),
       Esc: (view, dialog) => view.fire(dialog, 'onKeydown', { key: 'Escape' }),
       cancel: (view, dialog) => view.fire(dialog, 'onCancel'),
       바깥: (view, dialog) => view.fire(dialog, 'onClick'),
-      넓어짐: async (view) => {
-        for (const m of view.media) if (m.query === '(min-width: 768px)') m.fn({ matches: true })
-        await settle()
-      },
     }
     for (const [name, close] of Object.entries(ways)) {
       const { view, manage, dialog } = await open()
@@ -470,12 +478,13 @@ describe('삭제 확인 창 (C5): 게시글', () => {
     assert.ok(view.focused() === manage)
   })
 
-  it('768px 이상의 화면 안 "삭제하기"도 같은 창을 연다', async () => {
-    const view = await openDetail(MINE)
-    const inline = view.button('삭제하기', view.one('.post-actions'))
-    await view.click(inline)
+  it('768px 이상에서는 본문 카드의 ⋮이 같은 시트와 확인 창을 열고, 취소하면 그 버튼으로 초점이 돌아온다', async () => {
+    const view = await openDetail(MINE, { narrow: false })
+    const more = view.one('.post-article__more')
+    await view.click(more)
+    await view.click(view.button('게시글 삭제하기'))
     await view.click(view.button('취소', view.one('dialog')))
-    assert.ok(view.focused() === inline)
+    assert.ok(view.focused() === more)
     assert.deepEqual(view.calls.remove, [])
   })
 })
@@ -526,14 +535,14 @@ describe('삭제 확인 창 (C5): 댓글', () => {
     }
   })
 
-  it('작성 칸은 767px 이하에서 목록 위, 768px 이상에서 목록 아래다', async () => {
+  it('작성 칸은 어느 폭에서나 목록 위다 (SCRUM-132, v5.1)', async () => {
     const api = { listComments: async () => ({ content: [comment()], page: 1, size: 20, totalElements: 1, totalPages: 1 }) }
     const order = async (narrow) => {
       const view = await mount('PostComments', { narrow, props: { api, postId: 11, commentCount: 1, authenticated: true } })
       return findAll(view.host, (n) => matches(n, '.post-comments__list') || matches(n, '.post-comments__write')).map((n) => n.props.class)
     }
     assert.deepEqual(await order(true), ['post-comments__write', 'post-comments__list'])
-    assert.deepEqual(await order(false), ['post-comments__list', 'post-comments__write'])
+    assert.deepEqual(await order(false), ['post-comments__write', 'post-comments__list'])
   })
 })
 
@@ -545,9 +554,9 @@ describe('첨부 사진 이전·다음 (C2)', () => {
     next: view.one('.post-photos__next')?.props['aria-disabled'] ?? null,
   })
 
-  it('사진이 1장이면 버튼이 없다', async () => {
+  it('사진이 1장이면 이전·다음 버튼이 없고, 사진은 크게 보기 버튼이다', async () => {
     const view = await mount('PostPhotoViewer', { props: { images: images(1) } })
-    assert.equal(view.all('button').length, 0)
+    assert.deepEqual(view.all('button').map((n) => n.props.class), ['post-photos__open'])
     assert.equal(squash(view.one('.post-photos__count')), '첨부 사진 1 / 1')
   })
 
@@ -622,34 +631,29 @@ describe('목록 (C1)', () => {
     const view = await mount('BoardView', { api: { list } })
     const [withPhoto, bare] = view.all('li.post-card')
     assert.deepEqual(withPhoto.querySelectorAll('span.post-badge').map(squash), ['병해충', '#품목하나'])
-    assert.equal(squash(withPhoto.querySelector('.post-card__photo')), '사진 첨부')
+    assert.equal(withPhoto.querySelector('.post-card__photo').props.alt, '사진 첨부')
+    assert.equal(withPhoto.querySelector('.post-card__photo').props.src, '/x.jpg')
     assert.equal(squash(withPhoto.querySelector('.post-card__stats')), '조회 34 · 좋아요 5 · 댓글 1')
     assert.deepEqual(bare.querySelectorAll('span.post-badge').map(squash), ['자유'])
     assert.equal(bare.querySelector('.post-card__photo'), null)
   })
 
-  it('품목이 3종까지면 칩이 있고, 누르면 주소의 itemId가 바뀌며 page는 1로 돌아간다', async () => {
-    const view = await mount('BoardView', { url: '/board?page=2', api: { list, getItems: async () => items(2) } })
-    const group = view.one('.board-items')
-    assert.deepEqual(group.querySelectorAll('button').map(squash), ['품목 전체', '#품목1', '#품목2'])
-    assert.equal(group.querySelector('button').props['aria-pressed'], true)
-    await view.click(view.button('#품목2', group))
-    assert.equal(view.router.currentRoute.value.fullPath, '/board?itemId=2')
-  })
-
-  it('품목이 4종 이상이거나 목록에 없는 품목이 선택돼 있으면 칩 없이 select를 쓴다(가로 스크롤 없음)', async () => {
-    for (const [url, n] of [['/board', 4], ['/board?itemId=99', 2], ['/board', 0]]) {
-      const view = await mount('BoardView', { url, api: { list, getItems: async () => items(n) } })
-      assert.equal(view.one('.board-items'), null, `${url} ${n}`)
-      assert.ok(!matches(view.one('.board-selects'), '.board-selects--chips'))
+  it('품목은 항상 select이고, 고르면 주소의 itemId가 바뀌며 page는 1로 돌아간다 (v5.1: 칩 없음)', async () => {
+    for (const n of [2, 4]) {
+      const view = await mount('BoardView', { url: '/board?page=2', api: { list, getItems: async () => items(n) } })
+      assert.equal(view.one('.board-items'), null)
+      const select = view.all('select')[0]
+      assert.equal(select.querySelectorAll('option').length, n + 1)
+      select.props['onUpdate:modelValue'](2)
+      await settle()
+      assert.equal(view.router.currentRoute.value.fullPath, '/board?itemId=2')
     }
-    const css = rules('max-width: 767px')
-    assert.match(css, /\.board-selects--chips \.board-selects__item \{\s*display: none;/)
-    assert.doesNotMatch(css, /overflow-x: (auto|scroll)/)
+    assert.doesNotMatch(rules('max-width: 767px'), /overflow-x: (auto|scroll)/)
   })
 
-  it('767px 이하의 페이지 이동은 줄바꿈하지 않는다', () => {
-    assert.match(rules('max-width: 767px'), /\.board \.board-pager \{\s*flex-wrap: nowrap;/)
+  it('페이지 이동은 한 줄이다', () => {
+    assert.match(read('src/styles/base.css'), /\n\.post-pager \{\s*display: flex;/)
+    assert.doesNotMatch(read('src/styles/base.css'), /\.post-pager[^{]*\{[^}]*flex-wrap: wrap/)
   })
 })
 
@@ -662,15 +666,18 @@ describe('상세·작성의 위 줄 (767px 이하)', () => {
     // SCRUM-28: 소셜 탈퇴 본인 확인 복귀 라우트(VITE_SOCIAL_WITHDRAWAL=true일 때만 등록)가 1개 더해졌다.
     // SCRUM-109: AI 도우미 화면(VITE_AI_CHAT=true일 때만 등록)이 1개 더해졌다.
     assert.equal(router.match(/focused: true/g).length, 12)
-    assert.match(read('src/App.vue'), /'app-header--focused': route\.meta\.focused/)
+    // SCRUM-132: 글 상세(meta.tabBar)는 머리만 숨기고 하단 탭은 남긴다
+    assert.match(read('src/App.vue'), /'app-header--focused': headerFocused/)
+    assert.match(read('src/App.vue'), /const headerFocused = computed\(\(\) => \(route\.meta\.focused && !route\.meta\.tabBar\)/)
+    assert.match(router, /title: '게시글', group: 'C', focused: true, tabBar: true/)
     assert.match(rules('max-width: 767px'), /\.app-header--focused \{\s*display: none;/)
     const view = await openDetail({})
     const back = view.one('.board-back').querySelector('a')
-    assert.match(squash(back), /← 뒤로$/)
+    assert.match(squash(back), /뒤로$/)
     assert.equal(back.props.href, '/board?category=PEST&page=2')
   })
 
-  it('SCRUM-105: 알림 목록에서 온 상세의 "← 뒤로"만 이력으로 돌아가고, 그 밖의 진입은 게시판 목록이다', async () => {
+  it('SCRUM-105·132: 알림·게시판·검색에서 온 상세의 "뒤로"만 이력으로 돌아가고, 그 밖의 진입은 게시판 목록이다', async () => {
     const press = async (previous, { narrow = true, extra = {} } = {}) => {
       const view = await openDetail({}, { narrow })
       view.router.options.history.state.back = previous
@@ -681,9 +688,11 @@ describe('상세·작성의 위 줄 (767px 이하)', () => {
     }
     const list = '/board?category=PEST&page=2'
     const detailPath = '/board/posts/11?category=PEST&page=2'
-    assert.deepEqual(await press('/notifications'), { backs: 1, path: detailPath })
-    // 직접 접근·게시판·이전/다음 글·다른 화면, redirect 쿼리나 외부 주소는 목적지가 되지 않는다
-    for (const previous of [null, undefined, '/board', '/board/posts/10', '/members/7', '/board?redirect=%2Fnotifications', 'https://evil.example/notifications']) {
+    for (const previous of ['/notifications', '/board', '/board?redirect=%2Fnotifications']) {
+      assert.deepEqual(await press(previous), { backs: 1, path: detailPath }, previous)
+    }
+    // 직접 접근·이전/다음 글·다른 화면·외부 주소는 목적지가 되지 않는다
+    for (const previous of [null, undefined, '/board/posts/10', '/members/7', 'https://evil.example/notifications']) {
       assert.deepEqual(await press(previous), { backs: 0, path: list }, String(previous))
     }
     // 768px 이상의 "게시판 목록으로"는 알림에서 왔어도 목록으로 간다
@@ -692,12 +701,13 @@ describe('상세·작성의 위 줄 (767px 이하)', () => {
     assert.deepEqual(await press('/notifications', { extra: { ctrlKey: true } }), { backs: 0, path: detailPath })
   })
 
-  it('작성·수정의 위 줄 저장 버튼은 같은 폼을 제출하고 같은 조건으로 꺼진다', () => {
+  it('작성·수정의 저장 버튼은 폼 아래 하나이고, 세션 종료·업로드 중에는 꺼진다 (v5.1: 위 줄 저장 없음)', () => {
     const form = read('src/views/board/PostFormView.vue')
     assert.match(form, /<form v-else id="post-editor"/)
-    assert.match(form, /type="submit"\s+form="post-editor"\s+:disabled="submitting \|\| sessionLost \|\| attachments\?\.isBusy\(\)"/)
+    assert.equal(form.match(/type="submit"/g).length, 1)
+    assert.match(form, /type="submit" :disabled="submitting \|\| sessionLost \|\| attachments\?\.isBusy\(\)"/)
     assert.match(form, /:id="index === 0 \? 'post-category' : undefined"/, '검증 실패 때 초점이 갈 곳')
-    assert.match(form, /:id="index === 0 \? 'post-itemId' : undefined"/)
+    assert.match(form, /<select\s+id="post-itemId"/)
   })
 })
 
@@ -729,7 +739,7 @@ async function openForm({ edit = false, api = {}, ...options } = {}) {
     await settle()
   }
   const type = (id, value) => set(field(id), value)
-  const pick = (name, value) => set(radio(name, value), value)
+  const pick = (name, value) => set(name === 'itemId' ? field('post-itemId') : radio(name, value), value)
   const back = () => view.click(view.one('.board-back').querySelector('a'))
   const browserBack = async () => {
     view.router.back()
@@ -1000,5 +1010,169 @@ describe('글 작성·수정의 필드 오류', () => {
     await form.view.click(form.view.button('목록에서 지우기'))
     assert.equal(form.error('images'), '')
     assert.ok(form.error('title'), '다른 필드 오류는 남는다')
+  })
+})
+
+/* ---- SCRUM-132: 첫 진입 스켈레톤, 다시 불러올 때 내용 유지, 검색 화면, 구역 순서 ---- */
+const summary = (over) => ({ ...detail(), excerpt: '합성 요약', thumbnailUrl: null, ...over })
+const page = (content, over = {}) => ({ content, page: 1, size: 20, totalElements: content.length, totalPages: content.length ? 1 : 0, ...over })
+/** 부를 때마다 응답을 손으로 끝내는 API */
+const deferred = () => {
+  const calls = []
+  const fn = (args) => new Promise((resolve) => calls.push({ args, resolve }))
+  return { calls, fn }
+}
+const titles = (view) => view.all('a.post-card__title').map(squash)
+const fakeStorage = (words = []) => {
+  const data = new Map(words.length ? [['agrimate.recentSearches', JSON.stringify(words)]] : [])
+  globalThis.localStorage = { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, v), removeItem: (k) => data.delete(k) }
+  return () => JSON.parse(data.get('agrimate.recentSearches') ?? '[]')
+}
+
+describe('목록과 상세는 첫 진입만 스켈레톤이고, 그 뒤에는 이전 내용을 둔다', () => {
+  it('게시판: 말머리를 바꾸는 동안 이전 글이 남고 aria-busy만 켜진다', async () => {
+    const list = deferred()
+    const view = await mount('BoardView', { api: { list: list.fn } })
+    assert.ok(view.one('.skeleton-block'))
+    list.calls[0].resolve(page([summary({ title: '처음 글' })]))
+    await settle()
+    assert.ok(view.one('.skeleton-block') === null)
+    const rows = view.one('ul.post-list')
+
+    await view.router.push('/board?category=CROP')
+    await settle()
+    assert.ok(view.one('.skeleton-block') === null)
+    assert.deepEqual(titles(view), ['처음 글'])
+    assert.equal(view.one('.board-list').props['aria-busy'], true)
+    assert.ok(view.one('ul.post-list') === rows, '같은 목록 요소')
+
+    list.calls[1].resolve(page([summary({ postId: 9, title: '작물 글' })]))
+    await settle()
+    assert.deepEqual(titles(view), ['작물 글'])
+    assert.equal(view.one('.board-list').props['aria-busy'], false)
+    assert.ok(view.one('ul.post-list') === rows)
+  })
+
+  it('글 상세: 첫 진입은 스켈레톤이고, 다음 글을 불러오는 동안 지금 글이 남는다', async () => {
+    const get = deferred()
+    const view = await mount('PostDetailView', { url: '/board/posts/11', api: { get: (id) => get.fn(id) } })
+    assert.ok(view.one('.skeleton-block'))
+    get.calls[0].resolve(detail())
+    await settle()
+    const article = view.one('.post-article')
+
+    await view.router.push('/board/posts/12')
+    await settle()
+    assert.ok(view.one('.skeleton-block') === null)
+    assert.ok(view.one('.post-article') === article)
+    assert.equal(view.one('.post-columns').props['aria-busy'], true)
+    get.calls[1].resolve(detail({ postId: 12, title: '다음 글' }))
+    await settle()
+    assert.equal(squash(view.one('h1')), '다음 글')
+  })
+
+  it('구역 순서: 게시판은 필터 → 목록, 상세는 본문 → 댓글 → 이전·다음', async () => {
+    const list = await mount('BoardView', { api: { list: async () => page([summary()]) } })
+    const order = (view, names) =>
+      findAll(view.host, (n) => names.some((name) => matches(n, `.${name}`))).map((n) => names.find((name) => matches(n, `.${name}`)))
+    assert.deepEqual(order(list, ['board-head', 'board-filter', 'board-list']), ['board-head', 'board-filter', 'board-list'])
+    const post = await openDetail({})
+    assert.deepEqual(order(post, ['sub-bar', 'post-article', 'post-comments', 'post-siblings']), ['sub-bar', 'post-article', 'post-comments', 'post-siblings'])
+  })
+})
+
+describe('검색 화면', () => {
+  const input = (view) => view.one('input[type="search"]')
+  const type = async (view, value) => {
+    input(view).props['onUpdate:modelValue'](value)
+    await settle()
+  }
+  const submit = (view) => view.fire(view.one('form.search-bar'), 'onSubmit')
+  const path = (view) => view.router.currentRoute.value.fullPath
+  const words = (view) => view.all('button.recent__word').map(squash)
+
+  it('입력 전: 최근 검색어를 보이고 조회하지 않는다. 입력에 초점을 둔다', async () => {
+    fakeStorage(['양파', '마늘'])
+    const list = deferred()
+    const view = await mount('SearchView', { url: '/search', api: { list: list.fn } })
+    assert.deepEqual(words(view), ['양파', '마늘'])
+    assert.equal(list.calls.length, 0)
+    assert.ok(view.focused() === input(view))
+  })
+
+  it('실행하면 /search?keyword=를 이력에 쌓고 저장한다. 뒤로 가면 입력 전이다', async () => {
+    const stored = fakeStorage()
+    const view = await mount('SearchView', { url: '/search', api: { list: async () => page([summary({ title: '양파 글' })]) } })
+    await type(view, '  양파  ')
+    await submit(view)
+    assert.equal(path(view), '/search?keyword=%EC%96%91%ED%8C%8C')
+    assert.deepEqual(stored(), ['양파'])
+    assert.deepEqual(titles(view), ['양파 글'])
+    view.router.back()
+    await settle()
+    assert.equal(path(view), '/search')
+    assert.deepEqual(words(view), ['양파'])
+  })
+
+  it('공백만 입력하면 이동하지 않는다', async () => {
+    const stored = fakeStorage()
+    const view = await mount('SearchView', { url: '/search' })
+    await type(view, '   ')
+    await submit(view)
+    assert.equal(path(view), '/search')
+    assert.deepEqual(stored(), [])
+  })
+
+  it('최근 검색어를 눌러 다시 찾고, 하나씩·전체로 지운다', async () => {
+    const stored = fakeStorage(['가', '나', '다'])
+    const view = await mount('SearchView', { url: '/search' })
+    const remove = view.all('button').find((n) => n.props['aria-label'] === '나 최근 검색어에서 지우기')
+    await view.click(remove)
+    assert.deepEqual(words(view), ['가', '다'])
+    await view.click(view.button('전체 지우기'))
+    assert.deepEqual(stored(), [])
+    assert.ok(view.one('.recent__none'))
+
+    fakeStorage(['감자'])
+    const again = await mount('SearchView', { url: '/search' })
+    await again.click(again.button('감자'))
+    assert.equal(path(again), '/search?keyword=%EA%B0%90%EC%9E%90')
+  })
+
+  it('검색어를 바꾸면 이전 결과와 그 검색어를 둔 채 바꾼다. 첫 조회만 스켈레톤', async () => {
+    fakeStorage()
+    const list = deferred()
+    const view = await mount('SearchView', { url: '/search?keyword=a', api: { list: list.fn } })
+    assert.ok(view.one('.skeleton-block'))
+    assert.equal(list.calls[0].args.filters.keyword, 'a')
+    list.calls[0].resolve(page([summary({ title: 'a 글' })]))
+    await settle()
+
+    await type(view, 'b')
+    await submit(view)
+    assert.ok(view.one('.skeleton-block') === null)
+    assert.deepEqual(titles(view), ['a 글'])
+    assert.equal(squash(view.one('h1')), '‘a’ 검색 결과')
+    assert.equal(view.one('.search-list').props['aria-busy'], true)
+    list.calls[1].resolve(page([]))
+    await settle()
+    assert.equal(squash(view.one('h1')), '‘b’ 검색 결과')
+    assert.equal(squash(view.one('.state-title')), '검색 결과가 없어요')
+    assert.equal(squash(view.one('.search-head__count')), '검색 결과 0건')
+  })
+
+  it('결과에서 글을 열고 뒤로 가면, 응답을 기다리지 않고 보던 결과가 바로 있다', async () => {
+    fakeStorage()
+    const list = deferred()
+    const first = await mount('SearchView', { url: '/search?keyword=돌아옴', api: { list: list.fn } })
+    list.calls[0].resolve(page([summary({ title: '보던 글' })]))
+    await settle()
+    // 다른 화면에 갔다가 뒤로 온 것처럼: 이력에 앞 화면(forward)이 있는 상태에서 새로 마운트한다
+    const again = deferred()
+    const view = await mount('SearchView', { url: '/search?keyword=돌아옴', api: { list: again.fn }, returning: true })
+    assert.ok(view.one('.skeleton-block') === null)
+    assert.deepEqual(titles(view), ['보던 글'])
+    assert.equal(again.calls.length, 1, '보인 뒤 다시 요청한다')
+    assert.ok(first)
   })
 })

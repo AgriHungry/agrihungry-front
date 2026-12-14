@@ -132,7 +132,7 @@ defineExpose({ focus: () => textarea.value?.focus(), closeMentions })
 </script>
 
 <template>
-  <div class="field comment-field" @keydown.esc="onEscape">
+  <div class="field comment-field" :class="{ 'has-value': count > 0 }" @keydown.esc="onEscape">
     <label :for="`${id}-content`">{{ label }}</label>
     <div class="comment-field__row">
       <textarea
@@ -157,7 +157,7 @@ defineExpose({ focus: () => textarea.value?.focus(), closeMentions })
     </ul>
     <p v-else-if="mentionQuery && mentionStatus === 'done'" class="field-hint">일치하는 회원이 없습니다.</p>
     <p v-else-if="mentionQuery && mentionStatus === 'error'" class="field-hint">회원을 찾지 못했습니다. 그대로 쓸 수 있습니다.</p>
-    <p :id="`${id}-count`" class="field-hint" :class="{ 'field-message--error': count > COMMENT_CONTENT_MAX }">
+    <p :id="`${id}-count`" class="field-hint comment-field__count" :class="{ 'field-message--error': count > COMMENT_CONTENT_MAX }">
       {{ count }} / {{ COMMENT_CONTENT_MAX }}자 · @닉네임을 입력하면 회원을 언급할 수 있습니다.
     </p>
     <p :id="`${id}-msg`" class="field-message field-message--error">{{ error }}</p>

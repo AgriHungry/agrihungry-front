@@ -8,6 +8,7 @@ import { startSkeletonDelay } from '@/features/ui/skeletonDelay'
  * - 처음 150ms는 같은 높이의 빈 자리다(is-waiting). 그 안에 응답이 오면 막대가 한 번도 보이지 않는다.
  * - reserve=false는 결과가 없을 수도 있는 구역(내 챌린지)용이다: 150ms 전에는 자리도 잡지 않는다.
  * 모양은 base.css의 .sk-*. variant: price-list | segment | posts | chart | summary | prediction | challenge | line
+ *   | post-rows | post-detail | comments | post-form (SCRUM-132)
  */
 const props = defineProps({
   variant: { type: String, required: true },

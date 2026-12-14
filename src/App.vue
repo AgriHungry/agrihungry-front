@@ -1,6 +1,6 @@
 <script setup>
 /* global __AGRIHUNGRY_DEV_SERVER__ */
-import { computed, defineAsyncComponent, nextTick, onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onMounted, ref, watch } from 'vue'
 import { RouterLink, RouterView, START_LOCATION, useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import LoadingState from '@/components/common/LoadingState.vue'
@@ -15,7 +15,8 @@ import { useNotificationStore } from '@/stores/notification'
 import SiteFooter from '@/components/common/SiteFooter.vue'
 import { useSubscriptionStore } from '@/stores/subscription'
 import { useScrolled } from '@/composables/useScrolled'
-import { BOARD_PATH, BOARD_SEARCH_HASH } from '@/features/posts/boardSearch'
+import { createRecentSearches } from '@/features/search/recentSearches'
+import { SEARCH_PATH, parseSearchQuery, toSearchQuery } from '@/features/search/searchRoutes'
 import { env } from '@/config/env'
 
 const DevFooter = __AGRIHUNGRY_DEV_SERVER__ ? defineAsyncComponent(() => import('@/components/dev/DevFooter.vue')) : null
@@ -62,12 +63,26 @@ const subscription = env.subscription ? useSubscriptionStore() : null
 onMounted(() => subscription?.ensurePlan())
 const guestItems = computed(() => (auth.status === 'authenticated' ? [] : guestNavItems))
 
-// "글 검색"은 새 검색 기능이 아니라 게시판의 검색어 입력으로 가는 링크다 (SCRUM-98). 이미 게시판 목록이면 지금 필터를 유지한다.
-const searchTo = computed(() => ({
-  path: BOARD_PATH,
-  query: trimPath(route.path) === BOARD_PATH ? route.query : {},
-  hash: BOARD_SEARCH_HASH,
-}))
+// 검색 (SCRUM-132). 1199px 이하는 돋보기 링크로 검색 화면에 가고, 1200px 이상은 머리의 검색창에 바로 입력해 Enter로 찾는다.
+const onSearch = computed(() => trimPath(route.path) === SEARCH_PATH)
+const searchKeyword = computed(() => (onSearch.value ? (parseSearchQuery(route.query).keyword ?? '') : ''))
+const headerKeyword = ref(searchKeyword.value)
+watch(searchKeyword, (keyword) => (headerKeyword.value = keyword))
+const recentSearches = createRecentSearches()
+function onHeaderSearch(event) {
+  const keyword = parseSearchQuery({ keyword: headerKeyword.value }).keyword
+  if (!keyword) return
+  recentSearches.add(keyword)
+  event?.target?.querySelector?.('input')?.blur()
+  const sort = onSearch.value ? parseSearchQuery(route.query).sort : undefined
+  router.push({ path: SEARCH_PATH, query: toSearchQuery({ ...parseSearchQuery({ sort }), keyword }) })
+}
+
+// 767px 이하의 머리: 상세·작성 등(meta.focused)은 화면의 위 줄이 대신한다. 검색 입력 전도 같다.
+// 글 상세(meta.tabBar)와 검색 결과는 머리만 숨기고 하단 탭은 남긴다(v5.1 시안).
+const searchResults = computed(() => onSearch.value && searchKeyword.value !== '')
+const headerFocused = computed(() => (route.meta.focused && !route.meta.tabBar) || (onSearch.value && !searchResults.value))
+const headerBare = computed(() => Boolean(route.meta.focused && route.meta.tabBar) || searchResults.value)
 
 // 로그아웃 성공 시 프로필 버튼이 사라지므로 포커스를 본문으로 옮긴다 (안내는 SessionNotice가 알린다).
 // 로그인이 필요한 화면에서는 가드가 로그인 화면으로 옮기고, 아래 afterEach가 포커스와 이동 안내를 맡는다(여기서는 옮기지 않는다).
@@ -83,23 +98,31 @@ async function onLogout() {
 
 // 다른 화면(path)으로 이동하면 본문으로 포커스를 옮기고 스크린리더에 페이지 이름을 알린다.
 // 최초 진입과 query/hash만 바뀌는 이동(예: mock 시나리오 전환)에서는 포커스를 옮기지 않는다.
-// "글 검색"으로 온 이동은 알리기만 하고, 포커스는 게시판이 검색어 입력에 둔다(입력은 게시판 준비 뒤에 생긴다).
+// 검색 입력 전으로 온 이동은 알리기만 하고, 포커스는 검색 화면이 입력에 둔다(SearchView).
+// preventScroll: 뒤로 가기로 되돌린 스크롤 위치를 포커스가 바꾸지 않는다.
 router.afterEach(async (to, from, failure) => {
   if (failure || from === START_LOCATION || to.path === from.path) return
   announcement.value = `${to.meta.title ?? 'agrimate'} 화면으로 이동했습니다.`
-  if (to.path === BOARD_PATH && to.hash === BOARD_SEARCH_HASH) return
+  if (to.path === SEARCH_PATH && !to.query?.keyword) return
   await nextTick()
-  mainRef.value?.focus()
+  mainRef.value?.focus({ preventScroll: true })
 })
 </script>
 
 <template>
   <a class="skip-link" href="#main-content">본문 바로가기</a>
 
-  <!-- meta.focused(글 상세·작성·수정, 로그인·가입·비밀번호 찾기·소셜 가입, 회원 프로필·비밀번호 변경·탈퇴): 767px 이하에서는 화면의 위 줄("← 뒤로")이 헤더·하단 탭을 대신한다 (SCRUM-100·101·103). -->
+  <!-- --focused(글 작성·수정, 검색 입력 전, 로그인·가입·비밀번호 찾기·소셜 가입, 회원 프로필·비밀번호 변경·탈퇴): 767px 이하에서는 화면의 위 줄이 헤더·하단 탭을 대신한다 (SCRUM-100·101·103).
+       --bare(글 상세, 검색 결과): 위 줄은 화면이 그리고 하단 탭은 남는다 (SCRUM-132). -->
   <header
     class="app-header"
-    :class="{ 'app-header--focused': route.meta.focused, 'app-header--home': isHome, 'app-header--tab': tabTitle, 'is-scrolled': scrolled }"
+    :class="{
+      'app-header--focused': headerFocused,
+      'app-header--bare': headerBare,
+      'app-header--home': isHome,
+      'app-header--tab': tabTitle,
+      'is-scrolled': scrolled,
+    }"
   >
     <div class="container">
       <div class="header-inner">
@@ -122,7 +145,7 @@ router.afterEach(async (to, from, failure) => {
           </ul>
         </nav>
         <!-- RouterLink의 기본 aria-current가 붙지 않게 custom으로 그린다(현재 위치 표시는 주요 메뉴 한 곳). -->
-        <RouterLink v-slot="{ href, navigate }" :to="searchTo" custom>
+        <RouterLink v-slot="{ href, navigate }" :to="SEARCH_PATH" custom>
           <a :href="href" class="header-search" @click="navigate">
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
               <path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
@@ -131,6 +154,12 @@ router.afterEach(async (to, from, failure) => {
             <span class="header-search__text"><span class="header-search__prefix">글 </span>검색</span>
           </a>
         </RouterLink>
+        <form class="header-search-form" role="search" aria-label="글 검색" @submit.prevent="onHeaderSearch">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
+            <path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+          </svg>
+          <input v-model="headerKeyword" type="search" name="keyword" autocomplete="off" enterkeyhint="search" aria-label="글 검색어" placeholder="글 검색" />
+        </form>
         <nav class="account-nav" aria-label="계정">
           <ul class="nav-list">
             <li v-for="item in guestItems" :key="item.to">

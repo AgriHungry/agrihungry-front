@@ -7,12 +7,12 @@ import { describe, it } from 'node:test'
  */
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const css = read('src/styles/base.css')
-const board = read('src/views/board/BoardView.vue')
+const rows = read('src/components/board/PostRows.vue')
 const detail = read('src/views/board/PostDetailView.vue')
 const block = css.slice(css.indexOf('/* C 게시판 (SCRUM-31'), css.indexOf('/* D 프로필'))
 
 describe('게시판 글 카드', () => {
-  const card = board.slice(board.indexOf('<li v-for="post in page.content"'), board.indexOf('</li>', board.indexOf('<li v-for="post in page.content"')))
+  const card = rows.slice(rows.indexOf('<li v-for="post in posts"'), rows.indexOf('</li>', rows.indexOf('<li v-for="post in posts"')))
 
   it('카드 안의 링크는 제목 하나뿐이고 이름은 글 제목이다 (버튼·다른 링크 중첩 없음)', () => {
     assert.equal((card.match(/<RouterLink/g) ?? []).length, 1)

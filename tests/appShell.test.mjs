@@ -157,7 +157,7 @@ describe('공통 틀: 주요 메뉴와 계정 동작', () => {
     assert.deepEqual(await currents('/boardroom'), [], '접두 글자만 같은 경로는 하위 화면이 아니다')
   })
 
-  it('"글 검색"은 게시판 검색으로 가는 링크이고, 게시판에서는 필터를 유지하며 aria-current를 늘리지 않는다 (SCRUM-98)', async () => {
+  it('"글 검색"은 어느 화면에서나 검색 화면으로 가는 링크이고 aria-current를 늘리지 않는다 (SCRUM-132)', async () => {
     await guestSession()
     const search = async (path) => {
       const found = [...header(await renderPath(path)).matchAll(/<a[^>]*class="header-search"[^>]*>.*?<\/a>/gs)]
@@ -167,11 +167,18 @@ describe('공통 틀: 주요 메뉴와 계정 동작', () => {
       assert.equal(found[0][0].replace(/<[^>]+>/g, '').trim(), '글 검색')
       return found[0][0].match(/href="([^"]+)"/)[1]
     }
-    assert.equal(await search('/prices?region=3211'), '/board#search')
-    assert.equal(await search('/board'), '/board#search')
-    assert.equal(await search('/board?category=PEST'), '/board?category=PEST#search')
+    assert.equal(await search('/prices?region=3211'), '/search')
+    assert.equal(await search('/board?category=PEST'), '/search')
     await loggedInSession()
-    assert.equal(await search('/'), '/board#search')
+    assert.equal(await search('/'), '/search')
+  })
+
+  it('1200px 이상의 상단 검색창은 검색 화면으로 보내는 폼이다', async () => {
+    await guestSession()
+    const form = header(await renderPath('/')).match(/<form[^>]*class="header-search-form"[^>]*>.*?<\/form>/s)
+    assert.ok(form)
+    assert.match(form[0], /role="search"/)
+    assert.match(form[0], /<input[^>]*type="search"[^>]*aria-label="글 검색어"/)
   })
 
   it('브랜드 링크 이름에 부제가 함께 이어서 읽히도록 같은 링크 안에 있다', async () => {
