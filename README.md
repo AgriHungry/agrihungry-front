@@ -46,6 +46,7 @@ npm run dev                # http://localhost:5173
 | `VITE_PASSWORD_RESET` | 비어 있음(켜짐) | 비밀번호 찾기·재설정 화면(`/password-reset`, A-10~A-12)과 로그인 화면의 링크 (SCRUM-28). **기본 켜짐**이고 `false`일 때만 꺼짐(대소문자·앞뒤 공백은 무시, `true`·`1`·`yes`·오타 등 그 밖의 값은 모두 켜짐). 운영 BE의 메일 발송은 켜져 있습니다(2026-12-04부터). 가입 문서 v1의 "재설정 기능은 현재 제공하지 않습니다" 문장은 다음 문서 개정(v2) 때 고칩니다. 아래 "비밀번호 찾기·재설정" |
 | `VITE_AI_CHAT` | 비어 있음(꺼짐) | AI 농사 도우미 화면 (SCRUM-109, AI-1~AI-3). 값이 `true`인 경우에만 켜짐. 꺼져 있으면 진입 버튼이 없고 `/ai`는 404 화면. 아래 "AI 농사 도우미" |
 | `VITE_CHALLENGE` | 비어 있음(꺼짐) | 챌린지 메뉴·화면 (SCRUM-113·114, CH-1~CH-11). 값이 `true`인 경우에만 켜짐: 주요 메뉴 다섯 번째에 챌린지가 생기고 `/challenges`·`/challenges/new`·`/challenges/:challengeId`가 등록되며 홈에 "진행 중인 내 챌린지" 카드가 생김. 꺼져 있으면 주요 메뉴는 4개이고 세 경로는 404 화면, 홈 카드도 없음. 알림은 스위치와 무관하게 헤더 프로필 메뉴에 있음. 아래 "챌린지" |
+| `VITE_SHIPMENT_WATCH` | 비어 있음(꺼짐) | 출하 전 시세 지켜보기 (SCRUM-119, WG-1~WG-8). 값이 `true`인 경우에만 켜짐: `/watch`·`/watch/:groupId`가 등록되고(회원 전용), 헤더 프로필 메뉴에 "출하 지켜보기", 가격 화면에 "출하 전 시세 지켜보기" 버튼이 생김. 꺼져 있으면 두 경로는 404 화면이고 진입 버튼도 없음. 작물 추가의 지역·품목 선택은 가격 카탈로그를 쓰므로 실제 BE에서는 `VITE_PRICE_API=live`도 필요. 아래 "출하 지켜보기" |
 | `VITE_SIGNUP_EFFECTIVE_DATE` | 비어 있음(시행 전) | 가입 문서 v1을 공개 배포한 KST 날짜 (SCRUM-21). 잘못된 값·원문 작성일 이전은 빌드 실패 |
 | `VITE_SIGNUP_DOCUMENT_VERSION`, `VITE_SIGNUP_TERMS_URL`, `VITE_SIGNUP_PRIVACY_URL` | 비어 있음(꺼짐) | 가입 문서 버전 기록 연결 (SCRUM-21). 셋 다 설정해야 켜지고 일부·위험한 URL, 시행일이 없거나 시행일 전인 저장소 문서는 빌드 실패. BE 확인·설정 뒤에만 설정. [가입 문서 동의 연결](docs/signup-document-consent.md) |
 | `AGRIHUNGRY_DEV_API_PROXY_TARGET` | 비어 있음(꺼짐) | 개발 서버 전용 `/api` 프록시 대상 로컬 BE origin. `VITE_` 값이 아니라 번들에 들어가지 않음 (아래 "로컬 BE 연결") |
@@ -162,6 +163,7 @@ Vercel CLI 변환 라이브러리 `@vercel/routing-utils` 6.6.1이 이 `source`�
 | D 프로필 | `/auth/oauth/reauth` | 소셜 탈퇴 본인 확인의 복귀 (M-16 → FE). `VITE_SOCIAL_WITHDRAWAL=true`일 때만 등록, 꺼져 있으면 404 화면 (아래 "회원 탈퇴") |
 | B 홈/가격 | `/`, `/prices` | B1 홈·B2 가격 (아래 "홈·가격 화면" 참고) |
 | B 홈/가격 | `/challenges`, `/challenges/new`, `/challenges/:challengeId` | 챌린지 목록(CH-2·CH-7)·관리자 등록(CH-1)·상세와 참여·인증(CH-3~CH-6, CH-8~CH-11). `VITE_CHALLENGE=true`일 때만 등록, 꺼져 있으면 404 화면 (아래 "챌린지") |
+| B 홈/가격 | `/watch`, `/watch/:groupId` | 출하 관찰 그룹 목록(WG-1·WG-2)·그룹 상세(WG-3~WG-8). 로그인 필요. `VITE_SHIPMENT_WATCH=true`일 때만 등록, 꺼져 있으면 404 화면 (아래 "출하 지켜보기") |
 | B 홈/가격 | `/ai` | AI 농사 도우미. `VITE_AI_CHAT=true`일 때만 등록, 꺼져 있으면 404 화면 (아래 "AI 농사 도우미") |
 | C 게시판 | `/board`, `/board/posts/:postId`, `/board/new`, `/board/posts/:postId/edit` | 목록(P-1)·상세(P-2)·작성(P-4)·수정(P-5)·삭제(P-6). mock on이면 개발 mock, 그 외 실제 BE (아래 "게시판 화면" 참고) |
 | D 프로필 | `/profile`, `/members/:memberId` | 내 프로필·공개 프로필·팔로우 (아래 "프로필·팔로우 화면" 참고) |
@@ -317,6 +319,20 @@ BE의 일회용 합성 가격 서버(`source=SYNTHETIC`)는 위 live 모드에�
 - 오류 안내: 계약의 코드(ALREADY_CHECKED_IN·CHALLENGE_ENDED·CHALLENGE_NOT_ONGOING·CHALLENGE_NOT_FOUND·CHALLENGE_NOT_JOINED·CHECKIN_NOT_FOUND·INVALID_IMAGE·IMAGE_TOO_LARGE·IMAGE_STORAGE_UNAVAILABLE·AUTH_FORBIDDEN·429·503)마다 한국어 안내가 있고(`src/features/challenges/challengeContract.js`의 `describeChallengeError`), 409·404 뒤에는 화면 상태를 서버 값으로 다시 맞춥니다. 401은 기존 세션 처리에 맡깁니다.
 - 코드: `src/features/challenges/`(계약·화면 규칙·API·소스), `src/components/challenges/`, `src/views/challenges/`, `src/styles/challenge.css`, mock은 `src/mocks/challenge/`.
 - 개발 mock: `VITE_USE_MOCK=true`와 `VITE_CHALLENGE=true`로 개발 서버를 켜면 CH-1~CH-11과 인증 사진 읽기를 mock이 흉내 냅니다(예정·진행 중·종료, 참여 전·참여 중·달성·미달성·그만둠·삭제됨 시드, 날짜는 오늘 기준). 일반 회원은 `mock-farmer@example.test`, 관리자는 `mock-admin@example.test`(비밀번호는 `mock-server/authMock.js`). `/dev/mock-states`의 "챌린지 mock 상태"에서 계약의 오류를 다음 요청에 걸 수 있습니다. 실제 BE와 R2 저장소는 연결해 확인하지 않았습니다.
+
+## 출하 지켜보기 (SCRUM-119)
+
+출하할 작물(품목·지역)과 출하 예정일을 관찰 그룹에 담고, 등록할 때의 소매 시세(기준가)와 지금 시세를 비교해 봅니다. 계약은 BE 저장소(AgriHungry/agrihungry-back-spring) `docs/watch/shipment-watch-contract.md` v1.1(WG-1~WG-8), BE는 SCRUM-118입니다. `VITE_SHIPMENT_WATCH=true`일 때만 켜집니다. 자세한 화면·동작·실제 BE 연결 방법은 [docs/scrum119-shipment-watch.md](docs/scrum119-shipment-watch.md). **Figma**: "서비스 와이어프레임" 파일의 "디자인 초안 (Mobile · PC)" 페이지에 제안 프레임이 있습니다. PC 제안(P1~P9)은 이 구현을 기준으로 그렸고, 모바일 제안(W1~W6)은 구현 전 초안이라 구현과 다르며 구현을 기준으로 삼습니다.
+
+| 화면 | 내용 |
+| --- | --- |
+| `/prices?region=&item=` | "출하 전 시세 지켜보기" → 시트: 지금 보는 품목·지역으로 채우고, 기존 그룹(WG-6) 또는 새 그룹(WG-2 + 항목 1개), 출하 예정일(오늘~+365일), 메모(선택). 비로그인은 로그인 화면(redirect)으로 |
+| `/watch` | 내 그룹 목록: 이름, 작물 수, 가까운 출하일, 상태 요약(서버가 `summary: null`이면 숨김). 새 그룹 만들기(빈 그룹), 빈 목록 안내 |
+| `/watch/:groupId` | 항목 카드(품목·지역·단위·출하일·메모·지난 출하일·현재 제공되지 않는 품목), 소매 시세 실측 비교(상태 7종, 기준가·최신가·관측일·변화량·변화율), 예측(상태 5종, 실측과 다른 모양). 그룹 관리(이름 바꾸기·삭제), 항목 관리(출하일·메모 고치기·제거), 작물 추가(지역 칩·품목 선택 시트 재사용) |
+
+- 오류 안내: 계약 8장의 코드마다 한국어 안내(`src/features/watch/watchContract.js`의 `describeWatchError`). 404 그룹 없음은 목록으로 돌아가고, 404 항목 없음은 다시 읽어 맞춥니다. 503 `PRICE_API_UNAVAILABLE`은 작물 추가만 막습니다.
+- 코드: `src/features/watch/`(계약·화면 규칙·API·소스), `src/components/watch/`, `src/views/watch/`, `src/styles/watch.css`, mock은 `src/mocks/watch/`.
+- 개발 mock: `VITE_USE_MOCK=true`와 `VITE_SHIPMENT_WATCH=true`로 개발 서버를 켜면 WG-1~WG-8을 mock이 흉내 냅니다. 시드 그룹 3개는 `mock-farmer@example.test`에 있습니다. `/dev/mock-states`의 "출하 지켜보기 mock 상태"에서 서버 가격 조회 꺼짐, 실측·예측 상태, 다음 요청의 오류를 바꿉니다. 실제 BE와는 아직 연결해 확인하지 않았습니다.
 
 ## AI 농사 도우미 (SCRUM-109)
 
@@ -521,6 +537,9 @@ const { status, data, error, retry } = useAsyncData(() => fetchSomething())
   표식 읽기 실패와 저장소 없음(fail closed), 표식 쓰기 실패 시 A-5 전 차단(대기 탭·새 탭 무요청, 저장소 복구 후 로그인으로 복구),
   성공한 재발급의 요청 중 표식 해제(두 탭 차례 재발급 유지), 쿠키 없는 첫 방문 401은 표식 없음, 요청 중 비정상 종료 뒤 새 탭 무요청,
   표식 지우기 실패 시 이후 재발급 차단, 표식에 비밀 없음, 기본 `window.localStorage` 사용, Web Locks 요청 거부(SecurityError)
+- `watchModel` (SCRUM-119) — 실측 상태 7종·예측 5종 문구, 그룹 요약(null이면 숨김), 이름·메모·출하일 규칙, WG-2/6/7 본문(바뀐 필드만·메모 지우기 null), 오류 코드별 문구
+- `watchMock` (SCRUM-119) — API 모듈의 경로·메서드·본문·응답 검사, mock의 401·소유권 404·검사 순서·409 중복·제한·카탈로그 404·WG-2 롤백·WG-7 기준가 유지·정렬·가격 조회 꺼짐·표시 모드·오류 주입
+- `watchSwitch` (SCRUM-119) — `VITE_SHIPMENT_WATCH` 꺼짐/켜짐 경로, 회원 전용 가드, 프로필 메뉴·가격 화면 진입 버튼, 항목 카드·실측·예측·그룹 카드·가격 화면 시트 SSR 렌더링
 - `postContract` — D09(줄바꿈 정규화·코드포인트 길이·공백만 거부·NUL/짝 없는 서로게이트), 목록 query 해석·왕복, P-4/P-5 본문(바뀐 필드만), 상세 형식 검사
 - `livePostSource` — 실제 BE 모드: P-1 query 이름·기본값 생략·공개 요청(Authorization 없음), P-2 Bearer, P-4 JSON 본문(imageIds 없음), P-5 바뀐 필드만, P-6 204,
   ProblemDetail status·code·errors 보존, BE 레코드와 다른 응답·SPA HTML은 parse 오류, I-1 404여도 게시글 API 동작

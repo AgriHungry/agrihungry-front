@@ -74,6 +74,11 @@ export const env = Object.freeze({
    * 꺼져 있으면 주요 메뉴가 4개(홈·가격·게시판·프로필)이고 /challenges는 라우터에 등록되지 않아 "페이지를 찾을 수 없음"이다.
    */
   challenge: parseBoolean(import.meta.env.VITE_CHALLENGE),
+  /**
+   * 출하 전 시세 지켜보기 (SCRUM-119, WG-1~WG-8). VITE_SHIPMENT_WATCH의 값이 true인 경우에만 켜진다. 기본 꺼짐.
+   * 꺼져 있으면 /watch·/watch/:groupId는 라우터에 등록되지 않아 "페이지를 찾을 수 없음"이고, 가격 화면의 "지켜보기"·프로필 메뉴 항목도 없다.
+   */
+  shipmentWatch: parseBoolean(import.meta.env.VITE_SHIPMENT_WATCH),
   /** 개발 서버 여부. 빌드 결과물에서는 항상 false */
   isDevServer: IS_DEV_SERVER,
   mode: import.meta.env.MODE,

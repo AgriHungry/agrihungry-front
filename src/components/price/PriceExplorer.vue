@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, ref, useId, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, ref, useId, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import AiIcon from '@/components/ai/AiIcon.vue'
 import AsyncContent from '@/components/common/AsyncContent.vue'
@@ -138,6 +138,15 @@ const summaryTarget = computed(() => [regionName.value, selectedLabel.value].fil
 // SCRUM-109: 보고 있는 지역·품목으로 맞춘 예시 질문과 함께 AI 도우미를 연다.
 const router = env.aiChat ? useRouter() : null
 const canAsk = computed(() => env.aiChat && Boolean(regionName.value) && ex.selectedItem.value !== null)
+
+// SCRUM-119: 보고 있는 지역·품목을 출하 관찰 그룹에 담는 "지켜보기". 스위치(VITE_SHIPMENT_WATCH)가 꺼지면 컴포넌트를 만들지 않는다.
+const WatchPriceButton =
+  env.shipmentWatch && props.variant === 'prices' ? defineAsyncComponent(() => import('@/components/watch/WatchPriceButton.vue')) : null
+const watchTarget = computed(() =>
+  WatchPriceButton && ex.selectedRegion.value && ex.selectedItem.value
+    ? { region: { regionCode: ex.regionCode.value, name: regionName.value }, item: ex.selectedItem.value }
+    : null,
+)
 function askAboutPrice() {
   openAi(router, {
     context: { regionCode: ex.regionCode.value, regionName: regionName.value, itemName: ex.selectedItem.value.name },
@@ -423,6 +432,13 @@ watch(
         <button v-if="canAsk" type="button" class="ai-ask" @click="askAboutPrice">
           <AiIcon name="chat" />이 시세 물어보기<AiIcon name="next" />
         </button>
+        <component
+          :is="WatchPriceButton"
+          v-if="watchTarget"
+          :key="`${watchTarget.region.regionCode}:${watchTarget.item.itemId}`"
+          :region="watchTarget.region"
+          :item="watchTarget.item"
+        />
         <div class="chart-card" :class="{ 'chart-card--empty': ex.series.status === 'empty' }">
           <!-- 767px 이하의 보이는 카드 제목. 읽히는 제목은 위의 h2다. -->
           <p v-if="ex.series.status === 'success'" class="chart-card__title" aria-hidden="true">{{ chartLabel }}</p>
