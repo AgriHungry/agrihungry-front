@@ -667,7 +667,8 @@ describe('상세·작성의 위 줄 (767px 이하)', () => {
     // SCRUM-109: AI 도우미 화면(VITE_AI_CHAT=true일 때만 등록)이 1개 더해졌다.
     // SCRUM-133: 챌린지 상세·등록, 출하 지켜보기 목록·그룹 4개가 더해졌다(767px 이하에서 화면의 위 줄이 헤더를 대신한다).
     // SCRUM-134: 알림이 1개 더해졌다(위 줄에 뒤로·모두 읽음, 하단 탭은 남는다).
-    assert.equal(router.match(/focused: true/g).length, 17)
+    // SCRUM-135: 가입 문서 2개가 더해졌다(위 줄에 뒤로·문서 이름).
+    assert.equal(router.match(/focused: true/g).length, 19)
     // SCRUM-132: 글 상세(meta.tabBar)는 머리만 숨기고 하단 탭은 남긴다
     assert.match(read('src/App.vue'), /'app-header--focused': headerFocused/)
     assert.match(read('src/App.vue'), /const headerFocused = computed\(\(\) => \(route\.meta\.focused && !route\.meta\.tabBar\)/)

@@ -247,175 +247,181 @@ function onBack() {
         {{ step === 'password' || step === 'unknown' ? '비밀번호 재설정' : '비밀번호 찾기' }}
       </h1>
     </AuthTopBar>
-    <p v-if="step !== 'unknown'" class="muted" data-testid="reset-steps">
-      <template v-if="step === 'email'">1단계 / 3단계 · 이메일 입력</template>
-      <template v-else-if="step === 'code'">2단계 / 3단계 · 인증 코드 입력</template>
-      <template v-else>3단계 / 3단계 · 새 비밀번호 입력</template>
-    </p>
-
-    <!-- 단계가 바뀔 때 읽히는 안내. 시간은 매초가 아니라 정해진 때만 바뀐다. -->
-    <p v-if="notice" class="notice" role="status" data-testid="reset-notice">{{ notice }}</p>
-    <p class="visually-hidden" role="status" data-testid="reset-time-announcement">{{ timeAnnouncement }}</p>
-    <p class="visually-hidden" role="status" data-testid="reset-resend-announcement">{{ resendAnnouncement }}</p>
-
-    <p v-if="errorMessage" id="reset-error" ref="errorRef" class="form-error" role="alert" tabindex="-1" data-testid="reset-error">
-      {{ errorMessage }}
-    </p>
-
-    <!-- 1단계: 이메일 -->
-    <form v-if="step === 'email'" class="form" novalidate :aria-busy="busy" @submit.prevent="onRequestCode">
-      <div class="auth-lead">
-        <p class="auth-lead__title">가입한 이메일로 인증 코드를 보내 드려요</p>
-        <p>인증 코드 {{ CODE_LENGTH }}자리를 확인하면 새 비밀번호를 정합니다.</p>
+    <div class="auth-card">
+      <div v-if="step !== 'unknown'" class="auth-steps" aria-hidden="true">
+        <span v-for="n in 3" :key="n" :class="{ 'is-done': n <= { email: 1, code: 2, password: 3, done: 3 }[step] }"></span>
       </div>
-      <div class="field">
-        <label for="reset-email">가입한 이메일</label>
-        <input
-          id="reset-email"
-          ref="emailRef"
-          v-model="email"
-          class="input"
-          type="email"
-          name="email"
-          autocomplete="email"
-          inputmode="email"
-          required
-          :readonly="busy"
-          :aria-invalid="inputInvalid ? 'true' : undefined"
-          :aria-describedby="describedBy"
-        />
-      </div>
-      <button class="button button--block" type="submit" :disabled="busy">{{ busy ? '보내는 중…' : '인증 코드 보내기' }}</button>
-      <!-- 429는 방금 보낸 코드 때문일 수 있다(메일함에 유효한 코드가 있을 수 있음): 그 코드를 입력하러 갈 수 있게 한다 -->
-      <button
-        v-if="state.canEnterReceivedCode"
-        class="button button--secondary button--block"
-        type="button"
-        :disabled="busy"
-        data-testid="reset-use-received"
-        @click="onUseReceivedCode"
-      >
-        이미 받은 코드가 있으면 입력하기
-      </button>
-    </form>
+      <p v-if="step !== 'unknown'" class="auth-steps__label" data-testid="reset-steps">
+        <template v-if="step === 'email'">1단계 / 3단계 · 이메일 입력</template>
+        <template v-else-if="step === 'code'">2단계 / 3단계 · 인증 코드 입력</template>
+        <template v-else>3단계 / 3단계 · 새 비밀번호 입력</template>
+      </p>
 
-    <!-- 2단계: 코드 -->
-    <template v-else-if="step === 'code'">
-      <p class="muted" data-testid="reset-sent-to">
-        입력한 이메일: <strong>{{ state.email }}</strong> — 잘못 입력했다면 아래 "이메일 다시 입력"을 눌러 주세요.
-      </p>
-      <p class="muted">
-        코드는 받은 지 5분 동안 쓸 수 있습니다.
-        <strong v-if="codeKnown" class="auth-remaining" aria-hidden="true" data-testid="reset-remaining">남은 시간 {{ clockText }}</strong>
-      </p>
-      <p v-if="timeUp" class="form-error" role="status" data-testid="reset-time-up">코드 시간이 지났습니다. 아래 "인증 코드 다시 보내기"를 눌러 주세요.</p>
-      <form class="form" novalidate :aria-busy="busy" @submit.prevent="onVerify">
+      <!-- 단계가 바뀔 때 읽히는 안내. 시간은 매초가 아니라 정해진 때만 바뀐다. -->
+      <p v-if="notice" class="notice" role="status" data-testid="reset-notice">{{ notice }}</p>
+      <p class="visually-hidden" role="status" data-testid="reset-time-announcement">{{ timeAnnouncement }}</p>
+      <p class="visually-hidden" role="status" data-testid="reset-resend-announcement">{{ resendAnnouncement }}</p>
+
+      <!-- 1단계: 이메일 -->
+      <form v-if="step === 'email'" class="form" novalidate :aria-busy="busy" @submit.prevent="onRequestCode">
+        <div class="auth-lead">
+          <p class="auth-lead__title">가입한 이메일로 인증 코드를 보내 드려요</p>
+          <p>인증 코드 {{ CODE_LENGTH }}자리를 확인하면 새 비밀번호를 정합니다.</p>
+        </div>
         <div class="field">
-          <label for="reset-code">인증 코드 (숫자 {{ CODE_LENGTH }}자리)</label>
+          <label for="reset-email">가입한 이메일</label>
           <input
-            id="reset-code"
-            ref="codeRef"
-            v-model="code"
+            id="reset-email"
+            ref="emailRef"
+            v-model="email"
             class="input"
-            type="text"
-            name="one-time-code"
-            inputmode="numeric"
-            autocomplete="one-time-code"
-            pattern="[0-9]*"
+            type="email"
+            name="email"
+            autocomplete="email"
+            inputmode="email"
             required
             :readonly="busy"
-            :disabled="!state.codeUsable"
             :aria-invalid="inputInvalid ? 'true' : undefined"
             :aria-describedby="describedBy"
           />
         </div>
-        <button class="button button--block" type="submit" :disabled="busy || !state.codeUsable || timeUp">{{ busy ? '확인 중…' : '코드 확인' }}</button>
-      </form>
-
-      <div class="form" data-testid="reset-resend">
-        <p id="reset-resend-hint" class="field-hint">
-          다시 보내면 이전 코드는 쓸 수 없습니다. 코드를 받고 {{ RESEND_INTERVAL_SECONDS }}초가 지나야 다시 보낼 수 있습니다.
-        </p>
+        <p v-if="errorMessage" id="reset-error" ref="errorRef" class="form-error" role="alert" tabindex="-1" data-testid="reset-error">{{ errorMessage }}</p>
+        <button class="button button--block" type="submit" :disabled="busy">{{ busy ? '보내는 중…' : '인증 코드 보내기' }}</button>
+        <!-- 429는 방금 보낸 코드 때문일 수 있다(메일함에 유효한 코드가 있을 수 있음): 그 코드를 입력하러 갈 수 있게 한다 -->
         <button
+          v-if="state.canEnterReceivedCode"
           class="button button--secondary button--block"
           type="button"
-          :disabled="!canResend"
-          aria-describedby="reset-resend-hint"
-          @click="onResend"
+          :disabled="busy"
+          data-testid="reset-use-received"
+          @click="onUseReceivedCode"
         >
-          인증 코드 다시 보내기
+          이미 받은 코드가 있으면 입력하기
         </button>
-        <p v-if="resendSeconds > 0" class="field-hint" aria-hidden="true" data-testid="reset-resend-wait">{{ resendWaitText }}에 다시 보낼 수 있습니다.</p>
-        <button class="button button--secondary button--block" type="button" :disabled="busy" @click="onChangeEmail">이메일 다시 입력</button>
-      </div>
-    </template>
+      </form>
 
-    <!-- 3단계: 새 비밀번호 -->
-    <form v-else-if="step === 'password'" class="form" novalidate :aria-busy="busy" @submit.prevent="onReset">
-      <div class="auth-lead">
-        <p class="auth-lead__title">새로 쓸 비밀번호를 입력해 주세요</p>
-        <p>인증이 끝났습니다. 10분 안에 새 비밀번호를 정해 주세요.</p>
-      </div>
-      <!-- 비밀번호 관리자가 어느 계정의 비밀번호인지 알 수 있게 입력한 이메일을 읽기 전용으로 둔다 -->
-      <div class="field">
-        <label for="reset-account-email">이메일 (입력한 주소)</label>
-        <input
-          id="reset-account-email"
-          class="input"
-          type="email"
-          name="username"
-          autocomplete="username"
-          :value="state.email"
-          readonly
-          data-testid="reset-account-email"
-        />
-      </div>
-      <div class="field">
-        <label for="reset-new-password">새 비밀번호</label>
-        <input
-          id="reset-new-password"
-          ref="newPasswordRef"
-          v-model="newPassword"
-          class="input"
-          type="password"
-          name="new-password"
-          autocomplete="new-password"
-          required
-          :readonly="busy"
-          :aria-invalid="fieldErrors.newPassword || (inputInvalid && !fieldErrors.confirmPassword) ? 'true' : undefined"
-          :aria-describedby="`reset-new-password-hint${fieldErrors.newPassword ? ' reset-new-password-msg' : ''}${describedBy ? ' reset-error' : ''}`"
-          @input="fieldErrors = { ...fieldErrors, newPassword: '' }"
-        />
-        <p id="reset-new-password-hint" class="field-hint">{{ PASSWORD_MIN_LENGTH }}자 이상</p>
-        <p v-if="fieldErrors.newPassword" id="reset-new-password-msg" class="field-message field-message--error">{{ fieldErrors.newPassword }}</p>
-      </div>
-      <div class="field">
-        <label for="reset-confirm-password">새 비밀번호 다시 입력</label>
-        <input
-          id="reset-confirm-password"
-          v-model="confirmPassword"
-          class="input"
-          type="password"
-          name="confirm-password"
-          autocomplete="new-password"
-          required
-          :readonly="busy"
-          :aria-invalid="fieldErrors.confirmPassword ? 'true' : undefined"
-          :aria-describedby="fieldErrors.confirmPassword ? 'reset-confirm-password-msg' : undefined"
-          @input="fieldErrors = { ...fieldErrors, confirmPassword: '' }"
-        />
-        <p v-if="fieldErrors.confirmPassword" id="reset-confirm-password-msg" class="field-message field-message--error">{{ fieldErrors.confirmPassword }}</p>
-      </div>
-      <button class="button button--block" type="submit" :disabled="busy">{{ busy ? '바꾸는 중…' : '비밀번호 바꾸기' }}</button>
-      <button class="button button--secondary button--block" type="button" :disabled="busy" @click="onRestart">처음부터 다시 하기</button>
-    </form>
+      <!-- 2단계: 코드 -->
+      <template v-else-if="step === 'code'">
+        <p class="auth-lead__title only-narrow">메일로 받은 인증 코드를 입력해 주세요</p>
+        <p class="muted" data-testid="reset-sent-to">
+          입력한 이메일: <strong>{{ state.email }}</strong> — 잘못 입력했다면 아래 "이메일 다시 입력"을 눌러 주세요.
+        </p>
+        <p v-if="timeUp" class="form-error" role="status" data-testid="reset-time-up">코드 시간이 지났습니다. 아래 "인증 코드 다시 보내기"를 눌러 주세요.</p>
+        <form class="form" novalidate :aria-busy="busy" @submit.prevent="onVerify">
+          <div class="field">
+            <label for="reset-code">인증 코드 (숫자 {{ CODE_LENGTH }}자리)</label>
+            <div class="input-row input-row--time">
+              <input
+                id="reset-code"
+                ref="codeRef"
+                v-model="code"
+                class="input"
+                type="text"
+                name="one-time-code"
+                inputmode="numeric"
+                autocomplete="one-time-code"
+                pattern="[0-9]*"
+                required
+                :readonly="busy"
+                :disabled="!state.codeUsable"
+                :aria-invalid="inputInvalid ? 'true' : undefined"
+                :aria-describedby="describedBy"
+              />
+              <strong v-if="codeKnown" class="auth-remaining" aria-hidden="true" data-testid="reset-remaining">남은 시간 {{ clockText }}</strong>
+            </div>
+            <p class="field-hint">코드는 받은 지 5분 동안 쓸 수 있습니다.</p>
+          </div>
+          <p v-if="errorMessage" id="reset-error" ref="errorRef" class="form-error" role="alert" tabindex="-1" data-testid="reset-error">{{ errorMessage }}</p>
+          <button class="button button--block" type="submit" :disabled="busy || !state.codeUsable || timeUp">{{ busy ? '확인 중…' : '코드 확인' }}</button>
+        </form>
 
-    <!-- 결과를 알 수 없음: 다시 보내지 않고, 새 비밀번호로 로그인해 보도록 안내한다 -->
-    <div v-else-if="step === 'unknown'" class="form" data-testid="reset-unknown">
-      <RouterLink class="button button--block" to="/login">새 비밀번호로 로그인해 보기</RouterLink>
-      <button class="button button--secondary button--block" type="button" @click="onRestart">처음부터 다시 하기</button>
+        <div class="form" data-testid="reset-resend">
+          <button
+            class="button button--secondary button--block"
+            type="button"
+            :disabled="!canResend"
+            aria-describedby="reset-resend-hint"
+            @click="onResend"
+          >
+            인증 코드 다시 보내기
+          </button>
+          <p id="reset-resend-hint" class="field-hint">
+            다시 보내면 이전 코드는 쓸 수 없습니다. 코드를 받고 {{ RESEND_INTERVAL_SECONDS }}초가 지나야 다시 보낼 수 있습니다.
+          </p>
+          <p v-if="resendSeconds > 0" class="field-hint" aria-hidden="true" data-testid="reset-resend-wait">{{ resendWaitText }}에 다시 보낼 수 있습니다.</p>
+          <button class="auth-textbutton" type="button" :disabled="busy" @click="onChangeEmail">이메일 다시 입력</button>
+        </div>
+      </template>
+
+      <!-- 3단계: 새 비밀번호 -->
+      <form v-else-if="step === 'password'" class="form" novalidate :aria-busy="busy" @submit.prevent="onReset">
+        <div class="auth-lead">
+          <p class="auth-lead__title">새로 쓸 비밀번호를 입력해 주세요</p>
+          <p>인증이 끝났습니다. 10분 안에 새 비밀번호를 정해 주세요.</p>
+        </div>
+        <!-- 비밀번호 관리자가 어느 계정의 비밀번호인지 알 수 있게 입력한 이메일을 읽기 전용으로 둔다 -->
+        <div class="field">
+          <label for="reset-account-email">이메일 (입력한 주소)</label>
+          <input
+            id="reset-account-email"
+            class="input"
+            type="email"
+            name="username"
+            autocomplete="username"
+            :value="state.email"
+            readonly
+            data-testid="reset-account-email"
+          />
+        </div>
+        <div class="field">
+          <label for="reset-new-password">새 비밀번호</label>
+          <input
+            id="reset-new-password"
+            ref="newPasswordRef"
+            v-model="newPassword"
+            class="input"
+            type="password"
+            name="new-password"
+            autocomplete="new-password"
+            required
+            :readonly="busy"
+            :aria-invalid="fieldErrors.newPassword || (inputInvalid && !fieldErrors.confirmPassword) ? 'true' : undefined"
+            :aria-describedby="`reset-new-password-hint${fieldErrors.newPassword ? ' reset-new-password-msg' : ''}${describedBy ? ' reset-error' : ''}`"
+            @input="fieldErrors = { ...fieldErrors, newPassword: '' }"
+          />
+          <p id="reset-new-password-hint" class="field-hint">{{ PASSWORD_MIN_LENGTH }}자 이상</p>
+          <p v-if="fieldErrors.newPassword" id="reset-new-password-msg" class="field-message field-message--error">{{ fieldErrors.newPassword }}</p>
+        </div>
+        <div class="field">
+          <label for="reset-confirm-password">새 비밀번호 다시 입력</label>
+          <input
+            id="reset-confirm-password"
+            v-model="confirmPassword"
+            class="input"
+            type="password"
+            name="confirm-password"
+            autocomplete="new-password"
+            required
+            :readonly="busy"
+            :aria-invalid="fieldErrors.confirmPassword ? 'true' : undefined"
+            :aria-describedby="fieldErrors.confirmPassword ? 'reset-confirm-password-msg' : undefined"
+            @input="fieldErrors = { ...fieldErrors, confirmPassword: '' }"
+          />
+          <p v-if="fieldErrors.confirmPassword" id="reset-confirm-password-msg" class="field-message field-message--error">{{ fieldErrors.confirmPassword }}</p>
+        </div>
+        <p v-if="errorMessage" id="reset-error" ref="errorRef" class="form-error" role="alert" tabindex="-1" data-testid="reset-error">{{ errorMessage }}</p>
+        <button class="button button--block" type="submit" :disabled="busy">{{ busy ? '바꾸는 중…' : '비밀번호 바꾸기' }}</button>
+        <button class="button button--secondary button--block" type="button" :disabled="busy" @click="onRestart">처음부터 다시 하기</button>
+      </form>
+
+      <!-- 결과를 알 수 없음: 다시 보내지 않고, 새 비밀번호로 로그인해 보도록 안내한다 -->
+      <div v-else-if="step === 'unknown'" class="form" data-testid="reset-unknown">
+        <RouterLink class="button button--block" to="/login">새 비밀번호로 로그인해 보기</RouterLink>
+        <button class="button button--secondary button--block" type="button" @click="onRestart">처음부터 다시 하기</button>
+      </div>
     </div>
 
+    <p v-if="errorMessage && (step === 'unknown' || step === 'done')" id="reset-error" ref="errorRef" class="form-error" role="alert" tabindex="-1" data-testid="reset-error">{{ errorMessage }}</p>
     <p class="form-footer auth-switch"><RouterLink to="/login">로그인으로 돌아가기</RouterLink></p>
   </section>
 </template>

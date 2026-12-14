@@ -1,4 +1,5 @@
 <script setup>
+import SkeletonBlock from '@/components/common/SkeletonBlock.vue'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { RouterLink } from 'vue-router'
@@ -144,7 +145,7 @@ async function onRemove() {
     <p v-if="source?.notice" class="notice">{{ source.notice }}</p>
 
     <p v-if="anonymous">프로필 이미지를 바꾸려면 <RouterLink :to="{ name: 'login' }">로그인</RouterLink>해 주세요.</p>
-    <p v-else-if="status === 'loading'" class="muted" role="status">불러오는 중입니다…</p>
+    <SkeletonBlock v-else-if="status === 'loading'" variant="line" :count="1" label="불러오는 중입니다…" />
     <ApiErrorState v-else-if="status === 'error'" :error="loadError" @retry="user.load" />
 
     <div v-else class="profile-photo__body">

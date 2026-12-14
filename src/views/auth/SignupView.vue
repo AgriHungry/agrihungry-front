@@ -222,146 +222,151 @@ const describedBy = (id, message) => (message ? id : undefined)
       <h1 id="page-title" class="page-title post-topbar__title">회원가입</h1>
     </AuthTopBar>
 
-    <form class="form" novalidate :aria-busy="submitting" @submit.prevent="onSubmit">
-      <p v-if="formError" ref="errorSummaryRef" class="form-error" role="alert" tabindex="-1">{{ formError }}</p>
-      <button v-if="documentsOutdated" class="button button--secondary" type="button" @click="reloadPage">새로고침</button>
-
-      <fieldset class="form-fields" :disabled="submitting">
-        <div class="field">
-          <label for="signup-email">이메일 주소</label>
-          <input
-            id="signup-email"
-            v-model="form.email"
-            class="input"
-            type="email"
-            name="email"
-            autocomplete="email"
-            inputmode="email"
-            required
-            :aria-invalid="emailMessage?.tone === 'error' ? 'true' : undefined"
-            :aria-describedby="describedBy('signup-email-msg', emailMessage)"
-            @blur="checkEmail"
-          />
-          <!-- 메시지 줄을 항상 남겨 blur 확인 중 레이아웃이 밀려 제출 클릭을 놓치지 않게 한다 -->
-          <p
-            id="signup-email-msg"
-            class="field-message field-message--slot"
-            :class="emailMessage ? `field-message--${emailMessage.tone}` : null"
-            aria-live="polite"
-          >
-            {{ emailMessage?.text }}
-          </p>
-        </div>
-
-        <div class="field">
-          <label for="signup-nickname">별명 (닉네임)</label>
-          <input
-            id="signup-nickname"
-            v-model="form.nickname"
-            class="input"
-            type="text"
-            name="nickname"
-            autocomplete="nickname"
-            maxlength="12"
-            required
-            :aria-invalid="nicknameMessage?.tone === 'error' ? 'true' : undefined"
-            :aria-describedby="`signup-nickname-hint${nicknameMessage ? ' signup-nickname-msg' : ''}`"
-            @blur="checkNickname"
-          />
-          <p id="signup-nickname-hint" class="field-hint">한글·영문·숫자 2~12자</p>
-          <p
-            id="signup-nickname-msg"
-            class="field-message field-message--slot"
-            :class="nicknameMessage ? `field-message--${nicknameMessage.tone}` : null"
-            aria-live="polite"
-          >
-            {{ nicknameMessage?.text }}
-          </p>
-        </div>
-
-        <div class="field">
-          <label for="signup-password">비밀번호</label>
-          <input
-            id="signup-password"
-            v-model="form.password"
-            class="input"
-            type="password"
-            name="password"
-            autocomplete="new-password"
-            required
-            :aria-invalid="passwordMessage ? 'true' : undefined"
-            :aria-describedby="`signup-password-hint${passwordMessage ? ' signup-password-msg' : ''}`"
-            @blur="touched.password = true"
-          />
-          <p id="signup-password-hint" class="field-hint">
-            {{ PASSWORD_MIN_LENGTH }}자 이상.
-          </p>
-          <p id="signup-password-msg" class="field-message field-message--slot field-message--error">
-            {{ passwordMessage?.text }}
-          </p>
-        </div>
-
-        <fieldset class="agreements" :class="{ 'is-invalid': agreementsMessage }" :disabled="signupBlocked">
-          <legend>약관 동의</legend>
-          <p v-if="documents.status === 'ready'" class="field-hint">
-            문서를 확인한 뒤 동의해 주세요. 문서 버전: {{ documents.version }}
-          </p>
-          <p v-else-if="documents.status === 'off'" class="field-hint">가입 문서는 아직 이 화면에 연결되지 않았습니다.</p>
-          <div class="agreement-row">
-            <label class="check">
-              <input
-                v-model="form.terms"
-                type="checkbox"
-                name="terms"
-                :aria-invalid="agreementsMessage && !form.terms ? 'true' : undefined"
-                :aria-describedby="agreementsMessage ? 'signup-agreements-msg' : undefined"
-                @change="touched.agreements = true"
-              />
-              서비스 이용약관 (필수)
-            </label>
-            <a
-              v-if="documents.status === 'ready'"
-              class="agreement-link"
-              :href="documents.termsUrl"
-              target="_blank"
-              rel="noopener noreferrer"
-              ><span class="visually-hidden">서비스 이용약관 </span>내용 보기<span class="visually-hidden"> (새 창)</span></a
+    <div class="auth-card">
+      <form class="form" novalidate :aria-busy="submitting" @submit.prevent="onSubmit">
+        <fieldset class="form-fields" :disabled="submitting">
+          <div class="field">
+            <label for="signup-email">이메일 주소</label>
+            <input
+              id="signup-email"
+              v-model="form.email"
+              class="input"
+              type="email"
+              name="email"
+              autocomplete="email"
+              inputmode="email"
+              required
+              :aria-invalid="emailMessage?.tone === 'error' ? 'true' : undefined"
+              :aria-describedby="describedBy('signup-email-msg', emailMessage)"
+              @blur="checkEmail"
+            />
+            <!-- 메시지 줄을 항상 남겨 blur 확인 중 레이아웃이 밀려 제출 클릭을 놓치지 않게 한다 -->
+            <p
+              id="signup-email-msg"
+              class="field-message field-message--slot"
+              :class="emailMessage ? `field-message--${emailMessage.tone}` : null"
+              aria-live="polite"
             >
+              {{ emailMessage?.text }}
+            </p>
           </div>
-          <div class="agreement-row">
-            <label class="check">
-              <input
-                v-model="form.privacy"
-                type="checkbox"
-                name="privacy"
-                :aria-invalid="agreementsMessage && !form.privacy ? 'true' : undefined"
-                :aria-describedby="agreementsMessage ? 'signup-agreements-msg' : undefined"
-                @change="touched.agreements = true"
-              />
-              개인정보 수집·이용 (필수)
-            </label>
-            <a
-              v-if="documents.status === 'ready'"
-              class="agreement-link"
-              :href="documents.privacyUrl"
-              target="_blank"
-              rel="noopener noreferrer"
-              ><span class="visually-hidden">개인정보 처리방침 </span>내용 보기<span class="visually-hidden"> (새 창)</span></a
+
+          <div class="field">
+            <label for="signup-nickname">별명 (닉네임)</label>
+            <input
+              id="signup-nickname"
+              v-model="form.nickname"
+              class="input"
+              type="text"
+              name="nickname"
+              autocomplete="nickname"
+              placeholder="한글·영문·숫자 2~12자"
+              maxlength="12"
+              required
+              :aria-invalid="nicknameMessage?.tone === 'error' ? 'true' : undefined"
+              :aria-describedby="`signup-nickname-hint${nicknameMessage ? ' signup-nickname-msg' : ''}`"
+              @blur="checkNickname"
+            />
+            <p id="signup-nickname-hint" class="field-hint visually-hidden">한글·영문·숫자 2~12자</p>
+            <p
+              id="signup-nickname-msg"
+              class="field-message field-message--slot"
+              :class="nicknameMessage ? `field-message--${nicknameMessage.tone}` : null"
+              aria-live="polite"
             >
+              {{ nicknameMessage?.text }}
+            </p>
           </div>
-          <p v-if="agreementsMessage" id="signup-agreements-msg" class="field-message field-message--error">
-            {{ agreementsMessage }}
-          </p>
+
+          <div class="field">
+            <label for="signup-password">비밀번호</label>
+            <input
+              id="signup-password"
+              v-model="form.password"
+              class="input"
+              type="password"
+              name="password"
+              autocomplete="new-password"
+              :placeholder="`${PASSWORD_MIN_LENGTH}자 이상`"
+              required
+              :aria-invalid="passwordMessage ? 'true' : undefined"
+              :aria-describedby="`signup-password-hint${passwordMessage ? ' signup-password-msg' : ''}`"
+              @blur="touched.password = true"
+            />
+            <p id="signup-password-hint" class="field-hint visually-hidden">
+              {{ PASSWORD_MIN_LENGTH }}자 이상.
+            </p>
+            <p id="signup-password-msg" class="field-message field-message--slot field-message--error">
+              {{ passwordMessage?.text }}
+            </p>
+          </div>
+
+          <fieldset class="agreements" :class="{ 'is-invalid': agreementsMessage }" :disabled="signupBlocked">
+            <legend>약관 동의</legend>
+            <p v-if="documents.status === 'ready'" class="field-hint">
+              문서를 확인한 뒤 동의해 주세요. 문서 버전: {{ documents.version }}
+            </p>
+            <p v-else-if="documents.status === 'off'" class="field-hint">가입 문서는 아직 이 화면에 연결되지 않았습니다.</p>
+            <div class="agreement-row">
+              <label class="check">
+                <input
+                  v-model="form.terms"
+                  type="checkbox"
+                  name="terms"
+                  :aria-invalid="agreementsMessage && !form.terms ? 'true' : undefined"
+                  :aria-describedby="agreementsMessage ? 'signup-agreements-msg' : undefined"
+                  @change="touched.agreements = true"
+                />
+                서비스 이용약관 (필수)
+              </label>
+              <a
+                v-if="documents.status === 'ready'"
+                class="agreement-link"
+                :href="documents.termsUrl"
+                target="_blank"
+                rel="noopener noreferrer"
+                ><span class="visually-hidden">서비스 이용약관 </span>내용 보기<span class="visually-hidden"> (새 창)</span></a
+              >
+            </div>
+            <div class="agreement-row">
+              <label class="check">
+                <input
+                  v-model="form.privacy"
+                  type="checkbox"
+                  name="privacy"
+                  :aria-invalid="agreementsMessage && !form.privacy ? 'true' : undefined"
+                  :aria-describedby="agreementsMessage ? 'signup-agreements-msg' : undefined"
+                  @change="touched.agreements = true"
+                />
+                개인정보 수집·이용 (필수)
+              </label>
+              <a
+                v-if="documents.status === 'ready'"
+                class="agreement-link"
+                :href="documents.privacyUrl"
+                target="_blank"
+                rel="noopener noreferrer"
+                ><span class="visually-hidden">개인정보 처리방침 </span>내용 보기<span class="visually-hidden"> (새 창)</span></a
+              >
+            </div>
+            <p v-if="agreementsMessage" id="signup-agreements-msg" class="field-message field-message--error">
+              {{ agreementsMessage }}
+            </p>
+          </fieldset>
         </fieldset>
-      </fieldset>
 
-      <button class="button button--block" type="submit" :disabled="submitting || signupBlocked">
-        {{ submitting ? '가입 중…' : '가입하기' }}
-      </button>
-    </form>
+        <!-- 입력칸 아래(버튼 위)에 둔다: 나타날 때 입력칸 위치가 바뀌지 않는다. -->
+        <p v-if="formError" ref="errorSummaryRef" class="form-error" role="alert" tabindex="-1">{{ formError }}</p>
+        <button v-if="documentsOutdated" class="button button--secondary" type="button" @click="reloadPage">새로고침</button>
+
+        <button class="button button--block" type="submit" :disabled="submitting || signupBlocked">
+          {{ submitting ? '가입 중…' : '가입하기' }}
+        </button>
+      </form>
+    </div>
 
     <p class="form-footer auth-switch">
-      <span class="only-wide">이미 계정이 있나요?</span>
+      <span>이미 계정이 있나요?</span>
       <RouterLink :to="loginLocation">로그인 화면으로</RouterLink>
     </p>
 

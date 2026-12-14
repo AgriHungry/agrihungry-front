@@ -169,9 +169,9 @@ describe('모바일 가격 화면', () => {
     assert.match(mobileRules(), /\.period-chip \{\s*padding: 8px 2px;\s*white-space: nowrap;/)
   })
 
-  it('빈 상태 아이콘은 줄표이고 CSS에 제어 문자가 없다', () => {
+  it('빈 상태에는 그림이 없고(v5.1) CSS에 제어 문자가 없다', () => {
     const css = read('src/styles/base.css')
-    assert.match(css, /\.state--empty::before \{[^}]*content: '\\2014';\s*content: '\\2014' \/ '';/)
+    assert.doesNotMatch(css, /\.state--empty::before/)
     assert.doesNotMatch(css, /[\u0000-\u0008\u000b-\u000c\u000e-\u001f\u007f-\u009f]/)
   })
 })
