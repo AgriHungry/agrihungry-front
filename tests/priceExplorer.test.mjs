@@ -190,7 +190,8 @@ describe('usePriceExplorer', () => {
     const postRequests = server.log.filter((e) => e.path.endsWith('/posts'))
     assert.equal(postRequests.length, 1)
     assert.equal(postRequests[0].query.itemId, undefined)
-    assert.equal(ex.posts.data.length, 2)
+    assert.equal(postRequests[0].query.size, '4') // SCRUM-137: v5.1 PC 홈은 최근 글 4건
+    assert.equal(ex.posts.data.length, 3) // 요청한 4건 안에서 표본 글 전부
     scope.stop()
   })
 

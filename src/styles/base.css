@@ -2452,6 +2452,7 @@ sup {
   }
   .home-head__source {
     margin-bottom: 10px;
+    color: rgba(255, 255, 255, 0.7); /* v5.1 PC 시안 */
     font-size: 0.875rem;
     line-height: 20px;
   }
@@ -3536,6 +3537,7 @@ summary.price-table__head {
   height: 72px;
   border-radius: var(--radius);
   background: var(--color-photo);
+  object-fit: cover;
   color: var(--color-muted);
   font-size: 0.75rem;
 }
@@ -3571,10 +3573,15 @@ summary.price-table__head {
   color: var(--color-muted);
   font-size: 0.75rem;
 }
-.post-preview .post-card__meta span + span::before {
+.post-preview .post-card__meta > * + *::before {
   padding: 0 4px;
   content: '·';
   content: '·' / '';
+}
+@media (max-width: 767px) {
+  .post-preview--home .post-card:nth-child(n + 3) {
+    display: none;
+  }
 }
 .post-preview .post-cards + .price-note {
   margin: 8px 0;
@@ -5984,7 +5991,7 @@ span.post-sibling {
     padding-block: 14px;
   }
   .post-rows .post-card .post-card__excerpt {
-    margin-top: 4px;
+    margin-top: 0;
     font-size: 0.875rem;
     line-height: 20px;
   }

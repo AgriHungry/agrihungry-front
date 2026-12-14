@@ -38,7 +38,7 @@ import RegionPicker from './RegionPicker.vue'
 
 /**
  * B1 홈·B2 가격 공통 가격 영역 (시안 v2 모바일 배치, SCRUM-99).
- * variant 'home': 지역 칩 + 품목별 최신 가격 줄(누르면 가격 화면) + 최근 글(P-1 size=2). 차트·표는 두지 않는다.
+ * variant 'home': 지역 칩 + 품목별 최신 가격 줄(누르면 가격 화면) + 최근 글(P-1 size=4, 모바일은 2건만 표시). 차트·표는 두지 않는다.
  * variant 'prices' (v5.1 SCRUM-131): 품목·지역 선택과 최신 가격 요약 → 가격 흐름 → 가격 예측 → 일별 표 → 선택 품목 관련 글.
  * 768px 이상은 선택 카드 아래 두 열(왼쪽 흐름·표, 오른쪽 요약·예측)이다. 품목은 품목 선택(ItemSheet)으로 고른다.
  */
@@ -576,7 +576,7 @@ watch(
 
     <template v-if="variant === 'home'">
       <slot name="home-between" />
-      <!-- 홈 최근 글은 지역·품목과 무관하다 (P-1 size=2) -->
+      <!-- 홈 최근 글은 지역·품목과 무관하다 (P-1 size=4) -->
       <PostPreviewCards
         layout="home"
         title="게시판 최근 글"
