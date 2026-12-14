@@ -7,6 +7,7 @@
   - `v3_shipment_watch_mobile (제안 · SCRUM-119)` (W1~W6): 구현 전 초안이다. 탭 4개·2단계 시트·그룹 안 작물 추가 화면 등이 구현과 다르다. 구현을 기준으로 삼는다.
   - 남은 차이 후보: 그룹 삭제 확인 문구에 "되돌릴 수 없어요" 안내 추가(팀 결정 대기).
   - 화면은 작은 컴포넌트로 나눠 두었다(아래 "화면별 컴포넌트").
+- **화면 모양: 디자인 v5.1 시안 적용(SCRUM-133).** 위 1단계의 제안 프레임 대신 v5.1의 watch 프레임을 기준으로 한다. 계약·API·스위치·동작은 그대로다.
 
 ## 화면과 동작
 
@@ -34,14 +35,14 @@
   - `offered: false`이면 "현재 제공되지 않는 품목". `null`이면 아무것도 표시하지 않는다.
   - 실측 영역("소매 시세 · 실측"): 상태 7종 문구와 기호, 기준가(등록할 때)·최신가·각 관측일, 변화량·변화율(UP/DOWN/UNCHANGED에서만).
     - 상태 문구: 올랐어요 / 내렸어요 / 변동 없음 / 등록 후 새 관측 없음 / 비교 기준 없음 / 가격 정보 없음 / 시세를 지금 볼 수 없음.
-  - 예측 영역: "예측" 표식과 점선 테두리로 실측과 구별한다. 상태 5종 문구. AVAILABLE이면 예측가·기준일·대상일.
+  - 예측 영역: "참고용" 표식과 옅은 회색 상자로 실측과 구별한다. 상태 5종 문구. AVAILABLE이면 예측가·기준일·대상일. 예측 범위는 계약에 없어 보이지 않는다.
 - 그룹 관리 시트:
   - 이름 바꾸기(WG-4).
   - 그룹 삭제(WG-5): 확인 창 "이 그룹의 항목 N개도 함께 삭제되며 다른 그룹에는 영향이 없습니다." 삭제 뒤 목록으로 이동하고 안내를 띄운다.
 - 항목 "관리" 시트:
   - 출하일·메모 고치기(WG-7). 바뀐 필드만 보내고, 메모를 지우면 `null`을 보낸다. 출하일이 그대로면 날짜 검사를 하지 않는다(지난 출하일 항목의 메모만 고치기 가능).
   - 목록에서 빼기(WG-8): 확인 창을 거친다.
-- 작물 추가(WG-6): 지역 칩(RegionPicker)과 품목 선택 시트(ItemSheet)를 쓰고, 지역별 판매 품목과 최신 소매가는 가격 카탈로그 저장소에서 읽는다. 30개 제한.
+- 작물 추가(WG-6): 지역 선택 칸(select)과 품목 선택 시트(ItemSheet)를 쓰고, 지역별 판매 품목과 최신 소매가는 가격 카탈로그 저장소에서 읽는다. 30개 제한.
 - 서버 가격 조회가 꺼지면(실측 UNAVAILABLE) 상단에 안내를 띄운다. 이때 작물 추가 503은 시트 안에서 안내하고, 이름·삭제·수정은 그대로 된다.
 
 ### 공통 규칙
@@ -57,7 +58,8 @@
   - 503 `PRICE_API_UNAVAILABLE`: "지금은 작물을 추가할 수 없어요".
   - 401: 기존 세션 처리에 맡긴다.
 - 응답 형식이 계약과 다르면 parse 오류로 처리한다(`assertGroupList` / `assertGroupDetail` / `assertWatchItem`).
-- 모바일 우선: 기본은 한 열이고 시트는 아래에서 올라온다. 768px 이상에서는 시트가 가운데 카드가 되고, 목록·카드의 실측/예측이 두 열이 된다.
+- 모바일 우선: 기본은 한 열이고 시트는 아래에서 올라온다. 768px 이상에서는 같은 시트가 가운데 대화상자가 되고(`FormSheet`), 작물 카드는 2열, 그룹 카드는 1200px 이상에서 3열이 된다.
+- 첫 진입은 카드 모양 스켈레톤을 보인다. 작물을 담거나 뺀 뒤에는 보이던 목록을 두고 그 자리에서 바뀐다.
 
 ## 계약 대응
 
@@ -108,15 +110,15 @@ VITE_PRICE_API=live
 | 화면 | 컴포넌트 (경로는 `src/` 기준) | 공용 요소 |
 | --- | --- | --- |
 | 가격 화면 진입 | `components/watch/WatchPriceButton.vue` (`components/price/PriceExplorer.vue`가 스위치로 지연 로드) | `RouterLink`, `useLeaveConfirm` |
-| 가격 화면 시트 | `WatchAddFromPriceSheet.vue` → `WatchSheet.vue`, `WatchShipFields.vue` | `.item-sheet` 시트, 라디오 카드 |
+| 가격 화면 시트 | `WatchAddFromPriceSheet.vue` → `components/common/FormSheet.vue`, `WatchShipFields.vue` | `styles/sheet.css`, 라디오 카드 |
 | 그룹 목록 | `views/watch/WatchGroupsView.vue` → `WatchGroupCard.vue`, `WatchGroupNameSheet.vue` | `.page-title`, `.notice`, 빈 상태 |
 | 그룹 상세 | `views/watch/WatchGroupDetailView.vue` → `WatchItemCard.vue` (→ `WatchActualPanel.vue`, `WatchPredictionPanel.vue`) | `ConfirmDialog` (그룹 삭제·항목 빼기) |
 | 그룹 관리 | `WatchGroupManageSheet.vue`, `WatchGroupNameSheet.vue` (이름 바꾸기) | `.post-sheet__option` |
 | 항목 관리 | `WatchItemMenuSheet.vue`, `WatchItemEditSheet.vue` (→ `WatchShipFields.vue`) | `.post-sheet__option` |
-| 작물 추가 | `WatchItemAddSheet.vue` → `WatchShipFields.vue` | `components/price/RegionPicker.vue`, `components/price/ItemSheet.vue` (`closeOnWide=false`, `showPrice`), `usePriceCatalogStore` |
+| 작물 추가 | `WatchItemAddSheet.vue` → `WatchShipFields.vue` | `components/price/ItemSheet.vue` (`closeOnWide=false`, `showPrice`), `usePriceCatalogStore` |
 | 프로필 메뉴 | `components/account/AccountMenu.vue` (`features/account/accountMenu.js`의 `watch` 항목) | 기존 메뉴 |
 
-- 스타일: `src/styles/watch.css`. 기존 토큰만 쓰고, 예측은 `--chart-prediction` 점선이다.
+- 스타일: `src/styles/watch.css`, 시트·입력 칸·위 줄은 챌린지와 함께 쓰는 `src/styles/sheet.css`. 기존 토큰만 쓴다.
 - 화면 규칙(문구·상태·검증)은 `features/watch/watchContract.js`의 순수 함수에 모았다. 2단계에서 배치를 바꿔도 이 파일은 그대로 쓸 수 있다.
 
 ## 계약과 다른 점·판단한 점

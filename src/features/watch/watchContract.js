@@ -165,6 +165,18 @@ export function itemTitle(item) {
   return [item.name, item.kind && item.kind !== item.name ? item.kind : null, item.grade].filter(Boolean).join(' · ')
 }
 
+/** 카드의 좁은 칸에 쓰는 날짜: 올해면 12.24, 해가 다르면 2027.01.05 */
+export function shortDate(date, today = todayKst()) {
+  if (!isValidDate(date)) return ''
+  return date.slice(0, 4) === today.slice(0, 4) ? formatDate(date).slice(5) : formatDate(date)
+}
+
+/** 항목 카드의 남은 날 글자: 'N일 남음' · '오늘 출하' · '출하일 지남' */
+export function shipRemaining(shipDate, today = todayKst()) {
+  const text = shipCountdown(shipDate, today)
+  return text.startsWith('D-') ? `${text.slice(2)}일 남음` : text
+}
+
 /** 출하일까지 남은 날: 'D-3' · '오늘 출하' · '출하일 지남' */
 export function shipCountdown(shipDate, today = todayKst()) {
   if (!isValidDate(shipDate)) return ''
@@ -241,9 +253,9 @@ export function describePrediction(prediction, currency = 'KRW') {
 }
 
 const SUMMARY_LABELS = [
-  ['up', '▲ 오름'],
-  ['down', '▼ 내림'],
-  ['unchanged', '변동 없음'],
+  ['up', '▲ 올랐어요'],
+  ['down', '▼ 내렸어요'],
+  ['unchanged', '같아요'],
   ['noNewObservation', '새 관측 없음'],
   ['noBaseline', '기준 없음'],
   ['noPrice', '가격 없음'],

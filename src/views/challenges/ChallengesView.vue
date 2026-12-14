@@ -6,17 +6,20 @@ import { useUserStore } from '@/stores/user'
 import { loginLocation } from '@/auth/routeGuard'
 import AsyncContent from '@/components/common/AsyncContent.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
-import LoadingState from '@/components/common/LoadingState.vue'
 import LoginUnconfirmedState from '@/components/common/LoginUnconfirmedState.vue'
+import SkeletonBlock from '@/components/common/SkeletonBlock.vue'
 import ChallengeCard from '@/components/challenges/ChallengeCard.vue'
 import { usePageList } from '@/composables/usePageList'
+import { useWide } from '@/composables/useWide'
+import { hasContent, isWaiting, useHeldView } from '@/features/ui/heldView'
 import { waitForAuthSettled } from '@/features/posts/authReady'
 import { LIST_SIZE, STATUS_FILTERS, parseListQuery, tabLabel, toListQuery } from '@/features/challenges/challengeContract'
 import { loadChallengeSource, takeChallengeFlash } from '@/features/challenges/challengeSource'
 import '@/styles/challenge.css'
+import '@/styles/sheet.css'
 
 /**
- * 챌린지 목록 (CH-2·CH-7, 시안 CH-M2·CH-M3·CH-M10). 탭·상태 필터·페이지는 주소 query가 기준이다
+ * 챌린지 목록 (CH-2·CH-7, v5.1 challenges, SCRUM-133). 탭·상태 필터·페이지는 주소 query가 기준이다
  * (/challenges?tab=mine&status=ONGOING&page=2). 탭 이름의 개수는 각 목록의 totalElements다.
  * 목록은 누구나 보고, 내 챌린지 탭은 로그인한 회원만 쓴다(비로그인은 로그인 안내).
  * "챌린지 등록"은 관리자(M-1 role ADMIN)에게만 보인다.
@@ -92,13 +95,20 @@ onMounted(async () => {
   loadCounts()
 })
 
+// 탭·상태를 바꿀 때는 보던 자리에 둔다(router/scrollBehavior.js). 쪽 이동은 맨 위로 간다.
 function setStatus(value) {
-  router.push({ query: toListQuery({ tab: 'all', status: value, page: 1 }) })
+  router.push({ query: toListQuery({ tab: 'all', status: value, page: 1 }), state: { keepScroll: true } })
 }
 function goPage(page) {
   router.push({ query: toListQuery({ ...view.value, page }) })
 }
-const tabTo = (tab) => ({ query: toListQuery({ tab }) })
+const tabTo = (tab) => ({ query: toListQuery({ tab }), state: { keepScroll: true } })
+const wide = useWide()
+// 탭·상태·쪽을 바꿔 다시 불러오는 동안에는 이전 카드를 그대로 둔다(features/ui/heldView.js).
+const { view: shown, held } = useHeldView(
+  () => ({ status: status.value, data: data.value, error: error.value, tab: view.value.tab }),
+  { pending: (v) => isWaiting(v.status), drawable: (v) => hasContent(v.status) },
+)
 const hasFilter = computed(() => view.value.tab === 'all' && view.value.status !== '')
 const emptyTitle = computed(() => {
   if (nav.value.outOfRange && (data.value?.totalElements ?? 0) > 0) return '이 페이지에는 챌린지가 없어요'
@@ -109,71 +119,77 @@ const emptyDescription = computed(() => {
   if (nav.value.outOfRange && (data.value?.totalElements ?? 0) > 0) return undefined
   return view.value.tab === 'mine' ? '전체 목록에서 가벼운 농사 습관 챌린지를 골라 시작해 보세요.' : hasFilter.value ? '다른 상태를 골라 보세요.' : undefined
 })
-const showPager = computed(() => (status.value === 'success' || status.value === 'empty') && (data.value?.totalPages ?? 0) > 1)
+const showPager = computed(() => hasContent(shown.value.status) && (shown.value.data?.totalPages ?? 0) > 1)
 </script>
 
 <template>
-  <section class="page ch-page" aria-labelledby="page-title" data-page="challenges">
+  <section class="page ch-page ch-listpage" aria-labelledby="page-title" data-page="challenges">
     <div class="ch-head">
-      <h1 id="page-title" class="page-title">영농 챌린지</h1>
-      <RouterLink v-if="isAdmin" class="button ch-head__new" :to="{ name: 'challenge-new' }">챌린지 등록</RouterLink>
+      <h1 id="page-title" class="page-title">챌린지</h1>
+      <p class="ch-lead">기간 안에 하루 한 번 인증하고 목표 횟수를 채워 보세요.</p>
+      <RouterLink v-if="isAdmin && wide" class="button v-button ch-head__new" :to="{ name: 'challenge-new' }">챌린지 등록</RouterLink>
     </div>
-    <p class="ch-lead">기간 안에 하루 한 번 인증하고 목표 횟수를 채워 보세요. 인증 메모와 사진은 나만 볼 수 있어요.</p>
 
     <p v-if="flash" class="notice" role="status">{{ flash }}</p>
     <p v-if="source?.notice" class="notice notice--sample">{{ source.notice }}</p>
 
-    <nav class="ch-tabs" aria-label="챌린지 목록 종류">
-      <RouterLink class="ch-tab" :class="{ 'is-active': view.tab === 'all' }" :aria-current="view.tab === 'all' ? 'page' : undefined" :to="tabTo('all')">
-        {{ tabLabel('all', counts.all) }}
-      </RouterLink>
-      <RouterLink class="ch-tab" :class="{ 'is-active': view.tab === 'mine' }" :aria-current="view.tab === 'mine' ? 'page' : undefined" :to="tabTo('mine')">
-        {{ tabLabel('mine', signedIn ? counts.mine : null) }}
-      </RouterLink>
-    </nav>
+    <div class="ch-filter-card">
+      <nav class="ch-tabs" aria-label="챌린지 목록 종류">
+        <RouterLink class="ch-tab" :class="{ 'is-active': view.tab === 'all' }" :aria-current="view.tab === 'all' ? 'page' : undefined" :to="tabTo('all')">
+          {{ tabLabel('all', counts.all) }}
+        </RouterLink>
+        <RouterLink class="ch-tab" :class="{ 'is-active': view.tab === 'mine' }" :aria-current="view.tab === 'mine' ? 'page' : undefined" :to="tabTo('mine')">
+          {{ tabLabel('mine', signedIn ? counts.mine : null) }}
+        </RouterLink>
+      </nav>
 
-    <div v-if="view.tab === 'all'" class="chip-list ch-filters" role="group" aria-label="상태로 걸러 보기">
-      <button
-        v-for="f in STATUS_FILTERS"
-        :key="f.value"
-        type="button"
-        class="chip ch-chip"
-        :class="{ 'is-active': view.status === f.value }"
-        :aria-pressed="view.status === f.value"
-        @click="setStatus(f.value)"
-      >
-        {{ f.label }}
-      </button>
+      <div v-if="view.tab === 'all'" class="ch-filters" role="group" aria-label="상태로 걸러 보기">
+        <button
+          v-for="f in STATUS_FILTERS"
+          :key="f.value"
+          type="button"
+          class="ch-chip"
+          :class="{ 'is-active': view.status === f.value }"
+          :aria-pressed="view.status === f.value"
+          @click="setStatus(f.value)"
+        >
+          {{ f.label }}
+        </button>
+      </div>
     </div>
 
-    <LoadingState v-if="sourceState === 'loading' || auth.isInitializing" message="챌린지를 준비하는 중이에요…" />
+    <SkeletonBlock v-if="sourceState === 'loading' || auth.isInitializing" variant="ch-list" label="챌린지를 준비하는 중이에요…" :count="3" />
     <LoginUnconfirmedState v-else-if="needLogin && auth.loginUnconfirmed" />
     <EmptyState v-else-if="needLogin" title="로그인이 필요해요" description="내 챌린지는 로그인한 회원만 볼 수 있어요. 챌린지 안내와 참여자 수는 로그인 없이 전체 목록에서 볼 수 있어요.">
       <RouterLink :to="loginLocation(route.fullPath)" class="button">로그인하러 가기</RouterLink>
       <RouterLink :to="tabTo('all')" class="button button--secondary">전체 챌린지 보기</RouterLink>
     </EmptyState>
     <template v-else>
-      <AsyncContent
-        :status="status"
-        :data="data"
-        :error="error"
-        loading-message="챌린지를 불러오는 중이에요…"
-        :empty-title="emptyTitle"
-        :empty-description="emptyDescription"
-        error-title="챌린지를 불러오지 못했어요"
-        @retry="pager.retry"
-      >
-        <template #default="{ data: page }">
-          <ul class="ch-list" :aria-label="view.tab === 'mine' ? '내 챌린지 목록' : '전체 챌린지 목록'">
-            <ChallengeCard v-for="c in page.content" :key="c.challengeId" :challenge="c" />
-          </ul>
-        </template>
-        <template #empty-actions>
-          <button v-if="nav.outOfRange && (data?.totalElements ?? 0) > 0" type="button" class="button button--secondary" @click="goPage(nav.lastPage)">마지막 페이지로 이동</button>
-          <RouterLink v-else-if="view.tab === 'mine'" class="button" :to="tabTo('all')">전체 챌린지 둘러보기</RouterLink>
-          <button v-else-if="hasFilter" type="button" class="button" @click="setStatus('')">전체 보기</button>
-        </template>
-      </AsyncContent>
+      <div class="ch-results held" :class="{ 'is-refreshing': held }" :aria-busy="held">
+        <AsyncContent
+          :status="shown.status"
+          :data="shown.data"
+          :error="shown.error"
+          :empty-title="emptyTitle"
+          :empty-description="emptyDescription"
+          error-title="챌린지를 불러오지 못했어요"
+          @retry="pager.retry"
+        >
+          <template #loading>
+            <SkeletonBlock variant="ch-list" label="챌린지를 불러오는 중이에요…" :count="3" />
+          </template>
+          <template #default="{ data: page }">
+            <ul class="ch-list" :aria-label="shown.tab === 'mine' ? '내 챌린지 목록' : '전체 챌린지 목록'">
+              <ChallengeCard v-for="c in page.content" :key="c.challengeId" :challenge="c" />
+            </ul>
+          </template>
+          <template #empty-actions>
+            <button v-if="nav.outOfRange && (data?.totalElements ?? 0) > 0" type="button" class="button button--secondary" @click="goPage(nav.lastPage)">마지막 페이지로 이동</button>
+            <RouterLink v-else-if="view.tab === 'mine'" class="button" :to="tabTo('all')">전체 챌린지 둘러보기</RouterLink>
+            <button v-else-if="hasFilter" type="button" class="button" @click="setStatus('')">전체 보기</button>
+          </template>
+        </AsyncContent>
+      </div>
 
       <nav v-if="showPager" class="toolbar board-pager" aria-label="페이지 이동">
         <button type="button" class="button button--secondary" :disabled="!nav.canFirst" @click="goPage(1)">처음</button>
@@ -183,5 +199,6 @@ const showPager = computed(() => (status.value === 'success' || status.value ===
         <button type="button" class="button button--secondary" :disabled="!nav.canLast" @click="goPage(nav.lastPage)">마지막</button>
       </nav>
     </template>
+    <RouterLink v-if="isAdmin && !wide" class="button v-button v-button--outline ch-new-bottom" :to="{ name: 'challenge-new' }">챌린지 등록</RouterLink>
   </section>
 </template>

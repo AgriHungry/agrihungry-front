@@ -26,7 +26,7 @@ export const STATUS_FILTERS = Object.freeze([
   { value: 'UPCOMING', label: '예정' },
   { value: 'ENDED', label: '종료' },
 ])
-export const TABS = Object.freeze({ all: '전체', mine: '내 챌린지' })
+export const TABS = Object.freeze({ all: '전체 챌린지', mine: '내 챌린지' })
 
 function invalid(message) {
   return new ApiError({ kind: 'parse', status: 200, cause: new TypeError(message) })
@@ -70,6 +70,21 @@ export function formatPeriod(start, end) {
   if (!isValidDate(start) || !isValidDate(end)) return ''
   const sameYear = start.slice(0, 4) === end.slice(0, 4)
   return `${formatDate(start)} ~ ${sameYear ? formatDate(end).slice(5) : formatDate(end)}`
+}
+/** 카드·상세의 좁은 칸에 쓰는 기간: 올해 안이면 연도를 뺀다(12.08 ~ 12.21). 해가 다르거나 올해가 아니면 formatPeriod 그대로다. */
+export function formatPeriodShort(start, end, today = todayKst()) {
+  if (!isValidDate(start) || !isValidDate(end)) return ''
+  const year = today.slice(0, 4)
+  if (start.slice(0, 4) !== year || end.slice(0, 4) !== year) return formatPeriod(start, end)
+  return `${formatDate(start).slice(5)} ~ ${formatDate(end).slice(5)}`
+}
+const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
+/** 인증 기록의 날짜: 12.13 (일). 올해가 아니면 연도를 붙인다. */
+export function formatDayLabel(date, today = todayKst()) {
+  if (!isValidDate(date)) return ''
+  const [y, m, d] = date.split('-').map(Number)
+  const text = date.slice(0, 4) === today.slice(0, 4) ? formatDate(date).slice(5) : formatDate(date)
+  return `${text} (${WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]})`
 }
 /** 12월 9일 */
 export function formatMonthDay(date) {

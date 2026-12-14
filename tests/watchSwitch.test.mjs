@@ -174,16 +174,19 @@ describe('화면 렌더링 (켜짐)', () => {
   it('항목 카드: 품목·지역·단위·출하일·메모, "소매 시세" 표기, 기준가·최신가·관측일·변화량·변화율', () =>
     withVite('true', async (vite) => {
       const html = await render(vite, '/src/components/watch/WatchItemCard.vue', { props: { item: baseItem, today: '2026-12-10' } })
-      assert.match(html, /사과 · 후지 · 상품/)
-      assert.match(html, /춘천 · 10개/)
-      assert.match(html, /출하 예정 <strong>2026\.12\.24<\/strong>/)
-      assert.match(html, /data-testid="ship-countdown">D-14</)
+      // v5.1(SCRUM-133) 카드: 제목은 품목 이름, 둘째 줄에 품종·등급·단위·지역, 올해 날짜는 연도를 빼고, 남은 날은 "N일 남음"
+      assert.match(html, /class="watch-item__title">사과<\/h3>/)
+      assert.match(html, /후지 · 상품 · 10개 · 춘천/)
+      assert.match(html, /aria-label="사과 · 후지 · 상품 춘천 2026\.12\.24 출하 항목 관리"/)
+      assert.match(html, /출하 예정 <strong>12\.24<\/strong>/)
+      assert.match(html, /data-testid="ship-countdown">14일 남음</)
       assert.match(html, /메모 · 1차/)
       assert.match(html, /소매 시세 · 실측/)
       assert.match(html, /원\/10개/)
-      assert.match(html, /28,000원 <small class="muted">2026\.12\.09 관측<\/small>/)
-      assert.match(html, /30,800원 <small class="muted">2026\.12\.11 관측<\/small>/)
-      assert.match(html, /\+2,800원 \(\+10\.0%\)/)
+      assert.match(html, /<strong>28,000원<\/strong> <small>12\.09 관측<\/small>/)
+      assert.match(html, /<strong>30,800원<\/strong> <small>12\.11 관측<\/small>/)
+      assert.match(html, /2,800원 올랐어요/)
+      assert.match(html, /등록할 때와 비교(<!--[^>]*-->)* · \+10\.0%/)
       assert.match(html, /올랐어요/)
       assert.doesNotMatch(html, /현재 제공되지 않는 품목/)
       assert.doesNotMatch(html, EMOJI)
@@ -230,18 +233,20 @@ describe('화면 렌더링 (켜짐)', () => {
   it('예측은 실측과 따로(예측 표식·점선 영역), AVAILABLE이면 예측가·기준일·대상일, 그 밖에는 상태 문구', () =>
     withVite('true', async (vite) => {
       const ok = await render(vite, '/src/components/watch/WatchPredictionPanel.vue', {
-        props: { prediction: { status: 'AVAILABLE', baseDate: '2026-12-09', targetDate: '2026-12-24', price: 2205, modelVersion: 'v1' } },
+        props: { prediction: { status: 'AVAILABLE', baseDate: '2026-12-09', targetDate: '2026-12-24', price: 2205, modelVersion: 'v1' }, today: '2026-12-10' },
       })
       assert.match(ok, /class="watch-prediction" data-status="AVAILABLE"/)
-      assert.match(ok, /watch-kind--prediction">예측</)
-      assert.match(ok, /예측가 2,205원 <small class="muted">\(기준일 2026\.12\.09\)<\/small>/)
-      assert.match(ok, /대상일 2026\.12\.24/)
+      // v5.1(SCRUM-133): 점선 테두리 대신 회색 상자에 "출하일 가격 예측"·"참고용"
+      assert.match(ok, /출하일 가격 예측/)
+      assert.match(ok, /watch-kind--prediction">참고용</)
+      assert.match(ok, /<strong>2,205원<\/strong><small>기준일 12\.09<\/small>/)
+      assert.match(ok, /12\.24 출하일의 예측값/)
       for (const status of ['DISABLED', 'NOT_SUPPORTED', 'OUT_OF_RANGE', 'NO_DATA']) {
         const html = await render(vite, '/src/components/watch/WatchPredictionPanel.vue', { props: { prediction: { status, baseDate: status.startsWith('NO_D') || status === 'OUT_OF_RANGE' ? '2026-12-09' : null } } })
-        assert.doesNotMatch(html, /예측가 /, status)
+        assert.doesNotMatch(html, /prediction-price|참고용/, status)
       }
       const css = read('src/styles/watch.css')
-      assert.match(css, /\.watch-prediction \{[^}]*border: 1px dashed var\(--chart-prediction\)/)
+      assert.match(css, /\.watch-prediction \{[^}]*background: var\(--color-bg\)/)
     }))
 
   it('그룹 카드: 이름·작물 수·가까운 출하일·요약, summary가 null이면 요약을 숨긴다', () =>
@@ -251,11 +256,11 @@ describe('화면 렌더링 (켜짐)', () => {
       assert.match(html, /href="\/watch\/7"/)
       assert.match(html, /12월 출하 예정/)
       assert.match(html, /작물 2개/)
-      assert.match(html, /가까운 출하 2026\.12\.24 \(D-14\)/)
+      assert.match(html, /가까운 출하 12\.24 \(D-14\)/)
       assert.match(html, /data-testid="group-summary"/)
-      assert.match(html, /▲ 오름 1/)
+      assert.match(html, /▲ 올랐어요 1/)
       assert.match(html, /새 관측 없음 1/)
-      assert.doesNotMatch(html, /▼ 내림/)
+      assert.doesNotMatch(html, /▼ 내렸어요/)
       const hidden = await render(vite, '/src/components/watch/WatchGroupCard.vue', { props: { group: { ...group, summary: null }, today: '2026-12-10' } })
       assert.doesNotMatch(hidden, /group-summary/)
     }))
@@ -319,16 +324,16 @@ describe('화면 원문 규칙', () => {
       assert.match(src, /registerUnsavedInput\(/, file)
     }
   })
-  it('작물 추가는 기존 ItemSheet·RegionPicker·가격 기준 데이터 저장소를 쓴다', () => {
+  it('작물 추가는 기존 ItemSheet·가격 기준 데이터 저장소를 쓰고, 지역은 v5.1 고르기 칸이다', () => {
     const src = read('src/components/watch/WatchItemAddSheet.vue')
     assert.match(src, /import ItemSheet from '@\/components\/price\/ItemSheet\.vue'/)
-    assert.match(src, /import RegionPicker from '@\/components\/price\/RegionPicker\.vue'/)
+    assert.match(src, /<select [^>]*:value="regionCode"[^>]*@change="selectRegion\(\$event\.target\.value\)"/)
     assert.match(src, /usePriceCatalogStore\(\)/)
     assert.match(src, /:close-on-wide="false"/)
   })
   it('화면 문구에 이모지가 없고, 문서가 Figma 미확인을 적는다', () => {
     for (const file of ['WatchGroupsView', 'WatchGroupDetailView']) assert.doesNotMatch(read(`src/views/watch/${file}.vue`), EMOJI, file)
-    for (const file of ['WatchActualPanel', 'WatchAddFromPriceSheet', 'WatchGroupCard', 'WatchGroupManageSheet', 'WatchGroupNameSheet', 'WatchItemAddSheet', 'WatchItemCard', 'WatchItemEditSheet', 'WatchItemMenuSheet', 'WatchPredictionPanel', 'WatchPriceButton', 'WatchSheet', 'WatchShipFields']) {
+    for (const file of ['WatchActualPanel', 'WatchAddFromPriceSheet', 'WatchGroupCard', 'WatchGroupManageSheet', 'WatchGroupNameSheet', 'WatchItemAddSheet', 'WatchItemCard', 'WatchItemEditSheet', 'WatchItemMenuSheet', 'WatchPredictionPanel', 'WatchPriceButton', 'WatchShipFields']) {
       assert.doesNotMatch(read(`src/components/watch/${file}.vue`), EMOJI, file)
     }
     const doc = read('docs/scrum119-shipment-watch.md')

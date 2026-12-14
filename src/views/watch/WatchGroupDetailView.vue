@@ -6,8 +6,9 @@ import { loginLocation } from '@/auth/routeGuard'
 import ApiErrorState from '@/components/common/ApiErrorState.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
-import LoadingState from '@/components/common/LoadingState.vue'
 import LoginUnconfirmedState from '@/components/common/LoginUnconfirmedState.vue'
+import PageBar from '@/components/common/PageBar.vue'
+import SkeletonBlock from '@/components/common/SkeletonBlock.vue'
 import WatchGroupManageSheet from '@/components/watch/WatchGroupManageSheet.vue'
 import WatchGroupNameSheet from '@/components/watch/WatchGroupNameSheet.vue'
 import WatchItemAddSheet from '@/components/watch/WatchItemAddSheet.vue'
@@ -15,6 +16,7 @@ import WatchItemCard from '@/components/watch/WatchItemCard.vue'
 import WatchItemEditSheet from '@/components/watch/WatchItemEditSheet.vue'
 import WatchItemMenuSheet from '@/components/watch/WatchItemMenuSheet.vue'
 import { useLeaveConfirm } from '@/composables/useLeaveConfirm'
+import { useWide } from '@/composables/useWide'
 import { waitForAuthSettled } from '@/features/posts/authReady'
 import { WATCH_LIMITS, describeWatchError, itemTitle, todayKst } from '@/features/watch/watchContract'
 import { loadWatchCatalogSource } from '@/features/watch/watchCatalog'
@@ -23,12 +25,13 @@ import { formatDate } from '@/features/prices/priceFormat'
 import { registerUnsavedInput } from '@/router/unsavedInput'
 import { useAuthStore } from '@/stores/auth'
 import '@/styles/watch.css'
+import '@/styles/sheet.css'
 
 /**
  * 관찰 그룹 상세 (SCRUM-119, WG-3~WG-8). 항목 카드(실측 비교·예측), 그룹 관리(이름 바꾸기·삭제), 항목 관리(출하일·메모 고치기·제거), 작물 추가.
  * 그룹이 없거나 다른 회원의 것이면(404 WATCH_GROUP_NOT_FOUND) 안내를 남기고 목록으로 돌아간다.
  * 항목이 이미 없어진 오류(404 WATCH_ITEM_NOT_FOUND)는 서버 값으로 다시 읽어 맞춘다. 요청 중에는 같은 동작을 다시 받지 않는다.
- * 시트에 입력이 남아 있으면 화면을 떠날 때 확인한다(useLeaveConfirm). Figma 미확인.
+ * 시트에 입력이 남아 있으면 화면을 떠날 때 확인한다(useLeaveConfirm). 모양은 v5.1 watch_group(SCRUM-133)를 따른다.
  */
 const route = useRoute()
 const router = useRouter()
@@ -52,6 +55,7 @@ const target = shallowRef(null) // 메뉴·수정·제거 대상 항목
 const dirty = ref(false)
 const heading = ref(null)
 let opener = null
+const wide = useWide()
 
 const items = computed(() => group.value?.items ?? [])
 const currency = computed(() => group.value?.currency ?? 'KRW')
@@ -236,19 +240,30 @@ const removeMessage = computed(() => {
 </script>
 
 <template>
-  <section class="page watch-page watch-detail" aria-labelledby="watch-title" data-page="watch-group">
-    <p class="board-back"><RouterLink :to="{ name: 'watch-groups' }">← 관찰 그룹 목록으로</RouterLink></p>
+  <section class="page watch-page watch-detail" aria-label="관찰 그룹" data-page="watch-group">
+    <PageBar :to="{ name: 'watch-groups' }" label="관찰 그룹 목록">
+      <div v-if="group" class="sub-bar__title watch-head__title"><h1 id="watch-title" ref="heading" class="page-title" tabindex="-1">{{ group.name }}</h1></div>
+      <div v-if="group" class="sub-bar__action watch-head__actions">
+        <button type="button" class="watch-head__manage" aria-haspopup="dialog" data-testid="group-manage" @click="open('manage')">그룹 관리</button>
+        <button
+          v-if="wide && items.length > 0"
+          type="button"
+          class="button v-button watch-head__add"
+          :aria-disabled="atItemLimit ? 'true' : undefined"
+          data-testid="add-item"
+          @click="!atItemLimit && open('add')"
+        >
+          작물 추가
+        </button>
+      </div>
+    </PageBar>
 
-    <LoadingState v-if="auth.isInitializing || (loadState === 'loading' && !auth.loginUnconfirmed)" message="관찰 그룹을 불러오는 중이에요…" />
+    <SkeletonBlock v-if="auth.isInitializing || (loadState === 'loading' && !auth.loginUnconfirmed)" variant="watch-items" label="관찰 그룹을 불러오는 중이에요…" :count="2" />
     <LoginUnconfirmedState v-else-if="auth.loginUnconfirmed && !group" />
     <ApiErrorState v-else-if="loadState === 'error'" :error="loadError" @retry="load()" />
 
     <template v-else-if="group">
-      <div class="watch-head">
-        <h1 id="watch-title" ref="heading" class="page-title" tabindex="-1">{{ group.name }}</h1>
-        <button type="button" class="button button--secondary watch-head__manage" aria-haspopup="dialog" data-testid="group-manage" @click="open('manage')">그룹 관리</button>
-      </div>
-      <p class="watch-lead">작물 {{ items.length }}개 · 소매 시세(KAMIS) 기준, 원 단위. 등록할 때의 시세를 기준가로 비교해요.</p>
+      <p class="watch-lead">작물 {{ items.length }}개 · 소매 시세(KAMIS) 기준, 원 단위<span class="visually-hidden">. 등록할 때의 시세를 기준가로 비교해요.</span></p>
 
       <p v-if="notice" class="notice" role="status">{{ notice }}</p>
       <div v-if="failure" ref="failureRef" class="form-error watch-failure" role="alert" tabindex="-1">
@@ -273,10 +288,17 @@ const removeMessage = computed(() => {
             @menu="open('itemMenu', $event)"
           />
         </ul>
-        <div class="watch-add">
-          <button type="button" class="button button--block" :aria-disabled="atItemLimit ? 'true' : undefined" data-testid="add-item" @click="!atItemLimit && open('add')">작물 추가</button>
-          <p class="field-hint">한 그룹에 작물 {{ WATCH_LIMITS.itemsPerGroup }}개까지 담을 수 있어요 ({{ items.length }}/{{ WATCH_LIMITS.itemsPerGroup }}).</p>
-        </div>
+        <button
+          v-if="!wide"
+          type="button"
+          class="button v-button v-button--outline watch-add"
+          :aria-disabled="atItemLimit ? 'true' : undefined"
+          data-testid="add-item"
+          @click="!atItemLimit && open('add')"
+        >
+          작물 추가
+        </button>
+        <p class="watch-limit">한 그룹에 작물 {{ WATCH_LIMITS.itemsPerGroup }}개까지 담을 수 있어요 ({{ items.length }} / {{ WATCH_LIMITS.itemsPerGroup }}).</p>
       </template>
     </template>
 

@@ -24,13 +24,13 @@ const describedBy = (hint, error, hasError) => [hint, hasError ? error : null].f
 
 <template>
   <div class="watch-fields">
-    <div class="watch-field">
-      <label :for="ids.ship" class="watch-field__label">출하 예정일 <span class="watch-field__req">필수</span></label>
+    <div class="v-field">
+      <label :for="ids.ship" class="v-label"><span>출하 예정일 <span class="watch-field__req">필수</span></span></label>
       <input
         :id="ids.ship"
         v-model="shipDate"
         type="date"
-        class="input"
+        class="v-input"
         :min="bounds.min"
         :max="bounds.max"
         :disabled="disabled"
@@ -39,23 +39,28 @@ const describedBy = (hint, error, hasError) => [hint, hasError ? error : null].f
         :aria-describedby="describedBy(ids.shipHint, ids.shipError, Boolean(errors.shipDate))"
         required
       />
-      <p :id="ids.shipHint" class="field-hint">오늘({{ formatDate(bounds.min) }})부터 1년 안({{ formatDate(bounds.max) }}까지)으로 골라 주세요.</p>
+      <p :id="ids.shipHint" class="v-help">
+        오늘부터 1년 안으로 골라 주세요.<span class="visually-hidden"> {{ formatDate(bounds.min) }}부터 {{ formatDate(bounds.max) }}까지예요.</span>
+      </p>
       <p v-if="errors.shipDate" :id="ids.shipError" class="field-message field-message--error" role="alert">{{ errors.shipDate }}</p>
     </div>
-    <div class="watch-field">
-      <label :for="ids.label" class="watch-field__label">메모 <span class="watch-field__opt">선택</span></label>
+    <div class="v-field">
+      <div class="v-label">
+        <label :for="ids.label">메모 <span class="watch-field__opt">선택</span></label>
+        <span class="v-count">{{ labelCount }}/{{ WATCH_LIMITS.label }}자</span>
+      </div>
       <input
         :id="ids.label"
         v-model="label"
         type="text"
-        class="input"
+        class="v-input"
         autocomplete="off"
         placeholder="예: 1차, 저장고 출하"
         :disabled="disabled"
         :aria-invalid="errors.label ? 'true' : undefined"
         :aria-describedby="describedBy(ids.labelHint, ids.labelError, Boolean(errors.label))"
       />
-      <p :id="ids.labelHint" class="field-hint watch-field__count">같은 작물의 여러 출하 건을 구분할 때 써요. {{ labelCount }}/{{ WATCH_LIMITS.label }}자</p>
+      <p :id="ids.labelHint" class="v-help">같은 작물의 여러 출하 건을 구분할 때 써요.</p>
       <p v-if="errors.label" :id="ids.labelError" class="field-message field-message--error" role="alert">{{ errors.label }}</p>
     </div>
   </div>

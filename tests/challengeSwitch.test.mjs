@@ -156,9 +156,9 @@ describe('화면 렌더링 (켜짐)', () => {
     withVite('true', async (vite) => {
       const html = await render(vite, '/src/views/challenges/ChallengesView.vue', { path: '/challenges' })
       assert.doesNotMatch(html, /준비하고 있어요|준비 중/)
-      assert.match(html, /<h1 id="page-title" class="page-title">영농 챌린지<\/h1>/)
+      assert.match(html, /<h1 id="page-title" class="page-title">챌린지<\/h1>/) // v5.1(SCRUM-133): 화면 제목 "영농 챌린지" → "챌린지"
       assert.match(html, /<nav class="ch-tabs" aria-label="챌린지 목록 종류">/)
-      assert.match(html, /aria-current="page"[^>]*>\s*전체\s*<\/a>/)
+      assert.match(html, /aria-current="page"[^>]*>\s*전체 챌린지\s*<\/a>/)
       assert.match(html, />\s*내 챌린지\s*<\/a>/)
       assert.doesNotMatch(html, /챌린지 등록/, '관리자에게만 보인다')
       assert.match(html, /aria-label="상태로 걸러 보기"/)
@@ -183,8 +183,13 @@ describe('화면 렌더링 (켜짐)', () => {
       assert.match(html, /aria-valuetext="목표 8회 중 3회 인증, 37%"/)
       assert.match(html, /aria-labelledby="[^"]+"/)
       assert.match(html, /style="width:37%;?"/)
-      const over = (await render(vite, '/src/components/challenges/ChallengeProgress.vue', { props: { goal: 8, count: 11, suffix: '(달성)', tone: 'done', size: 'large' } })).replace(/<!--[^>]*-->/g, '')
-      assert.match(over, />8 \/ 8회 \(달성\)</)
+      // v5.1(SCRUM-133): 목록·상세는 막대 아래에 "N회 인증 · 목표까지 M회"를 보인다(홈 카드는 위의 기본 모양 그대로).
+      const part = (await render(vite, '/src/components/challenges/ChallengeProgress.vue', { props: { goal: 8, count: 3, variant: 'summary' } })).replace(/<!--[^>]*-->/g, '')
+      assert.match(part, />3회 인증</)
+      assert.match(part, />목표까지 5회</)
+      const over = (await render(vite, '/src/components/challenges/ChallengeProgress.vue', { props: { goal: 8, count: 11, variant: 'summary', tone: 'done' } })).replace(/<!--[^>]*-->/g, '')
+      assert.match(over, />8회 인증</)
+      assert.match(over, />목표 달성</)
       assert.match(over, /aria-valuenow="8"/)
       assert.match(over, /style="width:100%;?"/)
       assert.doesNotMatch(over, /11/)
@@ -192,11 +197,13 @@ describe('화면 렌더링 (켜짐)', () => {
 
   it('카드: 진행 중 + 참여 중이면 배지 글자·기간·목표·참여자·달성도, 제목 하나만 링크', () =>
     withVite('true', async (vite) => {
-      const html = await render(vite, '/src/components/challenges/ChallengeCard.vue', { props: { challenge } })
+      const html = await render(vite, '/src/components/challenges/ChallengeCard.vue', { props: { challenge, today: '2026-12-10' } })
       assert.match(html, /data-testid="status-badge">진행 중</)
       assert.match(html, /data-testid="my-badge">참여 중</)
-      assert.match(html, /2026\.12\.01 ~ 12\.28 · 목표 8회 · 참여자 48명/)
-      assert.match(html, />3 \/ 8회</)
+      // v5.1(SCRUM-133): 올해 기간은 연도를 빼고, 참여자 수는 다음 줄이며, 달성도는 "N회 인증"이다.
+      assert.match(html, />12\.01 ~ 12\.28 · 목표 8회</)
+      assert.match(html, />참여자 48명</)
+      assert.match(html, />3회 인증</)
       assert.equal((html.match(/<a /g) ?? []).length, 1)
       assert.match(html, /href="\/challenges\/1"/)
       assert.match(html, /<img src="https:\/\/cdn\.example\/c\.png" alt=""/)
@@ -219,7 +226,7 @@ describe('화면 렌더링 (켜짐)', () => {
       const html = await render(vite, '/src/components/challenges/ChallengeCard.vue', { props: { challenge: deleted } })
       assert.doesNotMatch(html, /<a |href=/)
       assert.match(html, /data-testid="my-badge">삭제된 챌린지</)
-      assert.match(html, />4 \/ 8회</)
+      assert.match(html, />4회 인증</)
       assert.match(html, /내 인증 기록은 남아 있어요/)
     }))
 

@@ -109,7 +109,7 @@ describe('그룹 요약 (WG-1 summary)', () => {
   it('0이 아닌 칸만 순서대로, null이면 null(화면은 숨긴다)', () => {
     assert.equal(summaryChips(null), null)
     assert.deepEqual(summaryChips({ up: 1, down: 0, unchanged: 0, noNewObservation: 2, noBaseline: 0, noPrice: 1 }), [
-      { key: 'up', label: '▲ 오름', count: 1 },
+      { key: 'up', label: '▲ 올랐어요', count: 1 },
       { key: 'noNewObservation', label: '새 관측 없음', count: 2 },
       { key: 'noPrice', label: '가격 없음', count: 1 },
     ])
