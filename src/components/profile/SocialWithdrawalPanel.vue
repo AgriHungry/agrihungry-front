@@ -61,6 +61,8 @@ async function onStart(provider) {
       </ul>
     </section>
 
+    <slot name="after-notes" />
+
     <form class="form" novalidate :aria-busy="Boolean(state.busy)" @submit.prevent>
       <p v-if="state.message" ref="messageRef" class="form-error" role="alert" tabindex="-1" data-testid="social-withdrawal-error">
         {{ state.message }}

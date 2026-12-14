@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import AuthTopBar from '@/components/auth/AuthTopBar.vue'
 import ApiErrorState from '@/components/common/ApiErrorState.vue'
@@ -27,6 +27,11 @@ import { WITHDRAWN_DONE_TEXT } from '@/auth/sessionNoticeView'
  * 소셜 재인증 단계(M-15)를, 그 밖에는 안내만 보인다. 재인증 뒤의 화면은 WithdrawalReauthView(/auth/oauth/reauth)다.
  * 탈퇴가 끝나면 세션은 이미 정리돼 있고(session.withdraw), 홈으로 보낸다. 완료 안내는 세션 안내 영역이 한 번 알린다.
  */
+// SCRUM-130: 탈퇴 안내의 구독 문구. 스위치(VITE_SUBSCRIPTION)가 꺼져 있으면 만들지 않아 요청도 늘지 않는다.
+const WithdrawalSubscriptionNotice = env.subscription
+  ? defineAsyncComponent(() => import('@/components/subscription/WithdrawalSubscriptionNotice.vue'))
+  : null
+
 const router = useRouter()
 const auth = useAuthStore()
 // 내 정보(M-1: hasPassword)는 전역 사용자 저장소에서 가져온다. 이미 받아 둔 값이 있으면 다시 요청하지 않는다.
@@ -91,11 +96,15 @@ const withdraw = createGuardedWithdraw({ completion, router, getState: () => aut
     <template v-else>
       <LoadingState v-if="status === 'idle' || status === 'loading'" message="내 정보를 불러오는 중입니다…" />
       <ApiErrorState v-else-if="status === 'error'" :error="error" @retry="loadMe" />
-      <SocialWithdrawalPanel v-else-if="socialProviders.length" :providers="socialProviders" />
+      <SocialWithdrawalPanel v-else-if="socialProviders.length" :providers="socialProviders">
+        <template v-if="WithdrawalSubscriptionNotice" #after-notes><WithdrawalSubscriptionNotice /></template>
+      </SocialWithdrawalPanel>
       <p v-else-if="withdrawalAvailability(profile) === 'unsupported'" class="notice" data-testid="withdrawal-unsupported">
         {{ WITHDRAWAL_TEXT.unsupported }}
       </p>
-      <WithdrawalPanel v-else :withdraw="withdraw" />
+      <WithdrawalPanel v-else :withdraw="withdraw">
+        <template v-if="WithdrawalSubscriptionNotice" #after-notes><WithdrawalSubscriptionNotice /></template>
+      </WithdrawalPanel>
     </template>
 
     <!-- 767px 이하에서는 위 줄의 "← 뒤로"가 대신한다. -->

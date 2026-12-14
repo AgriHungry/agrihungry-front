@@ -71,6 +71,8 @@ async function onConfirm() {
       </ul>
     </section>
 
+    <slot name="after-notes" />
+
     <form class="form" novalidate :aria-busy="state.submitting" @submit.prevent="onAsk">
       <p v-if="state.message" ref="messageRef" class="form-error" role="alert" tabindex="-1" data-testid="withdrawal-error">
         {{ state.message }}

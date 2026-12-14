@@ -587,3 +587,16 @@
 .ai-chat--panel {
   min-height: 100%;
 }
+
+/* SCRUM-130: 결제 실패 안내 띠. 링크는 누르기 쉬운 높이를 둔다. */
+.ai-chat .ai-pastdue {
+  align-items: center;
+  margin: 8px 16px 0;
+}
+.ai-pastdue a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 4px;
+  color: inherit;
+}

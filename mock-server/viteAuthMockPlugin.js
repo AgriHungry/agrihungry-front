@@ -6,6 +6,7 @@
 import { createAiMock } from './aiMock.js'
 import { createAuthMock } from './authMock.js'
 import { createNotificationMock } from './notificationMock.js'
+import { createSubscriptionMock } from './subscriptionMock.js'
 
 export const AUTH_MOCK_PLUGIN_NAME = 'agrihungry-dev-auth-mock'
 
@@ -14,19 +15,24 @@ export function authMockPlugin({ basePath }) {
     name: AUTH_MOCK_PLUGIN_NAME,
     apply: 'serve',
     configureServer(server) {
-      const mock = createAuthMock({ basePath })
+      // 구독 mock(SCRUM-130): 등급은 M-1의 tier와 AI 하루 한도에 반영한다. 인증 확인은 아래에서 만든 인증 mock을 쓴다.
+      let authenticate = null
+      const subscription = createSubscriptionMock({ basePath, authenticate: (req) => authenticate(req) })
+      const mock = createAuthMock({ basePath, tierOf: subscription.tierOf })
+      authenticate = mock.authenticate
       const notifications = createNotificationMock({
         basePath,
         authenticate: mock.authenticate,
         memberIdOf: mock.memberIdOf,
       })
-      const ai = createAiMock({ basePath, authenticate: mock.authenticate })
+      const ai = createAiMock({ basePath, authenticate: mock.authenticate, limitsOf: subscription.limitsOf })
       server.middlewares.use((req, res, next) => {
-        const afterNotifications = () => ai.handle(req, res, next).catch(next)
+        const afterAi = () => subscription.handle(req, res, next).catch(next)
+        const afterNotifications = () => ai.handle(req, res, afterAi).catch(next)
         mock.handle(req, res, () => notifications.handle(req, res, afterNotifications).catch(next)).catch(next)
       })
       server.config.logger.info(
-        `  [dev auth mock] ${mock.basePath}/auth/*, /__mock-auth, ${mock.basePath}/notifications, ${mock.basePath}/ai/* (VITE_USE_MOCK=true)`,
+        `  [dev auth mock] ${mock.basePath}/auth/*, /__mock-auth, ${mock.basePath}/notifications, ${mock.basePath}/ai/*, ${mock.basePath}/subscription* (VITE_USE_MOCK=true)`,
       )
     },
   }

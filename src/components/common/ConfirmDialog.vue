@@ -14,6 +14,8 @@ const props = defineProps({
   confirmLabel: { type: String, default: '삭제하기' },
   busyLabel: { type: String, default: '삭제 중…' },
   busy: { type: Boolean, default: false },
+  /** 확인 버튼 모양. 기본은 삭제처럼 되돌리기 어려운 동작(붉은 버튼), false면 주색 */
+  danger: { type: Boolean, default: true },
 })
 const emit = defineEmits(['cancel', 'confirm'])
 
@@ -66,6 +68,7 @@ const { onTab } = useModalDialog({
         <button
           ref="confirmButton"
           type="button"
+          :data-tone="danger ? undefined : 'primary'"
           class="button button--danger-solid"
           :aria-disabled="busy ? 'true' : undefined"
           @click="confirm"

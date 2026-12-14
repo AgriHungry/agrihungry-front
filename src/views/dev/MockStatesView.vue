@@ -10,6 +10,7 @@ import AiMockControls from './AiMockControls.vue'
 import ChallengeMockControls from './ChallengeMockControls.vue'
 import WatchMockControls from './WatchMockControls.vue'
 import DevNav from './DevNav.vue'
+import SubscriptionMockControls from './SubscriptionMockControls.vue'
 
 const route = useRoute()
 const predictionScenarios = PRICE_MOCK_SCENARIOS.filter((s) => s.id === 'normal' || s.id.startsWith('prediction'))
@@ -117,5 +118,6 @@ const formatPrice = (value) => `${value.toLocaleString('ko-KR')}원`
     <AiMockControls />
     <ChallengeMockControls />
     <WatchMockControls />
+    <SubscriptionMockControls />
   </section>
 </template>

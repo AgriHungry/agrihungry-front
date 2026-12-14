@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import ApiErrorState from '@/components/common/ApiErrorState.vue'
 import AsyncContent from '@/components/common/AsyncContent.vue'
@@ -9,6 +9,7 @@ import { useLeaveConfirm } from '@/composables/useLeaveConfirm'
 import { storeToRefs } from 'pinia'
 import { useAuthStore } from '@/stores/auth'
 import { useUserStore } from '@/stores/user'
+import { env } from '@/config/env'
 import { MY_TABS } from '@/features/profile/profileContract'
 import ProfileEditForm from './ProfileEditForm.vue'
 import ProfileImageSection from './ProfileImageSection.vue'
@@ -17,6 +18,8 @@ import ProfileTabPanel from './ProfileTabPanel.vue'
 
 /** 본인 화면(M-1). 로그인 상태일 때만 렌더링하므로 로그아웃하면 본인 전용 데이터와 함께 사라진다. */
 const props = defineProps({ api: { type: Object, required: true } })
+// SCRUM-130: 플러스 표시·진입점. 스위치(VITE_SUBSCRIPTION)가 꺼져 있으면 만들지 않는다.
+const ProfileSubscription = env.subscription ? defineAsyncComponent(() => import('@/components/subscription/ProfileSubscription.vue')) : null
 
 // 내 정보(M-1)는 전역 사용자 저장소에 둔다. 이미 받아 둔 값이 있으면 그대로 보이고 다시 받아 맞춘다(실패해도 값을 유지).
 const auth = useAuthStore()
@@ -116,6 +119,7 @@ function onLogout() {
           <RouterLink :to="{ name: 'profile-withdrawal' }" class="profile-withdrawal-link">회원 탈퇴 안내 보기</RouterLink>
         </div>
       </details>
+      <component :is="ProfileSubscription" v-if="ProfileSubscription" />
       <p v-if="unsaved && !editing" class="profile-unsaved" role="status">저장하지 않은 수정 내용이 있습니다.</p>
       <ApiErrorState v-if="refreshError" :error="refreshError" @retry="user.refresh" />
       <ProfileTabPanel

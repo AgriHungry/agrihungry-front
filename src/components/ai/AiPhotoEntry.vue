@@ -4,6 +4,7 @@ import { RouterLink } from 'vue-router'
 import { CROP_MAX, checkCropName, groupChecklist } from '@/features/ai/aiContract'
 import AiEvidence from './AiEvidence.vue'
 import AiIcon from './AiIcon.vue'
+import AiPlusOffer from './AiPlusOffer.vue'
 import AiStateCard from './AiStateCard.vue'
 import AiWaiting from './AiWaiting.vue'
 
@@ -12,6 +13,7 @@ const props = defineProps({
   entry: { type: Object, required: true },
   busy: { type: Boolean, default: false },
   photoBlocked: { type: Boolean, default: false },
+  plusOffer: { type: String, default: null },
 })
 const emit = defineEmits(['confirm', 'retry', 'repick', 'cancel'])
 
@@ -154,6 +156,7 @@ function submitCrop() {
       >
         <AiIcon name="camera" />사진 다시 올리기
       </button>
+      <AiPlusOffer v-if="entry.failure === 'quota'" :text="plusOffer" />
     </AiStateCard>
   </div>
 </template>

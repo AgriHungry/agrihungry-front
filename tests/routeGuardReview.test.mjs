@@ -502,7 +502,7 @@ describe('지적 6(b): 보호 주소 첫 진입에서 복원을 기다리는 동
   })
 })
 
-describe('이력(마스터 결정): 앱 안 링크로 막힌 경우는 직전 이력을 덮어쓰지 않고, 첫 진입·세션 종료는 덮어쓴다', () => {
+describe('이력: 앱 안 링크로 막힌 경우는 직전 이력을 덮어쓰지 않고, 첫 진입·세션 종료는 덮어쓴다', () => {
   it('① 앱 안 링크: 이력에 로그인이 새로 쌓이고(push) 뒤로 가기는 직전 화면으로 간다', async () => {
     const app = mountTab(openBrowser().tab())
     await app.tab.session.initialize()

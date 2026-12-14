@@ -6,6 +6,7 @@ import { installAuthGuard } from '@/auth/routeGuard'
 import HomeView from '@/views/home/HomeView.vue'
 import { setGuardWaiting } from './guardStatus'
 import { scrollPosition } from './scrollBehavior'
+import { subscriptionRoutes } from './subscriptionRoutes'
 import { hasPendingResult, hasUnsavedInput } from './unsavedInput'
 
 // 시행 전인 가입 문서는 탭 제목에도 남긴다
@@ -201,6 +202,8 @@ const routes = [
     component: () => import('@/views/profile/MemberProfileView.vue'),
     meta: { title: '회원 프로필', group: 'D', focused: true },
   },
+  // SCRUM-130: 유료 구독. 목록은 subscriptionRoutes.js
+  ...(env.subscription ? subscriptionRoutes() : []),
   // E. 알림
   {
     path: '/notifications',

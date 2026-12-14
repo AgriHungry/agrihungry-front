@@ -4,14 +4,18 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import LoadingState from '@/components/common/LoadingState.vue'
 import LoginUnconfirmedState from '@/components/common/LoginUnconfirmedState.vue'
 import { loginLocation } from '@/auth/routeGuard'
+import { env } from '@/config/env'
 import { CHAT_LIMITS, PHOTO_ACCEPT, exampleQuestions, usageBlock } from '@/features/ai/aiContract'
 import { launcher } from '@/features/ai/aiLauncher'
 import { aiChat } from '@/features/ai/appAiChat'
+import { MANAGE_PATH, aiLoginMessage, aiPlusOffer } from '@/features/subscription/subscriptionContract'
 import { useAuthStore } from '@/stores/auth'
+import { useSubscriptionStore } from '@/stores/subscription'
 import { isFocusLost } from '@/utils/focus'
 import AiEvidence from './AiEvidence.vue'
 import AiIcon from './AiIcon.vue'
 import AiPhotoEntry from './AiPhotoEntry.vue'
+import AiPlusOffer from './AiPlusOffer.vue'
 import AiStateCard from './AiStateCard.vue'
 import AiWaiting from './AiWaiting.vue'
 import '@/styles/ai.css'
@@ -75,6 +79,19 @@ function onFile(event) {
   if (file) aiChat.uploadPhoto(file, { regionCode: launcher.regionCode })
 }
 
+// SCRUM-130: 스위치(VITE_SUBSCRIPTION)가 꺼져 있으면 저장소를 만들지 않아 요청도 문구 변화도 없다.
+const subscription = env.subscription ? useSubscriptionStore() : null
+const loginMessage = computed(() => (subscription ? aiLoginMessage(subscription.plan) : null))
+const plusOffer = computed(() => (subscription && signedIn.value ? aiPlusOffer(subscription.plan, subscription.mine) : null))
+const pastDue = computed(() => signedIn.value && subscription?.mine?.status === 'PAST_DUE')
+function loadSubscription() {
+  if (!subscription) return
+  subscription.ensurePlan()
+  if (signedIn.value) subscription.loadMine()
+}
+onMounted(loadSubscription)
+watch(signedIn, loadSubscription)
+
 // 남은 횟수는 화면에 들어올 때와 각 요청 뒤(controller) 다시 읽는다.
 onMounted(() => signedIn.value && aiChat.refreshUsage())
 watch(signedIn, (value) => value && aiChat.refreshUsage())
@@ -118,12 +135,17 @@ const goBack = () => (window.history.state?.back ? router.back() : router.push('
       <p v-if="signedIn" class="ai-usage" data-testid="ai-usage"><AiIcon name="sprout" />{{ usageLine }}</p>
     </div>
 
+    <p v-if="pastDue" class="ai-note ai-pastdue" role="status" data-testid="ai-past-due">
+      <AiIcon name="warning" />
+      <span>agrimate 플러스 결제에 실패했어요. <RouterLink :to="MANAGE_PATH">구독 관리</RouterLink></span>
+    </p>
+
     <p class="visually-hidden" role="status" aria-live="polite" data-testid="ai-live">{{ state.announcement }}</p>
 
     <div class="ai-body">
       <LoadingState v-if="auth.status === 'initializing'" message="로그인 상태를 확인하는 중입니다…" />
       <LoginUnconfirmedState v-else-if="auth.loginUnconfirmed" />
-      <AiStateCard v-else-if="!signedIn" state="login">
+      <AiStateCard v-else-if="!signedIn" state="login" :message="loginMessage">
         <RouterLink :to="loginLocation(route.fullPath)" class="ai-button ai-button--primary">로그인 하러 가기</RouterLink>
       </AiStateCard>
 
@@ -190,6 +212,7 @@ const goBack = () => (window.history.state?.back ? router.back() : router.push('
                 >
                   같은 질문 다시 보내기
                 </button>
+                <AiPlusOffer v-if="entry.failure === 'quota'" :text="plusOffer" />
               </AiStateCard>
             </template>
             <AiPhotoEntry
@@ -197,6 +220,7 @@ const goBack = () => (window.history.state?.back ? router.back() : router.push('
               :entry="entry"
               :busy="state.busy"
               :photo-blocked="photoBlock !== null"
+              :plus-offer="plusOffer"
               @confirm="aiChat.confirmCrop(entry.id, $event)"
               @retry="aiChat.retryPhoto(entry.id)"
               @repick="pickPhoto"
@@ -212,6 +236,7 @@ const goBack = () => (window.history.state?.back ? router.back() : router.push('
 
         <AiStateCard v-for="block in blocks" :key="block.reason" :state="block.reason">
           <p class="ai-card__sub">해당 기능: {{ block.label }}</p>
+          <AiPlusOffer v-if="block.reason === 'quota'" :text="plusOffer" />
           <RouterLink to="/prices" class="ai-button ai-button--outline">소매가격 화면으로 이동</RouterLink>
         </AiStateCard>
       </template>
