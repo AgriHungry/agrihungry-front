@@ -1,7 +1,6 @@
 <script setup>
 import { computed, defineAsyncComponent, nextTick, ref, useId, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
-import AiIcon from '@/components/ai/AiIcon.vue'
 import AsyncContent from '@/components/common/AsyncContent.vue'
 import SkeletonBlock from '@/components/common/SkeletonBlock.vue'
 import ErrorState from '@/components/common/ErrorState.vue'
@@ -12,10 +11,12 @@ import { openAi } from '@/features/ai/aiLauncher'
 import {
   DEFAULT_PRICE_WORDING,
   PRICE_PERIODS,
-  formatChange,
+  describeChange,
+  describeComparison,
   findPeriod,
   formatDate,
   formatPrice,
+  formatShortDate,
   isPriceValue,
   statusLabel,
   summarizePoints,
@@ -30,6 +31,7 @@ import { usePriceCatalogStore } from '@/stores/priceCatalog'
 import ItemSheet from './ItemSheet.vue'
 import PostPreviewCards from './PostPreviewCards.vue'
 import PredictionStatus from './PredictionStatus.vue'
+import PriceLatestSummary from './PriceLatestSummary.vue'
 import PriceChart from './PriceChart.vue'
 import PriceTable from './PriceTable.vue'
 import RegionPicker from './RegionPicker.vue'
@@ -37,8 +39,8 @@ import RegionPicker from './RegionPicker.vue'
 /**
  * B1 홈·B2 가격 공통 가격 영역 (시안 v2 모바일 배치, SCRUM-99).
  * variant 'home': 지역 칩 + 품목별 최신 가격 줄(누르면 가격 화면) + 최근 글(P-1 size=2). 차트·표는 두지 않는다.
- * variant 'prices': 품목·지역·기간 선택, 요약 세 줄, 차트·예측 상태·표, 선택 품목 관련 글(P-1 itemId, size=2).
- * 767px 이하의 가격 화면에서는 품목별 최신 가격 목록을 숨기고(요약 줄과 같은 값) 품목 선택 시트가 대신한다(base.css).
+ * variant 'prices' (v5.1 SCRUM-131): 품목·지역 선택과 최신 가격 요약 → 가격 흐름 → 가격 예측 → 일별 표 → 선택 품목 관련 글.
+ * 768px 이상은 선택 카드 아래 두 열(왼쪽 흐름·표, 오른쪽 요약·예측)이다. 품목은 품목 선택(ItemSheet)으로 고른다.
  */
 const props = defineProps({
   source: { type: Object, required: true },
@@ -47,7 +49,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['selection'])
 
-const ids = { item: useId(), period: useId(), homeList: useId() }
+const ids = { period: useId(), homeList: useId() }
 /** 홈에서 처음에 보이는 품목 줄 수. 나머지는 "품목 더 보기"로 그 자리에서 편다 (SCRUM-123). */
 const HOME_VISIBLE_COUNT = 6
 // 값 이름·출처 표기. 합성 시연 소스(SCRUM-77)만 바꾼다. source가 바뀌면 key로 다시 만들어진다.
@@ -129,6 +131,11 @@ const latestRows = computed(() =>
 )
 // 시안의 제목은 "소매가격"이다. 값 이름을 바꾼 소스(합성 시연)는 그 이름을 그대로 쓴다.
 const todayTitle = `오늘의 ${props.source.wording ? wording.price : '소매가격'}`
+/** 품목 선택 상자의 두 줄: 이름과 종류·등급·단위 */
+function itemParts(item) {
+  const [name, ...rest] = itemLabel(item).split(' · ')
+  return { name, meta: rest.join(' · ') }
+}
 const noRecordTitle = props.source.wording
   ? `최근 기록된 ${wording.price} 값이 없어요`
   : '최근 기록된 소매가격이 없어요'
@@ -154,26 +161,24 @@ const chartLabel = computed(() =>
 const seriesLatest = computed(() => currentSeries.value?.latest ?? null)
 const periodSummary = computed(() => summarizePoints(points.value))
 
-/** 오름·내림은 색만으로 구분하지 않는다: 화살표 + 쉬운 말 + 부호(formatChange)를 함께 보여 준다. */
-const CHANGE_MARKS = {
-  up: { arrow: '▲', word: '올랐어요' },
-  down: { arrow: '▼', word: '내렸어요' },
-  flat: { arrow: '―', word: '같아요' },
-}
-function changeView(amount, rate, currencyCode) {
-  const change = formatChange(amount, rate, currencyCode)
-  return { ...change, ...(CHANGE_MARKS[change.direction] ?? { arrow: '', word: '' }) }
-}
+/** 오름·내림은 색만으로 구분하지 않는다: 화살표(장식) + "올랐어요·내렸어요" 글자 (priceFormat describeChange). */
 const latestViews = computed(() =>
-  latestRows.value.map((row) => ({ row, change: changeView(row.changeAmount, row.changeRate, latest.value?.currency) })),
+  latestRows.value.map((row) => ({
+    row,
+    change: describeChange(row.changeAmount, { date: latest.value?.baseDate, comparisonDate: row.comparisonDate, currency: latest.value?.currency }),
+  })),
 )
-// 768px 이상의 홈은 품목을 3열 칸으로 모두 보인다. 그보다 좁으면 처음 6개와 "품목 더 보기"다.
-const wide = props.variant === 'home' ? useWide() : ref(false)
-/** 보이는 줄의 비교 기준일이 모두 같으면 한 번만 적는다(줄의 값은 읽히게만 남긴다). */
-const sharedComparisonDate = computed(() => {
-  const dates = new Set(latestRows.value.map((row) => row.comparisonDate ?? null))
-  return dates.size === 1 ? [...dates][0] : null
+// 768px 이상의 홈은 품목을 3열 칸으로 모두 보이고, 가격 화면은 두 열이다. 그보다 좁으면 홈은 처음 6개와 "품목 더 보기"다.
+const wide = useWide()
+/** 가장 많은 줄의 비교 기준일. 카드 아래에 한 번 적고, 다른 날과 비교한 줄에만 그 날짜를 적는다(줄 높이는 같다). */
+const commonComparisonDate = computed(() => {
+  const count = new Map()
+  for (const { comparisonDate } of latestRows.value) if (comparisonDate) count.set(comparisonDate, (count.get(comparisonDate) ?? 0) + 1)
+  return [...count].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
 })
+const comparisonText = computed(() => describeComparison(commonComparisonDate.value, latest.value?.baseDate))
+const rowBasis = (row) =>
+  row.comparisonDate && row.comparisonDate !== commonComparisonDate.value ? `${formatShortDate(row.comparisonDate)} 비교` : ''
 const homeExpanded = ref(false)
 const homeViews = computed(() => (wide.value || homeExpanded.value ? latestViews.value : latestViews.value.slice(0, HOME_VISIBLE_COUNT)))
 const homeHiddenCount = computed(() => (wide.value ? 0 : Math.max(0, latestViews.value.length - HOME_VISIBLE_COUNT)))
@@ -184,9 +189,6 @@ async function toggleHomeList(event) {
   await nextTick()
   button.scrollIntoView?.({ block: 'nearest' }) // 접으면 버튼이 화면 위로 밀려날 수 있다
 }
-const seriesChange = computed(() =>
-  changeView(seriesLatest.value?.changeAmount, seriesLatest.value?.changeRate, currency.value),
-)
 const itemLabel = (item) =>
   [item.name, item.kind !== item.name ? item.kind : null, item.grade, item.unit].filter(Boolean).join(' · ')
 const pricesLinkFor = (itemId) => ({
@@ -200,7 +202,8 @@ function rowParts(row) {
   const [name, ...rest] = itemLabel({ ...item, unit: row.unit }).split(' · ')
   return { name, meta: rest.join(' · ') }
 }
-const selectedLabel = computed(() => (overview.view.value.item ? itemLabel(overview.view.value.item) : ''))
+/** 값 이름: 시안은 "소매가격"이다. 값 이름을 바꾼 소스(합성 시연)는 그 이름을 그대로 쓴다. */
+const priceWord = props.source.wording ? wording.price : '소매가격'
 const summaryTarget = computed(() =>
   [regionName.value, shown.value.item ? itemLabel(shown.value.item) : ''].filter(Boolean).join(' · '),
 )
@@ -212,6 +215,8 @@ const canAsk = computed(() => env.aiChat && hasContent(shown.value.status) && Bo
 // SCRUM-119: 보고 있는 지역·품목을 출하 관찰 그룹에 담는 "지켜보기". 스위치(VITE_SHIPMENT_WATCH)가 꺼지면 컴포넌트를 만들지 않는다.
 const WatchPriceButton =
   env.shipmentWatch && props.variant === 'prices' ? defineAsyncComponent(() => import('@/components/watch/WatchPriceButton.vue')) : null
+/** 켜진 스위치가 있으면 버튼 자리를 미리 잡는다(늦게 그려져 아래 카드가 밀리지 않게) */
+const hasActions = Boolean(env.shipmentWatch || env.aiChat)
 const watchTarget = computed(() =>
   WatchPriceButton && hasContent(shown.value.status) && regionName.value && shown.value.item
     ? { region: { regionCode: shown.value.regionCode, name: regionName.value }, item: shown.value.item }
@@ -223,7 +228,10 @@ function askAboutPrice() {
   })
 }
 
-// 품목 선택 시트 (767px 이하)
+// 품목 선택 (767px 이하는 시트, 768px 이상은 대화상자)
+const canPick = computed(() => overview.view.value.status === 'success' && overview.view.value.data.items.length > 1)
+/** 최신 가격 요청 자체가 실패했거나 품목이 없으면 흐름·예측 구역 대신 이 안내를 둔다. */
+const overviewBroken = computed(() => ['error', 'empty'].includes(overview.view.value.status))
 const sheetOpen = ref(false)
 const changeButton = ref(null)
 async function closeSheet() {
@@ -244,7 +252,7 @@ function focusRegions() {
   chip?.focus({ focusVisible: true }) // 누른 뒤에도 옮겨 간 곳이 보이게 한다
 }
 
-// 767px 이하에서는 성공한 최신 가격 영역이 숨는다. "다시 시도"로 성공해 초점을 잃으면 품목 줄로 옮긴다.
+// "다시 시도"로 성공하면 안내가 사라져 초점을 잃는다. 품목 선택 상자로 옮긴다.
 let retriedOverview = false
 function retryOverview() {
   retriedOverview = true
@@ -263,25 +271,24 @@ watch(
 
 <template>
   <div class="price-explorer" :class="`price-explorer--${variant}`">
-    <p
-      class="notice"
-      :class="source.kind === 'live' ? 'notice--live' : 'notice--sample'"
-      role="note"
-      :data-source-kind="source.kind"
-    >
+    <!-- 실제 API의 출처는 각 카드의 출처 줄에 있다(v5.1: 안내 띠 없음). 개발 mock·합성 시연의 "실제 값이 아님" 안내는 남긴다. -->
+    <p v-if="source.kind !== 'live'" class="notice notice--sample" role="note" :data-source-kind="source.kind">
       {{ source.notice }}
     </p>
 
     <!-- 지역 목록 실패·없음. 불러오는 동안은 아래 틀을 그대로 두고 지역 칸 자리에 스켈레톤을 둔다. -->
-    <div v-if="regionsFailed" class="panel async-region" tabindex="-1">
-      <ApiErrorState v-if="isApiError(ex.regions.error)" :error="ex.regions.error" @retry="ex.retryRegions" />
-      <ErrorState
-        v-else-if="ex.regions.status === 'error'"
-        title="지역 목록을 불러오지 못했습니다"
-        @retry="ex.retryRegions"
-      />
-      <div v-else class="state state--empty" role="status"><p class="state-title">지원하는 지역이 아직 없습니다.</p></div>
-    </div>
+    <template v-if="regionsFailed">
+      <slot name="notice" />
+      <div class="panel async-region" tabindex="-1">
+        <ApiErrorState v-if="isApiError(ex.regions.error)" :error="ex.regions.error" @retry="ex.retryRegions" />
+        <ErrorState
+          v-else-if="ex.regions.status === 'error'"
+          title="지역 목록을 불러오지 못했습니다"
+          @retry="ex.retryRegions"
+        />
+        <div v-else class="state state--empty" role="status"><p class="state-title">지원하는 지역이 아직 없습니다.</p></div>
+      </div>
+    </template>
 
     <!-- 홈(v5.1): 지역 칸과 품목별 최신 가격 한 카드. 차트·표는 두지 않는다. -->
     <div v-else-if="variant === 'home'" class="price-main">
@@ -290,11 +297,13 @@ watch(
         aria-labelledby="latest-title"
         :aria-busy="overview.view.value.status === 'loading' || overview.held.value ? 'true' : undefined"
       >
+        <!-- 로그인 상태 안내는 초록 머리와 카드 사이가 아니라 카드 위쪽 안에 둔다 (SCRUM-131) -->
+        <slot name="notice" />
         <div class="price-section__head">
           <h2 id="latest-title" class="section-title">{{ todayTitle }}</h2>
-          <RouterLink :to="pricesLink" class="more-link">가격 더보기</RouterLink>
+          <RouterLink :to="pricesLink" class="more-link">{{ wide ? '가격 더보기' : '자세히 보기' }}</RouterLink>
         </div>
-        <p class="home-prices__lead">지역을 누르면 그 지역의 최신 가격을 보여드려요.</p>
+        <p class="home-prices__lead">지역을 누르면 그 지역의 최신 {{ priceWord }}을 보여드려요.</p>
         <div class="price-controls">
           <RegionPicker v-if="regionsReady" :regions="ex.regions.data" :selected="ex.regionCode.value" @select="ex.selectRegion" />
           <SkeletonBlock v-else variant="segment" :count="1" label="지역 목록을 불러오는 중입니다…" />
@@ -320,7 +329,7 @@ watch(
                   <RouterLink :to="pricesLinkFor(row.item.itemId)" class="latest-row">
                     <span class="latest-row__name">
                       <span class="latest-row__title">{{ rowParts(row).name }}</span><span class="visually-hidden"> · </span>
-                      <span class="latest-row__meta">{{ rowParts(row).meta }}</span>
+                      <span class="latest-row__meta"><template v-if="rowBasis(row)">{{ rowBasis(row) }} · </template>{{ rowParts(row).meta }}</span>
                     </span>
                     <span class="latest-row__price">
                       <template v-if="isPriceValue(row.price)">
@@ -329,11 +338,8 @@ watch(
                       </template>
                       <span v-else class="status-badge">{{ statusLabel(row.status) }} · 값 없음</span>
                     </span>
-                    <small class="latest-row__basis muted" :class="{ 'visually-hidden': sharedComparisonDate }">
-                      <template v-if="row.comparisonDate">vs {{ formatDate(row.comparisonDate) }}</template>
-                    </small>
-                    <span class="latest-row__change change-chip" :data-direction="change.direction">
-                      <template v-if="change.arrow"><span aria-hidden="true">{{ change.arrow }}</span> {{ change.word + ' ' }}</template>{{ change.text }}
+                    <span class="latest-row__change" :data-direction="change.direction">
+                      <span v-if="change.arrow" aria-hidden="true">{{ `${change.arrow} ` }}</span>{{ change.text }}
                     </span>
                   </RouterLink>
                 </li>
@@ -346,255 +352,201 @@ watch(
                 :aria-controls="ids.homeList"
                 @click="toggleHomeList"
               >
-                {{ homeExpanded ? '품목 접기' : `품목 더 보기 (${homeHiddenCount}개)` }}
-                <span aria-hidden="true">{{ homeExpanded ? '▲' : '▼' }}</span>
+                {{ homeExpanded ? '품목 접기' : `품목 ${homeHiddenCount}개 더 보기` }}
               </button>
-              <div class="home-prices__foot">
-                <p v-if="sharedComparisonDate" class="price-compare" aria-hidden="true">비교 기준일 {{ formatDate(sharedComparisonDate) }}</p>
-                <p class="price-source">
-                  <template v-if="latest?.baseDate">기준일 {{ formatDate(latest.baseDate) }} · </template>
-                  {{ wording.sourceLine(latest) }}
-                </p>
-              </div>
+              <p class="price-source home-prices__foot">
+                <span v-if="latest?.baseDate" class="home-prices__basis"
+                  >기준일 {{ formatDate(latest.baseDate) }}<template v-if="comparisonText"> · {{ comparisonText }}</template></span
+                ><span v-if="latest?.baseDate" class="home-prices__sep"> · </span
+                ><span class="home-prices__origin">{{ wording.sourceLine(latest) }}</span>
+              </p>
             </template>
           </AsyncContent>
         </div>
       </section>
     </div>
 
-    <div v-else class="price-main">
-      <div ref="controls" class="price-controls panel">
-        <!-- 767px 이하의 품목 줄. 768px 이상은 아래 select를 쓴다(base.css). -->
-        <div class="item-row">
-          <p class="item-row__name">
+    <div v-else class="price-main price-detail">
+      <!-- 선택과 최신 값: 767px 이하는 한 카드, 768px 이상은 위쪽 선택 카드(요약은 오른쪽 열) -->
+      <div ref="controls" class="price-top">
+        <component
+          :is="canPick ? 'button' : 'div'"
+          ref="changeButton"
+          class="item-row"
+          :class="{ 'item-row__change': canPick }"
+          :type="canPick ? 'button' : undefined"
+          :aria-haspopup="canPick ? 'dialog' : undefined"
+          :aria-disabled="canPick && overview.held.value ? 'true' : undefined"
+          @click="canPick && !overview.held.value && (sheetOpen = true)"
+        >
+          <span class="item-row__name">
             <span class="visually-hidden">선택한 품목: </span>
-            <template v-if="selectedLabel">{{ selectedLabel }}</template>
+            <template v-if="overview.view.value.item">
+              <span class="item-row__title">{{ itemParts(overview.view.value.item).name }}</span><span class="visually-hidden"> · </span>
+              <span class="item-row__meta">{{ itemParts(overview.view.value.item).meta }}</span>
+            </template>
             <SkeletonBlock v-else-if="overview.view.value.status === 'loading'" variant="line" :count="1" label="품목을 불러오는 중입니다…" />
             <template v-else>선택할 품목 없음</template>
-          </p>
-          <button
-            v-if="overview.view.value.status === 'success' && overview.view.value.data.items.length > 1"
-            ref="changeButton"
-            type="button"
-            class="item-row__change"
-            aria-haspopup="dialog"
-            :aria-disabled="overview.held.value ? 'true' : undefined"
-            @click="!overview.held.value && (sheetOpen = true)"
-          >
-            <span class="visually-hidden">품목 </span>바꾸기 <span aria-hidden="true">▼</span>
-          </button>
-        </div>
+          </span>
+          <span v-if="canPick" class="item-row__action">
+            품목 바꾸기
+            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false">
+              <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </span>
+        </component>
+        <p v-if="overview.view.value.notice" class="price-note price-note--warn" role="status">{{ overview.view.value.notice }}</p>
         <RegionPicker v-if="regionsReady" :regions="ex.regions.data" :selected="ex.regionCode.value" @select="ex.selectRegion" />
         <SkeletonBlock v-else variant="segment" :count="1" label="지역 목록을 불러오는 중입니다…" />
-        <div class="field field--item">
-          <label :for="ids.item">품목</label>
-          <select
-            :id="ids.item"
-            class="input"
-            :value="ex.itemId.value ?? ''"
-            :disabled="ex.overview.status !== 'success'"
-            @change="ex.selectItem($event.target.value)"
-          >
-            <option v-if="!ex.catalog.value.length" value="">
-              {{ ex.overview.status === 'loading' ? '—' : '선택할 품목 없음' }}
-            </option>
-            <option v-for="item in ex.catalog.value" :key="item.itemId" :value="item.itemId">
-              {{ itemLabel(item) }}
-            </option>
-          </select>
+        <div v-if="!wide && shown.visible && (shown.status === 'loading' || shown.status === 'success')" class="held" :class="{ 'is-refreshing': chart.held.value }">
+          <SkeletonBlock v-if="shown.status === 'loading'" variant="latest" :count="1" label="요약을 불러오는 중입니다…" />
+          <PriceLatestSummary
+            v-else
+            :latest="seriesLatest"
+            :summary="periodSummary"
+            :currency="currency"
+            :period-label="periodLabel"
+            :price-word="priceWord"
+            :badge="wording.badge"
+            :target="summaryTarget"
+          />
         </div>
-        <p v-if="overview.view.value.notice" class="price-note price-note--warn" role="status">{{ overview.view.value.notice }}</p>
+        <div v-if="hasActions" class="price-actions">
+          <component
+            :is="WatchPriceButton"
+            v-if="watchTarget"
+            :key="`${watchTarget.region.regionCode}:${watchTarget.item.itemId}`"
+            :region="watchTarget.region"
+            :item="watchTarget.item"
+          />
+          <button v-if="canAsk" type="button" class="ai-ask" @click="askAboutPrice">이 시세 물어보기</button>
+        </div>
       </div>
 
-      <!-- 최신 가격 (I-2). 성공하면(is-listed) 767px 이하에서는 숨긴다: 선택 품목 값은 요약 줄에, 다른 품목 값은 시트에 있다. -->
-      <section
-        class="price-section latest-section"
-        :class="{ 'is-listed': overview.view.value.status === 'success', 'is-first-loading': overview.view.value.status === 'loading' }"
-        aria-labelledby="latest-title"
-        :aria-busy="overview.view.value.status === 'loading' || overview.held.value ? 'true' : undefined"
-      >
-        <div class="price-section__head">
-          <h2 id="latest-title" class="section-title">{{ latestRegionName }} 최신 {{ wording.price }}</h2>
-        </div>
-        <div class="held" :class="{ 'is-refreshing': overview.held.value }">
+      <div v-if="overviewBroken" class="price-card price-overview-state">
         <AsyncContent
           :status="overview.view.value.status"
-          :data="overview.view.value.data"
           :error="overview.view.value.error"
           empty-title="이 지역에서 제공하는 품목이 없습니다"
           error-title="최신 가격을 불러오지 못했습니다"
           @retry="retryOverview"
-        >
-          <template #loading>
-            <SkeletonBlock variant="price-list" label="최신 가격을 불러오는 중입니다…" />
-          </template>
-          <template #default>
-            <p class="price-source">
-              <template v-if="latest?.baseDate">기준일 {{ formatDate(latest.baseDate) }} · </template>
-              {{ wording.sourceLine(latest) }}
-            </p>
-            <div v-if="!latestRows.length" class="state state--empty" role="status">
-              <p class="state-message">이 지역은 아직 수집된 가격이 없습니다.</p>
-            </div>
-            <ul v-else class="latest-list">
-              <li v-for="{ row, change } in latestViews" :key="row.item.itemId">
-                <button
-                  type="button"
-                  class="latest-row"
-                  :class="{ 'is-selected': row.item.itemId === overview.view.value.itemId }"
-                  :aria-pressed="row.item.itemId === overview.view.value.itemId ? 'true' : 'false'"
-                  @click="ex.selectItem(row.item.itemId)"
-                >
-                  <span class="latest-row__name">
-                    <span>{{ row.item.name }} <small class="muted">{{ row.unit }}</small></span>
-                    <span v-if="row.item.itemId === overview.view.value.itemId" class="latest-row__pick">✓ 선택됨</span>
-                  </span>
-                  <span class="latest-row__price">
-                    <template v-if="isPriceValue(row.price)">
-                      <span v-if="wording.badge" class="status-badge">{{ wording.badge }}</span>
-                      {{ formatPrice(row.price, latest.currency) }}
-                    </template>
-                    <span v-else class="status-badge">{{ statusLabel(row.status) }} · 값 없음</span>
-                  </span>
-                  <span class="latest-row__change change-chip" :data-direction="change.direction">
-                    <template v-if="change.arrow"><span aria-hidden="true">{{ change.arrow }}</span> {{ change.word + ' ' }}</template>{{ change.text }}
-                    <small v-if="row.comparisonDate" class="muted">vs {{ formatDate(row.comparisonDate) }}</small>
-                  </span>
-                </button>
-              </li>
-            </ul>
-          </template>
-        </AsyncContent>
-        </div>
-      </section>
+        />
+      </div>
 
       <!-- 기간 가격 (I-3) + 예측 (I-4) -->
       <section
         v-if="shown.visible"
-        class="price-section price-series"
+        class="price-series"
         aria-labelledby="series-title"
         :aria-busy="shown.status === 'loading' || chart.held.value ? 'true' : undefined"
       >
-        <h2 id="series-title" class="section-title">{{ chartLabel }}</h2>
-        <fieldset class="period-group">
-          <legend class="visually-hidden">조회 기간</legend>
-          <label v-for="p in PRICE_PERIODS" :key="p.id" class="chip period-chip" :class="{ 'is-active': p.id === ex.period.value }">
-            <input
-              type="radio"
-              class="visually-hidden"
-              :name="ids.period"
-              :value="p.id"
-              :checked="p.id === ex.period.value"
-              @change="ex.selectPeriod(p.id)"
-            />
-            {{ p.label }}
-          </label>
-        </fieldset>
+        <h2 id="series-title" class="visually-hidden">{{ chartLabel }}</h2>
         <div class="held price-series__body" :class="{ 'is-refreshing': chart.held.value }">
-        <SkeletonBlock v-if="shown.status === 'loading'" variant="summary" :count="3" label="요약을 불러오는 중입니다…" />
-        <div v-if="shown.status === 'success'" class="price-summary">
-          <div class="summary-card summary-card--latest">
-            <div>
-              <p class="summary-card__label">최신 {{ wording.price }} ({{ formatDate(seriesLatest?.date) }} 기준)</p>
-              <p class="summary-card__sub">{{ summaryTarget }}</p>
-            </div>
-            <p class="summary-card__value">
-              <span v-if="wording.badge" class="status-badge">{{ wording.badge }}</span>
-              {{ isPriceValue(seriesLatest?.price) ? formatPrice(seriesLatest.price, currency) : `값 없음 · ${statusLabel(seriesLatest?.status)}` }}
-            </p>
-          </div>
-          <div class="summary-card summary-card--change">
-            <p class="summary-card__label">
-              이전보다
-              <small v-if="seriesLatest?.comparisonDate" class="muted">vs {{ formatDate(seriesLatest.comparisonDate) }}</small>
-            </p>
-            <p>
-              <span class="change-chip" :data-direction="seriesChange.direction">
-                <template v-if="seriesChange.arrow"><span aria-hidden="true">{{ seriesChange.arrow }}</span> {{ seriesChange.word + ' ' }}</template>{{ seriesChange.text }}
+          <div class="price-card chart-card" :class="{ 'chart-card--empty': shown.status === 'empty' }">
+            <div class="price-card__head">
+              <h3 class="price-card__title">가격 흐름</h3>
+              <span v-if="unit" class="price-card__aside">
+                단위: 원/{{ unit }}<template v-if="wide && points.length"> · 관측 {{ points.length }}일</template>
               </span>
-            </p>
-          </div>
-          <div class="summary-card summary-card--range">
-            <p class="summary-card__label">{{ periodLabel }} 최저 · 최고</p>
-            <dl class="summary-range">
-              <div>
-                <dt class="summary-range__low">최저</dt>
-                <dd>{{ periodSummary.min ? formatPrice(periodSummary.min.price, currency) : '—' }}</dd>
-              </div>
-              <div>
-                <dt class="summary-range__high">최고</dt>
-                <dd>{{ periodSummary.max ? formatPrice(periodSummary.max.price, currency) : '—' }}</dd>
-              </div>
-            </dl>
-          </div>
-        </div>
-        <button v-if="canAsk" type="button" class="ai-ask" @click="askAboutPrice">
-          <AiIcon name="chat" />이 시세 물어보기<AiIcon name="next" />
-        </button>
-        <component
-          :is="WatchPriceButton"
-          v-if="watchTarget"
-          :key="`${watchTarget.region.regionCode}:${watchTarget.item.itemId}`"
-          :region="watchTarget.region"
-          :item="watchTarget.item"
-        />
-        <div class="chart-card" :class="{ 'chart-card--empty': shown.status === 'empty' }">
-          <!-- 767px 이하의 보이는 카드 제목. 읽히는 제목은 위의 h2다. -->
-          <p v-if="shown.status === 'success'" class="chart-card__title" aria-hidden="true">{{ chartLabel }}</p>
-          <AsyncContent
-            :status="shown.status"
-            :data="shown.data"
-            :error="shown.error"
-            :empty-title="noRecordTitle"
-            empty-description="선택한 지역·품목·기간에 아직 수집되지 않았거나 지원 전입니다. 관측이 없는 날은 0원으로 그리지 않고 비워 둡니다."
-            error-title="기간 가격을 불러오지 못했습니다"
-            @retry="ex.retrySeries"
-          >
-            <template #loading>
-              <SkeletonBlock variant="chart" :count="1" label="기간 가격을 불러오는 중입니다…" />
-            </template>
-            <template #default="{ data }">
-              <div class="chart-card__data">
-                <PriceChart
-                  :points="points"
-                  :predictions="predictions"
-                  :base-date="predictionView.baseDate"
-                  :currency="currency"
-                  :unit="unit"
-                  :label="chartLabel"
-                  :observed-label="wording.observed"
+            </div>
+            <fieldset class="period-group">
+              <legend class="visually-hidden">조회 기간</legend>
+              <label v-for="p in PRICE_PERIODS" :key="p.id" class="chip period-chip" :class="{ 'is-active': p.id === ex.period.value }">
+                <input
+                  type="radio"
+                  class="visually-hidden"
+                  :name="ids.period"
+                  :value="p.id"
+                  :checked="p.id === ex.period.value"
+                  @change="ex.selectPeriod(p.id)"
                 />
-                <p class="price-source">
-                  {{ formatDate(data.request.from) }} ~ {{ formatDate(data.request.to) }} · {{ wording.sourceLine(data) }}
-                </p>
-              </div>
-            </template>
-            <template #empty-actions>
-              <button type="button" class="button" @click="focusRegions">다른 지역(시) 눌러보기</button>
-            </template>
-          </AsyncContent>
+                {{ p.label }}
+              </label>
+            </fieldset>
+            <AsyncContent
+              :status="shown.status"
+              :data="shown.data"
+              :error="shown.error"
+              :empty-title="noRecordTitle"
+              empty-description="선택한 지역·품목·기간에 아직 수집되지 않았거나 지원 전입니다. 관측이 없는 날은 0원으로 그리지 않고 비워 둡니다."
+              error-title="기간 가격을 불러오지 못했습니다"
+              @retry="ex.retrySeries"
+            >
+              <template #loading>
+                <SkeletonBlock variant="chart" :count="1" label="기간 가격을 불러오는 중입니다…" />
+              </template>
+              <template #default="{ data }">
+                <div class="chart-card__data">
+                  <PriceChart
+                    :points="points"
+                    :predictions="predictions"
+                    :base-date="predictionView.baseDate"
+                    :currency="currency"
+                    :unit="unit"
+                    :label="chartLabel"
+                    :observed-label="wording.observed"
+                    :today="ex.today"
+                  />
+                  <p class="price-source chart-card__count">
+                    관측 {{ points.length }}일<template v-if="seriesLatest?.date"> · 기준일 {{ formatDate(seriesLatest.date) }}</template>
+                  </p>
+                  <p class="price-source">
+                    {{ formatDate(data.request.from) }} ~ {{ formatDate(data.request.to) }} · {{ wording.sourceLine(data) }}
+                  </p>
+                </div>
+              </template>
+              <template #empty-actions>
+                <button type="button" class="button" @click="focusRegions">다른 지역(시) 눌러보기</button>
+              </template>
+            </AsyncContent>
+            <p v-if="shown.status === 'empty'" class="price-source">{{ wording.sourceLine(shown.data) }}</p>
+          </div>
 
-          <PredictionStatus :view="predictionView" :badge="wording.badge" @retry="ex.retryPrediction" />
-          <p v-if="shown.status === 'empty'" class="price-source">{{ wording.sourceLine(shown.data) }}</p>
-        </div>
-        <PriceTable
-          v-if="shown.status === 'success'"
-          :points="points"
-          :predictions="predictions"
-          :currency="currency"
-          :caption="`${chartLabel} 일별 값`"
-        />
+          <div class="price-side">
+            <div v-if="wide && (shown.status === 'loading' || shown.status === 'success')" class="price-card price-summary">
+              <SkeletonBlock v-if="shown.status === 'loading'" variant="latest" :count="1" label="요약을 불러오는 중입니다…" />
+              <PriceLatestSummary
+                v-else
+                :latest="seriesLatest"
+                :summary="periodSummary"
+                :currency="currency"
+                :period-label="periodLabel"
+                :price-word="priceWord"
+                :badge="wording.badge"
+                :target="summaryTarget"
+              />
+            </div>
+            <div class="price-card price-forecast">
+              <SkeletonBlock v-if="shown.status === 'loading'" variant="prediction" :count="4" label="예측 정보를 확인하는 중입니다…" />
+              <PredictionStatus v-else :view="predictionView" :badge="wording.badge" :wide="wide" @retry="ex.retryPrediction" />
+            </div>
+          </div>
+
+          <PriceTable
+            v-if="shown.status === 'success'"
+            class="price-card"
+            :points="points"
+            :predictions="predictions"
+            :currency="currency"
+            :caption="`${chartLabel} 일별 값`"
+            :wide="wide"
+          />
+          <div v-else-if="shown.status === 'loading'" class="price-card price-table-skeleton">
+            <SkeletonBlock variant="table" :count="wide ? 5 : 1" label="일별 가격 표를 불러오는 중입니다…" />
+          </div>
         </div>
       </section>
 
       <div
         v-if="overview.view.value.status === 'success' && overview.view.value.itemId !== null"
-        class="held"
+        class="held price-related"
         :class="{ 'is-refreshing': posts.held.value }"
         :aria-busy="posts.view.value.status === 'loading' || posts.held.value ? 'true' : undefined"
       >
         <PostPreviewCards
+          layout="home"
           :title="`#${posts.view.value.itemName} 관련 글`"
+          more-label="게시판으로"
           :state="posts.view.value"
           :link-detail="linkPostDetail"
           :empty-link="{
@@ -615,6 +567,8 @@ watch(
         :price-word="wording.price"
         :badge="wording.badge"
         :item-label="itemLabel"
+        :show-price="false"
+        dim-missing
         @select="pickItem"
         @close="closeSheet"
       />

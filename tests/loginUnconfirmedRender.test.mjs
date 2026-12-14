@@ -136,7 +136,7 @@ function assertUnconfirmedScreen(html, { title }) {
   assert.ok(!html.includes('그대로 유지'), '서버 세션이 유지된다고 단정하지 않는다')
   assert.ok(!html.includes(HELD_NOTICE))
   const nav = header(html)
-  assert.ok(nav.includes('>로그인<') && nav.includes('>회원가입<'), '머리글은 비로그인 표시')
+  assert.ok(nav.includes('>로그인<') && !nav.includes('>회원가입<'), '머리글은 비로그인 표시')
   assert.ok(!nav.includes('data-testid="account-menu-button"'), '인증된 것처럼(프로필 버튼) 표시하지 않는다')
 }
 

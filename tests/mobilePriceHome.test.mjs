@@ -120,6 +120,7 @@ before(async () => {
     ItemSheet: 'src/components/price/ItemSheet.vue',
     PostPreviewCards: 'src/components/price/PostPreviewCards.vue',
     PredictionStatus: 'src/components/price/PredictionStatus.vue',
+    PriceLatestSummary: 'src/components/price/PriceLatestSummary.vue',
     PriceTable: 'src/components/price/PriceTable.vue',
     RegionPicker: 'src/components/price/RegionPicker.vue',
     PriceExplorer: 'src/components/price/PriceExplorer.vue',
@@ -194,14 +195,15 @@ async function settle() {
   }
 }
 
-async function mount({ variant = 'prices', custom = null, ...data } = {}) {
+async function mount({ variant = 'prices', custom = null, wide = false, ...data } = {}) {
   const { createRouter, createMemoryHistory } = await import('vue-router')
   const { source, requests } = custom ?? fakeSource(data)
   const host = element('root')
   const body = element('body')
   globalThis.document = { activeElement: body, body, documentElement: { style: { overflow: '' } } }
-  const media = { matches: false, listeners: new Set() }
+  const media = { matches: wide, listeners: new Set() }
   globalThis.matchMedia = () => ({
+    matches: media.matches,
     addEventListener: (_, fn) => media.listeners.add(fn),
     removeEventListener: (_, fn) => media.listeners.delete(fn),
   })
@@ -272,10 +274,11 @@ describe('품목 선택 시트 (B3)', () => {
     const options = dialog.querySelectorAll('button.item-option')
     assert.ok(view.focused() === options[0])
     assert.equal(options[0].props['aria-current'], 'true')
-    assert.match(squash(options[0]), /^품목하나 · 상품 · 1kg ?가시 최신 소매가 2,490원 ?✓ 선택됨$/)
-    assert.match(squash(options[1]), /^품목둘 · 상품 · 10개 ?가시 최신 소매가 3,490원 ?선택$/)
-    // 최신 가격 응답에 줄이 없는 품목은 값을 만들지 않는다
-    assert.match(squash(options[2]), /^품목셋 · 상품 · 1개 ?가시 최신 소매가 기록 없음 ?선택$/)
+    assert.match(squash(options[0]), /^품목하나 · 상품 · 1kg ?선택됨$/)
+    assert.match(squash(options[1]), /^품목둘 · 상품 · 10개$/)
+    // 최신 가격 응답에 줄이 없는 품목은 흐리게 두고 값을 만들지 않는다(고를 수는 있다)
+    assert.match(squash(options[2]), /^품목셋 · 상품 · 1개 ?이 지역 자료 없음$/)
+    assert.ok(matches(options[2], '.is-missing') && !matches(options[1], '.is-missing'))
   })
 
   it('Tab은 처음과 끝을 이어 시트 안에 머문다', async () => {
@@ -308,7 +311,6 @@ describe('품목 선택 시트 (B3)', () => {
       assert.equal(dialog.open, false, name)
       assert.ok(view.focused() === change, name)
       assert.equal(globalThis.document.documentElement.style.overflow, '', name)
-      assert.equal(view.media.listeners.size, 0, name)
     }
   })
 
@@ -325,14 +327,38 @@ describe('품목 선택 시트 (B3)', () => {
     assert.ok(view.focused() === change)
     assert.deepEqual(view.requests, [1, 2])
     assert.match(squash(view.one('.item-row__name')), /품목둘 · 상품 · 10개/)
-    assert.match(squash(view.one('.summary-card--latest')), /3,490원/)
+    assert.match(squash(view.one('.price-latest')), /3,490원/)
   })
 
-  it('768px 이상으로 넓어지면 닫는다', async () => {
-    const { view } = await open()
+  it('768px 이상으로 넓어져도 닫지 않는다(같은 창이 가운데 대화상자가 된다)', async () => {
+    const { view, dialog } = await open()
     for (const listener of view.media.listeners) listener({ matches: true })
     await settle()
+    assert.ok(view.one('dialog') === dialog)
+  })
+
+  it('PC: select 대신 같은 대화상자로 열고, 고르거나 Esc로 닫으면 열었던 버튼으로 초점이 돌아온다', async () => {
+    const view = await mount({ wide: true })
+    assert.equal(view.one('select'), null)
+    const change = view.one('.item-row__change')
+    await view.click(change)
+    let dialog = view.one('dialog')
+    assert.ok(matches(dialog, '.item-picker'))
+    assert.equal(dialog.open, true)
+    assert.ok(view.focused() === dialog.querySelectorAll('button.item-option')[0])
+    await view.fire(dialog, 'onKeydown', { key: 'Escape' })
     assert.ok(view.one('dialog') === null)
+    assert.ok(view.focused() === change)
+
+    await view.click(change)
+    dialog = view.one('dialog')
+    await view.click(dialog.querySelectorAll('button.item-option')[1])
+    assert.ok(view.one('dialog') === null)
+    assert.ok(view.focused() === change)
+    assert.match(squash(view.one('.item-row__name')), /품목둘/)
+    const css = read('src/styles/base.css')
+    assert.match(css, /@media \(min-width: 768px\) \{\s*\.item-picker \{/)
+    assert.match(css, /\.item-picker \.item-sheet__list \{\s*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/)
   })
 
   it('품목이 하나뿐이면 "바꾸기"를 그리지 않는다', async () => {
@@ -343,33 +369,38 @@ describe('품목 선택 시트 (B3)', () => {
 })
 
 describe('가격 화면: 같은 값은 모바일에서 한 번만 (B2)', () => {
-  it('요약 세 줄에 대상·기준일·비교 기준일·기간이 있고, 품목별 최신 목록은 767px 이하에서 숨는 영역에만 있다', async () => {
+  it('최신 가격 요약에 대상·기준일·등락·비교 기준일·기간 최저·최고가 있고, 품목별 최신 목록은 없다', async () => {
     const view = await mount()
-    assert.match(squash(view.one('.summary-card--latest')), /최신 소매가 \(2026\.11\.27 기준\) ?가시 · 품목하나 · 상품 · 1kg ?2,490원/)
-    assert.match(squash(view.one('.summary-card--change')), /^이전보다 ?vs 2026\.11\.25 ?▼ 내렸어요 −60원 \(−2\.4%\)$/)
-    assert.match(squash(view.one('.summary-card--range')), /^3개월 최저 · 최고 ?최저 ?2,490원 ?최고 ?2,490원$/)
-
-    const listed = view.one('.latest-section')
-    assert.ok(matches(listed, '.is-listed'))
-    assert.equal(view.all('.latest-list').length, 1)
-    assert.equal(listed.querySelectorAll('.latest-list').length, 1)
-    assert.match(mobileRules(), /\.price-explorer--prices \.latest-section\.is-listed \{\s*display: none;/)
-    assert.match(mobileRules(), /\.price-explorer--prices \.price-controls \.field--item \{\s*display: none;/)
-    assert.match(mobileRules(), /\.price-explorer--prices > \.notice--live \{\s*order: 1;/)
-    // 숨는 영역과 닫힌 시트를 빼면 최신 가격은 요약 줄 한 곳이다(일별 표는 접혀 있다)
-    const outside = (node) => (node === listed || node.tag === 'details' ? '' : node.text + node.children.map(outside).join(''))
+    const latest = squash(view.one('.price-latest'))
+    assert.match(latest, /^최신 소매가격 · 11\.27 기준 ?가시 · 품목하나 · 상품 · 1kg ?2,490원/)
+    assert.match(latest, /▼ 60원 내렸어요 ?이전\(11\.25\)과 비교 · −2\.4%/)
+    assert.match(latest, /3개월 최저 ?2,490원 ?11\.27 ?3개월 최고 ?2,490원 ?11\.27$/)
+    assert.equal(view.one('.latest-section'), null)
+    assert.equal(view.all('.latest-list').length, 0)
+    // 닫힌 표를 빼면 최신 가격은 요약 한 곳이다
+    const outside = (node) => (node.tag === 'details' ? '' : node.text + node.children.map(outside).join(''))
     assert.equal(outside(view.host).match(/2,490원/g).length, 3, '최신 1 + 최저·최고 2 (관측이 하루뿐)')
     assert.equal(outside(view.host).includes('3,490원'), false)
   })
 
-  it('읽는 순서: 품목 줄 → 지역 → 기간 → 요약 → 차트 → 예측 안내 → 표', async () => {
-    const view = await mount()
-    const order = ['item-row', 'region-group', 'period-group', 'price-summary', 'price-chart', 'prediction-state', 'price-table']
-    const seen = findAll(view.host, (n) => true).flatMap((n) => order.filter((name) => matches(n, `.${name}`)))
-    assert.deepEqual(seen, order)
+  const sectionOrder = (view) => {
+    const order = ['item-row', 'region-group', 'price-latest', 'period-group', 'price-chart', 'prediction-state', 'price-table', 'post-preview']
+    return findAll(view.host, () => true).flatMap((n) => order.filter((name) => matches(n, `.${name}`)))
+  }
+
+  it('모바일 읽는 순서: 품목 → 지역 → 최신 요약 → 기간 → 차트 → 예측 → 일별 표 → 관련 글', async () => {
+    const view = await mount({ posts: [POST] })
+    assert.deepEqual(sectionOrder(view), ['item-row', 'region-group', 'price-latest', 'period-group', 'price-chart', 'prediction-state', 'price-table', 'post-preview'])
     const table = view.one('details')
     assert.equal(table.props.open, undefined, '기본 접힘')
-    assert.match(squash(table.querySelector('summary')), /일별 가격 표 \(1일\) ?표 펼쳐 보기 ▼/)
+    assert.match(squash(table.querySelector('summary')), /일별 가격 표 ?1일 ?· 펼치기접기/)
+  })
+
+  it('PC 읽는 순서: 선택 카드 → 흐름 → 요약·예측 → 일별 표(펼침, 전날 대비) → 관련 글', async () => {
+    const view = await mount({ wide: true, posts: [POST] })
+    assert.deepEqual(sectionOrder(view), ['item-row', 'region-group', 'period-group', 'price-chart', 'price-latest', 'prediction-state', 'price-table', 'post-preview'])
+    assert.equal(view.one('details'), null)
+    assert.match(squash(view.one('.price-table')), /전날 대비/)
   })
 })
 
@@ -381,8 +412,8 @@ describe('가격 기록 없음 (B4)', () => {
     assert.equal(squash(card.querySelector('.state-title')), '최근 기록된 소매가격이 없어요')
     assert.match(squash(card.querySelector('.state-message')), /0원으로 그리지 않고 비워 둡니다/)
     assert.match(squash(card.querySelector('.price-source')), /^출처: KAMIS 일별 소매가격 · 단위: 원\(KRW\) · 아직 수집된 값 없음$/)
-    assert.ok(card.querySelector('.prediction-state'))
-    for (const gone of ['.price-summary', '.price-chart', 'details', '.state--error']) assert.ok(view.one(gone) === null, gone)
+    assert.ok(view.one('.prediction-state'))
+    for (const gone of ['.price-latest', '.price-chart', 'details', '.state--error']) assert.ok(view.one(gone) === null, gone)
 
     const button = card.querySelector('.state-actions').querySelector('button')
     assert.equal(squash(button), '다른 지역(시) 눌러보기')
@@ -426,14 +457,14 @@ describe('품목 12종 (SCRUM-123)', () => {
     const view = await mount({ variant: 'home', items: TWELVE, rowCount: 12 })
     assert.deepEqual(names(view), ['1', '2', '3', '4', '5', '6'])
     const more = view.one('.home-more')
-    assert.equal(squash(more), '품목 더 보기 (6개) ▼')
+    assert.equal(squash(more), '품목 6개 더 보기')
     assert.equal(more.props['aria-expanded'], 'false')
     assert.equal(more.props['aria-controls'], view.one('.latest-list').props.id)
 
     await view.click(more)
     assert.equal(names(view).length, 12)
     assert.equal(more.props['aria-expanded'], 'true')
-    assert.equal(squash(more), '품목 접기 ▲')
+    assert.equal(squash(more), '품목 접기')
     assert.ok(view.focused() === more, '초점은 버튼에 남는다')
 
     await view.click(more)
@@ -454,14 +485,14 @@ describe('품목 12종 (SCRUM-123)', () => {
     await view.click(view.one('.item-row__change'))
     const dialog = view.one('dialog')
     assert.equal(squash(dialog.querySelector('h2')), '품목 선택 (12종)')
-    assert.equal(squash(dialog.querySelector('.item-sheet__note')), '가시에서 제공하는 품목만 보여요.')
+    assert.equal(squash(dialog.querySelector('.item-sheet__note')), '가시에서 볼 수 있는 품목이에요')
     const options = dialog.querySelectorAll('button.item-option')
     assert.equal(options.length, 12)
     options.forEach((option, i) => {
       const { name, unit } = TWELVE[i]
       assert.ok(squash(option).startsWith(`${name} · 상품 · ${unit}`), squash(option))
     })
-    assert.match(squash(options[0]), /✓ 선택됨$/)
+    assert.match(squash(options[0]), /선택됨$/)
     await view.click(options[11])
     assert.ok(view.one('dialog') === null)
     assert.match(squash(view.one('.item-row__name')), /배 · 상품 · 10개/)
@@ -483,11 +514,11 @@ describe('홈 본문 (B1)', () => {
     assert.equal(squash(card.querySelector('h2')), '오늘의 소매가격')
     assert.ok(card.querySelector('.region-group'))
     const links = card.querySelectorAll('a')
-    assert.equal(squash(links[0]), '가격 더보기')
+    assert.equal(squash(links[0]), '자세히 보기')
     const rows = card.querySelectorAll('a.latest-row')
     assert.deepEqual(rows.map((a) => a.props.href), ['/prices?region=A&item=1', '/prices?region=A&item=2'])
-    assert.match(squash(rows[0]), /품목하나 · 상품 · 1kg ?2,490원 ?vs 2026\.11\.25 ?▼ 내렸어요 −60원/)
-    assert.match(squash(card.querySelector('.price-source')), /^기준일 2026\.11\.27 · 출처: KAMIS .* 수집 시각 정보 없음$/)
+    assert.match(squash(rows[0]), /품목하나 · 상품 · 1kg ?2,490원 ?▼ 60원 내렸어요/)
+    assert.match(squash(card.querySelector('.price-source')), /^기준일 2026\.11\.27 · 이전\(11\.25\)과 비교 ?· ?출처: KAMIS .* 수집 시각 정보 없음$/)
 
     const preview = view.one('.post-preview')
     assert.equal(squash(preview.querySelector('h2')), '게시판 최근 글')
@@ -610,14 +641,14 @@ describe('다시 불러올 때 이전 내용 유지 (SCRUM-128)', () => {
     assert.ok(gated.calls.includes('series:B'), '가격 응답은 이미 왔다')
     assert.ok(view.one('.price-series') === section && view.one('.price-chart') === chart && view.one('details') === table)
     assert.match(squash(section.querySelector('h2')), /^가시 품목하나/)
-    assert.match(squash(view.one('.summary-card--latest')), /1,000원/)
+    assert.match(squash(view.one('.price-latest')), /1,000원/)
     assert.equal(section.props['aria-busy'], 'true')
     assert.equal(section.querySelector('.skeleton-block'), null)
 
     await prediction.release()
     assert.ok(view.one('.price-series') === section && view.one('.price-chart') === chart, '차트는 다시 만들지 않는다')
     assert.match(squash(section.querySelector('h2')), /^나시 품목하나/)
-    assert.match(squash(view.one('.summary-card--latest')), /2,000원/)
+    assert.match(squash(view.one('.price-latest')), /2,000원/)
     assert.equal(section.props['aria-busy'], undefined)
   })
 
@@ -635,6 +666,27 @@ describe('다시 불러올 때 이전 내용 유지 (SCRUM-128)', () => {
     assert.match(squash(list), /최신 가격을 불러오는 중입니다/)
     await latest.release()
     assert.equal(view.one('.skeleton-block--price-list'), null)
+  })
+
+  it('가격 화면 첫 진입: 요약·차트·예측·일별 표에 스켈레톤이 있고, 다시 불러올 때는 이전 내용을 둔다', async () => {
+    for (const wide of [false, true]) {
+      const gated = gatedSource()
+      const first = gated.hold('series', 'A')
+      const view = await mount({ custom: gated, wide })
+      const kinds = ['latest', 'chart', 'prediction', 'table']
+      for (const kind of kinds) assert.ok(view.one(`.skeleton-block--${kind}`), `${wide} ${kind}`)
+      await first.release()
+      for (const kind of kinds) assert.equal(view.one(`.skeleton-block--${kind}`), null, `${wide} ${kind}`)
+
+      const next = gated.hold('series', 'B')
+      const table = view.one('.price-table')
+      const latest = view.one('.price-latest')
+      await view.click(chipNamed(view, '나시'))
+      assert.ok(view.one('.price-table') === table && view.one('.price-latest') === latest)
+      for (const kind of kinds) assert.equal(view.one(`.skeleton-block--${kind}`), null, `다시 ${kind}`)
+      await next.release()
+      assert.ok(view.one('.price-table') === table && view.one('.price-latest') === latest)
+    }
   })
 
   it('768px 이상의 홈은 품목을 모두 보이고 "더 보기"가 없다', async () => {

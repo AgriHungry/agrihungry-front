@@ -18,9 +18,10 @@ import {
 
 /**
  * 실측 가격 선 차트 (SVG). 값이 없는 날은 회색 띠로 표시하고 선으로 잇지 않는다.
- * 예측은 값이 있는 날마다 빈 원으로 표시한다. 참고 범위(lowerBound·upperBound)가 있는 점에는 세로 범위 막대를 둔다.
- * 점이 드물어(기준일 +1·7·14·28일) 점 사이를 칠하는 띠는 쓰지 않는다(없는 날의 범위처럼 보인다).
- * baseDate가 있으면 기준일까지의 마지막 실측점에서 예측점들을 점선으로 잇고 "예측" 글자를 둔다(예측 흐름 표시이며 사이 날짜의 값은 없다).
+ * 예측은 값이 있는 날마다 빈 원으로 표시한다. 참고 범위(lowerBound·upperBound)가 있는 점이 둘 이상이면 옅은 초록 면으로,
+ * 하나뿐이면 세로 범위 막대로 그린다(v5.1 SCRUM-131 시안). 면은 범위가 있는 점끼리만 잇는다(실측 쪽으로 늘리지 않는다).
+ * baseDate가 있으면 기준일까지의 마지막 실측점에서 예측점들을 점선으로 잇는다(예측 흐름 표시이며 사이 날짜의 값은 없다).
+ * today가 그래프 범위 안이면 "오늘" 세로 점선을 둔다.
  * baseDate가 없거나 이을 실측점이 없으면 날짜가 하루씩 이어지는 점만 점선으로 잇는다.
  * 같은 값은 아래 요약 문장과 PriceTable(표)로도 제공한다.
  */
@@ -36,15 +37,18 @@ const props = defineProps({
   label: { type: String, required: true },
   /** 범례·툴팁의 관측 값 이름 */
   observedLabel: { type: String, default: '실측' },
+  /** 오늘('YYYY-MM-DD'). 없으면 "오늘" 선을 그리지 않는다 */
+  today: { type: String, default: null },
 })
 
 const summaryId = useId()
 const wrap = ref(null)
 const width = ref(340)
-const HEIGHT = 220
-const PAD_BASE = { top: 12, right: 12, bottom: 26, left: 56 }
-/** 눈금 글자(14px) 한 자의 대략 너비. 숫자·쉼표가 8~9px이라 넉넉히 잡는다. */
-const TICK_CHAR_PX = 9
+// 시안 높이: 좁은 화면 190, 넓은 카드(792px) 290
+const HEIGHT = computed(() => (width.value >= 600 ? 290 : 190))
+const PAD_BASE = { top: 8, right: 8, bottom: 30, left: 44 }
+/** 눈금 글자(12px) 한 자의 대략 너비 */
+const TICK_CHAR_PX = 7
 let observer = null
 
 onMounted(() => {
@@ -75,10 +79,10 @@ const spanDays = computed(() => (startDate.value ? Math.max(1, daysBetween(start
 // 왼쪽 여백은 가장 긴 눈금 글자(예: 100,000)가 잘리지 않게 글자 수에 맞춘다.
 const PAD = computed(() => {
   const longest = Math.max(0, ...yTicks.value.map((t) => t.toLocaleString('ko-KR').length))
-  return { ...PAD_BASE, left: Math.max(PAD_BASE.left, longest * TICK_CHAR_PX + 14) }
+  return { ...PAD_BASE, left: Math.max(PAD_BASE.left, longest * TICK_CHAR_PX + 9) }
 })
 const innerW = computed(() => width.value - PAD.value.left - PAD.value.right)
-const innerH = HEIGHT - PAD_BASE.top - PAD_BASE.bottom
+const innerH = computed(() => HEIGHT.value - PAD_BASE.top - PAD_BASE.bottom)
 const dayW = computed(() => innerW.value / spanDays.value)
 
 const domain = computed(() =>
@@ -89,7 +93,7 @@ const domain = computed(() =>
 )
 
 const xFor = (date) => PAD.value.left + daysBetween(startDate.value, date) * dayW.value
-const yFor = (v) => scalePriceY(domain.value, v, PAD_BASE.top, innerH)
+const yFor = (v) => scalePriceY(domain.value, v, PAD_BASE.top, innerH.value)
 
 const yTicks = computed(() => {
   if (!domain.value) return []
@@ -97,15 +101,27 @@ const yTicks = computed(() => {
   for (let v = domain.value.min; v <= domain.value.max + 1e-9; v += domain.value.step) ticks.push(v)
   return ticks
 })
-/** 날짜 눈금 라벨이 겹치지 않는 최소 간격(px): 14px 글자 'MM.DD' 한 칸(약 40px)의 절반 + 이웃 칸 + 여유 */
-const TICK_GAP = 72
+/** 날짜 눈금 라벨이 겹치지 않는 최소 간격(px): 12px 글자 'MM.DD'(약 34px)의 절반 + 이웃 칸 + 여유 */
+const TICK_GAP = 56
+const todayInRange = computed(
+  () => Boolean(props.today && startDate.value && predictionPoints.value.length && props.today >= startDate.value && props.today <= endDate.value),
+)
+/** 양 끝 → 오늘 → 가운데 순서로 자리를 잡고, 겹치는 눈금은 뺀다. */
 const xTicks = computed(() => {
   if (!startDate.value) return []
-  const middle = allDates.value[Math.floor(allDates.value.length / 2)]
-  // 예측점이 드물면 가운데 날짜가 양 끝에 붙을 수 있어, 가까우면 가운데 눈금을 뺀다.
-  const roomy = xFor(middle) - xFor(startDate.value) >= TICK_GAP && xFor(endDate.value) - xFor(middle) >= TICK_GAP
-  const dates = [...new Set([startDate.value, ...(roomy ? [middle] : []), endDate.value])]
-  return dates.map((d, i) => ({ date: d, anchor: i === 0 ? 'start' : i === dates.length - 1 ? 'end' : 'middle' }))
+  const last = todayInRange.value ? props.today : endDate.value
+  const middles = todayInRange.value
+    ? (width.value >= 600 ? [1 / 3, 2 / 3] : [1 / 2]).map((f) =>
+        new Date(dateToMs(startDate.value) + Math.round(daysBetween(startDate.value, last) * f) * 86_400_000).toISOString().slice(0, 10),
+      )
+    : [allDates.value[Math.floor(allDates.value.length / 2)]]
+  const picked = []
+  for (const date of [startDate.value, endDate.value, ...(todayInRange.value ? [props.today] : []), ...middles]) {
+    if (picked.every((other) => other !== date && Math.abs(xFor(date) - xFor(other)) >= TICK_GAP)) picked.push(date)
+  }
+  return picked
+    .sort()
+    .map((date) => ({ date, anchor: date === startDate.value ? 'start' : date === endDate.value ? 'end' : 'middle' }))
 })
 
 const toPath = (segment) => segment.map((p, i) => `${i ? 'L' : 'M'}${xFor(p.date).toFixed(1)},${yFor(p.price).toFixed(1)}`).join(' ')
@@ -123,8 +139,17 @@ const flow = computed(() => {
 })
 // 범위 막대 너비: 가까운 두 점(1일·1주 뒤)의 막대가 되도록 겹치지 않게 하루 폭에 맞춘다.
 const barW = computed(() => Math.min(8, Math.max(3, dayW.value * 4)))
+// 범위가 있는 점이 둘 이상이면 면(상한을 따라 갔다가 하한을 따라 돌아온다), 하나면 막대
+const rangeArea = computed(() => {
+  const list = rangePoints.value
+  if (!domain.value || list.length < 2) return ''
+  const at = (p, v) => `${xFor(p.date).toFixed(1)},${yFor(v).toFixed(1)}`
+  const upper = list.map((p, i) => `${i ? 'L' : 'M'}${at(p, p.upperBound)}`)
+  const lower = [...list].reverse().map((p) => `L${at(p, p.lowerBound)}`)
+  return `${[...upper, ...lower].join(' ')} Z`
+})
 const rangeBars = computed(() =>
-  domain.value
+  domain.value && rangePoints.value.length === 1
     ? rangePoints.value.map((p) => ({
         date: p.date,
         x: xFor(p.date),
@@ -151,7 +176,7 @@ const predictionSummary = computed(() => {
   const dates = list.map((p) => p.date).sort()
   const line = flow.value ? '마지막 실측값에서 점선으로 연결' : '날짜가 이어지는 구간만 점선'
   const parts = [`예측 ${list.length}건(대상일 ${formatDate(dates[0])}~${formatDate(dates.at(-1))})은 빈 원, ${line}`]
-  if (rangePoints.value.length) parts.push('세로 막대는 참고용 범위')
+  if (rangePoints.value.length) parts.push(`${rangeArea.value ? '옅은 초록 면' : '세로 막대'}은 참고용 범위`)
   const overlap = list.filter((p) => byDate.value.has(p.date)).length
   if (overlap) parts.push(`${props.observedLabel}과 날짜가 겹치는 예측 ${overlap}건은 두 값을 따로 표시`)
   return parts
@@ -247,7 +272,7 @@ const hover = computed(() => {
             :y="HEIGHT - 6"
             :text-anchor="t.anchor"
           >
-            {{ formatShortDate(t.date) }}
+            {{ todayInRange && t.date === today ? '오늘' : formatShortDate(t.date) }}
           </text>
         </g>
         <rect
@@ -259,6 +284,7 @@ const hover = computed(() => {
           :width="band.w"
           :height="innerH"
         />
+        <path v-if="rangeArea" class="price-chart__area" :d="rangeArea" />
         <g v-for="bar in rangeBars" :key="`r${bar.date}`" class="price-chart__range">
           <rect :x="bar.x - barW / 2" :y="bar.top" :width="barW" :height="Math.max(1, bar.bottom - bar.top)" />
           <line :x1="bar.x - barW / 2 - 1" :x2="bar.x + barW / 2 + 1" :y1="bar.top" :y2="bar.top" />
@@ -280,9 +306,8 @@ const hover = computed(() => {
           :cy="yFor(m.price)"
           :r="m.r"
         />
-        <g v-if="flow" class="price-chart__ahead">
-          <line :x1="xFor(anchor.date)" :x2="xFor(anchor.date)" :y1="PAD.top" :y2="PAD.top + innerH" />
-          <text :x="width - PAD.right" :y="PAD.top + 10" text-anchor="end">예측 →</text>
+        <g v-if="todayInRange" class="price-chart__ahead">
+          <line :x1="xFor(today)" :x2="xFor(today)" :y1="PAD.top" :y2="PAD.top + innerH" />
         </g>
         <line v-if="hover" class="price-chart__cursor" :x1="hover.x" :x2="hover.x" :y1="PAD.top" :y2="PAD.top + innerH" />
       </svg>
@@ -294,14 +319,13 @@ const hover = computed(() => {
       </div>
     </div>
     <ul class="price-chart__legend" aria-hidden="true">
-      <li><span class="swatch swatch--line"></span>{{ observedLabel }} ({{ unit }})</li>
-      <li v-if="predictionPoints.length">
-        <span v-if="flow" class="swatch swatch--flow"></span><span class="swatch swatch--prediction"></span>예측 ({{ flow ? '점선·' : '' }}빈 원)
-      </li>
+      <li><span class="swatch swatch--line"></span>{{ observedLabel }}</li>
+      <li v-if="predictionPoints.length"><span class="swatch" :class="flow ? 'swatch--flow' : 'swatch--prediction'"></span>예측</li>
+      <li v-if="rangeArea"><span class="swatch swatch--area"></span>예측 범위(참고용)</li>
       <li v-if="rangeBars.length"><span class="swatch swatch--range"></span>참고용 범위 (세로 막대)</li>
       <li v-if="missingBands.length"><span class="swatch swatch--missing"></span>값 없음 (휴장·미거래·수집 실패·결측)</li>
     </ul>
-    <figcaption :id="summaryId" class="price-chart__summary">
+    <figcaption :id="summaryId" class="price-chart__summary visually-hidden">
       {{ summaryText }}<span v-if="predictionValues" class="visually-hidden">{{ predictionValues }}</span>
     </figcaption>
   </figure>
@@ -327,7 +351,7 @@ const hover = computed(() => {
 }
 .price-chart__grid text {
   fill: var(--color-muted);
-  font-size: var(--font-size-small);
+  font-size: 0.75rem;
 }
 .price-chart__line {
   fill: none;
@@ -341,35 +365,35 @@ const hover = computed(() => {
 }
 .price-chart__prediction {
   fill: none;
-  stroke: var(--chart-prediction);
+  stroke: var(--chart-actual);
   stroke-width: 2;
-  stroke-dasharray: 5 4;
+  stroke-linecap: round;
+  stroke-dasharray: 4 4;
 }
 .price-chart__prediction-dot {
   fill: var(--color-surface);
-  stroke: var(--chart-prediction);
-  stroke-width: 1.5;
+  stroke: var(--chart-actual);
+  stroke-width: 2;
+}
+.price-chart__area {
+  fill: var(--chart-actual);
+  fill-opacity: 0.1;
 }
 .price-chart__missing {
   fill: var(--chart-missing);
 }
 .price-chart__range rect {
-  fill: var(--chart-prediction);
+  fill: var(--chart-actual);
   fill-opacity: 0.18;
 }
 .price-chart__range line {
-  stroke: var(--chart-prediction);
+  stroke: var(--chart-actual);
   stroke-width: 1.5;
 }
 .price-chart__ahead line {
-  stroke: var(--chart-prediction);
+  stroke: var(--color-muted);
   stroke-width: 1;
   stroke-dasharray: 2 3;
-}
-.price-chart__ahead text {
-  fill: var(--chart-prediction);
-  font-size: var(--font-size-small);
-  font-weight: 700;
 }
 .price-chart__cursor {
   stroke: var(--color-muted);
@@ -399,12 +423,18 @@ const hover = computed(() => {
 .price-chart__legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 12px;
+  gap: 4px 22px;
   margin: 8px 0 0;
   padding: 0;
   list-style: none;
-  font-size: var(--font-size-small);
-  color: var(--color-muted);
+  font-size: 0.75rem;
+  color: var(--color-sub);
+}
+@media (min-width: 768px) {
+  .price-chart__legend {
+    margin-top: 17px;
+    font-size: 0.8125rem;
+  }
 }
 .swatch {
   display: inline-block;
@@ -420,7 +450,7 @@ const hover = computed(() => {
 .swatch--prediction {
   width: 8px;
   height: 8px;
-  border: 1.5px solid var(--chart-prediction);
+  border: 1.5px solid var(--chart-actual);
   border-radius: 50%;
 }
 .swatch--missing {
@@ -428,17 +458,17 @@ const hover = computed(() => {
 }
 .swatch--flow {
   height: 0;
-  border-top: 2px dashed var(--chart-prediction);
+  border-top: 2px dashed var(--chart-actual);
+}
+.swatch--area {
+  height: 12px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--chart-actual) 12%, transparent);
 }
 .swatch--range {
   width: 8px;
   height: 14px;
-  border-block: 2px solid var(--chart-prediction);
-  background: color-mix(in srgb, var(--chart-prediction) 18%, transparent);
-}
-.price-chart__summary {
-  margin-top: 8px;
-  font-size: 0.875rem;
-  color: var(--color-muted);
+  border-block: 2px solid var(--chart-actual);
+  background: color-mix(in srgb, var(--chart-actual) 18%, transparent);
 }
 </style>

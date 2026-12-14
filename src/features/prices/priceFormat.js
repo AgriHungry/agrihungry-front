@@ -193,6 +193,35 @@ export function formatChange(changeAmount, changeRate, currency = 'KRW') {
 }
 
 /**
+ * v5.1 등락 문장 (SCRUM-131): "60원 내렸어요"·"120원 올랐어요"·"어제와 같아요"(비교일이 관측일의 전날이 아니면 "이전과 같아요").
+ * 화살표는 장식이라 따로 주고(화면이 aria-hidden으로 그린다), 방향은 글자에 담는다.
+ * @param {number|null} changeAmount
+ * @param {{ date?: string|null, comparisonDate?: string|null, currency?: string }} [context] date는 이 값의 관측일
+ * @returns {{ direction: 'up'|'down'|'flat'|'none', arrow: string, text: string }}
+ */
+export function describeChange(changeAmount, { date, comparisonDate, currency = 'KRW' } = {}) {
+  if (!isPriceValue(changeAmount)) return { direction: 'none', arrow: '', text: '비교 불가' }
+  if (changeAmount === 0) {
+    return { direction: 'flat', arrow: '', text: daysBetween(comparisonDate, date) === 1 ? '어제와 같아요' : '이전과 같아요' }
+  }
+  const up = changeAmount > 0
+  const amount = formatPrice(Math.abs(changeAmount), currency)
+  return { direction: up ? 'up' : 'down', arrow: up ? '▲' : '▼', text: `${amount} ${up ? '올랐어요' : '내렸어요'}` }
+}
+
+/** 비교 기준일 문장: 전날이면 "전날(12.10)과 비교", 아니면 "이전(12.01)과 비교". 비교일이 없으면 빈 문자열 */
+export function describeComparison(comparisonDate, date) {
+  if (Number.isNaN(dateToMs(comparisonDate))) return ''
+  return `${daysBetween(comparisonDate, date) === 1 ? '전날' : '이전'}(${formatShortDate(comparisonDate)})과 비교`
+}
+
+/** 등락률 보조 글자: "+2.4%"·"−2.4%". 값이 없으면 빈 문자열 */
+export function formatRate(changeRate) {
+  if (!isPriceValue(changeRate)) return ''
+  return `${changeRate > 0 ? '+' : changeRate < 0 ? '−' : ''}${Math.abs(changeRate).toFixed(1)}%`
+}
+
+/**
  * 예측점(I-4)의 참고 범위. 하한·상한이 둘 다 0 이상의 숫자이고 하한 ≤ 예측값 ≤ 상한일 때만 쓴다.
  * 한쪽만 있거나 앞뒤가 맞지 않는 값은 범위가 없는 것으로 본다(값을 지어내지 않는다).
  * @returns {{ lowerBound: number, upperBound: number } | null}
@@ -274,7 +303,7 @@ export const DEFAULT_PRICE_WORDING = Object.freeze({
   /** 구역 제목·차트 이름의 값 이름 */
   price: '소매가',
   /** 차트 범례·툴팁·최근 값의 관측 이름 */
-  observed: '실측',
+  observed: '실제 가격',
   /** 가격 값 옆에 붙이는 표시. 없으면 null */
   badge: null,
   /** I-2·I-3 응답의 출처 한 줄 */

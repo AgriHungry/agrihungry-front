@@ -42,8 +42,8 @@ function assertFiniteGeometry(html) {
   }
 }
 
-const PLOT_TOP = 12
-const PLOT_BOTTOM = 220 - 26
+const PLOT_TOP = 8
+const PLOT_BOTTOM = 190 - 30
 
 describe('PriceChart: 값이 모두 같은 시계열', () => {
   it('0이 이어지는 시계열은 유한한 좌표로 바닥(0) 위치에 선을 그리고 축은 0부터 시작한다', async () => {
