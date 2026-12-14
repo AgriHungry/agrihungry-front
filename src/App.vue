@@ -13,6 +13,7 @@ import { mainNavItems } from '@/features/account/mainNav'
 import { useUserStore } from '@/stores/user'
 import { useNotificationStore } from '@/stores/notification'
 import SiteFooter from '@/components/common/SiteFooter.vue'
+import { useSubscriptionStore } from '@/stores/subscription'
 import { useScrolled } from '@/composables/useScrolled'
 import { BOARD_PATH, BOARD_SEARCH_HASH } from '@/features/posts/boardSearch'
 import { env } from '@/config/env'
@@ -31,12 +32,10 @@ const auth = useAuthStore()
 
 // 주요 메뉴: 홈·가격·게시판·챌린지·프로필. 챌린지는 스위치(VITE_CHALLENGE)가 켜졌을 때만 있다 (SCRUM-113·128). 알림은 주요 메뉴가 아니라 헤더의 종 버튼과 프로필 메뉴에 있다.
 // 같은 <nav> 하나를 CSS로 767px 이하에서는 화면 아래 고정 탭, 768px 이상에서는 상단 메뉴로 보인다(컴포넌트를 두 번 그리지 않는다).
-// 로그인 상태면 상단 오른쪽에 로그인·회원가입 대신 프로필 버튼(내 프로필·알림·로그아웃 메뉴)을 보여준다.
+// 로그인 상태면 상단 오른쪽에 로그인 대신 프로필 버튼(내 프로필·알림·로그아웃 메뉴)을 보여준다.
 const navItems = mainNavItems(env.challenge)
-const guestNavItems = [
-  { to: '/login', label: '로그인' },
-  { to: '/signup', label: '회원가입' },
-]
+// v5.1 (SCRUM-131): 비로그인 머리는 "로그인"만 둔다. 가입은 로그인 화면의 "회원가입 하기"로 간다.
+const guestNavItems = [{ to: '/login', label: '로그인' }]
 
 // 현재 위치: 같은 화면(경로가 정확히 같음)이면 aria-current="page", 그 메뉴의 하위 화면(글 상세·작성, 프로필 하위 등)이면 aria-current="true".
 // "page"는 이 링크가 가리키는 바로 그 쪽을 뜻하므로, 하위 화면에서는 "현재 위치가 이 메뉴 안에 있다"를 뜻하는 "true"를 쓴다(WAI-ARIA 1.2 aria-current).
@@ -58,6 +57,9 @@ const hasUnread = computed(() => notifications.active && (notifications.unread.c
 // 프로필 버튼의 이미지를 위해 로그인되면 M-1을 한 번 읽는다(사용자 저장소가 중복 요청을 막는다). 서버 렌더링에서는 부르지 않는다.
 const user = useUserStore()
 onMounted(() => watchHeaderProfile(auth, user))
+// SCRUM-130: 계정 메뉴의 구독 진입점은 요금제를 확인한 뒤에 보인다(503이면 없음).
+const subscription = env.subscription ? useSubscriptionStore() : null
+onMounted(() => subscription?.ensurePlan())
 const guestItems = computed(() => (auth.status === 'authenticated' ? [] : guestNavItems))
 
 // "글 검색"은 새 검색 기능이 아니라 게시판의 검색어 입력으로 가는 링크다 (SCRUM-98). 이미 게시판 목록이면 지금 필터를 유지한다.
@@ -132,7 +134,7 @@ router.afterEach(async (to, from, failure) => {
         <nav class="account-nav" aria-label="계정">
           <ul class="nav-list">
             <li v-for="item in guestItems" :key="item.to">
-              <RouterLink :to="item.to" class="nav-link" :class="item.to === '/login' ? 'header-login' : 'header-signup'" exact-active-class="is-active">
+              <RouterLink :to="item.to" class="nav-link header-login" exact-active-class="is-active">
                 {{ item.label }}
               </RouterLink>
             </li>
@@ -154,7 +156,8 @@ router.afterEach(async (to, from, failure) => {
     </div>
   </header>
 
-  <div class="container"><SessionNotice /></div>
+  <!-- 홈에서는 초록 머리와 본문 사이가 아니라 가격 카드 위쪽 안에 둔다(PricePage) (SCRUM-131). -->
+  <div v-if="!isHome" class="container"><SessionNotice /></div>
 
   <main id="main-content" ref="mainRef" class="container app-main" :class="{ 'app-main--home': isHome }" tabindex="-1">
     <!-- SCRUM-90: 보호된 주소로 첫 진입했고 로그인 상태 복원을 기다리는 동안은 화면이 비어 있으므로 확인 중임을 알린다. -->

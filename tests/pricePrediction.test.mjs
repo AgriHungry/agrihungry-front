@@ -182,7 +182,7 @@ describe('예측 상태 구분', () => {
     )
     assert.deepEqual(view.rows.map((r) => r.label), ['1일 뒤', '1주 뒤', '2주 뒤', '4주 뒤'])
     assert.equal(view.rows[0].value, '3,200원 (2,900~3,600원)')
-    assert.match(view.notes.join(' '), /세로 막대는 참고용 범위/)
+    assert.match(view.notes.join(' '), /옅은 초록 면은 참고용 범위/)
     assert.doesNotMatch(view.notes.join(' '), /검증 전/)
     assert.deepEqual(view.points[0], { date: '2026-11-29', price: 3200, lowerBound: 2900, upperBound: 3600 })
   })
@@ -522,7 +522,7 @@ describe('예측 차트·표·상태 영역 렌더링', () => {
 
   it('x축은 실측과 예측 날짜를 함께 다루며 순서가 유지되고 끝 눈금이 겹치지 않는다', async () => {
     const html = await chart({ predictions: [{ date: '2027-11-29', price: 1200 }] })
-    const ticks = [...html.matchAll(/<text x="([^"]*)" y="214" text-anchor="(\w+)"[^>]*>\s*([\d.]+)\s*</g)]
+    const ticks = [...html.matchAll(/<text x="([^"]*)" y="184" text-anchor="(\w+)"[^>]*>\s*([\d.]+)\s*</g)]
     // 가운데 날짜(실측 구간)는 시작 눈금에 붙으므로 빠진다
     assert.deepEqual(ticks.map((t) => t[3]), ['11.25', '11.29'])
     const xs = ticks.map((t) => Number(t[1]))
@@ -546,28 +546,42 @@ describe('예측 차트·표·상태 영역 렌더링', () => {
   ]
   const BASE = '2026-11-28'
 
-  it('범위가 있는 점마다 세로 범위 막대를 두고 축은 하한·상한까지 담는다', async () => {
+  it('범위가 있는 점이 둘 이상이면 옅은 면 하나로 잇고 축은 하한·상한까지 담는다', async () => {
     const html = await chart({ predictions: ahead, baseDate: BASE })
-    assert.equal(count(html, /class="price-chart__range"/g), 4)
-    const bars = [...html.matchAll(/<rect x="[^"]*" y="([^"]*)" width="[^"]*" height="([^"]*)"/g)]
-    assert.equal(bars.length, 4)
-    for (const [, y, height] of bars) assert.ok(Number(y) >= 12 && Number(y) + Number(height) <= 194.01)
+    assert.equal(count(html, /class="price-chart__range"/g), 0)
+    const area = html.match(/class="price-chart__area" d="([^"]*)"/)[1]
+    assert.equal(area.match(/[ML]/g).length, 8, '상한 4점 + 하한 4점')
+    for (const y of area.matchAll(/,([\d.]+)/g)) assert.ok(Number(y[1]) >= 8 && Number(y[1]) <= 160.01)
     assert.match(html, />\s*2,000\s*<\/text>/) // 상한 1,800까지 담는 눈금
-    assert.match(html, /swatch--range[^>]*><\/span>참고용 범위 \(세로 막대\)/)
+    assert.match(html, /swatch--area[^>]*><\/span>예측 범위\(참고용\)/)
     // 점마다의 값·범위는 차트의 대체 설명(figcaption) 안에서 읽힌다
     assert.match(html, /<figcaption[\s\S]*class="visually-hidden"[^>]*>[^<]*12\.26 예측 1,300원 \(1,000~1,800원\)[\s\S]*<\/figcaption>/)
     assert.doesNotMatch(html, /NaN|Infinity/)
   })
 
-  it('마지막 실측점에서 예측점까지 점선 하나를 잇고 "예측" 글자와 범례를 둔다', async () => {
+  it('범위가 있는 점이 하나뿐이면 면을 만들 수 없어 세로 막대로 둔다', async () => {
+    const html = await chart({ predictions: ahead.slice(0, 1), baseDate: BASE })
+    assert.equal(count(html, /class="price-chart__range"/g), 1)
+    assert.doesNotMatch(html, /price-chart__area/)
+    assert.match(html, /swatch--range[^>]*><\/span>참고용 범위 \(세로 막대\)/)
+  })
+
+  it('"오늘"이 그래프 범위 안이면 세로 점선과 "오늘" 눈금을 두고, 밖이면 두지 않는다', async () => {
+    const inside = await chart({ predictions: ahead, baseDate: BASE, today: '2026-12-05' })
+    assert.match(inside, /class="price-chart__ahead"/)
+    assert.match(inside, />\s*오늘\s*<\/text>/)
+    const outside = await chart({ predictions: ahead, baseDate: BASE, today: '2027-03-01' })
+    assert.doesNotMatch(outside, /price-chart__ahead|>\s*오늘\s*</)
+  })
+
+  it('마지막 실측점에서 예측점까지 점선 하나를 잇고 "예측" 범례를 둔다', async () => {
     const html = await chart({ predictions: ahead, baseDate: BASE })
     const paths = [...html.matchAll(/class="price-chart__prediction" d="([^"]*)"/g)].map((m) => m[1])
     assert.equal(paths.length, 1)
     assert.equal(paths[0].match(/[ML]/g).length, 5, '실측 1점 + 예측 4점')
     const lastActual = html.match(/class="price-chart__line" d="[^"]*L([\d.]+),([\d.]+)"/).slice(1)
     assert.ok(paths[0].startsWith(`M${lastActual[0]},${lastActual[1]} `))
-    assert.match(html, /class="price-chart__ahead"[\s\S]*>예측 →<\/text>/)
-    assert.match(html, /swatch--flow[\s\S]*예측 \(점선·빈 원\)/)
+    assert.match(html, /swatch--flow[^>]*><\/span>예측</)
     assert.match(html, /마지막 실측값에서 점선으로 연결/)
   })
 
@@ -575,7 +589,7 @@ describe('예측 차트·표·상태 영역 렌더링', () => {
     const bare = ahead.map(({ date, price }) => ({ date, price }))
     const plain = await chart({ predictions: bare, baseDate: BASE })
     assert.equal(count(plain, /class="price-chart__range"/g), 0)
-    assert.doesNotMatch(plain, /swatch--range|참고용 범위/)
+    assert.doesNotMatch(plain, /swatch--range|swatch--area|price-chart__area|참고용 범위/)
     assert.equal(markers(plain).length, 4)
     const oneSided = bare.map((p, i) => ({ ...p, lowerBound: i % 2 ? 1 : null, upperBound: i % 2 ? null : 999999 }))
     assert.equal(await chart({ predictions: oneSided, baseDate: BASE }), plain)
@@ -589,8 +603,8 @@ describe('예측 차트·표·상태 영역 렌더링', () => {
 
   it('표는 예측값 옆에 범위를 적고, 범위가 없는 행은 값만 적는다', async () => {
     const predictions = [ahead[0], { date: '2026-12-05', price: 1200, lowerBound: 1000, upperBound: null }]
-    const html = await render('PriceTable', { points: actual, predictions, caption: '합성 표' })
-    assert.match(html, /<td>1,100원 \(900~1,300원\)<\/td>/)
+    const html = (await render('PriceTable', { points: actual, predictions, caption: '합성 표' })).replace(/<!--[^>]*-->/g, '')
+    assert.match(html, /<td>1,100원<span class="price-table__range"> \(900~1,300원\)<\/span><\/td>/)
     assert.match(html, /<td>1,200원<\/td>/)
   })
 
@@ -599,27 +613,28 @@ describe('예측 차트·표·상태 영역 렌더링', () => {
     const view = describePrediction(section('success', data), context)
     const html = await render('PredictionStatus', { view })
     const text = html.replace(/<!--[^>]*-->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
-    assert.match(text, /참고용 예측 과거 가격으로 계산한 참고용 범위예요/)
+    assert.match(text, /참고용 예측 참고용 과거 가격으로 계산한 참고용 범위예요/)
     assert.match(text, /기준일 2026\.11\.28/)
-    assert.match(text, /1일 뒤 2026\.11\.29 예측 1,100원 \(900~1,300원\)/)
-    assert.match(text, /4주 뒤 2026\.12\.26 예측 1,300원 \(1,000~1,800원\)/)
+    assert.match(text, /1일 뒤 11\.29 예측 1,100원 900 ~ 1,300원/)
+    assert.match(text, /4주 뒤 12\.26 예측 1,300원 1,000 ~ 1,800원/)
     assert.doesNotMatch(text, /검증 전/)
     assert.match(html, /class="prediction-card__model">예측 모델 v1<\/p><\/div>/)
   })
 
   it('표는 실제 점만 날짜 내림차순으로 넣고, 겹치는 날짜는 예측 행과 실측 행을 나란히 둔다', async () => {
     const html = await render('PriceTable', { points: actual, predictions: sparse, caption: '합성 표' })
-    const rows = [...html.matchAll(/<tr[^>]*>\s*<td>([\d.]+)<\/td>\s*<td>([^<]+)<\/td>\s*<td>([^<]+)<\/td>/g)].map((m) => m.slice(1))
+    const bare = html.replace(/<!--[^>]*-->/g, '').replace(/<span class="price-table__tag">([^<]*)<\/span>/g, '$1')
+    const rows = [...bare.matchAll(/<tr[^>]*>\s*<td>([\d.]+)<\/td>\s*<td>([^<]+)<\/td>\s*<td>([^<]+)<\/td>/g)].map((m) => m.slice(1))
     assert.deepEqual(rows, [
-      ['2026.12.26', '예측', '1,300원'],
-      ['2026.12.05', '예측', '1,200원'],
-      ['2026.11.28', '거래', '1,000원'],
-      ['2026.11.27', '예측', '1,100원'],
-      ['2026.11.27', '거래', '1,000원'],
-      ['2026.11.26', '거래', '1,000원'],
-      ['2026.11.25', '거래', '1,000원'],
+      ['12.26', '예측 · 참고용', '1,300원'],
+      ['12.05', '예측 · 참고용', '1,200원'],
+      ['11.28', '거래', '1,000원'],
+      ['11.27', '예측 · 참고용', '1,100원'],
+      ['11.27', '거래', '1,000원'],
+      ['11.26', '거래', '1,000원'],
+      ['11.25', '거래', '1,000원'],
     ])
-    assert.match(html, /\(4일[^)]*예측 3건/)
+    assert.match(bare.replace(/<[^>]+>/g, ''), /4일 · 예측 3건/)
   })
 
   it('상태 영역은 aria-live이고 재시도 가능한 오류에만 버튼이 있다', async () => {

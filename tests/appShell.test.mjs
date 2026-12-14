@@ -108,11 +108,11 @@ const section = (html, label) => {
 const texts = (html) => [...html.matchAll(/>([^<>]+)</g)].map((m) => m[1].trim()).filter(Boolean)
 
 describe('공통 틀: 주요 메뉴와 계정 동작', () => {
-  it('비로그인: 주요 메뉴는 홈·가격·게시판·프로필 4개(챌린지 스위치 꺼짐, 알림 없음), 계정에는 로그인·회원가입만 있다', async () => {
+  it('비로그인: 주요 메뉴는 홈·가격·게시판·프로필 4개(챌린지 스위치 꺼짐, 알림 없음), 계정에는 로그인만 있다(가입은 로그인 화면)', async () => {
     await guestSession()
     const html = header(await renderPath('/prices'))
     assert.deepEqual(texts(section(html, '주요 메뉴')), ['홈', '가격', '게시판', '프로필'])
-    assert.deepEqual(texts(section(html, '계정')), ['로그인', '회원가입'])
+    assert.deepEqual(texts(section(html, '계정')), ['로그인'])
     assert.ok(!html.includes('로그아웃') && !html.includes('account-menu'))
     assert.ok(!html.includes('챌린지') && !html.includes('/notifications'))
   })
@@ -246,8 +246,9 @@ describe('공통 틀 CSS 규칙', () => {
     assert.match(block(/\nbutton,\ninput,\nselect,\ntextarea \{[^}]*\}/), /font: inherit/)
   })
 
-  it('지역·품목 상자는 767px 이하에서 세로로 쌓인다', () => {
-    assert.match(css, /@media \(max-width: 767px\) \{\s*\.price-controls \.field \{\s*flex-basis: 100%;/)
+  it('지역 칸은 줄을 바꾸지 않고 가로로 넘긴다(품목은 선택 창으로 고른다)', () => {
+    assert.match(block(/\.region-scroll \{[^}]*\}/), /overflow-x: auto/)
+    assert.doesNotMatch(css, /\.field--item/)
   })
 
   it('틀의 전환은 고정 헤더 바탕뿐이고 움직임 줄이기 설정에서는 쓰지 않는다', () => {

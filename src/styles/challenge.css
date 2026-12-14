@@ -609,7 +609,7 @@
 .ch-home {
   display: grid;
   gap: 10px;
-  margin: 16px 0; /* 홈의 다른 영역 사이(.price-main gap 16px)와 같게 위쪽 카드와 띄운다 */
+  margin: 16px 0; /* 가격 정보가 없을 때: 홈의 다른 영역 사이(16px)와 같게 위쪽 카드와 띄운다 */
   padding: 18px;
   border-radius: var(--radius-card);
   background: var(--color-surface);
@@ -634,8 +634,77 @@
   text-decoration: none;
 }
 .ch-home__all::after {
-  content: '\203A';
-  content: '\203A' / '';
+  width: 14px;
+  height: 14px;
+  background: currentColor;
+  content: '';
+  -webkit-mask: var(--icon-chevron) center / contain no-repeat;
+  mask: var(--icon-chevron) center / contain no-repeat;
+}
+/* v5.1(SCRUM-131): 홈 카드의 글자 크기·간격 */
+.ch-home .section-title {
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+.ch-home .ch-home__all {
+  margin: -10px -2px -10px 0;
+  color: var(--color-sub);
+  font-size: 0.8125rem;
+}
+.ch-home .ch-home__list {
+  margin-top: 8px;
+}
+.ch-home .ch-home__item {
+  gap: 0;
+  padding: 0;
+  line-height: 1.4;
+}
+.ch-home .ch-home__item + .ch-home__item {
+  margin-top: 14px;
+  padding-top: 14px;
+}
+.ch-home .ch-home__title {
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+.ch-home .ch-home__title a {
+  padding: 0;
+}
+.ch-home .ch-home__item .ch-card__meta {
+  margin: 3px 0 0;
+  color: var(--color-sub);
+  font-size: 0.75rem;
+}
+.ch-home .ch-home__item .ch-progress {
+  display: grid;
+  margin-top: 13px;
+}
+.ch-home .ch-progress__head {
+  font-size: 0.75rem;
+}
+.ch-home .ch-progress__bar {
+  border-radius: var(--radius-tag);
+}
+.ch-home .ch-progress__bar .ch-progress__fill {
+  border-radius: var(--radius-tag);
+}
+.ch-home .ch-progress__head .ch-progress__label {
+  color: var(--color-primary);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+.ch-home .ch-progress__head .ch-progress__value {
+  color: var(--color-sub);
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+.ch-home .ch-home__go,
+.ch-home .ch-home__done {
+  margin-top: 12px;
+}
+.ch-home .ch-home__go {
+  min-height: 44px;
+  font-size: 0.875rem;
 }
 .ch-home__list {
   display: grid;
@@ -743,5 +812,78 @@
 @media (min-width: 1200px) {
   .ch-list {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* v5.1(SCRUM-131): PC 홈의 챌린지 한 줄 카드 (위 공통 규칙보다 뒤에 둔다) */
+/* 홈의 가격 영역 안에서는 grid의 gap(16px)이 간격을 만든다. margin을 더하면 32px가 된다. */
+.price-explorer > .ch-home {
+  margin: 0;
+}
+/* 시안: PC에서는 위 가격 카드, 아래 최근 글과 48px 띄운다 */
+@media (min-width: 768px) {
+  .price-explorer > .ch-home {
+    margin-top: 32px;
+  }
+}
+@media (min-width: 1200px) {
+  .ch-home {
+    padding: 26px 36px 28px;
+  }
+  .ch-home .section-title {
+    color: var(--color-primary);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    line-height: 18px;
+  }
+  /* 시안의 PC 카드에는 "전체 보기"가 없다. 이동 수단은 남기고 카드 오른쪽 위에 흐름 밖으로 둔다. */
+  .ch-home {
+    position: relative;
+  }
+  .ch-home .ch-home__all {
+    position: absolute;
+    top: 0;
+    right: 36px;
+    margin: 0;
+  }
+  .ch-home .ch-home__list {
+    margin-top: -4px;
+  }
+  .ch-home .ch-home__item {
+    grid-template-columns: 384px 480px minmax(0, 1fr);
+    grid-template-areas:
+      'title progress action'
+      'meta progress action';
+    align-content: start;
+    align-items: start;
+    column-gap: 0;
+  }
+  .ch-home .ch-home__title {
+    font-size: 1.25rem;
+    line-height: 28px;
+  }
+  .ch-home .ch-home__item .ch-card__meta {
+    margin-top: 6px;
+    font-size: 0.875rem;
+  }
+  .ch-home .ch-home__item .ch-progress {
+    align-self: start;
+    gap: 10px;
+    margin-top: 8px;
+  }
+  .ch-home .ch-progress__bar {
+    height: 10px;
+  }
+  .ch-home .ch-progress__head .ch-progress__label,
+  .ch-home .ch-progress__head .ch-progress__value {
+    font-size: 0.8125rem;
+  }
+  .ch-home .ch-home__item .ch-home__go,
+  .ch-home .ch-home__item .ch-home__done {
+    justify-self: end;
+    width: 160px;
+    min-height: 48px;
+    margin-top: -8px;
+    font-size: 0.9375rem;
   }
 }

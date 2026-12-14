@@ -12,7 +12,7 @@ const HomeChallengeCard = env.challenge ? defineAsyncComponent(() => import('@/c
   <div>
     <PricePage
       variant="home"
-      title="오늘 우리 지역 소매가격을 큰 글씨로 편하게 확인하세요"
+      :title="'오늘 우리 지역 소매가격을\n큰 글씨로 편하게 확인하세요'"
       description="우리 지역 농산물 소매가격과 이웃 게시판"
     >
       <template #home-between>

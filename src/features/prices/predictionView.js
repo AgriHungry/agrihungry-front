@@ -5,7 +5,7 @@
  */
 import { describeApiError } from '../../api/errorPresentation.js'
 import { isApiError } from '../../api/ApiError.js'
-import { formatDate, formatPrediction, horizonLabel, isPriceValue, predictionRange } from './priceFormat.js'
+import { formatDate, formatPrediction, formatPrice, horizonLabel, isPriceValue, predictionRange } from './priceFormat.js'
 
 /** 예측 서비스 사용 불가: 503 PRICE_API_UNAVAILABLE (BE 8.1). 그 밖의 503은 일시 장애로 본다. */
 export function isPredictionUnavailable(error) {
@@ -49,7 +49,7 @@ export function describePrediction(section, { series, seriesStatus, today }) {
 
   const range = data?.request ? `${formatDate(data.request.from)} ~ ${formatDate(data.request.to)}` : null
   if (status === 'empty') {
-    if (!data?.baseDate) return view('none', '참고용 예측 없음', '이 품목·지역의 가격 예측은 아직 제공되지 않습니다.')
+    if (!data?.baseDate) return view('none', '아직 예측이 없어요', '이 품목·지역의 가격 예측은 아직 제공되지 않습니다.')
     return view(
       'outOfRange',
       '선택한 기간에는 예측이 없습니다',
@@ -78,8 +78,10 @@ export function describePrediction(section, { series, seriesStatus, today }) {
   }
   const hasRange = points.some((p) => predictionRange(p))
   const past = points.filter((p) => p.date <= today).length
+  // 범위가 있는 점이 둘 이상이면 차트는 옅은 면으로, 하나뿐이면 세로 막대로 그린다 (PriceChart).
+  const rangeMark = points.filter((p) => predictionRange(p)).length > 1 ? '옅은 초록 면' : '세로 막대'
   const notes = [
-    hasRange ? '차트의 빈 원은 예측값, 세로 막대는 참고용 범위, 점선은 예측 흐름이에요.' : '차트의 빈 원은 예측값, 점선은 예측 흐름이에요.',
+    hasRange ? `차트의 빈 원은 예측값, ${rangeMark}은 참고용 범위, 점선은 예측 흐름이에요.` : '차트의 빈 원은 예측값, 점선은 예측 흐름이에요.',
     past ? `오늘까지의 날짜에 대한 예측 ${past}건이 포함되어 있습니다.` : '',
     hasRange ? '' : '신뢰구간은 검증 전이라 표시하지 않습니다.',
   ].filter(Boolean)
@@ -90,6 +92,8 @@ export function describePrediction(section, { series, seriesStatus, today }) {
           date: p.date,
           label: horizonLabel(data.baseDate, p.date),
           value: formatPrediction(p, data.currency),
+          price: formatPrice(p.price, data.currency),
+          range: formatRange(p, data.currency),
         }))
   return view('available', PREDICTION_TITLE, hasRange ? PREDICTION_GUIDE_WITH_RANGE : PREDICTION_GUIDE, {
     points,
@@ -99,6 +103,14 @@ export function describePrediction(section, { series, seriesStatus, today }) {
     notes,
     model: data.modelVersion ?? null,
   })
+}
+
+/** '2,440 ~ 2,580원'. 범위가 없으면 빈 문자열 */
+function formatRange(point, currency) {
+  const range = predictionRange(point)
+  if (!range) return ''
+  const lower = formatPrice(range.lowerBound, currency)
+  return `${currency === 'KRW' ? lower.replace(/원$/, '') : lower} ~ ${formatPrice(range.upperBound, currency)}`
 }
 
 function describeFailure(error) {

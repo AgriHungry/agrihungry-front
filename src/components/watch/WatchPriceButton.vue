@@ -50,10 +50,10 @@ async function close() {
 <template>
   <div class="watch-entry">
     <button v-if="auth.isAuthenticated" ref="button" type="button" class="watch-entry__button" aria-haspopup="dialog" data-testid="watch-open" @click="start">
-      <span aria-hidden="true">＋</span> 출하 전 시세 지켜보기
+      출하 지켜보기에 담기
     </button>
     <RouterLink v-else-if="!auth.isInitializing" class="watch-entry__button" :to="loginLocation(route.fullPath)" data-testid="watch-login">
-      <span aria-hidden="true">＋</span> 로그인하고 시세 지켜보기
+      <span class="visually-hidden">로그인 후 </span>출하 지켜보기에 담기
     </RouterLink>
     <WatchAddFromPriceSheet
       v-if="open && source"

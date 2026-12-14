@@ -85,6 +85,11 @@ const forbidden = [
   // SCRUM-109 개발 전용 AI 도우미 mock (개발 서버 미들웨어·조작 경로·상태 선택 화면)
   { pattern: 'AGRIHUNGRY_DEV_MOCK_AI', reason: '개발 AI mock 서버가 번들에 포함됨' },
   { pattern: '/__mock-ai', reason: '개발 AI mock 조작 경로가 번들에 포함됨' },
+  // SCRUM-130 개발 전용 구독 mock·가짜 카드 등록
+  { pattern: 'AGRIHUNGRY_DEV_MOCK_SUBSCRIPTION', reason: '개발 구독 mock 서버가 번들에 포함됨' },
+  { pattern: '/__mock-subscription', reason: '개발 구독 mock 조작 경로가 번들에 포함됨' },
+  { pattern: '/dev/subscription', reason: '개발 가짜 카드 등록 경로가 번들에 포함됨' },
+  { pattern: 'fake-issue-decline', reason: '가짜 카드 등록 코드가 번들에 포함됨' },
   // SCRUM-86 개발 서버 전용 틀 항목(개발 상태 확인 링크·개발 진단 푸터)
   { pattern: 'DEV 상태 확인', reason: '개발용 상태 확인 링크가 번들에 포함됨' },
   { pattern: 'env-api-base', reason: '개발 진단 푸터가 번들에 포함됨' },
@@ -109,7 +114,7 @@ if (proxyTarget) {
   }
 }
 
-const secretLike = [/sk-[A-Za-z0-9]{20,}/, /-----BEGIN [A-Z ]*PRIVATE KEY-----/, /AKIA[0-9A-Z]{16}/]
+const secretLike = [/sk-[A-Za-z0-9]{20,}/, /(?:test|live)_g?sk_[A-Za-z0-9]{10,}/, /-----BEGIN [A-Z ]*PRIVATE KEY-----/, /AKIA[0-9A-Z]{16}/]
 for (const re of secretLike) {
   if (re.test(bundle)) failures.push(`비밀값으로 보이는 문자열 발견: ${re}`)
 }

@@ -2,6 +2,7 @@
 /* global __AGRIHUNGRY_DEV_SERVER__ */
 import { defineAsyncComponent, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
+import SessionNotice from '@/components/common/SessionNotice.vue'
 import SkeletonBlock from '@/components/common/SkeletonBlock.vue'
 import HomeHead from '@/components/home/HomeHead.vue'
 import HomeShortcuts from '@/components/home/HomeShortcuts.vue'
@@ -104,12 +105,12 @@ function onSelection({ region, itemId, period }) {
       <p v-if="description" class="page-description">{{ description }}</p>
     </div>
 
-    <component :is="MockControls" v-if="MockControls && source" :source="source" />
-
     <div v-if="status === 'loading'" class="panel home-first">
+      <SessionNotice v-if="variant === 'home'" />
       <SkeletonBlock variant="price-list" :count="wide ? 12 : 6" />
     </div>
     <template v-else-if="status === 'unavailable'">
+      <SessionNotice v-if="variant === 'home'" />
       <div class="panel state" role="status" data-state="preview">
         <p class="state-title">가격 정보는 아직 연결되지 않았습니다</p>
         <p class="state-message">
@@ -132,11 +133,18 @@ function onSelection({ region, itemId, period }) {
       :initial="initial"
       @selection="onSelection"
     >
+      <!-- 홈의 로그인 상태 안내는 가격 카드 위쪽 안에 둔다 -->
+      <template v-if="variant === 'home'" #notice>
+        <SessionNotice />
+      </template>
       <!-- 시안 순서: 가격 카드 → 내 챌린지(호출한 화면) → 바로가기 → 게시판 최근 글 -->
       <template #home-between>
         <slot name="home-between" />
         <HomeShortcuts v-if="!wide" />
       </template>
     </PriceExplorer>
+
+    <!-- 개발 전용 시나리오 선택. 머리와 본문 사이에 끼면 겹침 배치가 달라지므로 맨 끝에 둔다. -->
+    <component :is="MockControls" v-if="MockControls && source" :source="source" />
   </section>
 </template>

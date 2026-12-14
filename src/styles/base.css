@@ -31,15 +31,21 @@
   --color-down-text: #2463c9;
   --color-focus: #1a5fd0;
   --color-scrim: rgba(26, 31, 28, 0.55); /* 시트 뒤 어두운 바탕 */
+  --color-faint: #9aa19d; /* 글자에 쓰지 않는다: 차트의 "오늘" 선, 장식 화살표 */
+  --color-photo: #e9ecea; /* 사진 자리 */
+  --color-on-primary-fill: rgba(255, 255, 255, 0.1);
+  --color-on-primary-line: rgba(255, 255, 255, 0.2);
+  --icon-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6l6 6-6 6'/%3E%3C/svg%3E");
   /* 초록 바탕 위(홈 머리·푸터) */
   --color-on-primary-sub: rgba(255, 255, 255, 0.82);
   --color-on-primary-veil: rgba(255, 255, 255, 0.14);
   --color-header-veil: rgba(255, 255, 255, 0.96); /* 본문과 겹친 헤더 바탕 */
   --shadow-float: 0 4px 16px rgba(0, 0, 0, 0.07);
-  /* 차트: 실측=진한 초록 실선, 예측=파랑 점선·빈 원, 결측=회색 띠 */
+  /* 차트: 실측=진한 초록 실선, 예측=초록 점선·빈 원, 예측 범위=옅은 초록 면, 결측=회색 띠.
+   * --chart-prediction은 출하 지켜보기 카드의 예측 테두리에 남는다(그 화면은 다음 차수). */
   --chart-actual: #145c3b;
   --chart-prediction: #2463c9;
-  --chart-missing: rgba(107, 117, 112, 0.24);
+  --chart-missing: #eef1ef;
   /* 모양·크기 */
   --radius: 10px; /* 입력·버튼·세그먼트 */
   --radius-card: 16px;
@@ -238,11 +244,9 @@ textarea {
   font-weight: 700;
 }
 .account-nav .header-login {
+  min-width: 44px;
   background: var(--color-primary);
   color: var(--color-primary-contrast);
-}
-.account-nav .header-signup {
-  color: var(--color-muted);
 }
 .account-nav .nav-link.is-active {
   text-decoration: underline;
@@ -284,12 +288,61 @@ textarea {
   #app {
     padding-bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom, 0px));
   }
+  /* v5.1 모바일 머리: 64px, 오른쪽에 돋보기 + (알림·프로필 | 로그인). 보이는 크기는 시안, 누르는 영역은 44px. */
   .header-inner {
     min-height: 64px;
-    gap: 4px;
+    gap: 2px;
+    padding-bottom: 12px;
+  }
+  .app-header--home .header-inner {
+    padding-bottom: 16px;
+  }
+  .app-header .brand {
+    min-height: 44px;
+  }
+  .header-search svg {
+    width: 24px;
+    height: 24px;
+  }
+  .account-nav .nav-list {
+    gap: 0;
   }
   .account-nav .nav-link {
-    padding: 8px 10px;
+    padding: 8px 4px;
+  }
+  .account-nav .header-login {
+    background: none;
+    color: var(--color-primary);
+    font-size: 0.9375rem;
+  }
+  .header-inner:has(.header-bell) {
+    gap: 0;
+  }
+  .header-inner:has(.header-bell) .account-nav {
+    margin-right: -6px;
+  }
+  .app-header .account-menu__button {
+    position: relative;
+    z-index: 0;
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+    align-self: center;
+    padding: 0;
+    background: none;
+  }
+  .header-inner:has(.header-bell) :is(.header-search, .header-bell) {
+    position: relative;
+    left: 2px;
+  }
+  .app-header .account-menu__button::before {
+    position: absolute;
+    z-index: -1;
+    inset: 6px;
+    border-radius: 50%;
+    background: var(--color-seg);
+    content: '';
   }
   /* 돋보기만 보인다. "글 검색"은 읽히게 남긴다. */
   .header-search__text {
@@ -337,15 +390,14 @@ textarea {
     color: var(--color-primary);
   }
   .app-header--home .account-nav .header-login {
-    background: none;
-    font-size: var(--font-size-base);
-  }
-  .app-header--home .account-nav .header-signup {
-    color: var(--color-on-primary-sub);
+    color: var(--color-primary-contrast);
   }
   .app-header--home .account-menu__button {
-    background: var(--color-on-primary-veil);
+    background: none;
     color: var(--color-primary-contrast);
+  }
+  .app-header--home .account-menu__button::before {
+    background: var(--color-on-primary-veil);
   }
   .app-header--home :focus-visible {
     outline-color: var(--color-primary-contrast);
@@ -458,6 +510,44 @@ textarea {
       border-color 0.2s ease;
   }
 }
+@media (min-width: 768px) {
+  .account-nav .header-login {
+    min-width: 84px;
+    font-size: 0.875rem;
+  }
+  .app-header .account-menu__button {
+    position: relative;
+    z-index: 0;
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+    padding: 0;
+    background: none;
+  }
+  .app-header .account-menu__button::before {
+    position: absolute;
+    z-index: -1;
+    inset: 2px;
+    border-radius: 50%;
+    background: var(--color-seg);
+    content: '';
+  }
+}
+@media (min-width: 1200px) {
+  .app-header .header-search {
+    margin-right: 4px;
+  }
+  .header-inner:has(.header-bell) .header-search {
+    margin-right: 8px;
+  }
+  .header-inner:has(.header-bell) .account-nav .nav-list {
+    gap: 18px;
+  }
+  .header-inner:has(.header-bell) .account-nav {
+    margin-right: -2px;
+  }
+}
 /* 768~1199px: 한 줄에 넣기 위해 부제(들녘)와 "글 검색" 글자는 숨겨 보이되 읽히게 남긴다. */
 @media (min-width: 768px) and (max-width: 1199px) {
   .brand-sub,
@@ -507,10 +597,6 @@ textarea {
   }
   .app-header .account-nav .nav-list {
     gap: 0;
-  }
-  .app-header .account-nav .nav-link {
-    padding: 8px 6px;
-    font-size: var(--font-size-small);
   }
   .app-header .header-search {
     padding: 0;
@@ -960,33 +1046,30 @@ textarea {
   align-content: center;
   gap: 8px 12px;
   height: 64px;
-}
-.skeleton-block--price-list .sk-item + .sk-item {
-  border-top: 1px solid var(--color-border);
-  height: 65px;
+  border-bottom: 1px solid var(--color-border);
 }
 .skeleton-block--price-list .sk-bar {
   display: block;
-  height: 16px;
+  height: 14px;
 }
 .skeleton-block--price-list .sk-bar--a {
   width: 72px;
 }
 .skeleton-block--price-list .sk-bar--b {
-  width: 96px;
-  height: 20px;
+  width: 80px;
+  height: 19px;
 }
 .skeleton-block--price-list .sk-bar--c {
-  width: 112px;
+  width: 72px;
   height: 12px;
 }
 .skeleton-block--price-list .sk-bar--d {
   justify-self: end;
-  width: 80px;
+  width: 96px;
   height: 12px;
 }
 .price-explorer--home .skeleton-block--price-list {
-  padding-bottom: 92px; /* "품목 더 보기" 버튼과 기준일·출처 줄 자리 */
+  padding-bottom: 87px; /* "품목 더 보기" 버튼과 기준일·출처 줄 자리 */
 }
 .skeleton-block--posts .sk-item {
   display: grid;
@@ -1016,44 +1099,74 @@ textarea {
   width: 55%;
   height: 12px;
 }
-.skeleton-block--summary .skeleton-block__shape {
+.skeleton-block--latest .sk-item {
   display: grid;
-  gap: 8px;
+  align-content: start;
+  gap: 10px;
+  height: 128px;
 }
-.skeleton-block--summary .sk-bar--a {
+.skeleton-block--latest .sk-bar {
   display: block;
-  height: 64px;
-  border-radius: var(--radius-card);
+  height: 14px;
+}
+.skeleton-block--latest .sk-bar--a {
+  width: 45%;
+}
+.skeleton-block--latest .sk-bar--b {
+  width: 35%;
+  height: 36px;
+}
+.skeleton-block--latest .sk-bar--c {
+  height: 1px;
+}
+.skeleton-block--latest .sk-bar--d {
+  height: 36px;
 }
 .skeleton-block--chart .sk-bar {
   display: block;
 }
 .skeleton-block--chart .sk-item {
   display: grid;
-  gap: 8px;
+  gap: 10px;
 }
 .skeleton-block--chart .sk-bar--a {
+  height: 190px;
+}
+.skeleton-block--chart .sk-bar--b {
   width: 60%;
   height: 16px;
 }
-.skeleton-block--chart .sk-bar--b {
-  height: 220px;
-}
 .skeleton-block--chart .sk-bar--c {
   width: 45%;
-  height: 16px;
+  height: 14px;
 }
 .skeleton-block--chart .sk-bar--d {
-  height: 56px;
+  height: 34px;
+}
+.skeleton-block--prediction .skeleton-block__shape {
+  padding-top: 80px; /* 제목·안내 자리 */
 }
 .skeleton-block--prediction .sk-item {
   display: flex;
   justify-content: space-between;
-  padding: 10px 0;
+  align-items: center;
+  height: 60px;
   border-bottom: 1px solid var(--color-border);
 }
 .skeleton-block--prediction .sk-bar--a,
 .skeleton-block--prediction .sk-bar--b {
+  display: block;
+  width: 30%;
+  height: 16px;
+}
+.skeleton-block--table .sk-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 44px;
+}
+.skeleton-block--table .sk-bar--a,
+.skeleton-block--table .sk-bar--b {
   display: block;
   width: 30%;
   height: 16px;
@@ -1085,9 +1198,15 @@ textarea {
   border-radius: var(--radius);
 }
 @media (min-width: 768px) {
+  .skeleton-block--chart .sk-bar--a {
+    height: 290px;
+  }
+  .skeleton-block--table .sk-item {
+    height: 48px;
+  }
   .price-explorer--home .skeleton-block--price-list .skeleton-block__shape {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 12px 24px;
   }
   .price-explorer--home .skeleton-block--price-list .sk-item {
@@ -1106,8 +1225,8 @@ textarea {
     gap: 24px;
   }
   .price-explorer--home .skeleton-block--posts .sk-item {
-    height: 190px;
-    padding: 24px 28px;
+    height: 164px;
+    padding: 26px 28px;
     border: 0;
     border-radius: var(--radius-card);
     background: var(--color-surface);
@@ -1522,35 +1641,58 @@ sup {
   display: none;
 }
 .session-notice {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
+  display: grid;
   margin-top: 12px;
-  padding: 10px 12px;
-  border-left: 4px solid var(--color-primary);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-}
-.session-notice--warn {
-  border-left-color: var(--color-warn-text);
-}
-.session-notice--error {
-  border-left-color: var(--color-error);
-  background: var(--color-error-bg);
+  padding: 14px 16px 3px;
+  border-radius: 12px;
+  background: var(--color-warn-bg);
+  color: var(--color-warn-text);
 }
 .session-notice-text {
-  flex: 1 1 240px;
   margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.4;
+  word-break: keep-all;
 }
 .session-notice-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  column-gap: 8px;
+}
+/* 보이는 높이 30px, 누르는 영역 44px */
+.session-notice .button {
+  position: relative;
+  z-index: 0;
+  min-width: 64px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+.session-notice .button::before {
+  position: absolute;
+  z-index: -1;
+  inset: 7px 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  content: '';
+}
+.session-notice .button:first-child {
+  min-width: 80px;
+}
+/* 홈: 카드 위쪽 안에 놓는다 */
+.price-section > .session-notice-region .session-notice,
+.home-first > .session-notice-region .session-notice {
+  margin: 0 0 16px;
 }
 
-/* B1 홈 · B2~B4 가격 (SCRUM-86 3단계 가: 시안 v2 모양. 기능·데이터 흐름은 그대로)
- * 모바일 ~767px 한 열 / 태블릿 768px~ 카드 여러 열 / PC 1200px~ 홈은 두 열(가격 7 : 글 5) */
+/* B1 홈 · B2~B4 가격 (v5.1 SCRUM-131: 시안의 카드·줄 배치. 기능·데이터 흐름은 그대로)
+ * 모바일 ~767px 한 열 / 768px~ 가격 화면은 두 열(흐름·표 | 요약·예측) */
 .price-page,
 .price-explorer {
   min-width: 0;
@@ -1558,8 +1700,8 @@ sup {
 }
 .price-explorer {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
-  min-width: 0;
 }
 .price-explorer > *,
 .price-main > *,
@@ -1568,24 +1710,29 @@ sup {
 }
 .price-main {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
-  min-width: 0;
+}
+.price-page {
+  line-height: 1.4;
 }
 .price-page .page-title {
   font-size: 1.375rem;
-  font-weight: 800;
-  letter-spacing: -0.01em;
+  font-weight: 700;
 }
-.price-page .page-description {
-  margin: 0 0 16px;
-  font-size: var(--font-size-base);
-  color: var(--color-text-sub);
+.price-page--prices .page-description {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
 }
 
 /* 홈 머리 (v5.1). 초록 바탕(::before)은 화면 폭 전체이고, 아래 가격 카드가 바탕에 걸쳐 겹친다. */
 .home-head {
   position: relative;
-  padding: 4px 4px 56px;
+  padding: 0 4px 52px;
   color: var(--color-primary-contrast);
   word-break: keep-all;
   overflow-wrap: anywhere;
@@ -1605,29 +1752,35 @@ sup {
 .home-head__source {
   margin: 0 0 4px;
   color: var(--color-on-primary-sub);
-  font-size: var(--font-size-small);
+  font-size: 0.8125rem;
 }
 .home-head__source.is-hidden {
   visibility: hidden;
 }
+/* 문구의 줄바꿈 위치는 화면이 정한다(제목의 줄바꿈 문자). */
 .home-head .page-title {
-  max-width: 13.4em;
-  margin: 0 0 8px;
-  font-size: 1.375rem;
-  font-weight: 800;
-  line-height: 1.4;
-}
-.home-head .page-description {
   margin: 0;
-  color: var(--color-on-primary-sub);
-  font-size: var(--font-size-small);
+  font-size: 1.375rem;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: pre-line;
+}
+/* 좁으면 설명 한 줄은 읽히게만 남긴다(시안의 모바일 머리에는 없다). */
+.home-head .page-description {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
 }
 .home-head + * {
   position: relative;
 }
 .price-page--home > .home-head + .price-explorer,
 .price-page--home > .home-head + .panel {
-  margin-top: -40px;
+  margin-top: -36px;
 }
 .home-first {
   position: relative;
@@ -1647,18 +1800,29 @@ sup {
   gap: 10px;
   height: 100%;
   min-height: 60px;
-  padding: 12px 14px;
+  padding: 13px 10px 13px 14px;
   border-radius: 14px;
   background: var(--color-surface);
   color: var(--color-text);
-  font-weight: 800;
+  font-weight: 700;
   text-decoration: none;
 }
+.home-shortcut::after,
+.more-link::after,
+.post-preview .price-section__head a::after {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  background: currentColor;
+  content: '';
+  -webkit-mask: var(--icon-chevron) center / contain no-repeat;
+  mask: var(--icon-chevron) center / contain no-repeat;
+}
 .home-shortcut::after {
+  width: 16px;
+  height: 16px;
   margin-left: auto;
-  color: var(--color-muted);
-  content: '\203A';
-  content: '\203A' / '';
+  color: var(--color-faint);
 }
 .home-shortcut__icon {
   display: inline-flex;
@@ -1671,10 +1835,15 @@ sup {
   background: var(--color-primary-tint);
   color: var(--color-primary);
 }
+.home-shortcut__icon svg {
+  width: 18px;
+  height: 18px;
+}
 .home-shortcut__text {
   display: grid;
   min-width: 0;
   font-size: var(--font-size-small);
+  white-space: nowrap;
 }
 .home-shortcut__hint {
   display: none;
@@ -1686,7 +1855,7 @@ sup {
   }
   .home-shortcut {
     gap: 8px;
-    padding: 12px 10px;
+    padding: 13px 10px;
   }
   .home-shortcut::after {
     display: none;
@@ -1696,12 +1865,12 @@ sup {
   .home-head {
     display: flex;
     flex-wrap: wrap;
+    align-content: flex-start;
     align-items: flex-start;
     justify-content: space-between;
     gap: 24px;
     min-height: 400px;
-    padding: 56px 0 112px;
-    align-content: flex-start;
+    padding: 64px 0 112px;
   }
   .home-head::before {
     border-radius: 0;
@@ -1710,15 +1879,25 @@ sup {
     flex: 1 1 360px;
     min-width: 0;
   }
+  .home-head__source {
+    margin-bottom: 10px;
+    font-size: 0.875rem;
+    line-height: 20px;
+  }
   .home-head .page-title {
     margin-bottom: 16px;
     font-size: 2rem;
+    line-height: 1.35;
   }
   .home-head .page-description {
-    font-size: var(--font-size-base);
-  }
-  .home-head__source {
-    margin-bottom: 8px;
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip: auto;
+    color: var(--color-on-primary-sub);
+    font-size: 1.0625rem;
+    white-space: normal;
   }
   .price-page--home > .home-head + .price-explorer,
   .price-page--home > .home-head + .panel {
@@ -1730,32 +1909,45 @@ sup {
     gap: 12px;
   }
   .home-head .home-shortcut {
-    gap: 14px;
+    gap: 16px;
     min-height: 76px;
-    padding: 16px;
+    padding: 15px 16px;
+    border: 1px solid transparent;
+  }
+  .home-head .home-shortcut::after {
+    display: block;
+    width: 20px;
+    height: 20px;
   }
   .home-head .home-shortcut__icon {
     width: 44px;
     height: 44px;
     border-radius: 12px;
   }
+  .home-head .home-shortcut__icon svg {
+    width: 22px;
+    height: 22px;
+  }
   .home-head .home-shortcut__text {
-    font-size: var(--font-size-base);
+    gap: 4px;
+    font-size: 1.0625rem;
   }
   .home-head .home-shortcut__hint {
     display: block;
-    color: var(--color-muted);
-    font-size: var(--font-size-small);
-    font-weight: 500;
+    color: var(--color-sub);
+    font-size: 0.8125rem;
+    font-weight: 400;
   }
   .home-head .home-shortcut--ai {
-    border: 1px solid var(--color-on-primary-veil);
-    background: var(--color-on-primary-veil);
+    border-color: var(--color-on-primary-line);
+    background: var(--color-on-primary-fill);
     color: var(--color-primary-contrast);
   }
-  .home-head .home-shortcut--ai :is(.home-shortcut__hint),
-  .home-head .home-shortcut--ai::after {
+  .home-head .home-shortcut--ai .home-shortcut__hint {
     color: var(--color-on-primary-sub);
+  }
+  .home-head .home-shortcut--ai::after {
+    color: var(--color-primary-contrast);
   }
   .home-head .home-shortcut--ai .home-shortcut__icon {
     background: var(--color-on-primary-veil);
@@ -1764,11 +1956,17 @@ sup {
   .home-head :focus-visible {
     outline-color: var(--color-primary-contrast);
   }
-  /* 흰 칸 위의 초점 테두리는 초록 바탕 쪽에서 보이게 흰색을 그대로 쓴다. */
+  /* 바로가기가 하나뿐이면(스위치 하나가 꺼짐) 초록 영역의 아래 여백을 줄인다. 카드가 걸치는 겹침은 그대로다. */
+  .home-head:has(.home-shortcuts > li:only-child) {
+    min-height: 340px;
+    padding-bottom: 104px;
+  }
 }
 @media (min-width: 1200px) {
   .home-head .page-title {
+    margin-bottom: 16px;
     font-size: 2.5rem;
+    line-height: 54px;
   }
 }
 @media (max-width: 767px) {
@@ -1777,15 +1975,6 @@ sup {
     word-break: keep-all;
     overflow-wrap: break-word;
   }
-  /* 홈: 출처는 머리와 가격 영역에 있으므로 실제 API 안내는 아래로 보낸다. 개발·합성 안내(.notice--sample)는 위에 둔다. */
-  .price-explorer--home > .notice--live {
-    order: 1;
-  }
-}
-@media (min-width: 768px) {
-  .price-explorer--home > .notice--live {
-    order: 1;
-  }
 }
 
 .notice--sample {
@@ -1793,58 +1982,25 @@ sup {
   border-left-color: var(--color-warn-text);
   font-size: var(--font-size-small);
 }
-.notice--live {
-  margin: 0;
-  font-size: var(--font-size-small);
-}
 
 /* 지역·품목 고르기 */
 .price-controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
-  align-items: flex-end;
-}
-.price-controls .field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  flex: 1 1 260px;
   min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
 }
-.price-controls .field label,
-.price-controls .field legend {
-  padding: 0;
-  font-weight: 700;
-  font-size: var(--font-size-small);
-  color: var(--color-text-sub);
-}
-.price-controls .field .input {
-  width: 100%;
-  min-height: 56px;
-  border: 2px solid var(--color-primary);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-  font-weight: 800;
-}
-/* 좁은 폭(모바일 ~767px)에서는 지역·품목 상자를 세로로 쌓아 각각 한 줄 폭을 쓰게 한다(글자 잘림 방지). */
-@media (max-width: 767px) {
-  .price-controls .field {
-    flex-basis: 100%;
-  }
-}
-.price-controls .field--regions {
-  flex-basis: 100%;
-}
-/* 지역 세그먼트 (v5.1): 가로로 넘긴다. 768px 이상은 모두 한 줄에 나눠 담는다. 선택은 흰 칸 + 그림자 + 굵은 글자(색만으로 구분하지 않는다). */
+/* 지역 세그먼트 (v5.1): 가로로 넘긴다. 보이는 높이는 40px, 누르는 영역은 44px. 선택은 흰 칸 + 그림자 + 굵은 글자(색만으로 구분하지 않는다). */
 .region-group {
+  position: relative;
   min-width: 0;
-  margin: 0;
+  margin: -2px 0;
   padding: 0;
   border: 0;
+}
+.region-group::before {
+  position: absolute;
+  inset: 2px 0;
+  border-radius: var(--radius);
+  background: var(--color-seg);
+  content: '';
 }
 .region-group legend {
   position: absolute;
@@ -1855,11 +2011,10 @@ sup {
   white-space: nowrap;
 }
 .region-scroll {
+  position: relative;
   display: flex;
   overflow-x: auto;
-  padding: 4px;
-  border-radius: var(--radius);
-  background: var(--color-seg);
+  padding: 0 4px;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
 }
@@ -1867,23 +2022,32 @@ sup {
   display: none;
 }
 .region-chip {
+  position: relative;
+  z-index: 0;
   flex: 0 0 auto;
   min-width: 52px;
   min-height: 44px;
   padding: 0 8px;
   border: 0;
-  border-radius: 8px;
   background: none;
   color: var(--color-muted);
+  font-size: 0.875rem;
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
 }
 .region-chip[aria-pressed='true'] {
+  color: var(--color-text);
+  font-weight: 700;
+}
+.region-chip[aria-pressed='true']::before {
+  position: absolute;
+  z-index: -1;
+  inset: 6px 0;
+  border-radius: 8px;
   background: var(--color-surface);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
-  color: var(--color-text);
-  font-weight: 800;
+  content: '';
 }
 .region-scroll .region-chip:focus-visible {
   outline-offset: -3px;
@@ -1893,6 +2057,13 @@ sup {
     flex: 1 0 auto;
     min-width: 0;
     padding: 0 4px;
+    font-size: 0.9375rem;
+  }
+  .price-explorer .region-chip[aria-pressed='true']::before {
+    inset: 4px 0;
+  }
+  .price-explorer .region-group::before {
+    inset: 0;
   }
 }
 .price-note {
@@ -1901,123 +2072,751 @@ sup {
   overflow-wrap: anywhere;
 }
 .price-note--warn {
-  flex-basis: 100%;
   padding: 8px 12px;
   border-radius: var(--radius);
   background: var(--color-warn-bg);
 }
 
 /* 카드 */
-.price-section {
-  padding: 16px;
-  background: var(--color-surface);
+.price-section,
+.price-card,
+.price-top {
+  min-width: 0;
+  padding: 18px;
   border-radius: var(--radius-card);
+  background: var(--color-surface);
 }
-.price-section__head {
+.price-section__head,
+.price-card__head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px 12px;
-  margin-bottom: 12px;
+  gap: 4px 12px;
+  margin-bottom: 14px;
 }
 .price-section__head .section-title,
-.price-section > .section-title {
+.price-section > .section-title,
+.price-card__title {
   margin: 0;
-  font-size: 1.1875rem;
-  font-weight: 800;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 24px;
 }
-.price-section > .section-title {
-  margin-bottom: 12px;
+.price-card__aside {
+  color: var(--color-muted);
+  font-size: 0.75rem;
 }
 .price-section__head a {
   display: inline-flex;
   align-items: center;
-  min-height: var(--touch-min);
-  padding: 8px 14px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  background: var(--color-surface);
-  color: var(--color-primary);
-  font-weight: 800;
+  gap: 2px;
+  min-height: 44px;
+  margin: -10px -2px -10px 0;
+  color: var(--color-sub);
+  font-size: 0.8125rem;
   text-decoration: none;
 }
 .price-source {
-  margin: 8px 0;
-  font-size: var(--font-size-small);
+  margin: 8px 0 0;
+  font-size: 0.75rem;
   color: var(--color-muted);
   overflow-wrap: anywhere;
 }
+/* 카드 안의 외곽선 버튼: "더 보기"·"다시 확인"·"품목 더 보기" */
+.home-more,
+.price-more {
+  min-height: 44px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+.home-more {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+}
 
-/* 최신 소매가 목록 (B1 오늘의 소매가격 · B3 품목 고르기) */
+/* 홈 "오늘의 소매가격" (v5.1): 떠 있는 흰 카드. 좁으면 줄, 768px 이상은 3열 칸. */
+.price-explorer--home .home-prices {
+  box-shadow: var(--shadow-float);
+}
+.home-prices__lead {
+  display: none;
+}
+.home-prices .price-controls {
+  margin: 0 -18px 16px 0;
+}
+.home-prices .region-group::before {
+  border-radius: var(--radius) 0 0 var(--radius);
+}
 .latest-list {
   display: grid;
-  gap: 10px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
+.latest-list li {
+  min-width: 0;
+}
+.home-prices .latest-list li {
+  height: 64px;
+  border-bottom: 1px solid var(--color-border);
+}
 .latest-list .latest-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 6px 12px;
+  grid-template-areas:
+    'name price'
+    'name change';
+  align-content: start;
+  column-gap: 8px;
   width: 100%;
-  min-height: 76px;
-  padding: 12px 14px;
-  border: 2px solid var(--color-border);
-  border-radius: var(--radius-card);
-  background: var(--color-bg);
+  height: 100%;
+  min-height: 0;
+  padding: 7px 0 0;
   color: var(--color-text);
-  text-align: left;
-  cursor: pointer;
+  text-decoration: none;
 }
-.latest-row:hover {
-  border-color: var(--color-primary);
-}
-.latest-row.is-selected {
-  border-color: var(--color-primary);
-  background: var(--color-primary-tint);
+.latest-row:hover .latest-row__title {
+  text-decoration: underline;
 }
 .latest-row__name {
+  grid-area: name;
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  padding-top: 4px;
+}
+/* 어느 지역에서도 줄 높이가 같게: 이름·등급 단위·등락은 한 줄이고, 길면 말줄임한다. */
+.latest-row__title,
+.latest-row__meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.latest-row__title {
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+.latest-row__meta {
+  color: var(--color-sub);
+  font-size: 0.75rem;
+}
+.latest-row__price {
+  grid-area: price;
+  justify-self: end;
+  font-size: 1.1875rem;
+  font-weight: 700;
+  line-height: 27px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.latest-row__change {
+  grid-area: change;
+  justify-self: end;
+  margin-top: 2px;
+  color: var(--color-sub);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 17px;
+  white-space: nowrap;
+}
+[data-direction='up']:is(.latest-row__change, .price-latest__change, .price-table__diff) {
+  color: var(--color-up);
+}
+[data-direction='down']:is(.latest-row__change, .price-latest__change, .price-table__diff) {
+  color: var(--color-down-text);
+}
+.status-badge {
+  display: inline-block;
+  padding: 0 8px;
+  border: 1px dashed var(--color-muted);
+  border-radius: 999px;
+  font-size: var(--font-size-small);
+  font-weight: 600;
+  color: var(--color-muted);
+}
+.price-explorer .status-badge {
+  font-size: 0.75rem;
+}
+.home-prices__foot {
+  margin-top: 14px;
+}
+@media (min-width: 768px) {
+  .price-explorer--home .home-prices {
+    padding: 32px 36px 28px;
+    border-radius: 20px;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.08);
+  }
+  .home-prices .price-section__head {
+    margin-bottom: 4px;
+  }
+  .home-prices .section-title {
+    font-size: 1.5rem;
+    line-height: 34px;
+  }
+  .home-prices .more-link {
+    margin-right: 0;
+    font-size: 0.9375rem;
+  }
+  .home-prices__lead {
+    display: block;
+    margin: 0 0 21px;
+    color: var(--color-sub);
+    font-size: 0.9375rem;
+  }
+  .home-prices .price-controls {
+    margin: 0 0 24px;
+  }
+  .home-prices .region-group::before {
+    border-radius: var(--radius);
+  }
+  .home-prices .latest-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px 24px;
+  }
+  .home-prices .latest-list li {
+    height: 84px;
+    border: 0;
+  }
+  .home-prices .latest-list .latest-row {
+    padding: 17px 20px 0;
+    border-radius: 12px;
+    background: var(--color-bg);
+  }
+  .latest-row__title {
+    font-size: 1.0625rem;
+  }
+  .home-prices .latest-row__name {
+    gap: 4px;
+  }
+  .home-prices .latest-row__meta {
+    color: var(--color-muted);
+    font-size: 0.8125rem;
+  }
+  .home-prices .latest-row__price {
+    font-size: 1.375rem;
+    line-height: 31px;
+  }
+  .home-prices .latest-row__change {
+    margin-top: 3px;
+    color: var(--color-muted);
+    font-size: 0.8125rem;
+  }
+  .home-prices .latest-row__change[data-direction='up'] {
+    color: var(--color-up-text);
+  }
+  .home-prices .latest-row__change[data-direction='down'] {
+    color: var(--color-down-text);
+  }
+  .home-prices__foot {
+    margin-top: 34px;
+    font-size: 0.8125rem;
+  }
+}
+@media (min-width: 768px) and (max-width: 1023px) {
+  .home-prices .latest-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* 가격 화면: 품목 선택 상자·지역·최신 요약·버튼 */
+.price-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.price-top > * {
+  min-width: 0;
+}
+.price-top:has(.price-actions) {
+  padding-bottom: 36px;
+}
+.item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 52px;
+  padding: 7px 16px 6px 13px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  text-align: left;
+}
+button.item-row {
+  cursor: pointer;
+}
+.item-row__name {
+  display: grid;
+  min-width: 0;
+}
+.item-row__title {
+  overflow: hidden;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 21px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.item-row__meta {
+  color: var(--color-sub);
+  font-size: 0.75rem;
+  line-height: 17px;
+}
+.item-row__action {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  color: var(--color-sub);
+  font-size: 0.8125rem;
+}
+.price-top > .price-note {
+  margin-top: 8px;
+}
+/* 세그먼트는 카드 오른쪽 끝까지 이어져 옆으로 넘길 수 있음을 보인다. */
+.price-top > .region-group,
+.price-top > .skeleton-block--segment {
+  margin: 10px -18px -2px 0;
+}
+.price-top > .skeleton-block--segment {
+  margin-top: 12px;
+}
+.price-top .region-group::before {
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+.price-latest {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'label label'
+    'value compare'
+    'range range';
+  column-gap: 8px;
+}
+.price-top .price-latest,
+.price-top .skeleton-block--latest {
+  margin-top: 18px;
+}
+.price-latest p {
+  margin: 0;
+}
+.price-latest__label {
+  grid-area: label;
+  color: var(--color-sub);
+  font-size: 0.75rem;
+  line-height: 17px;
+}
+.price-latest__value {
+  grid-area: value;
+  font-size: 1.875rem;
+  font-weight: 700;
+  line-height: 42px;
+  font-variant-numeric: tabular-nums;
+}
+.price-latest .price-latest__value {
+  margin-top: 1px;
+}
+.price-latest__none {
+  font-size: 1rem;
+}
+.price-latest__compare {
+  grid-area: compare;
+  padding-top: 9px;
+  text-align: right;
+}
+.price-latest__change {
+  color: var(--color-sub);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 18px;
+}
+.price-latest .price-latest__basis {
+  margin-top: 2px;
+  color: var(--color-muted);
+  font-size: 0.75rem;
+  line-height: 17px;
+}
+.price-range {
+  grid-area: range;
+  display: grid;
+  grid-template-columns: minmax(0, 170fr) minmax(0, 152fr);
+  margin: 14px 0 0;
+  padding-top: 13px;
+  border-top: 1px solid var(--color-border);
+}
+.price-range dt {
+  color: var(--color-sub);
+  font-size: 0.75rem;
+  line-height: 17px;
+}
+.price-range dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 11px;
+  margin: 1px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+.price-range strong {
+  font-size: 1rem;
+  line-height: 22px;
+}
+.price-range small {
+  color: var(--color-muted);
+  font-size: 0.75rem;
+}
+.price-actions {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 8px;
+  margin-top: 24px;
+}
+.price-actions .watch-entry {
+  min-width: 0;
+}
+.price-actions .watch-entry__button,
+.price-actions .ai-ask {
+  width: 100%;
+  height: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 4px 6px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-align: center;
+}
+
+/* 가격 흐름 */
+.price-series__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.price-series__body > * {
+  min-width: 0;
+}
+.price-side {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 16px;
+}
+.chart-card {
+  position: relative;
+}
+/* 기간: 보이는 높이 40px(선택 칸 32px), 누르는 영역 44px */
+.period-group {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  height: 44px;
+  margin: -2px 0 14px;
+  padding: 0 4px;
+  border: 0;
+}
+.period-group::before {
+  position: absolute;
+  inset: 2px 0;
+  border-radius: var(--radius);
+  background: var(--color-seg);
+  content: '';
+}
+.price-detail .period-chip {
+  position: relative;
+  z-index: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: var(--color-muted);
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+.price-detail .period-chip.is-active {
+  color: var(--color-text);
+  font-weight: 700;
+}
+.price-detail .period-chip.is-active::before {
+  position: absolute;
+  z-index: -1;
+  inset: 6px 0;
+  border-radius: 8px;
+  background: var(--color-surface);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+  content: '';
+}
+.period-chip:focus-within {
+  outline: 3px solid var(--color-focus);
+  outline-offset: -3px;
+}
+/* 좁은 폭: 좌우 여백을 줄여 "3개월"·"6개월"이 두 줄로 꺾이지 않게 한다. */
+@media (max-width: 767px) {
+  .period-chip {
+    padding: 8px 2px;
+    white-space: nowrap;
+  }
+}
+.price-series .state {
+  padding: 24px 0;
+  border: 0;
+  background: none;
+}
+.chart-card__count {
+  margin-top: 10px;
+}
+.chart-card__data > .price-source:last-child {
+  margin-top: 2px;
+}
+
+/* 가격 예측 */
+.prediction-state strong {
+  font-weight: 700;
+}
+.prediction-card {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+.prediction-card p,
+.prediction-empty p {
+  margin: 0;
+}
+.prediction-card__title {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px 8px;
+  gap: 4px 14px;
   font-size: 1.0625rem;
-  font-weight: 800;
-  overflow-wrap: anywhere;
+  line-height: 24px;
 }
-.latest-row__pick {
-  padding: 0 8px;
-  border-radius: 999px;
-  background: var(--color-primary);
-  color: var(--color-primary-contrast);
-  font-size: var(--font-size-small);
-  font-weight: 800;
+.price-table__range {
+  display: block;
+  color: var(--color-muted);
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 16px;
+  white-space: nowrap;
 }
-.latest-row__price {
-  text-align: right;
-  font-size: 1.375rem;
-  font-weight: 800;
+.price-table .table .is-prediction td {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+.prediction-card__tag,
+.price-table__tag {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: var(--radius-tag);
+  background: var(--color-warn-bg);
+  color: var(--color-warn-text);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 20px;
+}
+.prediction-card .prediction-card__guide {
+  margin-top: 8px;
+  color: var(--color-sub);
+  font-size: 0.75rem;
+  line-height: 17px;
+}
+.prediction-card__rows {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
   font-variant-numeric: tabular-nums;
 }
-.latest-row__change {
-  grid-column: 1 / -1;
+.prediction-card__rows li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 60px;
+  padding: 7px 0 0;
+  border-bottom: 1px solid var(--color-border);
 }
-/* 홈의 "품목 더 보기" (SCRUM-123): 지역 칩의 "더 보기"와 같은 점선 버튼 */
-.home-more {
-  width: 100%;
-  margin-top: 10px;
-  padding: 8px 12px;
-  border: 1px dashed var(--color-primary);
-  border-radius: var(--radius);
-  background: var(--color-surface);
-  color: var(--color-primary);
-  font-weight: 800;
+.prediction-card__when,
+.prediction-card__value {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+}
+.prediction-card__when {
+  padding-top: 3px;
+}
+.prediction-card__value {
+  justify-items: end;
+  text-align: right;
+}
+.prediction-card__when strong {
+  font-size: 0.9375rem;
+  line-height: 21px;
+}
+.prediction-card__value strong {
+  font-size: 1.0625rem;
+  line-height: 24px;
+}
+.prediction-card small {
+  color: var(--color-sub);
+  font-size: 0.75rem;
+  line-height: 17px;
+}
+.prediction-card__basis,
+.prediction-card__notes,
+.prediction-card__model {
+  color: var(--color-muted);
+  font-size: 0.75rem;
+  line-height: 17px;
+}
+.prediction-card .prediction-card__basis {
+  margin-top: 13px;
+}
+.prediction-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 12px 0 6px;
+  text-align: center;
+  word-break: keep-all;
+}
+.prediction-empty__title {
+  font-size: 1.0625rem;
+}
+.prediction-empty__message {
+  max-width: 278px;
+  color: var(--color-sub);
+  font-size: 0.8125rem;
+}
+.prediction-empty .price-more {
+  width: 160px;
+  margin-top: 8px;
+}
+
+/* 일별 가격 표: 좁으면 접힌 카드, 768px 이상은 펼친 카드 */
+.price-card.price-table {
+  padding: 0;
+}
+.price-table__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  min-height: 60px;
+  padding: 8px 18px;
+  list-style: none;
+}
+summary.price-table__head {
   cursor: pointer;
 }
-/* 오름·내림 칩: 색 + 화살표 + 글자 + 부호를 함께 쓴다 */
+.price-table__head::-webkit-details-marker {
+  display: none;
+}
+.price-table__title {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+.price-table__count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-sub);
+  font-size: 0.8125rem;
+}
+.price-table__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.price-table__close,
+.price-table[open] .price-table__open {
+  display: none;
+}
+.price-table[open] .price-table__close {
+  display: inline;
+}
+.price-table[open] .price-table__toggle svg {
+  transform: rotate(180deg);
+}
+.price-table__body {
+  padding: 0 18px 18px;
+}
+.price-table .table {
+  table-layout: fixed;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.price-table .table th {
+  height: 36px;
+  padding: 0 0 0 12px;
+  border: 0;
+  background: var(--color-bg);
+  color: var(--color-sub);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1;
+  vertical-align: middle;
+}
+.price-table .table th:first-child {
+  width: 98px;
+  border-radius: 8px 0 0 8px;
+}
+.price-table .table th:nth-child(2) {
+  width: 112px;
+}
+.price-table .table th:last-child {
+  padding-right: 12px;
+  border-radius: 0 8px 8px 0;
+}
+.price-table .table th:nth-child(3) {
+  text-align: right;
+}
+.price-table .table td {
+  height: 44px;
+  padding: 4px 0 4px 12px;
+  color: var(--color-sub);
+}
+.price-table .table td:first-child {
+  color: var(--color-text);
+}
+.price-table .table td:nth-child(3) {
+  color: var(--color-text);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  text-align: right;
+  word-break: keep-all;
+}
+.price-table .table td:last-child {
+  padding-right: 12px;
+}
+.price-table .table .is-missing td:not(:first-child) {
+  color: var(--color-muted);
+  font-weight: 400;
+}
+.price-table .price-more {
+  width: 100%;
+  margin-top: 12px;
+}
+.price-table-skeleton {
+  padding-block: 8px;
+}
+
+/* 오름·내림 칩(AI 근거·출하 지켜보기 카드): 색 + 글자 + 부호를 함께 쓴다 */
 .change-chip {
   display: inline-flex;
   flex-wrap: wrap;
@@ -2044,244 +2843,12 @@ sup {
 .change-chip .muted {
   font-weight: 500;
 }
-.status-badge {
-  display: inline-block;
-  padding: 0 8px;
-  border: 1px dashed var(--color-muted);
-  border-radius: 999px;
-  font-size: var(--font-size-small);
-  font-weight: 600;
-  color: var(--color-muted);
-}
-
-/* 기간 고르기: 네 칸 한 묶음. 선택된 칸은 흰 바탕 + 굵은 테두리 + 굵은 글자 */
-.period-group {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
-  margin: 0 0 12px;
-  padding: 6px;
-  border: 0;
-  border-radius: var(--radius-card);
-  background: var(--color-seg);
-}
-.period-chip {
-  border: 2px solid transparent;
-  border-radius: var(--radius);
-  background: none;
-  color: var(--color-text-sub);
-  font-weight: 700;
-  cursor: pointer;
-}
-.period-chip.is-active {
-  border-color: var(--color-primary);
-  background: var(--color-surface);
-  color: var(--color-text);
-  font-weight: 800;
-}
-.period-chip:focus-within {
-  outline: 3px solid var(--color-focus);
-  outline-offset: 2px;
-}
-/* 좁은 폭: 좌우 여백을 줄여 "3개월"·"6개월"이 두 줄로 꺾이지 않게 한다. 높이(52px)는 그대로다. */
-@media (max-width: 767px) {
-  .period-chip {
-    padding: 8px 2px;
-    white-space: nowrap;
-  }
-}
-
-/* 요약 카드 세 장 (B2): 최근 값 · 이전보다 · 기간 최저·최고 */
-.price-summary {
-  display: grid;
-  gap: 10px;
-  margin: 0 0 12px;
-}
-.summary-card {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-  padding: 14px 16px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-}
-.summary-card p {
-  margin: 0;
-}
-.summary-card__label {
-  font-size: 1rem;
-  font-weight: 700;
-  color: var(--color-text-sub);
-}
-.summary-card__value {
-  font-size: 1.625rem;
-  font-weight: 800;
-  line-height: 1.3;
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-.summary-card__sub {
-  font-size: var(--font-size-small);
-  color: var(--color-muted);
-}
-.summary-range {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  margin: 0;
-}
-.summary-range div {
-  min-width: 0;
-}
-.summary-range dt {
-  font-size: var(--font-size-small);
-  font-weight: 700;
-}
-.summary-range__low {
-  color: var(--color-down-text);
-}
-.summary-range__high {
-  color: var(--color-up-text);
-}
-.summary-range dd {
-  margin: 0;
-  font-size: 1.25rem;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-
-/* 예측 안내 (미제공이 기본: 안내만 보이고 예측선·범위는 그리지 않는다) */
-.prediction-state {
-  margin-top: 12px;
-}
-.prediction-state .price-note,
-.prediction-state > .muted {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  padding: 12px 14px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  background: var(--color-warn-bg);
-  color: var(--color-warn-text);
-  font-size: 1rem;
-  font-weight: 700;
-  line-height: 1.5;
-}
-.prediction-state > .muted {
-  font-weight: 500;
-  color: var(--color-text-sub);
-}
-.prediction-state strong {
-  font-weight: 800;
-}
-/* 참고용 예측 상자 (SCRUM-123): 제목·안내·기준일·점마다 한 줄 */
-.prediction-card {
-  display: grid;
-  gap: 6px;
-  min-width: 0;
-  padding: 12px 14px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  background: var(--color-warn-bg);
-  color: var(--color-text);
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-  word-break: keep-all;
-}
-.prediction-card p {
-  margin: 0;
-}
-.prediction-card__title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  color: var(--color-warn-text);
-  font-size: 1.0625rem;
-}
-.prediction-card__guide {
-  color: var(--color-warn-text);
-  font-weight: 700;
-}
-.prediction-card__basis,
-.prediction-card__notes {
-  color: var(--color-text-sub);
-  font-size: var(--font-size-small);
-}
-.prediction-card__rows {
-  margin: 0;
-  padding: 0;
-  border-top: 1px solid var(--color-border);
-  list-style: none;
-  font-variant-numeric: tabular-nums;
-}
-.prediction-card__rows li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0 12px;
-  padding: 6px 0;
-  border-bottom: 1px solid var(--color-border);
-}
-.prediction-card__when small {
-  color: var(--color-muted);
-}
-.prediction-card__value {
-  margin-left: auto;
-  font-weight: 800;
-}
-.prediction-card__model {
-  color: var(--color-muted);
-  font-size: 0.75rem;
-}
 .button--small {
   padding: 8px 14px;
   font-size: var(--font-size-small);
 }
 
-/* 일별 표 (기본 접힘) */
-.price-table {
-  margin-top: 12px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  overflow: hidden;
-}
-.price-table summary {
-  display: flex;
-  align-items: center;
-  min-height: 56px;
-  padding: 10px 16px;
-  background: var(--color-bg);
-  color: var(--color-text);
-  font-weight: 800;
-  cursor: pointer;
-}
-.price-table__scroll {
-  max-height: 320px;
-  overflow-y: auto;
-  padding: 8px 12px;
-}
-.price-table .table {
-  font-size: var(--font-size-base);
-  font-variant-numeric: tabular-nums;
-}
-.price-table .table th {
-  background: var(--color-seg);
-  font-weight: 800;
-}
-.price-table .is-missing td {
-  color: var(--color-muted);
-}
-.price-table .is-prediction td {
-  color: var(--chart-prediction);
-}
-
-/* 게시글 미리보기 카드 */
+/* 게시글 카드 공통(게시판·프로필 목록이 함께 쓴다) */
 .post-cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
@@ -2294,11 +2861,11 @@ sup {
   display: grid;
   align-content: start;
   gap: 6px;
+  min-width: 0;
   padding: 14px 16px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
   background: var(--color-bg);
-  min-width: 0;
 }
 .post-card p {
   margin: 0;
@@ -2308,8 +2875,8 @@ sup {
   display: flex;
   flex-wrap: wrap;
   gap: 0 8px;
-  font-size: var(--font-size-small);
   color: var(--color-muted);
+  font-size: var(--font-size-small);
 }
 .post-card__title {
   font-size: 1.125rem;
@@ -2323,288 +2890,60 @@ sup {
   color: var(--color-text);
 }
 .post-card__excerpt {
-  font-size: var(--font-size-base);
   color: var(--color-text-sub);
+  font-size: var(--font-size-base);
 }
 .post-card__stats {
-  font-size: var(--font-size-small);
-  color: var(--color-muted);
-}
-.post-cards + .price-note {
-  margin-top: 8px;
-}
-
-/* 시안 v2 B1~B4 (SCRUM-99) 공통 부품 */
-.price-page__head .page-description {
-  margin-bottom: 16px;
-}
-.item-row,
-.chart-card__title {
-  display: none;
-}
-.latest-list a.latest-row {
-  text-decoration: none;
-}
-.latest-row__basis {
-  font-variant-numeric: tabular-nums;
-}
-/* 홈 "오늘의 소매가격" (v5.1): 떠 있는 흰 카드. 좁으면 줄, 768px 이상은 3열 칸. */
-.price-explorer--home .home-prices {
-  padding: 18px;
-  border: 0;
-  box-shadow: var(--shadow-float);
-}
-.home-prices__lead {
-  display: none;
-}
-.home-prices .price-controls {
-  display: block;
-  margin-bottom: 8px;
-}
-.price-section__head .more-link {
-  gap: 4px;
-  min-height: 44px;
-  margin: -10px -4px;
-  padding: 0 4px;
-  border: 0;
-  background: none;
-  color: var(--color-muted);
-  font-size: var(--font-size-small);
-  font-weight: 500;
-}
-.more-link::after,
-.post-preview--home .price-section__head a::after {
-  content: '\203A';
-  content: '\203A' / '';
-}
-.home-prices .latest-list {
-  gap: 0;
-}
-.home-prices .latest-list li + li {
-  border-top: 1px solid var(--color-border);
-}
-.home-prices .latest-list .latest-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas:
-    'name price'
-    'name change'
-    'basis basis';
-  align-content: center;
-  align-items: center;
-  gap: 0 12px;
-  height: 100%;
-  min-height: 64px;
-  padding: 8px 0;
-  border: 0;
-  border-radius: 0;
-  background: none;
-}
-.home-prices .latest-row:hover .latest-row__title {
-  text-decoration: underline;
-}
-.home-prices .latest-row__name {
-  grid-area: name;
-  display: grid;
-  gap: 0;
-}
-.latest-row__title {
-  font-weight: 800;
-}
-.latest-row__meta {
-  color: var(--color-sub);
-  font-size: var(--font-size-small);
-  font-weight: 400;
-}
-.home-prices .latest-row__price {
-  grid-area: price;
-  font-size: 1.25rem;
-  line-height: 1.35;
-}
-.home-prices .latest-row__basis {
-  grid-area: basis;
-}
-.home-prices .latest-row__change {
-  grid-area: change;
-  justify-self: end;
-  padding: 0;
-  background: none;
-  color: var(--color-sub);
-  font-weight: 500;
-}
-.home-prices .change-chip[data-direction='up'] {
-  color: var(--color-up);
-}
-.home-prices .change-chip[data-direction='down'] {
-  color: var(--color-down-text);
-}
-.home-more {
-  border: 1px solid var(--color-border-strong);
-}
-.home-prices__foot {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 12px;
-  margin-top: 12px;
-}
-.price-compare,
-.home-prices__foot .price-source {
-  margin: 0;
   color: var(--color-muted);
   font-size: var(--font-size-small);
 }
 @media (min-width: 768px) {
-  .price-explorer--home .home-prices {
-    padding: 32px 36px;
-    border-radius: 20px;
-    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.08);
-  }
-  .home-prices__lead {
-    display: block;
-    margin: -8px 0 16px;
-    color: var(--color-sub);
-    font-size: var(--font-size-small);
-  }
-  .home-prices .price-controls {
-    margin-bottom: 24px;
-  }
-  .home-prices .latest-list {
-    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-    gap: 12px 24px;
-  }
-  .home-prices .latest-list li + li {
-    border-top: 0;
-  }
-  .home-prices .latest-list .latest-row {
-    min-height: 84px;
-    padding: 12px 20px;
-    border-radius: 12px;
-    background: var(--color-bg);
-  }
-  .home-prices .latest-row__meta,
-  .home-prices .latest-row__change {
-    color: var(--color-muted);
-  }
-  .home-prices .change-chip[data-direction='up'] {
-    color: var(--color-up-text);
-  }
-  .home-prices .change-chip[data-direction='down'] {
-    color: var(--color-down-text);
+  .post-cards {
+    gap: 14px;
   }
 }
 
-/* 홈 "게시판 최근 글": 좁으면 카드 한 장 안의 줄, 768px 이상은 2열 카드 */
-.price-explorer--home > .post-preview {
-  padding: 18px;
-  border: 0;
-}
-.post-preview--home .price-section__head {
-  margin-bottom: 4px;
-}
-.post-preview--home .price-section__head a {
-  gap: 4px;
-  min-height: 44px;
-  margin: -10px -4px;
-  padding: 0 4px;
-  border: 0;
-  background: none;
-  color: var(--color-muted);
-  font-size: var(--font-size-small);
-  font-weight: 500;
-}
-.post-preview--home .post-cards {
+/* 게시글 미리보기 (홈·가격 화면, v5.1) */
+.post-preview .post-cards {
   grid-template-columns: minmax(0, 1fr);
   gap: 0;
 }
-.post-preview--home .post-card {
-  padding: 12px 0;
+.post-preview.price-section {
+  padding-bottom: 8px;
+}
+.post-preview .price-section__head {
+  margin-bottom: 20px;
+}
+.post-preview .post-card {
+  position: relative;
+  gap: 0;
+  min-height: 96px;
+  padding: 0;
   border: 0;
   border-radius: 0;
   background: none;
 }
-.post-preview--home .post-card + .post-card {
+.post-preview .post-card + .post-card {
+  padding-top: 12px;
   border-top: 1px solid var(--color-border);
 }
-.post-preview--home .post-card__title {
-  font-size: 1rem;
-}
-.post-preview--home .post-card__title a {
-  min-height: 44px;
-}
-.post-preview--home .post-card__excerpt {
-  color: var(--color-sub);
-  font-size: var(--font-size-small);
-}
-@media (min-width: 768px) {
-  .price-explorer--home > .post-preview {
-    margin-top: 24px;
-    padding: 0;
-    background: none;
-  }
-  .post-preview--home .price-section__head {
-    margin-bottom: 16px;
-  }
-  .post-preview--home .post-cards {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 24px;
-  }
-  .post-preview--home .post-card,
-  .post-preview--home .post-card + .post-card {
-    padding: 24px 28px;
-    border: 0;
-    border-radius: var(--radius-card);
-    background: var(--color-surface);
-  }
-  .post-preview--home .post-card__title {
-    font-size: 1.125rem;
-  }
-}
-
-.price-table summary {
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 8px;
-  list-style: none;
-}
-.price-table summary::-webkit-details-marker {
-  display: none;
-}
-.price-table__toggle {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 4px 12px;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius);
-  background: var(--color-surface);
-  font-size: var(--font-size-small);
-}
-.price-table__close,
-.price-table[open] .price-table__open {
-  display: none;
-}
-.price-table[open] .price-table__close {
-  display: inline;
-}
-.post-preview .post-card__top {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
+.post-preview .post-card:has(.post-card__photo) :is(.post-card__title, .post-card__excerpt, .post-card__badges) {
+  padding-right: 86px;
 }
 .post-preview .post-card__badges {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px;
+  min-height: 20px;
 }
 .post-preview .post-badge {
-  padding: 1px 6px;
+  padding: 0 6px;
   border-radius: var(--radius-tag);
   background: var(--color-seg);
   color: var(--color-muted);
-  font-size: var(--font-size-small);
-  font-weight: 800;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 20px;
 }
 .post-preview .post-badge[data-category='PEST'] {
   background: var(--color-warn-bg);
@@ -2616,21 +2955,58 @@ sup {
   color: var(--color-primary);
 }
 .post-preview .post-card__photo {
-  margin-left: auto;
-  padding: 2px 8px;
-  border: 1px solid var(--color-border);
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 72px;
   border-radius: var(--radius);
-  background: var(--color-surface);
-  font-size: var(--font-size-small);
+  background: var(--color-photo);
+  color: var(--color-muted);
+  font-size: 0.75rem;
+}
+.post-preview .post-card + .post-card .post-card__photo {
+  top: 12px;
+}
+.post-preview .post-card__title {
+  margin-top: 6px;
+  font-size: 0.9375rem;
   font-weight: 700;
-  color: var(--color-text-sub);
+}
+.post-preview .post-card__title a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin: -11px 0;
+  color: var(--color-text);
+  text-decoration: none;
 }
 .post-preview .post-card__excerpt {
   display: -webkit-box;
+  margin-top: 2px;
   overflow: hidden;
+  color: var(--color-sub);
+  font-size: 0.8125rem;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 1;
   line-clamp: 1;
+}
+.post-preview .post-card__meta {
+  gap: 0;
+  margin-top: 6px;
+  color: var(--color-muted);
+  font-size: 0.75rem;
+}
+.post-preview .post-card__meta span + span::before {
+  padding: 0 4px;
+  content: '·';
+  content: '·' / '';
+}
+.post-preview .post-cards + .price-note {
+  margin: 8px 0;
 }
 .related-link {
   display: flex;
@@ -2642,10 +3018,326 @@ sup {
   border-radius: var(--radius-card);
   background: var(--color-warn-bg);
   color: var(--color-warn-text);
-  font-weight: 800;
+  font-weight: 700;
   text-align: center;
   text-decoration: none;
   overflow-wrap: anywhere;
+}
+@media (min-width: 768px) {
+  .post-preview.price-section {
+    margin-top: 24px;
+    padding: 0;
+    background: none;
+  }
+  .price-explorer .post-preview .section-title {
+    font-size: 1.5rem;
+    line-height: 34px;
+  }
+  .price-explorer .post-preview .price-section__head {
+    margin-bottom: 18px;
+  }
+  .post-preview .price-section__head a {
+    margin-right: 0;
+    font-size: 0.9375rem;
+  }
+  .post-preview .post-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
+  }
+  .post-preview .post-card,
+  .post-preview .post-card + .post-card {
+    min-height: 164px;
+    padding: 26px 28px 20px;
+    border: 0;
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+  }
+  .post-preview .post-card:has(.post-card__photo) :is(.post-card__title, .post-card__excerpt, .post-card__badges, .post-card__meta) {
+    padding-right: 124px;
+  }
+  .post-preview .post-card__badges {
+    min-height: 22px;
+  }
+  .post-preview .post-badge {
+    line-height: 22px;
+  }
+  .post-preview .post-card__title {
+    margin-top: 10px;
+    font-size: 1.125rem;
+  }
+  .post-preview .post-card__excerpt {
+    margin-top: 5px;
+    font-size: 0.875rem;
+  }
+  .post-preview .post-card__meta {
+    margin-top: 12px;
+    font-size: 0.8125rem;
+  }
+  .post-preview .post-card__photo,
+  .post-preview .post-card + .post-card .post-card__photo {
+    top: 28px;
+    right: 28px;
+    width: 108px;
+    height: 108px;
+    border-radius: 12px;
+  }
+}
+
+/* 가격 화면 768px 이상: 위 선택 카드 + 두 열(흐름·표 | 요약·예측) */
+@media (min-width: 768px) {
+  .price-page--prices {
+    padding-top: 16px;
+  }
+  .price-page .price-page__head .page-title {
+    margin: 0 0 22px;
+    font-size: 1.875rem;
+    line-height: 42px;
+  }
+  .price-detail {
+    gap: 24px;
+  }
+  .price-top {
+    grid-template-columns: minmax(0, 360px) minmax(0, 1fr);
+    column-gap: 16px;
+    padding: 24px 36px 20px;
+    border-radius: 20px;
+  }
+  .price-top:has(.price-actions) {
+    padding-bottom: 20px;
+  }
+  .price-top > * {
+    grid-column: 1 / -1;
+  }
+  .price-top > .item-row {
+    grid-column: 1;
+    grid-row: 1;
+    padding-left: 15px;
+  }
+  .item-row__title {
+    font-size: 1.0625rem;
+  }
+  .item-row__action {
+    font-size: 0.875rem;
+  }
+  .price-top > .price-actions {
+    display: flex;
+    grid-column: 2;
+    grid-row: 1;
+    align-self: center;
+    justify-content: flex-end;
+    gap: 12px;
+    margin: 0;
+  }
+  .price-actions .watch-entry {
+    width: 180px;
+  }
+  .price-actions > .ai-ask {
+    width: 164px;
+  }
+  .item-row__action {
+    gap: 6px;
+  }
+  .price-actions .watch-entry__button,
+  .price-actions .ai-ask {
+    min-height: 48px;
+    font-size: 0.9375rem;
+  }
+  .price-top > .region-group,
+  .price-top > .skeleton-block--segment {
+    margin: 20px 0 0;
+  }
+  .price-top .region-group::before {
+    border-radius: var(--radius);
+  }
+  .price-series__body {
+    grid-template-columns: minmax(0, 1fr) clamp(280px, 32%, 384px);
+    grid-template-areas:
+      'chart side'
+      'table side';
+    grid-template-rows: auto 1fr;
+    align-items: start;
+    gap: 24px;
+  }
+  .chart-card {
+    grid-area: chart;
+    padding: 28px 36px 24px;
+    border-radius: 20px;
+  }
+  .chart-card .price-card__head {
+    margin-bottom: 34px;
+  }
+  .chart-card .price-card__title,
+  .price-table .price-table__title,
+  .price-forecast .prediction-card__title {
+    font-size: 1.25rem;
+    line-height: 28px;
+  }
+  .chart-card .price-card__aside {
+    position: absolute;
+    top: 397px;
+    right: 36px;
+    font-size: 0.8125rem;
+  }
+  .chart-card .period-group {
+    position: absolute;
+    top: 22px;
+    right: 36px;
+    width: 324px;
+    margin: 0;
+  }
+  .chart-card .period-group::before {
+    inset: 0;
+  }
+  .price-detail .chart-card .period-chip {
+    font-size: 0.9375rem;
+  }
+  .price-detail .chart-card .period-chip.is-active::before {
+    inset: 4px 0;
+  }
+  .chart-card__count {
+    display: none;
+  }
+  .price-side {
+    grid-area: side;
+    gap: 24px;
+  }
+  .price-summary,
+  .price-forecast {
+    padding: 28px 32px;
+    border-radius: 20px;
+  }
+  .price-summary .price-latest {
+    grid-template-areas:
+      'label'
+      'value'
+      'compare'
+      'range';
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .price-summary .price-latest__label {
+    font-size: 0.8125rem;
+    line-height: 18px;
+  }
+  .price-summary .price-latest__value {
+    margin-top: 4px;
+    font-size: 2.375rem;
+    line-height: 53px;
+  }
+  .price-summary .price-latest__compare {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 10px;
+    padding-top: 5px;
+    text-align: left;
+  }
+  .price-summary .price-latest__change {
+    font-size: 0.9375rem;
+    line-height: 21px;
+  }
+  .price-summary .price-latest__basis {
+    font-size: 0.8125rem;
+  }
+  .price-summary .price-range {
+    grid-template-columns: minmax(0, 172fr) minmax(0, 148fr);
+    margin-top: 19px;
+    padding-top: 17px;
+  }
+  .price-summary .price-range dt {
+    font-size: 0.8125rem;
+    line-height: 18px;
+  }
+  .price-summary .price-range dd {
+    display: grid;
+    margin-top: 4px;
+  }
+  .price-summary .price-range strong {
+    font-size: 1.1875rem;
+    line-height: 27px;
+  }
+  .price-summary .price-range small {
+    margin-top: 3px;
+  }
+  .price-forecast .prediction-card .prediction-card__guide {
+    font-size: 0.8125rem;
+    line-height: 18px;
+  }
+  .price-forecast .prediction-card__rows li {
+    min-height: 64px;
+    padding-top: 11px;
+  }
+  .price-forecast .prediction-card__when strong {
+    font-size: 1rem;
+    line-height: 22px;
+  }
+  .price-forecast .prediction-card__value strong {
+    font-size: 1.1875rem;
+    line-height: 27px;
+  }
+  .price-forecast .prediction-card small {
+    font-size: 0.8125rem;
+    line-height: 18px;
+  }
+  .price-card.price-table,
+  .price-table-skeleton {
+    grid-area: table;
+    border-radius: 20px;
+  }
+  .price-table__head {
+    min-height: 76px;
+    padding: 24px 36px 12px;
+  }
+  .price-table__count {
+    font-size: 0.875rem;
+  }
+  .price-table__body {
+    padding: 0 36px 24px;
+  }
+  .price-table .table th {
+    height: 40px;
+    padding-left: 16px;
+    font-size: 0.8125rem;
+  }
+  .price-table .table th:first-child {
+    width: 184px;
+  }
+  .price-table .table th:nth-child(2) {
+    width: 152px;
+  }
+  .price-table .table th:nth-child(3) {
+    width: 184px;
+  }
+  .price-table .table th:last-child,
+  .price-table .table td:last-child {
+    padding-right: 16px;
+  }
+  .price-table .table td {
+    height: 48px;
+    padding-left: 16px;
+    font-size: 0.9375rem;
+  }
+  .price-table .table td:nth-child(3) {
+    font-size: 1rem;
+  }
+  .price-table .table .is-prediction td:nth-child(3) {
+    font-size: 0.8125rem;
+  }
+  .price-table .table td.price-table__diff {
+    font-size: 0.875rem;
+    font-weight: 500;
+    text-align: right;
+  }
+  .price-table .table td.price-table__diff[data-direction='up'] {
+    color: var(--color-up);
+  }
+  .price-table .table td.price-table__diff[data-direction='down'] {
+    color: var(--color-down-text);
+  }
+  .price-table .price-more {
+    display: block;
+    width: 200px;
+    margin: 16px auto 0;
+  }
 }
 
 /* 품목 선택 시트 (B3): 화면 아래에서 올라오는 모달 dialog. 안쪽 상자가 dialog를 꽉 채워, dialog 자체를 누르면 바깥 누름이다. */
@@ -2763,215 +3455,152 @@ sup {
   color: var(--color-primary-contrast);
 }
 
-/* 767px 이하 (SCRUM-99, 시안 v2 B1·B2·B4): 가격 화면은 360×800 첫 화면에 최신 가격이 보이도록 낮은 줄로 쌓는다. */
-@media (max-width: 767px) {
-  .price-page--prices {
-    margin-top: -12px;
-  }
-  .price-page__head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0 12px;
-    margin-bottom: 8px;
-  }
-  .price-page__head .page-title {
-    margin: 0;
-  }
-  .price-page__head .page-description {
-    margin: 0;
-    font-size: var(--font-size-small);
-  }
-  .price-explorer--prices,
-  .price-explorer--prices .price-main {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
-  }
-  /* 출처는 가격 영역마다 있으므로 실제 API 안내는 아래로 보낸다. 개발·합성 안내(.notice--sample)는 위에 둔다. */
-  .price-explorer--prices > .notice--live {
-    order: 1;
-  }
-  .price-explorer--prices .price-controls {
-    gap: 8px;
-    padding: 0;
-    border: 0;
-    background: none;
-  }
-  .item-row {
-    display: flex;
-    flex-basis: 100%;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    min-width: 0;
-    padding: 4px 4px 4px 14px;
-    border: 2px solid var(--color-primary);
-    border-radius: var(--radius-card);
-    background: var(--color-surface);
-  }
-  .item-row__name {
-    display: flex;
-    align-items: center;
-    min-width: 0;
-    min-height: 44px;
-    margin: 0;
-    font-weight: 800;
-    overflow-wrap: anywhere;
-  }
-  .item-row .item-row__change {
-    flex: none;
-    min-height: 44px;
-    padding: 4px 14px;
-    border: 0;
-    border-radius: var(--radius);
-    background: var(--color-primary-tint);
-    color: var(--color-text);
-    font-weight: 800;
-    cursor: pointer;
-  }
-  .price-explorer--prices .price-controls .field--item {
-    display: none;
-  }
-  .price-explorer--prices .latest-section.is-first-loading {
-    display: none;
-  }
-  .price-explorer--prices .latest-section.is-listed {
-    display: none;
-  }
-  .price-explorer--prices .price-section,
-  .price-explorer--home .price-section {
-    padding: 12px;
-  }
-  .price-explorer--prices .price-series {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
-    padding: 0;
-    border: 0;
-    background: none;
-  }
-  /* 읽히는 제목은 남기고, 보이는 제목은 차트 카드 안에 둔다. */
-  .price-series > .section-title {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-  }
-  .price-series .period-group {
-    margin: 0;
-    padding: 4px;
-  }
-  .price-summary {
-    gap: 8px;
-    margin: 0;
-  }
-  .summary-card {
-    padding: 8px 14px;
-  }
-  .summary-card--latest,
-  .summary-card--change {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 4px 12px;
-  }
-  .summary-card__label {
-    font-size: var(--font-size-small);
-  }
-  .summary-card--latest .summary-card__value {
-    margin-left: auto;
-  }
-  .summary-card--change {
-    min-height: var(--touch-min);
-  }
-  .summary-card--change > p:last-child {
-    margin-left: auto;
-  }
-  .summary-range {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 16px;
-  }
-  .summary-range div {
-    display: flex;
-    align-items: baseline;
-    gap: 6px;
-  }
-  .summary-range dd {
-    font-size: 1.0625rem;
-  }
-  .chart-card {
-    min-width: 0;
-    padding: 12px;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-card);
-    background: var(--color-surface);
-  }
-  .chart-card__title {
-    display: block;
-    margin: 0 0 4px;
-    font-weight: 800;
-  }
-  /* 시안 순서: 제목 → 출처·단위·수집 시각 → 차트 → 범례 */
-  .chart-card__data {
-    display: flex;
-    flex-direction: column;
-  }
-  .chart-card__data .price-source {
-    order: -1;
-    margin: 0 0 8px;
-  }
-  .chart-card--empty {
-    padding: 0;
-    border: 0;
-    background: none;
-  }
-  .price-series .chart-card--empty .state {
-    padding: 24px 16px;
-    border: 1px solid var(--color-border);
-    background: var(--color-surface);
-  }
-  .price-series .price-table {
-    margin: 0;
-    background: var(--color-surface);
-  }
-  .price-series .price-table summary {
-    padding: 6px 8px 6px 14px;
-    background: var(--color-surface);
-  }
+/* 품목 선택 (v5.1 SCRUM-131): 767px 이하는 시트에 2열 칸, 768px 이상은 가운데 3열 대화상자. 출하 지켜보기의 작물 추가도 같은 칸을 쓴다. */
+.item-picker {
+  border-radius: 20px 20px 0 0;
+  background: var(--color-surface);
+  line-height: 1.4;
+  word-break: keep-all;
 }
-/* 태블릿 768px~ */
+.item-picker::backdrop {
+  background: var(--color-scrim);
+}
+.item-picker .item-sheet__body {
+  padding: 28px 20px calc(36px + env(safe-area-inset-bottom, 0px));
+}
+.item-picker .item-sheet__body::before {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  z-index: 2;
+  width: 40px;
+  height: 4px;
+  margin-left: -20px;
+  border-radius: 2px;
+  background: var(--color-border);
+  content: '';
+}
+.item-picker .item-sheet__head {
+  margin-top: -28px;
+  padding: 26px 0 0;
+  border: 0;
+  background: var(--color-surface);
+}
+.item-picker .item-sheet__title {
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+.item-picker .item-sheet__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  margin: -6px -10px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.item-picker .item-sheet__note {
+  margin: 0;
+  color: var(--color-sub);
+  font-size: 0.8125rem;
+}
+.item-picker .item-sheet__list {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 14px;
+}
+.item-picker .item-option {
+  position: relative;
+  height: 100%;
+  min-height: 60px;
+  padding: 7px 30px 7px 13px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+.item-picker .item-option[aria-current='true'] {
+  padding: 6.5px 29.5px 6.5px 12.5px;
+  border: 1.5px solid var(--color-primary);
+  background: var(--color-primary-tint);
+}
+.item-picker .item-option__text {
+  gap: 2px;
+}
+.item-picker .item-option__name {
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+.item-picker .item-option__meta,
+.item-picker .item-option__price {
+  color: var(--color-sub);
+  font-size: 0.75rem;
+}
+.item-picker .item-option__meta.visually-hidden {
+  position: absolute;
+}
+.item-picker .item-option.is-missing :is(.item-option__name, .item-option__meta) {
+  color: var(--color-muted);
+  font-weight: 400;
+}
+.item-picker .item-option__pick {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  display: inline-flex;
+  padding: 0;
+  background: none;
+  color: var(--color-primary);
+  transform: translateY(-50%);
+}
 @media (min-width: 768px) {
-  .price-page .page-title {
-    font-size: 1.875rem;
+  .item-picker {
+    top: 150px;
+    bottom: auto;
+    width: min(720px, calc(100% - 48px));
+    max-height: calc(100vh - 200px);
+    margin: 0 auto;
+    border-radius: 20px;
   }
-  .price-section {
-    padding: 24px;
+  .item-picker .item-sheet__body {
+    padding: 28px 32px 24px;
   }
-  .price-section__head .section-title,
-  .price-section > .section-title {
+  .item-picker .item-sheet__body::before {
+    display: none;
+  }
+  .item-picker .item-sheet__head {
+    margin-top: -28px;
+    padding-top: 28px;
+  }
+  .item-picker .item-sheet__title {
     font-size: 1.375rem;
   }
-  .price-controls .field--item {
-    flex-basis: 320px;
+  .item-picker .item-sheet__note {
+    margin-top: -1px;
+    font-size: 0.875rem;
   }
-  .latest-list {
-    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  }
-  .price-summary {
+  .item-picker .item-sheet__list {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px 16px;
+    margin-top: 20px;
   }
-  .summary-card {
-    padding: 20px 24px;
+  .item-picker.watch-sheet .item-sheet__list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .summary-card__value {
-    font-size: 2rem;
+  .item-picker .item-option {
+    min-height: 64px;
+    padding-left: 17px;
   }
-  .post-cards {
-    gap: 14px;
+  .item-picker .item-option[aria-current='true'] {
+    padding-left: 16.5px;
+  }
+  .item-picker .item-option__pick svg {
+    width: 20px;
+    height: 20px;
+  }
+  .item-picker .item-option__name {
+    font-size: 1rem;
   }
 }
 
@@ -5554,5 +6183,58 @@ input:not([type='checkbox']):not([type='radio']),
   }
   .ai-panel-open .app-header .account-nav .nav-link {
     padding: 8px 10px;
+  }
+}
+
+/* v5.1(SCRUM-131): 카드 높이를 시안에 맞춘다 */
+@media (max-width: 767px) {
+  .post-preview.post-preview--home {
+    padding-bottom: 4px;
+  }
+}
+@media (min-width: 768px) {
+  .price-page .price-summary {
+    min-height: 268px;
+  }
+  .price-page .chart-card {
+    padding-bottom: 16px;
+  }
+}
+@media (max-width: 767px) {
+  .app-main:has(> .price-page--prices) {
+    padding-top: 16px;
+  }
+  .price-range__low small {
+    position: relative;
+    top: -1px;
+  }
+  .price-explorer--prices .price-top {
+    padding-bottom: 32px;
+  }
+  .price-explorer--prices .chart-card__count {
+    position: relative;
+    top: 2px;
+  }
+  .price-page .price-table .table {
+    margin-top: -4px;
+  }
+}
+@media (min-width: 768px) {
+  .post-preview.post-preview--home {
+    margin-top: 32px;
+  }
+  .price-explorer--prices .post-preview.post-preview--home {
+    margin-top: 24px;
+  }
+}
+
+/* v5.1(SCRUM-131): 시안의 선택 표시는 바탕 없는 체크. 담기·묻기 버튼 자리는 불러오는 동안에도 남긴다. */
+.item-picker .item-option[aria-current='true'] .item-option__pick {
+  background: none;
+  color: var(--color-primary);
+}
+@media (max-width: 767px) {
+  .price-explorer--prices .price-actions:empty {
+    min-height: 44px;
   }
 }

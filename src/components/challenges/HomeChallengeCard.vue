@@ -63,7 +63,7 @@ onBeforeUnmount(() => {
   <section v-else-if="cards.length > 0" class="ch-home" aria-labelledby="ch-home-title" data-testid="home-challenges">
     <div class="ch-home__head">
       <h2 id="ch-home-title" class="section-title">진행 중인 내 챌린지</h2>
-      <RouterLink class="ch-home__all" :to="{ name: 'challenges', query: { tab: 'mine' } }">내 챌린지 전체 보기</RouterLink>
+      <RouterLink class="ch-home__all" :to="{ name: 'challenges', query: { tab: 'mine' } }"><span class="visually-hidden">내 챌린지 </span>전체 보기</RouterLink>
     </div>
     <ul class="ch-home__list">
       <li v-for="card in cards" :key="card.challenge.challengeId" class="ch-home__item" :data-challenge-id="card.challenge.challengeId">
