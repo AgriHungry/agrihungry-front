@@ -12,7 +12,7 @@ import LoginUnconfirmedState from '@/components/common/LoginUnconfirmedState.vue
 import { isLoginUnconfirmed } from '@/auth/session'
 import { cardMethod, registerCard, subscriptionApi } from '@/features/subscription/appSubscription'
 import { windowFailureText } from '@/features/subscription/cardRegistration'
-import { PLUS_PATH, paymentRows, subscriptionView } from '@/features/subscription/subscriptionContract'
+import { PLUS_PATH, TEST_PAYMENT_NOTICE, paymentRows, subscriptionView } from '@/features/subscription/subscriptionContract'
 import { backToMyProfile } from '@/router/profileBack'
 import { useAuthStore } from '@/stores/auth'
 import { useSubscriptionStore } from '@/stores/subscription'
@@ -166,6 +166,8 @@ onBeforeUnmount(() => window.removeEventListener('pageshow', onPageShow))
       <h1 id="page-title" class="page-title post-topbar__title">구독 관리</h1>
     </AuthTopBar>
 
+    <p class="sub-note" data-testid="sub-test-payment">{{ TEST_PAYMENT_NOTICE }}</p>
+
     <LoadingState v-if="auth.status === 'initializing'" message="로그인 상태를 확인하는 중입니다…" />
     <LoginUnconfirmedState v-else-if="isLoginUnconfirmed(auth)" />
     <EmptyState v-else-if="store.mineStatus === 'unavailable'" title="지금은 이용할 수 없습니다" description="구독 기능을 잠시 쓸 수 없습니다." />
@@ -175,7 +177,6 @@ onBeforeUnmount(() => window.removeEventListener('pageshow', onPageShow))
     <template v-else>
       <p class="sub-result" role="status" aria-live="polite" data-testid="sub-result">{{ message }}</p>
       <p v-if="error" class="form-error" role="alert">{{ error }}</p>
-      <p v-if="store.plan?.testPayment" class="sub-note">테스트 결제이며 실제로 청구되지 않습니다.</p>
 
       <div class="sub-card" :data-sub-kind="view.kind">
         <p class="sub-badge" :class="`sub-badge--${view.tone}`">{{ view.badge }}</p>

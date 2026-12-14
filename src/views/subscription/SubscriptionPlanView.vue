@@ -11,7 +11,7 @@ import LoginUnconfirmedState from '@/components/common/LoginUnconfirmedState.vue
 import { isLoginUnconfirmed } from '@/auth/session'
 import { cardMethod, registerCard } from '@/features/subscription/appSubscription'
 import { windowFailureText } from '@/features/subscription/cardRegistration'
-import { MANAGE_PATH, formatWon, isLiveStatus, planRows, termsSummary } from '@/features/subscription/subscriptionContract'
+import { MANAGE_PATH, formatWon, TEST_PAYMENT_NOTICE, isLiveStatus, planRows, termsSummary } from '@/features/subscription/subscriptionContract'
 import { backToMyProfile } from '@/router/profileBack'
 import { useAuthStore } from '@/stores/auth'
 import { useSubscriptionStore } from '@/stores/subscription'
@@ -86,7 +86,7 @@ onBeforeUnmount(() => window.removeEventListener('pageshow', onPageShow))
     </div>
 
     <template v-else>
-      <p v-if="plan.testPayment" class="sub-note" data-testid="sub-test-payment">테스트 결제이며 실제로 청구되지 않습니다.</p>
+      <p class="sub-note" data-testid="sub-test-payment">{{ TEST_PAYMENT_NOTICE }}</p>
 
       <div class="sub-card">
         <p class="sub-price">월 {{ formatWon(plan.amount) }}</p>

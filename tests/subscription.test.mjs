@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { createServer as createHttpServer } from 'node:http'
 import { after, before, describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -35,6 +35,7 @@ import {
   refundReasonText,
   subscriptionEntry,
   subscriptionView,
+  TEST_PAYMENT_NOTICE,
   termsSummary,
   withdrawalNotice,
 } from '../src/features/subscription/subscriptionContract.js'
@@ -829,7 +830,7 @@ describe('VITE_SUBSCRIPTION 스위치', () => {
         }
 
         const offer = await screen('SubscriptionPlanView', 'none')
-        for (const text of ['테스트 결제이며 실제로 청구되지 않습니다', '월 990원', '100회', '이용 조건', '테스트용 클라이언트 키(test_ck_)만']) {
+        for (const text of [TEST_PAYMENT_NOTICE, '월 990원', '100회', '이용 조건', '테스트용 클라이언트 키(test_ck_)만']) {
           assert.ok(offer.includes(text), text)
         }
         assert.doesNotMatch(offer, /구독 시작<\/button>/, '테스트 키가 아니면 시작 버튼이 없다')
@@ -908,6 +909,49 @@ describe('VITE_SUBSCRIPTION 스위치', () => {
     assert.match(returned, /await router\.replace\(\{ path: route\.path \}\)\s*cardReturn\.receive/)
     assert.match(returned, /router\.replace\(loginLocation\(route\.path\)\)/)
     assert.match(returned, /aria-live="polite"/)
+  })
+
+  it('테스트 결제 안내: 요금제·구독 관리·카드 등록 복귀 화면에 한 번씩 보인다', async () => {
+    assert.equal(TEST_PAYMENT_NOTICE, '지금은 테스트 결제로 운영합니다. 카드를 등록해도 실제로 청구되지 않습니다.')
+    const mocks = await startMocks()
+    try {
+      await withVite({ VITE_SUBSCRIPTION: 'true', VITE_API_BASE_URL: mocks.baseUrl }, async (vite) => {
+        globalThis.__subAuth = 'authenticated'
+        const { useSubscriptionStore } = await vite.ssrLoadModule('/src/stores/subscription.js')
+        const once = (html, name) => assert.equal(html.split(TEST_PAYMENT_NOTICE).length - 1, 1, name)
+        for (const [name, scenario] of [
+          ['SubscriptionPlanView', 'none'],
+          ['SubscriptionManageView', 'active'],
+        ]) {
+          mocks.subscription.setScenario(scenario)
+          const pinia = createPinia()
+          setActivePinia(pinia)
+          const store = useSubscriptionStore(pinia)
+          await Promise.all([store.loadPlan(), store.loadMine()])
+          const html = await render(vite, `/src/views/subscription/${name}.vue`, { pinia })
+          once(html, name)
+          // 동의·카드 등록 버튼보다 위에 있다.
+          if (name === 'SubscriptionPlanView') assert.ok(html.indexOf(TEST_PAYMENT_NOTICE) < html.indexOf('type="checkbox"'))
+          disposePinia(pinia)
+        }
+        once(await render(vite, '/src/views/subscription/SubscriptionReturnView.vue'), 'SubscriptionReturnView')
+      })
+    } finally {
+      mocks.close()
+    }
+  })
+
+  it('테스트 결제 안내: 문구는 상수 한 곳에 있고, 구독 화면 밖에서는 쓰지 않는다', () => {
+    const users = readdirSync(new URL('../src', import.meta.url), { recursive: true })
+      .map((path) => path.replaceAll('\\', '/'))
+      .filter((path) => /\.(vue|js)$/.test(path) && /TEST_PAYMENT_NOTICE|테스트 결제로 운영/.test(read(`src/${path}`)))
+    // 세 화면은 스위치가 켜졌을 때만 등록되는 경로다(위의 스위치 검사). 꺼져 있으면 어디에도 늘지 않는다.
+    assert.deepEqual(users.sort(), [
+      'features/subscription/subscriptionContract.js',
+      'views/subscription/SubscriptionManageView.vue',
+      'views/subscription/SubscriptionPlanView.vue',
+      'views/subscription/SubscriptionReturnView.vue',
+    ])
   })
 
   it('구독 경로는 Vercel SPA fallback을 받는다', () => {

@@ -7,6 +7,7 @@ import { loginLocation } from '@/auth/routeGuard'
 import { isLoginUnconfirmed } from '@/auth/session'
 import { cardReturn } from '@/features/subscription/appSubscription'
 import { cardReturnView } from '@/features/subscription/cardReturn'
+import { TEST_PAYMENT_NOTICE } from '@/features/subscription/subscriptionContract'
 import { useAuthStore } from '@/stores/auth'
 import { useSubscriptionStore } from '@/stores/subscription'
 import { useUserStore } from '@/stores/user'
@@ -59,6 +60,7 @@ watch(
 <template>
   <section class="page sub-page" aria-labelledby="page-title">
     <h1 id="page-title" class="page-title">카드 등록</h1>
+    <p class="sub-note" data-testid="sub-test-payment">{{ TEST_PAYMENT_NOTICE }}</p>
     <LoginUnconfirmedState v-if="isLoginUnconfirmed(auth) && state.status === 'ready'" />
     <template v-else>
       <div role="status" aria-live="polite">

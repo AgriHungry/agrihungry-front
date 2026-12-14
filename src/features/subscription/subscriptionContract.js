@@ -9,6 +9,9 @@ export const MANAGE_PATH = '/subscription/manage'
 export const CARD_SUCCESS_PATH = '/subscription/card/success'
 export const CARD_FAIL_PATH = '/subscription/card/fail'
 
+/** 요금제·구독 관리·카드 등록 복귀 화면이 함께 보인다. FE는 테스트 클라이언트 키(test_ck_)만 받으므로 조건 없이 보인다. */
+export const TEST_PAYMENT_NOTICE = '지금은 테스트 결제로 운영합니다. 카드를 등록해도 실제로 청구되지 않습니다.'
+
 export const STATUSES = Object.freeze(['NONE', 'PENDING', 'ACTIVE', 'PAST_DUE', 'REFUNDING', 'EXPIRED'])
 const PAYMENT_STATUSES = Object.freeze({ SUCCEEDED: '결제 완료', FAILED: '결제 실패', REFUNDED: '환불 완료', PROCESSING: '확인 중' })
 
