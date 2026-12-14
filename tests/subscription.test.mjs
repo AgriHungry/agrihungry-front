@@ -171,6 +171,12 @@ describe('상태별 화면 모델', () => {
     assert.deepEqual(planRows(plan).map((r) => [r.free, r.plus]), [['0원', '1,500원'], ['30회', '200회'], ['10회', '50회']])
     assert.match(termsSummary(plan).join(' '), /매달 1,500원.*3일 이내/)
   })
+  it('이용 조건 목록은 카드 등록 전에 저장하는 결제 정보를 알린다', () => {
+    assert.equal(
+      termsSummary(MOCK_PLAN).at(-1),
+      '카드 등록은 토스페이먼츠 창에서 합니다. agrimate는 카드 번호 전체를 저장하지 않고, 카드사와 카드 번호 끝 4자리, 자동 결제용 키(암호화), 결제 내역을 저장합니다.',
+    )
+  })
   it('응답 형식이 계약과 다르면 parse 오류', () => {
     assert.throws(() => assertSubscription({ ...sub(), status: 'FAILED' }), { kind: 'parse' })
     assert.throws(() => assertPayments({ payments: [{ sequence: 1, amount: 990, status: 'UNKNOWN', requestedAt: 'x', approvedAt: null, refundedAt: null }] }), { kind: 'parse' })
@@ -931,7 +937,11 @@ describe('VITE_SUBSCRIPTION 스위치', () => {
           const html = await render(vite, `/src/views/subscription/${name}.vue`, { pinia })
           once(html, name)
           // 동의·카드 등록 버튼보다 위에 있다.
-          if (name === 'SubscriptionPlanView') assert.ok(html.indexOf(TEST_PAYMENT_NOTICE) < html.indexOf('type="checkbox"'))
+          if (name === 'SubscriptionPlanView') {
+            assert.ok(html.indexOf(TEST_PAYMENT_NOTICE) < html.indexOf('type="checkbox"'))
+            const stored = termsSummary(MOCK_PLAN).at(-1)
+            assert.ok(html.includes(stored) && html.indexOf(stored) < html.indexOf('type="checkbox"'), '저장 정보 안내는 동의 위에 있다')
+          }
           disposePinia(pinia)
         }
         once(await render(vite, '/src/views/subscription/SubscriptionReturnView.vue'), 'SubscriptionReturnView')
