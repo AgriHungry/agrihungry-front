@@ -4,6 +4,7 @@ import { env, mockEntryPath } from '@/config/env'
 import { authSession } from '@/auth/appSession'
 import { installAuthGuard } from '@/auth/routeGuard'
 import HomeView from '@/views/home/HomeView.vue'
+import { redirectBoardSearch } from '@/features/search/searchRoutes'
 import { setGuardWaiting } from './guardStatus'
 import { scrollPosition } from './scrollBehavior'
 import { subscriptionRoutes } from './subscriptionRoutes'
@@ -166,13 +167,20 @@ const routes = [
     path: '/board/posts/:postId([1-9]\\d{0,14})',
     name: 'post-detail',
     component: () => import('@/views/board/PostDetailView.vue'),
-    meta: { title: '게시글', group: 'C', focused: true },
+    meta: { title: '게시글', group: 'C', focused: true, tabBar: true },
   },
   {
     path: '/board/posts/:postId([1-9]\\d{0,14})/edit',
     name: 'post-edit',
     component: () => import('@/views/board/PostFormView.vue'),
     meta: { title: '글 수정', group: 'C', requiresAuth: true, focused: true },
+  },
+  // SCRUM-132: 검색(P-1 keyword, 로그인 불필요). 767px 이하의 머리는 검색 입력 줄이 대신하고, 하단 탭은 결과에만 있다(App.vue).
+  {
+    path: '/search',
+    name: 'search',
+    component: () => import('@/views/search/SearchView.vue'),
+    meta: { title: '검색', group: 'C' },
   },
   // D. 프로필
   {
@@ -263,8 +271,11 @@ routes.push({
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes,
-  scrollBehavior: (to, from) => scrollPosition(to, from, window.history.state),
+  scrollBehavior: (to, from, saved) => scrollPosition(to, from, window.history.state, saved),
 })
+
+// SCRUM-132: 게시판 주소의 검색(`/board?keyword=`, `/board#search`)은 검색 화면으로 넘긴다.
+router.beforeEach(redirectBoardSearch)
 
 // SCRUM-90: 로그인이 필요한 라우트(meta.requiresAuth)는 비로그인이면 /login?redirect=원래주소로 보낸다. 세션 복원은 main.js·콜백 화면이 시작한다.
 installAuthGuard(router, { session: authSession, hasUnsavedInput, hasPendingResult, onWaitChange: setGuardWaiting })
