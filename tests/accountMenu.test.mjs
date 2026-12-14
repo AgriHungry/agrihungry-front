@@ -258,13 +258,13 @@ describe('프로필 이미지', () => {
 })
 
 describe('챌린지 스위치 VITE_CHALLENGE', () => {
-  it('꺼짐이면 4개, 켜짐이면 다섯 번째가 챌린지(/challenges, 깃발 아이콘)이고 알림은 어느 쪽에도 없다', () => {
+  it('꺼짐이면 4개, 켜짐이면 게시판 다음이 챌린지(/challenges, 깃발 아이콘)이고 알림은 어느 쪽에도 없다', () => {
     const off = mods.mainNav.mainNavItems(false)
     const on = mods.mainNav.mainNavItems(true)
     assert.deepEqual(off.map((i) => i.label), ['홈', '가격', '게시판', '프로필'])
-    assert.deepEqual(on.map((i) => i.label), ['홈', '가격', '게시판', '프로필', '챌린지'])
-    assert.equal(on[4].to, '/challenges')
-    assert.ok(on[4].icon)
+    assert.deepEqual(on.map((i) => i.label), ['홈', '가격', '게시판', '챌린지', '프로필'])
+    assert.equal(on[3].to, '/challenges')
+    assert.ok(on[3].icon)
     assert.ok(![...off, ...on].some((i) => /알림|notifications/.test(`${i.label}${i.to}`)))
   })
 

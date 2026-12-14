@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
+import { env } from '@/config/env'
 import { accountButtonLabel, accountMenuItems, avatarSrc, nextMenuIndex } from '@/features/account/accountMenu'
 import { badgeText } from '@/features/notifications/notificationModel'
 import { useAuthStore } from '@/stores/auth'
@@ -30,7 +31,7 @@ const open = ref(false)
 const unread = computed(() => (notifications.active && notifications.unread.count !== null ? notifications.unread.count : 0))
 const badge = computed(() => badgeText(unread.value))
 const label = computed(() => accountButtonLabel(unread.value))
-const items = computed(() => accountMenuItems({ unread: unread.value, loggingOut: auth.busy === 'logging-out' }))
+const items = computed(() => accountMenuItems({ unread: unread.value, loggingOut: auth.busy === 'logging-out', watch: env.shipmentWatch }))
 
 // 이미지를 못 읽으면(주소가 깨졌거나 막힘) 그 주소만 건너뛰고 기본 아이콘을 보인다. 이미지가 바뀌면 다시 시도한다.
 const failedUrl = ref(null)

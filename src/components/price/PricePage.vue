@@ -2,8 +2,10 @@
 /* global __AGRIHUNGRY_DEV_SERVER__ */
 import { defineAsyncComponent, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import LoadingState from '@/components/common/LoadingState.vue'
-import HomeHero from '@/components/home/HomeHero.vue'
+import SkeletonBlock from '@/components/common/SkeletonBlock.vue'
+import HomeHead from '@/components/home/HomeHead.vue'
+import HomeShortcuts from '@/components/home/HomeShortcuts.vue'
+import { useWide } from '@/composables/useWide'
 import { isMockEnabled } from '@/config/env'
 import { DEFAULT_PERIOD, PRICE_PERIODS } from '@/features/prices/priceFormat'
 import { loadPriceSource } from '@/features/prices/priceSource'
@@ -25,6 +27,8 @@ const MockControls =
     ? defineAsyncComponent(() => import('@/views/dev/PriceMockControls.vue'))
     : null
 
+// 홈의 바로가기 자리: 768px 이상은 초록 머리 안, 그보다 좁으면 가격 카드 아래 (v5.1 시안).
+const wide = useWide()
 const route = useRoute()
 const router = useRouter()
 const status = ref('loading') // loading | ready | unavailable
@@ -79,19 +83,22 @@ function onSelection({ region, itemId, period }) {
   const query = { ...route.query, region, item: itemId ?? undefined, period }
   if (props.variant === 'home') delete query.period
   const same = Object.keys({ ...query, ...route.query }).every((k) => String(query[k] ?? '') === String(route.query[k] ?? ''))
-  if (!same) router.replace({ query })
+  // keepScroll: 선택을 주소에 맞추는 것뿐이라 스크롤을 맨 위로 올리지 않는다 (router/scrollBehavior.js).
+  if (!same) router.replace({ query, state: { keepScroll: true } })
 }
 </script>
 
 <template>
   <section class="page price-page" :class="`price-page--${variant}`" aria-labelledby="page-title">
-    <!-- 홈 히어로(시안 B1). 문구는 호출한 화면이 정한다. 합성 시연·미연결에서는 KAMIS 출처를 표시하지 않는다. -->
-    <HomeHero
+    <!-- 홈 머리(v5.1). 문구는 호출한 화면이 정한다. 합성 시연·미연결에서는 KAMIS 출처를 표시하지 않는다. -->
+    <HomeHead
       v-if="variant === 'home'"
       :title="title"
       :description="description"
       :show-source="status === 'ready' && source?.kind !== 'synthetic'"
-    />
+    >
+      <HomeShortcuts v-if="wide" />
+    </HomeHead>
     <div v-else class="price-page__head">
       <h1 id="page-title" class="page-title">{{ title }}</h1>
       <p v-if="description" class="page-description">{{ description }}</p>
@@ -99,16 +106,24 @@ function onSelection({ region, itemId, period }) {
 
     <component :is="MockControls" v-if="MockControls && source" :source="source" />
 
-    <div v-if="status === 'loading'" class="panel"><LoadingState /></div>
-    <div v-else-if="status === 'unavailable'" class="panel state" role="status" data-state="preview">
-      <p class="state-title">가격 정보는 아직 연결되지 않았습니다</p>
-      <p class="state-message">
-        KAMIS 일별 소매가 조회와 관련 글은 준비 중입니다. 지금은 실제 가격을 보여 드리지 않습니다.
-      </p>
-      <div class="state-actions">
-        <RouterLink to="/board" class="button button--secondary">게시판으로 이동</RouterLink>
-      </div>
+    <div v-if="status === 'loading'" class="panel home-first">
+      <SkeletonBlock variant="price-list" :count="wide ? 12 : 6" />
     </div>
+    <template v-else-if="status === 'unavailable'">
+      <div class="panel state" role="status" data-state="preview">
+        <p class="state-title">가격 정보는 아직 연결되지 않았습니다</p>
+        <p class="state-message">
+          KAMIS 일별 소매가 조회와 관련 글은 준비 중입니다. 지금은 실제 가격을 보여 드리지 않습니다.
+        </p>
+        <div class="state-actions">
+          <RouterLink to="/board" class="button button--secondary">게시판으로 이동</RouterLink>
+        </div>
+      </div>
+      <template v-if="variant === 'home'">
+        <slot name="home-between" />
+        <HomeShortcuts v-if="!wide" />
+      </template>
+    </template>
     <PriceExplorer
       v-else
       :key="sourceKey"
@@ -116,6 +131,12 @@ function onSelection({ region, itemId, period }) {
       :variant="variant"
       :initial="initial"
       @selection="onSelection"
-    />
+    >
+      <!-- 시안 순서: 가격 카드 → 내 챌린지(호출한 화면) → 바로가기 → 게시판 최근 글 -->
+      <template #home-between>
+        <slot name="home-between" />
+        <HomeShortcuts v-if="!wide" />
+      </template>
+    </PriceExplorer>
   </section>
 </template>

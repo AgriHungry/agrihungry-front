@@ -116,6 +116,7 @@ before(async () => {
     EmptyState: 'src/components/common/EmptyState.vue',
     ErrorState: 'src/components/common/ErrorState.vue',
     LoadingState: 'src/components/common/LoadingState.vue',
+    SkeletonBlock: 'src/components/common/SkeletonBlock.vue',
     ItemSheet: 'src/components/price/ItemSheet.vue',
     PostPreviewCards: 'src/components/price/PostPreviewCards.vue',
     PredictionStatus: 'src/components/price/PredictionStatus.vue',
@@ -193,9 +194,9 @@ async function settle() {
   }
 }
 
-async function mount({ variant = 'prices', ...data } = {}) {
+async function mount({ variant = 'prices', custom = null, ...data } = {}) {
   const { createRouter, createMemoryHistory } = await import('vue-router')
-  const { source, requests } = fakeSource(data)
+  const { source, requests } = custom ?? fakeSource(data)
   const host = element('root')
   const body = element('body')
   globalThis.document = { activeElement: body, body, documentElement: { style: { overflow: '' } } }
@@ -482,7 +483,7 @@ describe('홈 본문 (B1)', () => {
     assert.equal(squash(card.querySelector('h2')), '오늘의 소매가격')
     assert.ok(card.querySelector('.region-group'))
     const links = card.querySelectorAll('a')
-    assert.equal(squash(links[0]), '자세히 보기 →')
+    assert.equal(squash(links[0]), '가격 더보기')
     const rows = card.querySelectorAll('a.latest-row')
     assert.deepEqual(rows.map((a) => a.props.href), ['/prices?region=A&item=1', '/prices?region=A&item=2'])
     assert.match(squash(rows[0]), /품목하나 · 상품 · 1kg ?2,490원 ?vs 2026\.11\.25 ?▼ 내렸어요 −60원/)
@@ -490,9 +491,168 @@ describe('홈 본문 (B1)', () => {
 
     const preview = view.one('.post-preview')
     assert.equal(squash(preview.querySelector('h2')), '게시판 최근 글')
-    assert.equal(squash(preview.querySelector('a')), '게시판 더보기 →')
+    assert.equal(squash(preview.querySelector('a')), '게시판 더보기')
     for (const gone of ['select', 'details', '.price-chart', '.period-group', '.prediction-state', '.item-row']) {
       assert.ok(view.one(gone) === null, gone)
+    }
+  })
+})
+
+/* ---- SCRUM-128: 다시 불러오는 동안 이전 내용 유지 ---- */
+const PLACES = [{ regionCode: 'A', name: '가시' }, { regionCode: 'B', name: '나시' }, { regionCode: 'C', name: '다시' }]
+const PRICE_BY = { A: 1000, B: 2000, C: 3000 }
+const BASE_BY = { A: '2026-11-27', B: '2026-11-26', C: '2026-11-25' }
+
+/** 지역별 값이 다르고, hold(종류, 지역)로 응답을 붙잡아 둘 수 있는 소스 */
+function gatedSource() {
+  const gates = new Map()
+  const calls = []
+  const answer = (kind, region, value) => {
+    calls.push(`${kind}:${region}`)
+    const gate = gates.get(`${kind}:${region}`)
+    return gate ? gate.promise.then(() => value()) : Promise.resolve(value())
+  }
+  const hold = (kind, region) => {
+    let release
+    let fail
+    const promise = new Promise((resolve, reject) => ((release = resolve), (fail = reject)))
+    gates.set(`${kind}:${region}`, { promise })
+    return {
+      release: async () => (gates.delete(`${kind}:${region}`), release(), settle()),
+      fail: async () => (gates.delete(`${kind}:${region}`), fail(new Error('합성 실패')), settle()),
+    }
+  }
+  const row = (region) => latestRow(ITEMS[0], PRICE_BY[region])
+  const api = {
+    getRegions: () => answer('regions', '-', () => PLACES),
+    getItems: ({ region }) => answer('items', region, () => ITEMS.slice(0, 1)),
+    getLatest: ({ region }) => answer('latest', region, () => ({ ...META, region, baseDate: BASE_BY[region], items: [row(region)] })),
+    getSeries: ({ region }) =>
+      answer('series', region, () => ({ ...META, prices: [{ date: BASE_BY[region], price: PRICE_BY[region], status: 'TRADED' }], latest: row(region) })),
+    getPredictions: ({ region }) => answer('predictions', region, () => ({ available: false, predictions: [] })),
+    getPosts: () => answer('posts', '-', () => ({ content: [POST] })),
+  }
+  return { source: { kind: 'live', api, notice: '합성 안내', scenario: null }, requests: [], hold, calls }
+}
+const chipNamed = (view, name) => view.all('button.region-chip').find((n) => squash(n) === name)
+const skeletons = (view) => findAll(view.host, (n) => matches(n, '.skeleton-block'))
+
+describe('다시 불러올 때 이전 내용 유지 (SCRUM-128)', () => {
+  it('홈: 첫 진입에만 스켈레톤이고, 지역을 바꾸면 선택 표시만 바로 옮기고 내용은 응답 뒤에 한 번에 바뀐다', async () => {
+    const gated = gatedSource()
+    const first = gated.hold('latest', 'A')
+    const view = await mount({ variant: 'home', custom: gated })
+    const card = view.one('.home-prices')
+    assert.equal(card.props['aria-busy'], 'true')
+    assert.ok(skeletons(view).length >= 1, '첫 진입: 그릴 내용이 없으면 스켈레톤')
+    await first.release()
+    assert.equal(card.querySelector('.skeleton-block'), null)
+    assert.equal(card.props['aria-busy'], undefined)
+
+    const list = card.querySelector('.latest-list')
+    const row = card.querySelector('a.latest-row')
+    const next = gated.hold('latest', 'B')
+    await view.click(chipNamed(view, '나시'))
+    assert.equal(chipNamed(view, '나시').props['aria-pressed'], 'true', '선택 표시는 누른 즉시')
+    assert.ok(card.querySelector('.latest-list') === list && card.querySelector('a.latest-row') === row, '이전 내용의 DOM이 그대로')
+    assert.match(squash(row), /1,000원/)
+    assert.match(squash(card.querySelector('.price-source')), /^기준일 2026\.11\.27/, '기준일은 내용과 함께 바뀐다')
+    assert.equal(card.props['aria-busy'], 'true')
+    assert.ok(card.querySelector('.is-refreshing'))
+    assert.equal(card.querySelector('.skeleton-block'), null, '다시 불러올 때는 스켈레톤으로 바꾸지 않는다')
+    assert.ok(view.focused() === chipNamed(view, '나시'), '초점은 누른 칸에 남는다')
+
+    await next.release()
+    assert.ok(card.querySelector('.latest-list') === list, '목록 요소는 다시 만들지 않는다')
+    assert.match(squash(card.querySelector('a.latest-row')), /2,000원/)
+    assert.match(squash(card.querySelector('.price-source')), /^기준일 2026\.11\.26/)
+    assert.equal(card.props['aria-busy'], undefined)
+    assert.equal(card.querySelector('.is-refreshing'), null)
+    assert.ok(view.focused() === chipNamed(view, '나시'))
+  })
+
+  it('다시 불러오기가 실패하면 이전 지역 내용을 남기지 않고 오류와 "다시 시도"를 보인다', async () => {
+    for (const variant of ['home', 'prices']) {
+      const gated = gatedSource()
+      const view = await mount({ variant, custom: gated })
+      const next = gated.hold('latest', 'B')
+      await view.click(chipNamed(view, '나시'))
+      await next.fail()
+      assert.doesNotMatch(squash(view.host), /1,000원/, variant)
+      assert.equal(view.all('.latest-list').length, 0, variant)
+      assert.ok(view.one('.state--error'), variant)
+      assert.equal(view.one('.price-series'), null, variant)
+      assert.equal(findAll(view.host, (n) => matches(n, '.is-refreshing')).length, 0, variant)
+    }
+  })
+
+  it('늦게 온 이전 지역 응답은 버리고, 그동안에도 처음 내용을 유지한다', async () => {
+    const gated = gatedSource()
+    const view = await mount({ variant: 'home', custom: gated })
+    const slow = gated.hold('latest', 'B')
+    const last = gated.hold('latest', 'C')
+    await view.click(chipNamed(view, '나시'))
+    await view.click(chipNamed(view, '다시'))
+    await slow.release()
+    assert.match(squash(view.one('a.latest-row')), /1,000원/, '늦은 B 응답은 화면에 나오지 않는다')
+    await last.release()
+    assert.match(squash(view.one('a.latest-row')), /3,000원/)
+  })
+
+  it('가격 화면: 차트 구역은 가격·예측이 모두 온 뒤에 지역 이름과 함께 바뀌고, 그동안 지우지 않는다', async () => {
+    const gated = gatedSource()
+    const view = await mount({ custom: gated })
+    const section = view.one('.price-series')
+    const chart = view.one('.price-chart')
+    const table = view.one('details')
+    const prediction = gated.hold('predictions', 'B')
+    await view.click(chipNamed(view, '나시'))
+    assert.ok(gated.calls.includes('series:B'), '가격 응답은 이미 왔다')
+    assert.ok(view.one('.price-series') === section && view.one('.price-chart') === chart && view.one('details') === table)
+    assert.match(squash(section.querySelector('h2')), /^가시 품목하나/)
+    assert.match(squash(view.one('.summary-card--latest')), /1,000원/)
+    assert.equal(section.props['aria-busy'], 'true')
+    assert.equal(section.querySelector('.skeleton-block'), null)
+
+    await prediction.release()
+    assert.ok(view.one('.price-series') === section && view.one('.price-chart') === chart, '차트는 다시 만들지 않는다')
+    assert.match(squash(section.querySelector('h2')), /^나시 품목하나/)
+    assert.match(squash(view.one('.summary-card--latest')), /2,000원/)
+    assert.equal(section.props['aria-busy'], undefined)
+  })
+
+  it('첫 진입: 지역 목록부터 내용까지 같은 스켈레톤이 남고, "불러오는 중"은 읽히게만 둔다', async () => {
+    const gated = gatedSource()
+    const regions = gated.hold('regions', '-')
+    const latest = gated.hold('latest', 'A')
+    const view = await mount({ variant: 'home', custom: gated })
+    const list = view.one('.home-prices').querySelectorAll('div.skeleton-block').find((n) => matches(n, '.skeleton-block--price-list'))
+    assert.ok(list)
+    await regions.release()
+    assert.ok(view.one('.skeleton-block--price-list') === list, '지역 목록이 먼저 와도 뼈대를 다시 만들지 않는다(150ms를 다시 세지 않는다)')
+    const visible = (node) => (String(node.props.class ?? '').includes('visually-hidden') ? '' : node.text + node.children.map(visible).join(''))
+    assert.doesNotMatch(visible(view.one('.home-prices')), /불러오는 중/)
+    assert.match(squash(list), /최신 가격을 불러오는 중입니다/)
+    await latest.release()
+    assert.equal(view.one('.skeleton-block--price-list'), null)
+  })
+
+  it('768px 이상의 홈은 품목을 모두 보이고 "더 보기"가 없다', async () => {
+    const before = globalThis.matchMedia
+    const created = mount({ variant: 'home', items: TWELVE, rowCount: 12 })
+    // mount가 matchMedia를 정한 뒤 컴포넌트를 그리기 전에 넓은 화면으로 바꾼다
+    Object.defineProperty(globalThis, 'matchMedia', {
+      configurable: true,
+      get: () => () => ({ matches: true, addEventListener() {}, removeEventListener() {} }),
+      set: () => {},
+    })
+    try {
+      const view = await created
+      assert.equal(view.all('a.latest-row').length, 12)
+      assert.equal(view.one('.home-more'), null)
+    } finally {
+      delete globalThis.matchMedia
+      if (before) globalThis.matchMedia = before
     }
   })
 })

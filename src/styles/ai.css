@@ -127,10 +127,10 @@
 }
 .ai-card--accent,
 .ai-card--cream {
-  border-color: var(--color-cream-border);
+  border-color: var(--color-border);
 }
 .ai-card--cream {
-  background: var(--color-cream);
+  background: var(--color-warn-bg);
 }
 .ai-card__head {
   display: flex;
@@ -152,7 +152,7 @@
   font-size: var(--font-size-base);
 }
 .ai-card__label--accent {
-  color: var(--color-accent);
+  color: var(--color-warn-text);
 }
 .ai-card__text,
 .ai-answer {
@@ -188,9 +188,9 @@
   color: var(--color-primary-dark);
 }
 .ai-badge--accent {
-  border-color: var(--color-cream-border);
-  background: var(--color-cream);
-  color: var(--color-accent);
+  border-color: var(--color-border);
+  background: var(--color-warn-bg);
+  color: var(--color-warn-text);
 }
 .ai-badge--error {
   border-color: var(--color-error);
@@ -201,16 +201,16 @@
   display: flex;
   gap: 8px;
   padding: 12px;
-  border: 1px solid var(--color-cream-border);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius);
-  background: var(--color-cream);
-  color: var(--color-accent);
+  background: var(--color-warn-bg);
+  color: var(--color-warn-text);
   font-size: 1rem;
   font-weight: 700;
 }
 .ai-note--sand {
   border-color: var(--color-border);
-  background: var(--color-sand);
+  background: var(--color-seg);
   color: var(--color-text-sub);
   font-size: var(--font-size-small);
 }
@@ -240,8 +240,8 @@
   color: var(--color-primary);
 }
 .ai-button--accent {
-  border-color: var(--color-accent);
-  background: var(--color-accent);
+  border-color: var(--color-primary);
+  background: var(--color-primary);
   color: var(--color-primary-contrast);
 }
 .ai-button--plain {
@@ -251,7 +251,7 @@
 }
 .ai-chat button:disabled {
   border-color: var(--color-border-strong);
-  background: var(--color-sand-strong);
+  background: var(--color-seg);
   color: var(--color-muted);
   cursor: default;
 }
@@ -372,9 +372,9 @@
 }
 .ai-sources {
   padding: 14px;
-  border: 1px solid var(--color-cream-border);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius);
-  background: var(--color-cream);
+  background: var(--color-warn-bg);
   font-size: 0.9375rem;
 }
 .ai-sources__title {
@@ -383,7 +383,7 @@
   gap: 6px;
   margin-bottom: 8px !important;
   font-weight: 700;
-  color: var(--color-accent);
+  color: var(--color-warn-text);
 }
 .ai-sources dl > div + div {
   margin-top: 6px;
@@ -445,7 +445,7 @@
   width: 100%;
   height: 200px;
   border-radius: var(--radius);
-  background: var(--color-sand);
+  background: var(--color-seg);
   object-fit: contain;
 }
 .ai-candidates {
@@ -461,9 +461,9 @@
   width: 100%;
   min-height: 56px;
   padding: 12px 16px;
-  border: 1px solid var(--color-cream-border);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius);
-  background: var(--color-cream);
+  background: var(--color-warn-bg);
   color: var(--color-text);
   text-align: left;
   cursor: pointer;
@@ -479,7 +479,7 @@
 .ai-candidate small {
   font-size: var(--font-size-small);
   font-weight: 700;
-  color: var(--color-accent);
+  color: var(--color-warn-text);
 }
 .ai-candidate--supported small {
   color: var(--color-primary);
@@ -539,9 +539,9 @@
 }
 .ai-composer__camera {
   width: 54px;
-  border: 1px solid var(--color-cream-border);
-  background: var(--color-cream);
-  color: var(--color-accent);
+  border: 1px solid var(--color-border);
+  background: var(--color-warn-bg);
+  color: var(--color-warn-text);
 }
 .ai-composer__send {
   padding: 0 16px;
