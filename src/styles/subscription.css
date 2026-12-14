@@ -39,7 +39,7 @@
   padding: 4px 12px;
   border: 1px solid var(--color-border-strong);
   border-radius: 999px;
-  background: var(--color-sand);
+  background: var(--color-seg);
   color: var(--color-text-sub);
   font-size: var(--font-size-small);
   font-weight: 700;
@@ -50,9 +50,9 @@
   color: var(--color-primary-dark);
 }
 .sub-badge--accent {
-  border-color: var(--color-cream-border);
-  background: var(--color-cream);
-  color: var(--color-accent);
+  border-color: var(--color-warn-bg);
+  background: var(--color-warn-bg);
+  color: var(--color-warn-text);
 }
 .sub-badge--error {
   border-color: var(--color-error);
@@ -61,10 +61,9 @@
 }
 .sub-note {
   padding: 12px;
-  border: 1px solid var(--color-cream-border);
   border-radius: var(--radius);
-  background: var(--color-cream);
-  color: var(--color-accent);
+  background: var(--color-warn-bg);
+  color: var(--color-warn-text);
   font-weight: 700;
 }
 .sub-muted {

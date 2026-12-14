@@ -964,6 +964,12 @@ describe('VITE_SUBSCRIPTION 스위치', () => {
     ])
   })
 
+  it('구독 화면의 스타일이 쓰는 색·크기 변수는 모두 base.css에 있다', () => {
+    const defined = new Set([...read('src/styles/base.css').matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]))
+    const used = [...read('src/styles/subscription.css').matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1])
+    assert.ok(used.length > 0)
+    assert.deepEqual([...new Set(used.filter((name) => !defined.has(name)))], [])
+  })
   it('구독 경로는 Vercel SPA fallback을 받는다', () => {
     const matcher = spaRewriteMatcher(readVercelConfig(new URL('..', import.meta.url)))
     for (const path of PATHS.slice(0, 4)) assert.equal(resolveVercelRequest(path, { files: new Set(['/index.html']), matcher }).kind, 'spa', path)
