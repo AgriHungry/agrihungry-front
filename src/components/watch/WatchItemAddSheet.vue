@@ -1,16 +1,15 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue'
 import { isAbortError } from '@/api/ApiError'
 import ItemSheet from '@/components/price/ItemSheet.vue'
-import RegionPicker from '@/components/price/RegionPicker.vue'
-import LoadingState from '@/components/common/LoadingState.vue'
+import FormSheet from '@/components/common/FormSheet.vue'
+import SkeletonBlock from '@/components/common/SkeletonBlock.vue'
 import { describeWatchError, itemTitle, validateLabel, validateShipDate } from '@/features/watch/watchContract'
 import { usePriceCatalogStore } from '@/stores/priceCatalog'
-import WatchSheet from './WatchSheet.vue'
 import WatchShipFields from './WatchShipFields.vue'
 
 /**
- * 작물 추가 시트 (SCRUM-119, WG-6). 지역은 가격 화면의 지역 칩(RegionPicker), 품목은 품목 선택 시트(ItemSheet)를 그대로 쓰고,
+ * 작물 추가 시트 (SCRUM-119, WG-6 · v5.1 SCRUM-133). 지역은 시안의 고르기 칸(select), 품목은 품목 선택 시트(ItemSheet)를 그대로 쓰고,
  * 지역·품목 목록(I-0·I-1)은 가격 기준 데이터 저장소가 받아 둔 값을 나눠 쓴다. 품목 옆 가격은 최신 개요(I-2)를 받았을 때만 보인다.
  * source가 null이면(가격 정보 미연결) 고를 수 없다는 안내만 보인다. 기준가는 서버가 저장 시점에 정한다(보내지 않는다).
  * save(item)는 부모의 요청 함수다. 그룹이 없어진 오류는 'error'로 부모에게 넘긴다.
@@ -37,6 +36,7 @@ const failure = ref(null)
 const failureRef = ref(null)
 const pickerOpen = ref(false)
 const pickButton = ref(null)
+const ids = { region: useId(), item: useId() }
 
 const region = computed(() => regions.value.list.find((r) => r.regionCode === regionCode.value) ?? null)
 const selectedItem = computed(() => items.value.list.find((i) => i.itemId === itemId.value) ?? null)
@@ -136,7 +136,7 @@ async function submit() {
 </script>
 
 <template>
-  <WatchSheet title="작물 추가" :busy="busy" @close="emit('close')">
+  <FormSheet title="작물 추가" :busy="busy" @close="emit('close')">
     <div v-if="!source" class="state state--empty" role="status" data-testid="catalog-off">
       <p class="state-title">지금은 작물을 고를 수 없어요</p>
       <p class="state-message">가격 정보가 아직 연결되지 않아 지역·품목 목록을 불러올 수 없어요. 그룹 이름 변경·삭제와 출하일 수정은 할 수 있어요.</p>
@@ -146,16 +146,21 @@ async function submit() {
         <strong>{{ failure.title }}</strong> {{ failure.message }}
       </div>
 
-      <LoadingState v-if="regions.status === 'loading'" message="지역 목록을 불러오는 중이에요…" />
+      <SkeletonBlock v-if="regions.status === 'loading'" variant="watch-pick" label="지역 목록을 불러오는 중이에요…" :count="2" />
       <div v-else-if="regions.status !== 'success'" class="form-error" role="alert">
         지역 목록을 불러오지 못했어요.
         <button type="button" class="button button--secondary button--small" @click="loadRegions">다시 시도</button>
       </div>
       <template v-else>
-        <RegionPicker :regions="regions.list" :selected="regionCode" @select="selectRegion" />
-        <div class="watch-field">
-          <span class="watch-field__label">품목 <span class="watch-field__req">필수</span></span>
-          <div class="watch-pick">
+        <div class="v-field">
+          <label class="v-label" :for="ids.region"><span>지역 <span class="watch-field__req">필수</span></span></label>
+          <select :id="ids.region" class="v-input" :value="regionCode" @change="selectRegion($event.target.value)">
+            <option v-for="r in regions.list" :key="r.regionCode" :value="r.regionCode">{{ r.name }}</option>
+          </select>
+        </div>
+        <div class="v-field" role="group" :aria-labelledby="ids.item">
+          <span :id="ids.item" class="v-label"><span>품목 <span class="watch-field__req">필수</span></span></span>
+          <div class="watch-pick v-input">
             <p class="watch-pick__name">
               <span class="visually-hidden">선택한 품목: </span>
               <template v-if="items.status === 'loading'">불러오는 중…</template>
@@ -172,7 +177,7 @@ async function submit() {
               data-testid="pick-item"
               @click="pickerOpen = true"
             >
-              {{ selectedItem ? '바꾸기' : '고르기' }} <span aria-hidden="true">▼</span>
+              {{ selectedItem ? '바꾸기' : '고르기' }}
             </button>
             <button v-else-if="items.status === 'error'" type="button" class="watch-pick__change" @click="selectRegion(regionCode)">다시 시도</button>
           </div>
@@ -181,10 +186,13 @@ async function submit() {
       </template>
 
       <WatchShipFields v-model:ship-date="shipDate" v-model:label="label" :today="today" :errors="errors" />
-      <p class="field-hint">저장할 때의 최신 소매 시세가 이 항목의 기준가가 돼요. 기준가는 나중에 바뀌지 않아요.</p>
-      <button type="submit" class="button button--block" :aria-disabled="busy || regions.status !== 'success' ? 'true' : undefined" data-testid="add-submit">
-        {{ busy ? '추가하는 중…' : '이 작물 추가하기' }}
-      </button>
+      <p class="v-note">저장할 때의 최신 소매 시세가 이 항목의 기준가가 돼요.<span class="visually-hidden"> 기준가는 나중에 바뀌지 않아요.</span></p>
+      <div class="v-actions">
+        <button type="button" class="button v-button v-button--outline v-cancel" @click="emit('close')">취소</button>
+        <button type="submit" class="button v-button" :aria-disabled="busy || regions.status !== 'success' ? 'true' : undefined" data-testid="add-submit">
+          {{ busy ? '추가하는 중…' : '이 작물 추가하기' }}
+        </button>
+      </div>
     </form>
 
     <!-- 품목 선택 시트는 body로 옮긴다: 이 시트 안에 두면 Esc가 바깥 시트까지 닫는다. -->
@@ -204,5 +212,5 @@ async function submit() {
         @close="closePicker"
       />
     </Teleport>
-  </WatchSheet>
+  </FormSheet>
 </template>

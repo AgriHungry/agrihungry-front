@@ -18,6 +18,8 @@ import {
   checkImageFile,
   checkMemo,
   describeChallengeError,
+  formatDayLabel,
+  formatPeriodShort,
   detailState,
   formatPeriod,
   homeCards,
@@ -136,12 +138,21 @@ describe('내 인증 기록의 "N회차" (저장 값이 아니라 날짜 오름�
 })
 
 describe('탭 개수·주소', () => {
-  it('"전체 (6)", "내 챌린지 (2)"; 개수를 모르면 이름만', () => {
-    assert.equal(tabLabel('all', 6), '전체 (6)')
+  it('"전체 챌린지 (6)", "내 챌린지 (2)"; 개수를 모르면 이름만', () => {
+    // v5.1(SCRUM-133): 탭 이름이 "전체" → "전체 챌린지" (상태 필터의 "전체"와 구분)
+    assert.equal(tabLabel('all', 6), '전체 챌린지 (6)')
     assert.equal(tabLabel('mine', 2), '내 챌린지 (2)')
     assert.equal(tabLabel('mine', 0), '내 챌린지 (0)')
     assert.equal(tabLabel('mine', null), '내 챌린지')
-    assert.equal(tabLabel('all', undefined), '전체')
+    assert.equal(tabLabel('all', undefined), '전체 챌린지')
+  })
+  it('좁은 칸의 기간은 올해면 연도를 빼고, 해가 다르면 그대로 보인다. 인증 기록 날짜에는 요일이 붙는다', () => {
+    assert.equal(formatPeriodShort('2026-12-01', '2026-12-28', '2026-12-10'), '12.01 ~ 12.28')
+    assert.equal(formatPeriodShort('2026-12-01', '2026-12-28', '2027-01-02'), '2026.12.01 ~ 12.28')
+    assert.equal(formatPeriodShort('2026-12-20', '2027-01-05', '2026-12-10'), formatPeriod('2026-12-20', '2027-01-05'))
+    assert.equal(formatDayLabel('2026-12-13', '2026-12-15'), '12.13 (일)')
+    assert.equal(formatDayLabel('2025-12-13', '2026-12-15'), '2025.12.13 (토)')
+    assert.equal(formatDayLabel('', '2026-12-15'), '')
   })
   it('query 해석: 탭·상태·쪽. 잘못된 값은 기본값', () => {
     assert.deepEqual(parseListQuery({}), { tab: 'all', status: '', page: 1 })

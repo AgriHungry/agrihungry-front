@@ -5,22 +5,25 @@ import { isAbortError } from '@/api/ApiError'
 import ApiErrorState from '@/components/common/ApiErrorState.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
-import LoadingState from '@/components/common/LoadingState.vue'
 import LoginUnconfirmedState from '@/components/common/LoginUnconfirmedState.vue'
+import PageBar from '@/components/common/PageBar.vue'
+import SkeletonBlock from '@/components/common/SkeletonBlock.vue'
 import WatchGroupCard from '@/components/watch/WatchGroupCard.vue'
 import WatchGroupNameSheet from '@/components/watch/WatchGroupNameSheet.vue'
 import { useLeaveConfirm } from '@/composables/useLeaveConfirm'
+import { useWide } from '@/composables/useWide'
 import { waitForAuthSettled } from '@/features/posts/authReady'
 import { WATCH_LIMITS, todayKst } from '@/features/watch/watchContract'
 import { loadWatchSource, setWatchFlash, takeWatchFlash } from '@/features/watch/watchSource'
 import { registerUnsavedInput } from '@/router/unsavedInput'
 import { useAuthStore } from '@/stores/auth'
 import '@/styles/watch.css'
+import '@/styles/sheet.css'
 
 /**
  * 관찰 그룹 목록 (SCRUM-119, WG-1·WG-2). 회원 전용 경로다(가드가 로그인으로 보낸다. 로그인 확인이 안 되면 안내만).
  * 새 그룹은 이름만으로 만든다(빈 그룹 허용). 만든 뒤 바로 그 그룹 화면으로 가서 작물을 추가한다.
- * Figma 미확인: 기존 목록·카드·시트 패턴으로만 만들었다(docs/scrum119-shipment-watch.md).
+ * 모양은 v5.1 watch_groups(SCRUM-133)를 따른다(docs/scrum119-shipment-watch.md).
  */
 const router = useRouter()
 const auth = useAuthStore()
@@ -34,6 +37,7 @@ const today = ref(todayKst())
 const creating = ref(false)
 const createDirty = ref(false)
 const newButton = ref(null)
+const wide = useWide()
 
 const atLimit = computed(() => groups.value.length >= WATCH_LIMITS.groups)
 
@@ -91,27 +95,27 @@ function onCreated(detail) {
 </script>
 
 <template>
-  <section class="page watch-page" aria-labelledby="page-title" data-page="watch-groups">
-    <div class="watch-head">
-      <h1 id="page-title" class="page-title">출하 지켜보기</h1>
-      <button
-        v-if="state === 'ready' && groups.length > 0"
-        ref="newButton"
-        type="button"
-        class="button watch-head__new"
-        :aria-disabled="atLimit ? 'true' : undefined"
-        data-testid="new-group"
-        @click="!atLimit && (creating = true)"
-      >
-        새 그룹 만들기
-      </button>
-    </div>
-    <p class="watch-lead">출하할 작물의 소매 시세가 등록할 때보다 어떻게 바뀌었는지 그룹별로 모아 봐요. 내 그룹은 나만 볼 수 있어요.</p>
+  <section class="page watch-page watch-list" aria-labelledby="page-title" data-page="watch-groups">
+    <PageBar to="/" label="홈" history>
+      <div class="sub-bar__title watch-head__title"><h1 id="page-title" class="page-title">출하 지켜보기</h1></div>
+    </PageBar>
+    <p class="watch-lead">출하할 작물의 소매 시세가 등록할 때보다 어떻게 바뀌었는지 그룹별로 지켜봐요.<span class="visually-hidden"> 내 그룹은 나만 볼 수 있어요.</span></p>
+    <button
+      v-if="wide && state === 'ready' && groups.length > 0"
+      ref="newButton"
+      type="button"
+      class="button v-button watch-head__new"
+      :aria-disabled="atLimit ? 'true' : undefined"
+      data-testid="new-group"
+      @click="!atLimit && (creating = true)"
+    >
+      새 그룹 만들기
+    </button>
 
     <p v-if="flash" class="notice" role="status">{{ flash }}</p>
     <p v-if="source?.notice" class="notice notice--sample">{{ source.notice }}</p>
 
-    <LoadingState v-if="auth.isInitializing || (state === 'loading' && !auth.loginUnconfirmed)" message="관찰 그룹을 불러오는 중이에요…" />
+    <SkeletonBlock v-if="auth.isInitializing || (state === 'loading' && !auth.loginUnconfirmed)" variant="watch-groups" label="관찰 그룹을 불러오는 중이에요…" :count="3" />
     <LoginUnconfirmedState v-else-if="auth.loginUnconfirmed" />
     <ApiErrorState v-else-if="state === 'error'" :error="loadError" @retry="load" />
     <EmptyState
@@ -126,7 +130,18 @@ function onCreated(detail) {
       <ul class="watch-groups" aria-label="내 관찰 그룹">
         <WatchGroupCard v-for="g in groups" :key="g.groupId" :group="g" :today="today" />
       </ul>
-      <p class="field-hint">그룹은 {{ WATCH_LIMITS.groups }}개까지 만들 수 있어요 ({{ groups.length }}/{{ WATCH_LIMITS.groups }}).<template v-if="atLimit"> 새로 만들려면 쓰지 않는 그룹을 지워 주세요.</template></p>
+      <button
+        v-if="!wide"
+        ref="newButton"
+        type="button"
+        class="button v-button v-button--outline watch-new-bottom"
+        :aria-disabled="atLimit ? 'true' : undefined"
+        data-testid="new-group"
+        @click="!atLimit && (creating = true)"
+      >
+        새 그룹 만들기
+      </button>
+      <p class="watch-limit">그룹은 {{ WATCH_LIMITS.groups }}개까지 만들 수 있어요 ({{ groups.length }} / {{ WATCH_LIMITS.groups }}).<template v-if="atLimit"> 새로 만들려면 쓰지 않는 그룹을 지워 주세요.</template></p>
     </template>
 
     <WatchGroupNameSheet

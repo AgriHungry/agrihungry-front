@@ -2,7 +2,7 @@
 import { computed, nextTick, ref, useId, watch } from 'vue'
 import { isAbortError } from '@/api/ApiError'
 import { WATCH_LIMITS, describeWatchError, textLength, validateGroupName } from '@/features/watch/watchContract'
-import WatchSheet from './WatchSheet.vue'
+import FormSheet from '@/components/common/FormSheet.vue'
 
 /**
  * 관찰 그룹 이름 입력 시트 (SCRUM-119). 새 그룹 만들기(WG-2, 빈 그룹)와 이름 바꾸기(WG-4)가 함께 쓴다.
@@ -61,31 +61,36 @@ async function submit() {
 </script>
 
 <template>
-  <WatchSheet :title="title" :busy="busy" @close="emit('close')">
+  <FormSheet :title="title" :subtitle="mode === 'create' ? '빈 그룹으로 만든 뒤 그룹 화면에서 작물을 담아요.' : ''" :busy="busy" @close="emit('close')">
     <form class="watch-form" novalidate @submit.prevent="submit">
       <div v-if="failure" ref="failureRef" class="form-error" role="alert" tabindex="-1">
         <strong>{{ failure.title }}</strong> {{ failure.message }}
       </div>
-      <p v-if="mode === 'create'" class="watch-form__lead">빈 그룹으로 만든 뒤 그룹 화면에서 작물을 추가해요.</p>
-      <div class="watch-field">
-        <label :for="ids.name" class="watch-field__label">그룹 이름 <span class="watch-field__req">필수</span></label>
+      <div class="v-field">
+        <div class="v-label">
+          <label :for="ids.name">그룹 이름 <span class="watch-field__req">필수</span></label>
+          <span class="v-count">{{ count }}/{{ WATCH_LIMITS.name }}자</span>
+        </div>
         <input
           :id="ids.name"
           v-model="name"
           type="text"
-          class="input"
+          class="v-input"
           autocomplete="off"
           placeholder="예: 12월 출하 예정"
           data-autofocus
           :aria-invalid="fieldError ? 'true' : undefined"
           :aria-describedby="[ids.hint, fieldError ? ids.error : null].filter(Boolean).join(' ')"
         />
-        <p :id="ids.hint" class="field-hint">{{ count }}/{{ WATCH_LIMITS.name }}자 · 내 그룹끼리는 이름이 겹칠 수 없어요.</p>
+        <p :id="ids.hint" class="v-help">내 그룹끼리는 이름이 겹칠 수 없어요.</p>
         <p v-if="fieldError" :id="ids.error" class="field-message field-message--error" role="alert">{{ fieldError }}</p>
       </div>
-      <button type="submit" class="button button--block" :aria-disabled="busy ? 'true' : undefined" data-testid="name-submit">
-        {{ busy ? '저장하는 중…' : mode === 'rename' ? '이름 바꾸기' : '그룹 만들기' }}
-      </button>
+      <div class="v-actions">
+        <button type="button" class="button v-button v-button--outline v-cancel" @click="emit('close')">취소</button>
+        <button type="submit" class="button v-button" :aria-disabled="busy ? 'true' : undefined" data-testid="name-submit">
+          {{ busy ? '저장하는 중…' : mode === 'rename' ? '이름 바꾸기' : '그룹 만들기' }}
+        </button>
+      </div>
     </form>
-  </WatchSheet>
+  </FormSheet>
 </template>

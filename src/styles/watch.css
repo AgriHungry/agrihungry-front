@@ -1,39 +1,60 @@
 /*
- * 출하 전 시세 지켜보기 (SCRUM-119). Figma 미확인: base.css의 색·서체·여백 토큰과 기존 카드·시트·칩 패턴만 쓴다.
- * 모바일(~767px) 우선이고, 768px 이상에서는 시트를 가운데 카드로, 목록·항목을 넓은 칸으로 보인다.
- * 실측과 예측은 섞이지 않게 한다: 실측=흰 카드·초록 표식, 예측=파랑 점선 테두리·파랑 표식(가격 차트의 예측 규칙과 같다).
+ * 출하 전 시세 지켜보기 (SCRUM-119 → v5.1 SCRUM-133). 색·크기는 base.css의 공통 변수를 쓴다. 시트·입력 칸은 sheet.css.
+ * 모바일(~767px, 시안 s_watch*) 먼저, 768px부터 PC 배치(p_watch*).
+ * 실측과 예측은 섞이지 않게 한다: 실측=카드 본문, 예측=회색 상자 안의 "출하일 가격 예측"·"참고용".
  */
 
 /* ---------------------------------------------------------------- 화면 틀 */
 .watch-page {
   display: grid;
-  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 12px;
   min-width: 0;
+  line-height: 1.4;
 }
 .watch-page > * {
   min-width: 0;
 }
-.watch-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
+.watch-head__title {
+  min-width: 0;
 }
-.watch-head .page-title {
+.watch-head__title .page-title {
   margin: 0;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  font-size: 1rem;
+  line-height: 22px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.watch-head .page-title:focus {
+.watch-head__title .page-title:focus {
   outline: none;
 }
-.watch-head__new,
+.watch-head__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
 .watch-head__manage {
-  min-height: 48px;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--color-primary);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
 }
 .watch-lead {
   margin: 0;
-  color: var(--color-text-sub);
+  padding: 0 4px;
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+  line-height: 18px;
 }
 .watch-page .notice,
 .watch-failure {
@@ -42,89 +63,98 @@
 .watch-off {
   border-left-color: var(--color-muted);
 }
+.watch-new-bottom,
+.watch-add {
+  width: 100%;
+  margin-top: 4px;
+}
+.watch-limit {
+  margin: 0;
+  padding: 0 4px;
+  color: var(--color-muted);
+  font-size: 0.75rem;
+  line-height: 17px;
+}
+.watch-page .state--empty:not(.state--login) {
+  background: var(--color-surface);
+}
 
 /* ---------------------------------------------------------------- 그룹 목록 */
 .watch-groups,
 .watch-items {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
+.watch-group {
+  display: grid;
+}
 .watch-group__link {
   position: relative;
   display: grid;
-  gap: 6px;
-  min-height: var(--touch-min);
-  padding: 14px 40px 14px 14px;
-  border: 1px solid var(--color-border);
+  align-content: start;
+  min-width: 0;
+  min-height: 84px;
+  padding: 18px 40px 18px 18px;
   border-radius: var(--radius-card);
   background: var(--color-surface);
   color: var(--color-text);
   text-decoration: none;
 }
-.watch-group__link:hover {
-  border-color: var(--color-primary);
-}
 .watch-group__name {
-  font-size: 1.125rem;
-  font-weight: 800;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 22px;
   overflow-wrap: anywhere;
 }
 .watch-group__facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 12px;
-  color: var(--color-text-sub);
-  font-size: var(--font-size-small);
+  margin-top: 4px;
+  color: var(--color-sub);
+  font-size: 0.75rem;
+  line-height: 17px;
   font-variant-numeric: tabular-nums;
 }
 .watch-group__summary {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px 14px;
+  margin-top: 11px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 17px;
 }
-.watch-group__go {
-  position: absolute;
-  top: 50%;
-  right: 14px;
-  transform: translateY(-50%);
-  color: var(--color-muted);
-  font-size: 1.5rem;
+.watch-group__summary--empty {
+  display: none;
 }
 .watch-chip {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 10px;
-  border-radius: 999px;
-  background: var(--color-seg);
-  color: var(--color-text-sub);
-  font-size: var(--font-size-small);
-  font-weight: 700;
+  color: var(--color-sub);
   font-variant-numeric: tabular-nums;
 }
 .watch-chip[data-key='up'] {
-  background: var(--color-up-bg);
-  color: var(--color-up-text);
+  color: var(--color-up);
 }
 .watch-chip[data-key='down'] {
-  background: var(--color-down-bg);
   color: var(--color-down-text);
+}
+.watch-group__go {
+  position: absolute;
+  top: 22px;
+  right: 18px;
+  color: var(--color-muted);
 }
 
 /* ---------------------------------------------------------------- 항목 카드 */
 .watch-item {
   display: grid;
-  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   min-width: 0;
-  padding: 14px;
-  border: 1px solid var(--color-border);
+  padding: 18px;
   border-radius: var(--radius-card);
   background: var(--color-surface);
-}
-.watch-item--passed {
-  background: var(--color-bg);
 }
 .watch-item__head {
   display: flex;
@@ -137,333 +167,338 @@
 }
 .watch-item__title {
   margin: 0;
-  font-size: 1.125rem;
-  font-weight: 800;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 22px;
   overflow-wrap: anywhere;
 }
-.watch-item__meta,
-.watch-item__label {
-  margin: 0;
-  color: var(--color-text-sub);
-  font-size: var(--font-size-small);
+.watch-item__meta {
+  margin: 4px 0 0;
+  color: var(--color-sub);
+  font-size: 0.75rem;
+  line-height: 17px;
   overflow-wrap: anywhere;
 }
+/* 점 세 개: 보이는 것은 작지만 누르는 영역은 44px */
 .watch-item__menu {
+  display: flex;
   flex: none;
-  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin: -10px -12px -14px 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-sub);
+  cursor: pointer;
 }
 .watch-item__ship {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 10px;
-  margin: 0;
+  gap: 2px 4px;
+  margin: 9px 0 0;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 18px;
   font-variant-numeric: tabular-nums;
+}
+.watch-item__ship strong {
+  font-weight: 500;
 }
 .watch-badge {
   display: inline-flex;
   align-items: center;
-  min-height: 26px;
-  padding: 0 10px;
-  border: 1px solid var(--color-border-strong);
-  border-radius: 999px;
-  background: var(--color-surface);
-  color: var(--color-text-sub);
-  font-size: var(--font-size-small);
-  font-weight: 700;
-}
-.watch-badge--soon {
-  border-color: var(--color-primary);
-  background: var(--color-primary-tint);
-  color: var(--color-primary);
-}
-.watch-badge--passed {
-  background: var(--color-seg);
-  color: var(--color-muted);
-}
-.watch-badge--off {
-  border-color: var(--color-border);
+  min-height: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-tag);
   background: var(--color-warn-bg);
   color: var(--color-warn-text);
+  font-size: 0.75rem;
+  font-weight: 700;
 }
-
-/* 실측·예측 공통 표식 */
-.watch-kind {
-  display: inline-block;
-  padding: 0 8px;
-  border-radius: var(--radius);
-  font-size: var(--font-size-small);
-  font-weight: 800;
+.watch-item__label {
+  margin: 4px 0 0;
+  color: var(--color-muted);
+  font-size: 0.75rem;
+  line-height: 17px;
+  overflow-wrap: anywhere;
 }
-.watch-kind--actual {
-  background: var(--color-primary-tint);
-  color: var(--color-primary);
+.watch-item__label--empty {
+  display: none;
 }
-.watch-kind--prediction {
-  border: 1px dashed var(--chart-prediction);
-  background: var(--color-surface);
-  color: var(--chart-prediction);
+.watch-item--passed .watch-item__title,
+.watch-item--passed .watch-item__ship {
+  color: var(--color-muted);
 }
 
 /* 실측 */
 .watch-actual {
   display: grid;
-  gap: 6px;
-  padding: 12px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  background: var(--color-surface);
+  margin-top: 7px;
+  padding-top: 13px;
+  border-top: 1px solid var(--color-border);
 }
-.watch-item--passed .watch-actual {
-  background: var(--color-surface);
+.watch-actual__prices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
 }
-.watch-actual__head {
+.watch-actual__prices dt {
+  color: var(--color-sub);
+  font-size: 0.75rem;
+  line-height: 17px;
+}
+.watch-actual__prices dd {
+  margin: 1px 0 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.watch-actual__prices strong,
+.watch-actual__none {
+  display: block;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 24px;
+}
+.watch-actual__none {
+  color: var(--color-muted);
+  font-weight: 500;
+}
+.watch-actual__prices small {
+  display: block;
+  margin-top: 2px;
+  color: var(--color-muted);
+  font-size: 0.75rem;
+  line-height: 17px;
+}
+.watch-actual__line {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 4px 8px;
-  margin: 0;
-  font-size: var(--font-size-small);
+  gap: 2px 12px;
+  margin-top: 9px;
 }
 .watch-actual__status {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
   margin: 0;
-  font-size: 1.0625rem;
-  font-weight: 800;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 18px;
 }
 .watch-actual[data-tone='up'] .watch-actual__status {
-  color: var(--color-up-text);
+  color: var(--color-up);
 }
 .watch-actual[data-tone='down'] .watch-actual__status {
   color: var(--color-down-text);
 }
 .watch-actual[data-tone='none'] .watch-actual__status,
 .watch-actual[data-tone='muted'] .watch-actual__status {
-  color: var(--color-text-sub);
+  color: var(--color-sub);
 }
-.watch-actual__prices {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  margin: 0;
-}
-.watch-actual__prices dt {
-  font-size: var(--font-size-small);
-  color: var(--color-text-sub);
-}
-.watch-actual__prices dd {
-  margin: 0;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-.watch-actual__prices small {
-  display: block;
-  font-weight: 500;
+.watch-actual__basis {
+  margin: 0 0 0 auto;
+  color: var(--color-muted);
+  font-size: 0.75rem;
+  line-height: 17px;
 }
 .watch-actual__message {
-  margin: 0;
-  color: var(--color-text-sub);
-  font-size: var(--font-size-small);
+  margin: 4px 0 0;
+  color: var(--color-muted);
+  font-size: 0.75rem;
+  line-height: 17px;
 }
 
-/* 예측: 실측과 구분 */
+/* 예측: 실측과 다른 회색 상자 */
 .watch-prediction {
   display: grid;
-  gap: 4px;
-  padding: 10px 12px;
-  border: 1px dashed var(--chart-prediction);
+  gap: 3px;
+  margin-top: 12px;
+  padding: 10px 14px;
   border-radius: var(--radius);
-  background: var(--color-down-bg);
-}
-.watch-prediction[data-status='DISABLED'],
-.watch-prediction[data-status='NOT_SUPPORTED'] {
-  border-color: var(--color-border-strong);
   background: var(--color-bg);
 }
 .watch-prediction__head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 4px 16px;
   margin: 0;
-  font-size: var(--font-size-small);
+  color: var(--color-sub);
+  font-size: 0.75rem;
+  line-height: 17px;
+}
+.watch-kind {
+  display: inline-flex;
+  align-items: center;
+  min-height: 18px;
+  padding: 0 6px;
+  border-radius: var(--radius-tag);
+  font-size: 0.75rem;
   font-weight: 700;
-  color: var(--color-text-sub);
+}
+.watch-kind--prediction {
+  background: var(--color-warn-bg);
+  color: var(--color-warn-text);
 }
 .watch-prediction__value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
   margin: 0;
-  color: var(--chart-prediction);
-  font-weight: 800;
   font-variant-numeric: tabular-nums;
+}
+.watch-prediction__value strong {
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 22px;
+}
+.watch-prediction__value small {
+  color: var(--color-muted);
+  font-size: 0.75rem;
 }
 .watch-prediction__message {
   margin: 0;
-  color: var(--color-text-sub);
-  font-size: var(--font-size-small);
+  color: var(--color-muted);
+  font-size: 0.75rem;
+  line-height: 17px;
+}
+.watch-prediction__message strong {
+  color: var(--color-text);
+  font-weight: 700;
 }
 
-.watch-add {
+/* ---------------------------------------------------------------- 시트 안 */
+.watch-form {
   display: grid;
-  gap: 6px;
+  grid-template-columns: minmax(0, 1fr);
 }
-
-/* ---------------------------------------------------------------- 시트·입력 */
-.watch-sheet__content {
-  display: grid;
-  gap: 12px;
-  margin-top: 12px;
-}
-.watch-sheet__sub {
-  margin: 0;
-  color: var(--color-text-sub);
-  overflow-wrap: anywhere;
-}
-.watch-sheet .post-sheet__list {
-  margin-top: 0;
-}
-.watch-form,
 .watch-fields {
   display: grid;
-  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
 }
-.watch-form__lead {
-  margin: 0;
-  color: var(--color-text-sub);
-}
-.watch-field {
-  display: grid;
-  gap: 6px;
-  min-width: 0;
-}
-.watch-field .input {
-  width: 100%;
-  min-height: var(--touch-min);
-}
-.watch-field__label {
-  font-weight: 800;
+/* 담기 시트(watch_add)의 메모 칸에는 도움말 줄이 없다: 화면에서만 숨기고 읽어 주기는 한다. */
+.watch-fields--pair > .v-field:last-child > .v-help {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
 }
 .watch-field__req,
 .watch-field__opt {
-  margin-left: 4px;
-  font-size: var(--font-size-small);
-  font-weight: 700;
-  color: var(--color-warn-text);
+  font-weight: inherit;
 }
-.watch-field__opt {
-  color: var(--color-muted);
+.watch-field__req::before,
+.watch-field__opt::before {
+  content: '(';
 }
-.watch-sheet .form-error {
-  margin: 0;
-}
-.watch-sheet .button--block {
-  min-height: var(--touch-min);
-}
-/* 지역 세그먼트는 base.css의 공통 모양을 쓴다. 시트 안에서는 이름표를 보인다. */
-.watch-sheet .region-group legend {
-  position: static;
-  width: auto;
-  height: auto;
-  margin-bottom: 6px;
-  overflow: visible;
-  clip: auto;
-  font-weight: 800;
-}
-.watch-sheet .region-chip {
-  min-height: 48px;
+.watch-field__req::after,
+.watch-field__opt::after {
+  content: ')';
 }
 
-/* 품목 고르기 줄 (가격 화면 모바일 품목 줄과 같은 모양) */
+/* 품목 고르기 줄 */
 .watch-pick {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-width: 0;
-  padding: 4px 4px 4px 14px;
-  border: 2px solid var(--color-primary);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
+  padding-right: 3px;
 }
 .watch-pick__name {
-  display: flex;
-  align-items: center;
   min-width: 0;
-  min-height: 44px;
   margin: 0;
-  font-weight: 800;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .watch-pick__change {
   flex: none;
+  min-width: 44px;
   min-height: 44px;
-  padding: 4px 14px;
+  padding: 0 11px;
   border: 0;
-  border-radius: var(--radius);
-  background: var(--color-primary-tint);
-  color: var(--color-text);
-  font-weight: 800;
+  background: none;
+  color: var(--color-sub);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
   cursor: pointer;
 }
 
 /* 가격 화면에서 담기: 대상·그룹 고르기·결과 */
 .watch-target {
-  display: grid;
-  gap: 2px;
-  padding: 12px;
+  margin-bottom: 18px;
+  padding: 10px 14px 12px;
   border-radius: var(--radius);
-  background: var(--color-primary-tint);
+  background: var(--color-bg);
 }
 .watch-target p {
   margin: 0;
 }
 .watch-target__label {
-  font-size: var(--font-size-small);
-  color: var(--color-text-sub);
+  color: var(--color-sub);
+  font-size: 0.75rem;
+  line-height: 17px;
 }
-.watch-target__value {
-  font-weight: 800;
+.watch-target .watch-target__value {
+  margin-top: 4px;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 21px;
   overflow-wrap: anywhere;
 }
 .watch-choice {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
-  margin: 0;
+  min-width: 0;
+  margin: 0 0 16px;
   padding: 0;
   border: 0;
-  min-width: 0;
 }
 .watch-choice legend {
-  margin-bottom: 6px;
+  padding: 0;
 }
 .watch-choice__option {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: var(--touch-min);
-  padding: 8px 12px;
-  border: 2px solid var(--color-border);
-  border-radius: var(--radius-card);
+  min-height: 56px;
+  padding: 7px 13px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
   background: var(--color-surface);
   cursor: pointer;
 }
 .watch-choice__option:has(input:checked) {
-  border-color: var(--color-primary);
-  background: var(--color-primary-tint);
+  border: 1.5px solid var(--color-primary);
+  padding: 6.5px 12.5px;
 }
 .watch-choice__option.is-disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
 .watch-choice__option input {
+  flex: none;
+  appearance: none;
   width: 20px;
   height: 20px;
   margin: 0;
-  accent-color: var(--color-primary);
+  border: 1.5px solid var(--color-muted);
+  border-radius: 50%;
+  background: var(--color-surface);
+}
+.watch-choice__option input:checked {
+  border: 6px solid var(--color-primary);
 }
 .watch-choice__text {
   display: grid;
@@ -471,13 +506,21 @@
   overflow-wrap: anywhere;
 }
 .watch-choice__name {
-  font-weight: 800;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 21px;
+}
+.watch-choice__text small {
+  color: var(--color-sub);
+  font-size: 0.75rem;
+  line-height: 17px;
 }
 .watch-done {
   display: grid;
   gap: 12px;
 }
-.watch-done__text {
+.watch-done__text,
+.watch-done .v-note {
   margin: 0;
 }
 
@@ -500,42 +543,381 @@
   cursor: pointer;
 }
 
-/* ---------------------------------------------------------------- 768px 이상 */
+/* ---------------------------------------------------------------- 첫 진입의 뼈대 */
+:is(.skeleton-block--watch-groups, .skeleton-block--watch-items, .skeleton-block--watch-choice, .skeleton-block--watch-pick) .skeleton-block__shape {
+  display: grid;
+  gap: 12px;
+}
+:is(.skeleton-block--watch-groups, .skeleton-block--watch-items, .skeleton-block--watch-choice, .skeleton-block--watch-pick) .sk-bar {
+  display: block;
+  height: 14px;
+}
+:is(.skeleton-block--watch-groups, .skeleton-block--watch-items) .sk-item {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding: 18px;
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+.skeleton-block--watch-groups .sk-item {
+  height: 112px;
+}
+.skeleton-block--watch-groups .sk-bar--a {
+  width: 45%;
+  height: 18px;
+}
+.skeleton-block--watch-groups .sk-bar--b {
+  width: 60%;
+}
+.skeleton-block--watch-groups .sk-bar--c {
+  width: 75%;
+}
+.skeleton-block--watch-groups .sk-bar--d {
+  display: none;
+}
+.skeleton-block--watch-items .sk-item {
+  height: 300px;
+  gap: 16px;
+}
+.skeleton-block--watch-items .sk-bar--a {
+  width: 35%;
+  height: 20px;
+}
+.skeleton-block--watch-items .sk-bar--b {
+  width: 55%;
+}
+.skeleton-block--watch-items .sk-bar--c {
+  height: 72px;
+}
+.skeleton-block--watch-items .sk-bar--d {
+  height: 64px;
+  border-radius: var(--radius);
+}
+:is(.skeleton-block--watch-choice, .skeleton-block--watch-pick) .skeleton-block__shape {
+  gap: 8px;
+}
+:is(.skeleton-block--watch-choice, .skeleton-block--watch-pick) .sk-item {
+  height: 56px;
+  border-radius: var(--radius);
+}
+:is(.skeleton-block--watch-choice, .skeleton-block--watch-pick) .sk-item .sk-bar {
+  display: none;
+}
+:is(.skeleton-block--watch-choice, .skeleton-block--watch-pick) .sk-item .sk-bar--a {
+  display: block;
+  height: 56px;
+  border-radius: var(--radius);
+}
+.skeleton-block--watch-pick {
+  margin-bottom: 18px;
+}
+
+@media (max-width: 767px) {
+  .app-main:has(> .watch-page) {
+    padding-top: 0;
+  }
+  .watch-page > .page-bar {
+    margin-bottom: 4px;
+  }
+}
+
+/* ---------------------------------------------------------------- 768px 이상 (PC 시안 p_watch·p_watch_detail) */
 @media (min-width: 768px) {
-  /* 시트는 아래에 붙은 전체 폭 대신 가운데 카드로 보인다. */
+  /* 품목 선택 시트는 아래에 붙은 전체 폭 대신 가운데 카드로 보인다. */
   .item-sheet.watch-sheet {
     top: 50%;
+    right: auto;
     bottom: auto;
     left: 50%;
-    right: auto;
     width: min(560px, calc(100% - 48px));
     max-height: calc(100% - 64px);
+    border-radius: 20px;
     transform: translate(-50%, -50%);
-    border-radius: var(--radius-card);
   }
-  .watch-items {
-    gap: 16px;
+  .app-main:has(> .watch-page) {
+    padding-top: 40px;
+    padding-bottom: 80px;
   }
-  .watch-item {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    column-gap: 16px;
-    padding: 18px;
+  .watch-page {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 24px 16px;
   }
-  .watch-item__head,
-  .watch-item__ship,
-  .watch-item__label {
+  .watch-page > * {
     grid-column: 1 / -1;
   }
-  .watch-groups {
+  .watch-head__title {
+    grid-column: 1;
+  }
+  .watch-head__title .page-title {
+    font-size: 1.875rem;
+    line-height: 36px;
+    text-align: left;
+  }
+  .watch-lead {
+    margin-top: -14px;
+    padding: 0;
+    font-size: 0.9375rem;
+    line-height: 21px;
+  }
+  .watch-list .page-bar .board-back {
+    display: none;
+  }
+  .watch-list > .watch-head__title,
+  .watch-list .watch-head__title {
+    grid-area: 1 / 1;
+  }
+  .watch-list .watch-lead {
+    grid-area: 2 / 1;
+  }
+  .watch-page > .watch-head__new {
+    grid-area: 1 / 2;
+    align-self: center;
+    margin-block: -4px;
+    min-width: 160px;
+    min-height: 44px;
+  }
+  .app-main:has(> .watch-detail) {
+    padding-top: 31px;
+  }
+  .watch-detail {
+    row-gap: 24px;
+  }
+  .watch-detail .board-back {
+    grid-area: 1 / 1 / auto / -1;
+    margin: -11px 0 -12px;
+  }
+  .watch-detail .watch-head__title {
+    grid-area: 2 / 1;
+  }
+  .watch-detail .watch-head__actions {
+    grid-area: 2 / 2 / span 2 / auto;
+    align-self: start;
+  }
+  .watch-detail > .watch-lead {
+    grid-area: 3 / 1;
+  }
+  .watch-head__manage {
+    min-width: 120px;
+    padding: 0 16px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+    color: var(--color-text);
+    font-size: 0.875rem;
+    font-weight: 500;
+  }
+  .watch-head__add {
+    min-width: 152px;
+    min-height: 44px;
+  }
+  .watch-groups,
+  .watch-items,
+  .skeleton-block--watch-groups .skeleton-block__shape,
+  .skeleton-block--watch-items .skeleton-block__shape {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
+  }
+  .watch-group__link {
+    min-height: 160px;
+    padding: 28px 56px 24px 28px;
+    border-radius: 20px;
+  }
+  .watch-group__name {
+    font-size: 1.25rem;
+    line-height: 28px;
+  }
+  .watch-group__facts {
+    margin-top: 6px;
+    font-size: 0.875rem;
+    line-height: 20px;
+  }
+  .watch-group__summary {
+    gap: 4px 16px;
+    margin-top: 18px;
+    margin-right: -28px;
+    padding-top: 15px;
+    border-top: 1px solid var(--color-border);
+    font-size: 0.875rem;
+    line-height: 20px;
+  }
+  .watch-group__summary--empty {
+    display: flex;
+    color: var(--color-muted);
+    font-weight: 400;
+  }
+  .watch-group__go {
+    top: 32px;
+    right: 28px;
+    width: 20px;
+    height: 20px;
+  }
+  .skeleton-block--watch-groups .sk-item {
+    height: 160px;
+    padding: 28px;
+    border-radius: 20px;
+  }
+  .skeleton-block--watch-items .sk-item {
+    height: 372px;
+    padding: 28px 32px;
+    border-radius: 20px;
+  }
+  .watch-limit {
+    margin-top: -4px;
+    padding: 0;
+    font-size: 0.8125rem;
+    line-height: 18px;
+  }
+  .watch-item {
+    min-height: 372px;
+    padding: 28px 32px;
+    border-radius: 20px;
+  }
+  .watch-item__title {
+    font-size: 1.25rem;
+    line-height: 28px;
+  }
+  .watch-item__meta {
+    margin-top: 6px;
+    font-size: 0.875rem;
+    line-height: 20px;
+  }
+  .watch-item__menu {
+    margin: -6px -10px -10px 0;
+  }
+  .watch-item__ship {
+    margin-top: 16px;
+    font-size: 0.9375rem;
+    line-height: 21px;
+  }
+  .watch-item__label,
+  .watch-item__label--empty {
+    display: block;
+    margin-top: 5px;
+    font-size: 0.8125rem;
+    line-height: 18px;
+  }
+  .watch-actual {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+    grid-template-areas:
+      'prices prices line'
+      'message message message';
+    column-gap: 16px;
+    margin-top: 16px;
+    padding-top: 17px;
+  }
+  .watch-actual__prices {
+    grid-area: prices;
+    grid-template-columns: repeat(2, minmax(0, 180px));
+    column-gap: 0;
+  }
+  .watch-actual + .watch-prediction {
+    margin-top: 22px;
+  }
+  .watch-actual__prices dt {
+    font-size: 0.8125rem;
+    line-height: 18px;
+  }
+  .watch-actual__prices strong,
+  .watch-actual__none {
+    margin-top: 2px;
+    font-size: 1.375rem;
+    line-height: 31px;
+  }
+  .watch-actual__line {
+    grid-area: line;
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 10px;
+    margin: 0;
+    padding-top: 20px;
+  }
+  .watch-actual__status {
+    font-size: 0.9375rem;
+    line-height: 21px;
+  }
+  .watch-actual__message {
+    grid-area: message;
+  }
+  .watch-prediction {
+    margin-top: 14px;
+    padding: 12px 20px;
+    border-radius: 12px;
+  }
+  .watch-prediction__head {
+    font-size: 0.8125rem;
+    line-height: 18px;
+  }
+  .watch-prediction__value strong {
+    font-size: 1.125rem;
+    line-height: 25px;
+  }
+  .watch-choice {
+    margin-bottom: 16px;
+  }
+  .watch-target {
+    margin-bottom: 16px;
+    padding: 10px 16px 12px;
+  }
+  .watch-target .watch-target__value {
+    font-size: 1rem;
+    line-height: 22px;
+  }
+  .watch-fields--pair {
+    grid-template-columns: 240px minmax(0, 1fr);
+    column-gap: 16px;
+  }
+  .watch-fields--pair > .v-field {
+    align-content: start;
+  }
+  .watch-fields--pair > .v-field > .v-help {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+  .watch-fields--pair .v-count {
+    line-height: 16px;
+  }
+  .watch-submit {
+    min-width: 160px;
   }
   .watch-entry__button {
     width: auto;
     padding: 0 22px;
   }
-  .watch-add .button--block {
-    width: auto;
-    justify-self: start;
-    padding-inline: 28px;
+}
+
+@media (min-width: 1200px) {
+  .watch-groups,
+  .skeleton-block--watch-groups .skeleton-block__shape {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1200px) {
+  /* 넓은 카드에서는 예측값의 안내 문장을 이름 줄 오른쪽에 두어 시안의 상자 높이(72)를 지킨다. */
+  .watch-prediction:has(> .watch-prediction__value) {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      'head message'
+      'value value';
+    align-items: center;
+    column-gap: 12px;
+    row-gap: 6px;
+    padding-block: 13px 11px;
+  }
+  .watch-prediction:has(> .watch-prediction__value) > .watch-prediction__head {
+    grid-area: head;
+  }
+  .watch-prediction:has(> .watch-prediction__value) > .watch-prediction__value {
+    grid-area: value;
+  }
+  .watch-prediction:has(> .watch-prediction__value) > .watch-prediction__message {
+    grid-area: message;
+    text-align: right;
   }
 }

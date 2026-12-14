@@ -312,8 +312,8 @@ BE의 일회용 합성 가격 서버(`source=SYNTHETIC`)는 위 live 모드에�
 
 | 화면 | 내용 |
 | --- | --- |
-| `/challenges` | 탭 "전체 (N)"·"내 챌린지 (N)"(N은 각 목록의 `totalElements`), 전체 탭의 상태 필터(전체·진행 중·예정·종료), 카드(대표 이미지, 제목, 기간, 상태, 참여자 수, 목표, 내 참여 상태·달성도), 번호 쪽 이동. 탭·필터·쪽은 주소 query(`?tab=mine&status=ONGOING&page=2`). 비로그인은 내 챌린지 탭에서 로그인 안내. 관리자에게만 "챌린지 등록" 버튼. 삭제된 챌린지(`deleted:true`)는 내 챌린지에만 "삭제된 챌린지"로 남고 상세 링크가 없음 |
-| `/challenges/:challengeId` | 상세: 참여 전(참여하기·비로그인은 로그인하고 참여하기)·참여 중(오늘 했어요, 한 번 눌러 바로 인증)·오늘 인증 완료(다시 누를 수 없음, 메모·사진 덧붙이기)·예정(미리 참여, 인증은 시작일부터)·달성·종료 미달성·그만둠(종료 전이면 다시 참여하기)·종료된 챌린지. 큰 숫자 "3 / 8회"와 막대(100%에서 멈추고 `progressbar`로 값이 읽힘). 내 인증 기록(날짜·"N회차"·메모·사진)은 진행 중이고 참여 중일 때만 수정·삭제. 그만두기·삭제는 확인을 거침. 관리자(`canDelete`)에게 삭제 |
+| `/challenges` | 탭 "전체 챌린지 (N)"·"내 챌린지 (N)"(N은 각 목록의 `totalElements`), 전체 탭의 상태 필터(전체·진행 중·예정·종료), 카드(대표 이미지, 제목, 기간, 상태, 참여자 수, 목표, 내 참여 상태·달성도), 번호 쪽 이동. 탭·필터·쪽은 주소 query(`?tab=mine&status=ONGOING&page=2`). 비로그인은 내 챌린지 탭에서 로그인 안내. 관리자에게만 "챌린지 등록" 버튼. 삭제된 챌린지(`deleted:true`)는 내 챌린지에만 "삭제된 챌린지"로 남고 상세 링크가 없음 |
+| `/challenges/:challengeId` | 상세: 참여 전(참여하기·비로그인은 로그인하고 참여하기)·참여 중("오늘 인증하기" → 메모·사진(선택)을 적는 시트, 비워 두고 저장해도 됨)·오늘 인증 완료(다시 누를 수 없음, 메모·사진 덧붙이기)·예정(미리 참여, 인증은 시작일부터)·달성·종료 미달성·그만둠(종료 전이면 다시 참여하기)·종료된 챌린지. "N회 인증 · 목표까지 M회"와 막대(100%에서 멈추고 `progressbar`로 값이 읽힘). 내 인증 기록(날짜·"N회차"·메모·사진)은 진행 중이고 참여 중일 때만 수정·삭제. 그만두기·삭제는 확인을 거침. 관리자(`canDelete`)에게 삭제. 인증 사진은 눌러 크게 봄. 767px 이하의 그만두기·삭제는 위 줄의 "관리" 시트에 있음 |
 | `/challenges/new` | 관리자 등록(CH-1). 로그인 필요, 관리자(M-1 `role` ADMIN)가 아니면 권한 안내. 입력 오류와 서버의 `errors` 필드 오류는 필드 옆에 표시. 등록한 뒤 상세로 이동 |
 | 홈 | 로그인했고 스위치가 켜졌을 때 "진행 중인 내 챌린지" 카드: 내 챌린지 중 진행 중·참여 중·삭제되지 않은 것 최대 2개, 달성도, 오늘 인증 전이면 "인증하러 가기". 없거나 읽기에 실패하면 아무것도 그리지 않음 |
 
@@ -321,6 +321,7 @@ BE의 일회용 합성 가격 서버(`source=SYNTHETIC`)는 위 live 모드에�
 - 이미지: 올리기 전에 형식(대표 이미지 JPEG·PNG·WebP, 인증 사진 JPEG·PNG)과 크기(20,000,000바이트)를 화면에서 먼저 안내합니다. 인증 사진 주소는 Bearer 토큰이 있어야 읽히므로 인증된 요청으로 받아 blob 주소로 보여 주고 화면을 떠나면 해제합니다.
 - 오류 안내: 계약의 코드(ALREADY_CHECKED_IN·CHALLENGE_ENDED·CHALLENGE_NOT_ONGOING·CHALLENGE_NOT_FOUND·CHALLENGE_NOT_JOINED·CHECKIN_NOT_FOUND·INVALID_IMAGE·IMAGE_TOO_LARGE·IMAGE_STORAGE_UNAVAILABLE·AUTH_FORBIDDEN·429·503)마다 한국어 안내가 있고(`src/features/challenges/challengeContract.js`의 `describeChallengeError`), 409·404 뒤에는 화면 상태를 서버 값으로 다시 맞춥니다. 401은 기존 세션 처리에 맡깁니다.
 - 코드: `src/features/challenges/`(계약·화면 규칙·API·소스), `src/components/challenges/`, `src/views/challenges/`, `src/styles/challenge.css`, mock은 `src/mocks/challenge/`.
+- 화면 모양(SCRUM-133, 디자인 v5.1): 챌린지와 출하 지켜보기의 입력·관리 창은 767px 이하에서 아래 시트, 768px 이상에서 가운데 대화상자인 한 부품(`components/common/FormSheet.vue`)이고, 첫 진입은 카드 모양 스켈레톤입니다.
 - 개발 mock: `VITE_USE_MOCK=true`와 `VITE_CHALLENGE=true`로 개발 서버를 켜면 CH-1~CH-11과 인증 사진 읽기를 mock이 흉내 냅니다(예정·진행 중·종료, 참여 전·참여 중·달성·미달성·그만둠·삭제됨 시드, 날짜는 오늘 기준). 일반 회원은 `mock-farmer@example.test`, 관리자는 `mock-admin@example.test`(비밀번호는 `mock-server/authMock.js`). `/dev/mock-states`의 "챌린지 mock 상태"에서 계약의 오류를 다음 요청에 걸 수 있습니다. 실제 BE와 R2 저장소는 연결해 확인하지 않았습니다.
 
 ## 출하 지켜보기 (SCRUM-119)
@@ -331,7 +332,7 @@ BE의 일회용 합성 가격 서버(`source=SYNTHETIC`)는 위 live 모드에�
 | --- | --- |
 | `/prices?region=&item=` | "출하 전 시세 지켜보기" → 시트: 지금 보는 품목·지역으로 채우고, 기존 그룹(WG-6) 또는 새 그룹(WG-2 + 항목 1개), 출하 예정일(오늘~+365일), 메모(선택). 비로그인은 로그인 화면(redirect)으로 |
 | `/watch` | 내 그룹 목록: 이름, 작물 수, 가까운 출하일, 상태 요약(서버가 `summary: null`이면 숨김). 새 그룹 만들기(빈 그룹), 빈 목록 안내 |
-| `/watch/:groupId` | 항목 카드(품목·지역·단위·출하일·메모·지난 출하일·현재 제공되지 않는 품목), 소매 시세 실측 비교(상태 7종, 기준가·최신가·관측일·변화량·변화율), 예측(상태 5종, 실측과 다른 모양). 그룹 관리(이름 바꾸기·삭제), 항목 관리(출하일·메모 고치기·제거), 작물 추가(지역 칩·품목 선택 시트 재사용) |
+| `/watch/:groupId` | 항목 카드(품목·지역·단위·출하일·메모·지난 출하일·현재 제공되지 않는 품목), 소매 시세 실측 비교(상태 7종, 기준가·최신가·관측일·변화량·변화율), 예측(상태 5종, 실측과 다른 모양). 그룹 관리(이름 바꾸기·삭제), 항목 관리(출하일·메모 고치기·제거), 작물 추가(지역 선택 칸·품목 선택 시트 재사용) |
 
 - 오류 안내: 계약 8장의 코드마다 한국어 안내(`src/features/watch/watchContract.js`의 `describeWatchError`). 404 그룹 없음은 목록으로 돌아가고, 404 항목 없음은 다시 읽어 맞춥니다. 503 `PRICE_API_UNAVAILABLE`은 작물 추가만 막습니다.
 - 코드: `src/features/watch/`(계약·화면 규칙·API·소스), `src/components/watch/`, `src/views/watch/`, `src/styles/watch.css`, mock은 `src/mocks/watch/`.
