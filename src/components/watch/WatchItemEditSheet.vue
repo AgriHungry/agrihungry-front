@@ -2,7 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { isAbortError } from '@/api/ApiError'
 import { buildItemPatch, describeWatchError, itemTitle, validateLabel, validateShipDate } from '@/features/watch/watchContract'
-import WatchSheet from './WatchSheet.vue'
+import FormSheet from '@/components/common/FormSheet.vue'
 import WatchShipFields from './WatchShipFields.vue'
 
 /**
@@ -68,17 +68,19 @@ async function submit() {
 </script>
 
 <template>
-  <WatchSheet title="출하일·메모 고치기" :busy="busy" @close="emit('close')">
+  <FormSheet title="출하일·메모 고치기" :subtitle="`${itemTitle(item.item)} · ${item.region.name}`" :busy="busy" @close="emit('close')">
     <form class="watch-form" novalidate @submit.prevent="submit">
       <div v-if="failure" ref="failureRef" class="form-error" role="alert" tabindex="-1">
         <strong>{{ failure.title }}</strong> {{ failure.message }}
       </div>
-      <p class="watch-sheet__sub">{{ itemTitle(item.item) }} · {{ item.region.name }}</p>
       <WatchShipFields v-model:ship-date="shipDate" v-model:label="label" :today="today" :errors="errors" autofocus />
-      <p class="field-hint">출하일·메모를 고쳐도 등록할 때 정한 기준가는 바뀌지 않아요.</p>
-      <button type="submit" class="button button--block" :aria-disabled="busy ? 'true' : undefined" data-testid="edit-submit">
-        {{ busy ? '저장하는 중…' : '저장하기' }}
-      </button>
+      <p class="v-note">출하일·메모를 고쳐도 등록할 때 정한 기준가는 바뀌지 않아요.</p>
+      <div class="v-actions">
+        <button type="button" class="button v-button v-button--outline v-cancel" @click="emit('close')">취소</button>
+        <button type="submit" class="button v-button" :aria-disabled="busy ? 'true' : undefined" data-testid="edit-submit">
+          {{ busy ? '저장하는 중…' : '저장하기' }}
+        </button>
+      </div>
     </form>
-  </WatchSheet>
+  </FormSheet>
 </template>

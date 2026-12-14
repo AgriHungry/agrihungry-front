@@ -2,7 +2,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { isAbortError } from '@/api/ApiError'
-import LoadingState from '@/components/common/LoadingState.vue'
+import FormSheet from '@/components/common/FormSheet.vue'
+import SkeletonBlock from '@/components/common/SkeletonBlock.vue'
 import {
   WATCH_LIMITS,
   describeWatchError,
@@ -13,11 +14,11 @@ import {
   validateShipDate,
 } from '@/features/watch/watchContract'
 import { formatDate } from '@/features/prices/priceFormat'
-import WatchSheet from './WatchSheet.vue'
 import WatchShipFields from './WatchShipFields.vue'
+import '@/styles/watch.css'
 
 /**
- * 가격 화면의 "지켜보기" 시트 (SCRUM-119, 계약 10장). 품목·지역은 지금 보고 있는 값으로 고정하고(바꾸려면 가격 화면에서 바꾼다),
+ * 가격 화면의 "지켜보기" 시트 (SCRUM-119, 계약 10장 · v5.1 watch_add, SCRUM-133). 품목·지역은 지금 보고 있는 값으로 고정하고(바꾸려면 가격 화면에서 바꾼다),
  * 담을 곳은 기존 그룹(WG-6) 또는 새 그룹(WG-2 + items 1개, 한 트랜잭션)을 고른다. 출하 예정일은 필수, 메모는 선택이다.
  * 저장하면 같은 시트에서 결과와 "그룹에서 보기" 링크를 보인다.
  */
@@ -30,7 +31,7 @@ const props = defineProps({
 const emit = defineEmits(['close', 'dirty'])
 
 const NEW = 'new'
-const ids = { name: useId(), nameHint: useId(), nameError: useId(), groupError: useId() }
+const ids = { name: useId(), nameError: useId(), groupError: useId() }
 const groups = shallowRef({ status: 'loading', list: [], error: null })
 const choice = ref(null) // groupId | 'new'
 const newName = ref('')
@@ -109,7 +110,7 @@ async function submit() {
 </script>
 
 <template>
-  <WatchSheet :title="done ? '지켜보기에 담았어요' : '출하 전 시세 지켜보기'" :busy="busy" @close="emit('close')">
+  <FormSheet :title="done ? '지켜보기에 담았어요' : '출하 지켜보기에 담기'" :busy="busy" @close="emit('close')">
     <!-- 저장 결과 -->
     <div v-if="done" class="watch-done" role="status" data-testid="watch-done">
       <p class="watch-done__text">
@@ -117,9 +118,9 @@ async function submit() {
         <template v-if="done.created">새 그룹 "{{ done.groupName }}"에 담았어요.</template>
         <template v-else>"{{ done.groupName }}" 그룹에 담았어요.</template>
       </p>
-      <p class="field-hint">지금의 최신 소매 시세가 기준가가 됐어요. 이후 시세 변화는 그룹 화면에서 볼 수 있어요.</p>
-      <RouterLink class="button button--block" :to="{ name: 'watch-group', params: { groupId: done.groupId } }" data-autofocus>그룹에서 보기</RouterLink>
-      <button type="button" class="button button--secondary button--block" @click="emit('close')">가격 화면으로 돌아가기</button>
+      <p class="v-note">지금의 최신 소매 시세가 기준가가 됐어요. 이후 시세 변화는 그룹 화면에서 볼 수 있어요.</p>
+      <RouterLink class="button v-button v-button--block" :to="{ name: 'watch-group', params: { groupId: done.groupId } }" data-autofocus>그룹에서 보기</RouterLink>
+      <button type="button" class="button v-button v-button--block v-button--outline" @click="emit('close')">가격 화면으로 돌아가기</button>
     </div>
 
     <form v-else class="watch-form" novalidate @submit.prevent="submit">
@@ -130,12 +131,12 @@ async function submit() {
       <div class="watch-target">
         <p class="watch-target__label">지켜볼 작물</p>
         <p class="watch-target__value">{{ itemText }} · {{ region.name }}</p>
-        <p class="field-hint">품목·지역을 바꾸려면 가격 화면에서 먼저 바꿔 주세요.</p>
+        <p class="visually-hidden">품목·지역을 바꾸려면 가격 화면에서 먼저 바꿔 주세요.</p>
       </div>
 
       <fieldset class="watch-choice" :aria-describedby="errors.group ? ids.groupError : undefined">
-        <legend class="watch-field__label">담을 그룹</legend>
-        <LoadingState v-if="groups.status === 'loading'" message="내 관찰 그룹을 불러오는 중이에요…" />
+        <legend class="v-label">담을 그룹</legend>
+        <SkeletonBlock v-if="groups.status === 'loading'" variant="watch-choice" label="내 관찰 그룹을 불러오는 중이에요…" :count="2" />
         <div v-else-if="groups.status === 'error'" class="form-error" role="alert">
           <strong>{{ groups.error.title }}</strong> 그룹 목록을 불러오지 못했어요. 새 그룹으로 담거나 다시 시도해 주세요.
           <button type="button" class="button button--secondary button--small" @click="loadGroups">다시 시도</button>
@@ -145,41 +146,47 @@ async function submit() {
             <input v-model="choice" type="radio" name="watch-group-choice" :value="g.groupId" :disabled="fullGroups.has(g.groupId) || busy" />
             <span class="watch-choice__text">
               <span class="watch-choice__name">{{ g.name }}</span>
-              <small class="muted">작물 {{ g.itemCount }}개<template v-if="fullGroups.has(g.groupId)"> · 가득 참({{ WATCH_LIMITS.itemsPerGroup }}개)</template></small>
+              <small>작물 {{ g.itemCount }}개<template v-if="fullGroups.has(g.groupId)"> · 가득 참({{ WATCH_LIMITS.itemsPerGroup }}개)</template></small>
             </span>
           </label>
           <label class="watch-choice__option" :class="{ 'is-disabled': groupLimit }">
             <input v-model="choice" type="radio" name="watch-group-choice" :value="NEW" :disabled="groupLimit || busy" data-testid="choice-new" />
             <span class="watch-choice__text">
               <span class="watch-choice__name">새 그룹 만들기</span>
-              <small v-if="groupLimit" class="muted">그룹은 {{ WATCH_LIMITS.groups }}개까지 만들 수 있어요</small>
+              <small>{{ groupLimit ? `그룹은 ${WATCH_LIMITS.groups}개까지 만들 수 있어요` : `그룹은 ${WATCH_LIMITS.groups}개까지 (${groups.list.length} / ${WATCH_LIMITS.groups})` }}</small>
             </span>
           </label>
         </template>
         <p v-if="errors.group" :id="ids.groupError" class="field-message field-message--error" role="alert">{{ errors.group }}</p>
       </fieldset>
 
-      <div v-if="choice === NEW" class="watch-field">
-        <label :for="ids.name" class="watch-field__label">새 그룹 이름 <span class="watch-field__req">필수</span></label>
+      <div v-if="choice === NEW" class="v-field">
+        <div class="v-label">
+          <label :for="ids.name">새 그룹 이름 <span class="watch-field__req">필수</span></label>
+          <span class="v-count">{{ textLength(newName) }}/{{ WATCH_LIMITS.name }}자</span>
+        </div>
         <input
           :id="ids.name"
           v-model="newName"
           type="text"
-          class="input"
+          class="v-input"
           autocomplete="off"
           placeholder="예: 12월 출하 예정"
           :aria-invalid="errors.name ? 'true' : undefined"
-          :aria-describedby="[ids.nameHint, errors.name ? ids.nameError : null].filter(Boolean).join(' ')"
+          :aria-describedby="errors.name ? ids.nameError : undefined"
         />
-        <p :id="ids.nameHint" class="field-hint">{{ textLength(newName) }}/{{ WATCH_LIMITS.name }}자</p>
         <p v-if="errors.name" :id="ids.nameError" class="field-message field-message--error" role="alert">{{ errors.name }}</p>
       </div>
 
-      <WatchShipFields v-model:ship-date="shipDate" v-model:label="label" :today="today" :errors="errors" :disabled="busy" />
+      <WatchShipFields class="watch-fields--pair" v-model:ship-date="shipDate" v-model:label="label" :today="today" :errors="errors" :disabled="busy" />
+      <p class="v-note">지금의 최신 소매 시세가 기준가가 돼요.</p>
 
-      <button type="submit" class="button button--block" :aria-disabled="busy ? 'true' : undefined" data-testid="watch-submit">
-        {{ busy ? '담는 중…' : '지켜보기에 담기' }}
-      </button>
+      <div class="v-actions">
+        <button type="button" class="button v-button v-button--outline v-cancel" @click="emit('close')">취소</button>
+        <button type="submit" class="button v-button watch-submit" :aria-disabled="busy ? 'true' : undefined" data-testid="watch-submit">
+          {{ busy ? '담는 중…' : '지켜보기에 담기' }}
+        </button>
+      </div>
     </form>
-  </WatchSheet>
+  </FormSheet>
 </template>

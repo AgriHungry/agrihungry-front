@@ -5782,7 +5782,7 @@ span.post-sibling {
 .confirm-dialog .post-confirm__message {
   color: var(--color-sub);
   font-size: 0.875rem;
-  line-height: 1.6;
+  line-height: 1.4;
 }
 .confirm-dialog .post-confirm__buttons {
   grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -121,13 +121,13 @@ const routes = [
           path: '/challenges/new',
           name: 'challenge-new',
           component: () => import('@/views/challenges/ChallengeFormView.vue'),
-          meta: { title: '챌린지 등록', group: 'B', requiresAuth: true },
+          meta: { title: '챌린지 등록', group: 'B', requiresAuth: true, focused: true },
         },
         {
           path: '/challenges/:challengeId([1-9]\\d{0,14})',
           name: 'challenge-detail',
           component: () => import('@/views/challenges/ChallengeDetailView.vue'),
-          meta: { title: '챌린지', group: 'B' },
+          meta: { title: '챌린지', group: 'B', focused: true, tabBar: true },
         },
       ]
     : []),
@@ -139,13 +139,13 @@ const routes = [
           path: '/watch',
           name: 'watch-groups',
           component: () => import('@/views/watch/WatchGroupsView.vue'),
-          meta: { title: '출하 지켜보기', group: 'B', requiresAuth: true },
+          meta: { title: '출하 지켜보기', group: 'B', requiresAuth: true, focused: true, tabBar: true },
         },
         {
           path: '/watch/:groupId([1-9]\\d{0,14})',
           name: 'watch-group',
           component: () => import('@/views/watch/WatchGroupDetailView.vue'),
-          meta: { title: '관찰 그룹', group: 'B', requiresAuth: true },
+          meta: { title: '관찰 그룹', group: 'B', requiresAuth: true, focused: true, tabBar: true },
         },
       ]
     : []),
