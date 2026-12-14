@@ -330,7 +330,7 @@ const numberOf = (index) => (page.value - 1) * COMMENT_PAGE_SIZE + index + 1
     </div>
 
     <div class="post-comments__write">
-      <form v-if="authenticated" class="form post-comment-create" novalidate :aria-busy="submitting" @submit.prevent="onSubmit">
+      <form v-if="authenticated" class="form post-comment-create" :class="{ 'is-submitting': submitting }" novalidate :aria-busy="submitting" @submit.prevent="onSubmit">
         <div v-if="submitError" class="post-action-error">
           <ApiErrorState :error="submitError" :retryable="false" />
           <p class="field-hint">입력한 댓글은 그대로 남아 있습니다.</p>

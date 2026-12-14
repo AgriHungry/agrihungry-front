@@ -116,6 +116,7 @@ function onPick(event) {
   margin: 0;
   font-size: 0.8125rem;
   font-weight: 500;
+  line-height: 16px;
 }
 .post-images__row {
   display: flex;
@@ -144,7 +145,8 @@ function onPick(event) {
   cursor: pointer;
 }
 .post-images__used {
-  font-size: var(--font-size-small);
+  font-size: 0.75rem;
+  font-weight: 400;
   line-height: 1;
   color: var(--color-muted);
 }
@@ -221,22 +223,32 @@ function onPick(event) {
   position: absolute;
   inset: -13px;
 }
-.post-images__move {
-  display: flex;
-  justify-content: center;
-  margin-top: 4px;
-}
+/* 순서 버튼은 사진 아래쪽 모서리에 겹쳐 둔다. 보이는 크기는 24px이고 누르는 영역은 44px이다. */
 .post-images__move button {
+  position: absolute;
+  bottom: 4px;
+  left: 4px;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 24px;
+  height: 24px;
   min-height: 0;
   padding: 0;
-  border: 1px solid var(--color-border);
-  background: var(--color-surface);
+  border: 0;
+  border-radius: 50%;
+  background: rgb(26 31 28 / 60%);
+  color: #fff;
   cursor: pointer;
+}
+.post-images__move button + button {
+  right: 4px;
+  left: auto;
+}
+.post-images__move button::after {
+  content: '';
+  position: absolute;
+  inset: -10px -8px;
 }
 .post-images__move button:disabled,
 .post-images__remove:disabled {
@@ -246,6 +258,7 @@ function onPick(event) {
 @media (min-width: 768px) {
   .post-images__title {
     font-size: 0.875rem;
+    line-height: 17px;
   }
   .post-images__row {
     gap: 0.75rem;
@@ -258,9 +271,6 @@ function onPick(event) {
   }
   .post-images__item {
     width: 96px;
-  }
-  .post-images__move button {
-    width: 48px;
   }
 }
 </style>

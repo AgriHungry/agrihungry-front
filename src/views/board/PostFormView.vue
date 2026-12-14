@@ -339,16 +339,18 @@ async function onSubmit() {
 
           <div class="field">
             <label for="post-itemId">품목 태그 (선택)</label>
-            <select
-              id="post-itemId"
-              v-model="form.itemId"
-              class="input"
-              :aria-invalid="fieldErrors.itemId ? 'true' : undefined"
-              aria-describedby="post-itemId-msg"
-            >
-              <option :value="null">선택 안 함</option>
-              <option v-for="i in itemOptions" :key="i.itemId" :value="i.itemId">{{ i.name }}</option>
-            </select>
+            <span class="pick pick--form">
+              <select
+                id="post-itemId"
+                v-model="form.itemId"
+                class="input"
+                :aria-invalid="fieldErrors.itemId ? 'true' : undefined"
+                aria-describedby="post-itemId-msg"
+              >
+                <option :value="null">선택 안 함</option>
+                <option v-for="i in itemOptions" :key="i.itemId" :value="i.itemId">{{ i.name }}</option>
+              </select>
+            </span>
             <p id="post-itemId-msg" class="field-message field-message--error">
               {{ fieldErrors.itemId || (itemsFailed ? '품목 목록을 불러오지 못했습니다. 품목 없이 저장할 수 있습니다.' : '') }}
             </p>

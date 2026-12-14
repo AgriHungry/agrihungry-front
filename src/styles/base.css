@@ -4068,6 +4068,12 @@ summary.price-table__head {
   overflow: hidden;
   white-space: nowrap;
 }
+/* 말줄임표는 flex 상자의 글자에는 붙지 않는다. 블록으로 두고 누르는 높이(52px)는 안쪽 여백으로 만든다. */
+.post-rows.post-list .post-card .post-card__title {
+  display: block;
+  padding-block: 15.5px;
+  text-overflow: ellipsis;
+}
 .board .post-card__title::after {
   position: absolute;
   inset: 0;
@@ -4497,11 +4503,6 @@ summary.price-table__head {
   font-size: 0.9375rem;
   font-weight: 500;
 }
-.sub-bar .board-back a span {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
 .sub-bar__title {
   margin: 0;
 }
@@ -4613,12 +4614,12 @@ a.post-article__author::after {
   font-size: 0.75rem;
   line-height: 17px;
 }
-.post-article__follow .button {
+.post-article .post-article__follow .button {
   position: relative;
   min-width: 64px;
   min-height: 32px;
   height: 32px;
-  padding: 0 12px;
+  padding: 0 8px;
   border-color: var(--color-border);
   border-radius: 8px;
   background: var(--color-surface);
@@ -4825,7 +4826,7 @@ a.post-article__author::after {
 }
 .lightbox .lightbox__nav {
   position: absolute;
-  bottom: 14px;
+  bottom: calc(39px + env(safe-area-inset-bottom, 0px));
 }
 .lightbox .lightbox__nav--prev {
   left: 16px;
@@ -4839,10 +4840,11 @@ a.post-article__author::after {
 }
 .lightbox__dots {
   display: flex;
-  align-self: center;
+  align-self: start;
   justify-content: center;
   gap: 6px;
   margin: 0;
+  padding-top: 8px;
 }
 .lightbox__dots span {
   width: 6px;
@@ -5021,7 +5023,7 @@ a.post-article__author::after {
 .post-comment .post-comment__body {
   margin-top: 6px;
   font-size: 0.875rem;
-  line-height: 17px;
+  line-height: 1.4;
 }
 .post-comment__mentions a {
   color: var(--color-primary);
@@ -5131,7 +5133,8 @@ a.post-article__author::after {
   font-size: 0.875rem;
   font-weight: 800;
 }
-.post-comment-create .comment-field:not(:focus-within, .has-value) .comment-field__count {
+/* 등록 중에는 글자 수 줄을 그대로 둔다. 먼저 사라지면 아래 댓글이 올라갔다 내려온다. */
+.post-comment-create:not(.is-submitting) .comment-field:not(:focus-within, .has-value) .comment-field__count {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -5210,7 +5213,7 @@ span.post-sibling {
   font-weight: 500;
 }
 .post-related h2 {
-  margin: 0 0 12px;
+  margin: 0 0 8px;
   font-size: 1.0625rem;
 }
 .post-related ul {
@@ -5293,9 +5296,14 @@ span.post-sibling {
 }
 .post-form .field input.input,
 .post-form .field select.input {
+  width: 100%;
   height: 48px;
   min-height: 48px;
   padding: 0 13px;
+}
+.post-form .field select.input {
+  padding-right: 34px;
+  appearance: none;
 }
 .post-form .field .input[aria-invalid='true'] {
   border-color: var(--color-error);
@@ -5304,6 +5312,7 @@ span.post-sibling {
   margin-top: 6px;
   color: var(--color-sub);
   font-size: 0.75rem;
+  line-height: 17px;
 }
 .post-form .field-message:empty {
   display: none;
@@ -5331,7 +5340,9 @@ span.post-sibling {
   grid-area: 2 / 1;
   align-self: end;
   justify-self: end;
-  margin: 0 14px 10px 0;
+  margin: 0 14px 2px 0;
+  padding: 2px 0 6px 8px;
+  background: var(--color-surface);
   pointer-events: none;
 }
 .post-form__content .field-message--error:not(.field-count) {
@@ -5472,6 +5483,9 @@ span.post-sibling {
     font-size: 1.0625rem;
     line-height: 24px;
   }
+  .post-rows.post-list .post-card .post-card__title {
+    padding-block: 14px;
+  }
   .post-rows .post-card .post-card__excerpt {
     margin-top: 4px;
     font-size: 0.875rem;
@@ -5553,6 +5567,11 @@ span.post-sibling {
   .post-detail .sub-bar {
     margin-block: -11px -12px;
   }
+  .sub-bar .board-back a > .only-wide {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
   .post-detail .post-article {
     padding: 36px 36px 26px;
   }
@@ -5611,7 +5630,7 @@ span.post-sibling {
   }
   .post-comment .post-comment__body {
     font-size: 0.9375rem;
-    line-height: 18px;
+    line-height: 1.4;
   }
   .post-form {
     gap: 0;
@@ -5686,8 +5705,12 @@ span.post-sibling {
   .post-detail--side .post-columns {
     grid-template-columns: minmax(0, 792fr) minmax(0, 384fr);
   }
+  .post-detail--side .post-main,
   .post-side {
     gap: 24px;
+  }
+  .post-detail--side .post-photos {
+    margin-bottom: 12px;
   }
   .post-detail--side .post-writer {
     padding: 32px 32px 28px;
@@ -5732,6 +5755,13 @@ span.post-sibling {
   color: var(--color-text);
   word-break: keep-all;
   overflow-wrap: anywhere;
+}
+/* 768px 이상: 시안 자리(높이 900 화면에서 위 300px). 낮은 화면에서는 위에 붙는다. */
+@media (min-width: 768px) {
+  .confirm-dialog {
+    margin-top: max(16px, calc(50vh - 150px));
+    margin-bottom: auto;
+  }
 }
 .confirm-dialog::backdrop {
   background: var(--color-scrim);
@@ -5807,7 +5837,7 @@ span.post-sibling {
 }
 .post-sheet .item-sheet__body {
   position: relative;
-  padding: 30px 20px calc(16px + env(safe-area-inset-bottom, 0px));
+  padding: 30px 20px calc(32px + env(safe-area-inset-bottom, 0px));
 }
 .post-sheet .item-sheet__body::before {
   position: absolute;
@@ -5831,6 +5861,9 @@ span.post-sibling {
   font-size: 0.8125rem;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.post-sheet .post-sheet__list {
+  margin-top: 11px;
 }
 .post-sheet__list {
   display: grid;
@@ -6008,6 +6041,9 @@ span.post-sibling {
   }
   .sub-bar__action {
     grid-area: 1 / 3;
+  }
+  .sub-bar .board-back a > .only-narrow {
+    display: inline-flex;
   }
 
   /* 게시판: 화면 제목은 헤더가 보여 주고, 글쓰기는 오른쪽 아래에 띄운다. */
