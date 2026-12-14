@@ -98,7 +98,7 @@
   align-items: center;
   padding: 2px 10px;
   border-radius: 999px;
-  background: var(--color-sand);
+  background: var(--color-seg);
   color: var(--color-text-sub);
   font-size: var(--font-size-small);
   font-weight: 700;
@@ -178,13 +178,13 @@
   color: var(--color-primary);
 }
 .watch-badge--passed {
-  background: var(--color-sand);
+  background: var(--color-seg);
   color: var(--color-muted);
 }
 .watch-badge--off {
-  border-color: var(--color-cream-border);
-  background: var(--color-cream);
-  color: var(--color-accent);
+  border-color: var(--color-border);
+  background: var(--color-warn-bg);
+  color: var(--color-warn-text);
 }
 
 /* 실측·예측 공통 표식 */
@@ -352,7 +352,7 @@
   margin-left: 4px;
   font-size: var(--font-size-small);
   font-weight: 700;
-  color: var(--color-accent);
+  color: var(--color-warn-text);
 }
 .watch-field__opt {
   color: var(--color-muted);
@@ -363,22 +363,17 @@
 .watch-sheet .button--block {
   min-height: var(--touch-min);
 }
-/* 지역 칩: 가격 화면과 같은 칸 나눔(6칸, 좁으면 자동) */
-.watch-sheet .region-group {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  min-width: 0;
-}
+/* 지역 세그먼트는 base.css의 공통 모양을 쓴다. 시트 안에서는 이름표를 보인다. */
 .watch-sheet .region-group legend {
+  position: static;
+  width: auto;
+  height: auto;
   margin-bottom: 6px;
+  overflow: visible;
+  clip: auto;
   font-weight: 800;
 }
-.watch-sheet .region-chip,
-.watch-sheet .region-more {
+.watch-sheet .region-chip {
   min-height: 48px;
 }
 

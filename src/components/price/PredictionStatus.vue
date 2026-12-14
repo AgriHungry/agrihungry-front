@@ -1,4 +1,5 @@
 <script setup>
+import SkeletonBlock from '@/components/common/SkeletonBlock.vue'
 import { formatDate } from '@/features/prices/priceFormat'
 
 /**
@@ -15,7 +16,7 @@ const emit = defineEmits(['retry'])
 
 <template>
   <div class="prediction-state" aria-live="polite" aria-atomic="true" :data-prediction-state="view.kind">
-    <p v-if="view.kind === 'loading'" class="muted">예측 정보를 확인하는 중입니다…</p>
+    <SkeletonBlock v-if="view.kind === 'loading'" variant="prediction" :count="4" label="예측 정보를 확인하는 중입니다…" />
     <div v-else-if="view.kind === 'available'" class="prediction-card">
       <p class="prediction-card__title">
         <span v-if="badge && view.points.length" class="status-badge">{{ badge }}</span>

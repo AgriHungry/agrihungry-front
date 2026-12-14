@@ -211,8 +211,8 @@ async function openTarget(row) {
   border-radius: var(--radius-card);
 }
 .notification-item.is-unread {
-  background: var(--color-cream);
-  border-color: var(--color-accent);
+  background: var(--color-primary-tint);
+  border-color: var(--color-primary);
 }
 .notification-body {
   display: grid;
@@ -335,7 +335,7 @@ async function openTarget(row) {
     background: var(--color-bg);
   }
   .notification-item.is-unread {
-    background: var(--color-cream);
+    background: var(--color-primary-tint);
   }
   .notifications-page :deep(.state) {
     background: none;

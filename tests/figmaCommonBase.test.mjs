@@ -6,7 +6,7 @@ import { createPinia, disposePinia } from 'pinia'
 import { createServer } from 'vite'
 
 /**
- * SCRUM-98: 지역 칩 접기, 홈 히어로(h1 하나), "글 검색"으로 온 게시판의 초점.
+ * SCRUM-98·128: 지역 세그먼트, 홈 머리(h1 하나)와 바로가기, "글 검색"으로 온 게시판의 초점.
  * 실제 SFC를 DOM 없는 렌더러·SSR로 돌린다. 실제 브라우저의 모양·초점 확인은 따로 한다.
  */
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -67,7 +67,7 @@ const nodeOps = {
 const findAll = (node, check) => [...(check(node) ? [node] : []), ...node.children.flatMap((child) => findAll(child, check))]
 const textOf = (node) => (node.tag === '#comment' ? '' : node.text + node.children.map(textOf).join(''))
 
-describe('지역 칩 접기', () => {
+describe('지역 세그먼트 (v5.1)', () => {
   // 템플릿을 클라이언트 렌더 함수로 컴파일해 SFC의 setup과 함께 기록용 렌더러에 그린다.
   async function mountPicker(initial) {
     const [Vue, { compile }, { parse }, { default: Picker }] = await Promise.all([
@@ -96,9 +96,11 @@ describe('지역 칩 접기', () => {
       props,
       selected,
       errors,
+      host,
       names: () => byClass('region-chip').map((n) => textOf(n).trim()),
+      chips: () => byClass('region-chip'),
       chip: (name) => byClass('region-chip').find((n) => textOf(n).trim() === name),
-      toggle: () => byClass('region-more')[0] ?? null,
+      scroller: () => byClass('region-scroll')[0],
       async click(node) {
         node.props.onClick()
         await Vue.nextTick()
@@ -109,50 +111,53 @@ describe('지역 칩 접기', () => {
   }
   // 합성 지역: 코드의 크기 순서와 응답 순서가 다르다(응답 순서만 써야 한다)
   const regions = (count) => Array.from({ length: count }, (_, i) => ({ regionCode: `R${90 - i}`, name: `지역${i + 1}` }))
-  const names = (...numbers) => numbers.map((n) => `지역${n}`)
+  const names = (count) => Array.from({ length: count }, (_, i) => `지역${i + 1}`)
 
-  it('5곳을 넘으면 앞 5곳과 "더 보기"만 보이고, 누르면 모두 펼쳐지며 "접기"로 되접는다', async () => {
-    const view = await mountPicker({ regions: regions(8), selected: 'R90' })
-    assert.deepEqual(view.names(), names(1, 2, 3, 4, 5))
-    assert.equal(view.toggle().props['aria-expanded'], 'false')
-    assert.equal(view.toggle().props.type, 'button')
-    assert.match(textOf(view.toggle()), /더 보기/)
-
-    await view.click(view.toggle())
-    assert.deepEqual(view.names(), names(1, 2, 3, 4, 5, 6, 7, 8))
-    assert.equal(view.toggle().props['aria-expanded'], 'true')
-    assert.match(textOf(view.toggle()), /접기/)
-
-    await view.click(view.toggle())
-    assert.deepEqual(view.names(), names(1, 2, 3, 4, 5))
-    assert.equal(view.toggle().props['aria-expanded'], 'false')
-    assert.deepEqual(view.errors, [])
-    view.unmount()
+  it('API가 준 지역을 순서·개수 그대로 모두 보이고 "더 보기"가 없으며, 선택은 aria-pressed로 알린다', async () => {
+    for (const count of [1, 5, 14]) {
+      const view = await mountPicker({ regions: regions(count), selected: 'R90' })
+      assert.deepEqual(view.names(), names(count))
+      assert.equal(view.chip('지역1').props['aria-pressed'], 'true')
+      assert.equal(view.chips().filter((c) => c.props['aria-pressed'] === 'true').length, 1)
+      assert.ok(view.chips().every((c) => c.props.type === 'button'))
+      assert.equal(textOf(findAll(view.host, (n) => n.tag === 'legend')[0]), '지역')
+      assert.doesNotMatch(textOf(view.host), /더 보기|접기/)
+      assert.deepEqual(view.errors, [])
+      view.unmount()
+    }
   })
 
-  it('선택한 지역이 접힌 쪽이면 접힌 상태에서도 보이고, 다른 지역을 고르면 다시 접힌다', async () => {
-    const view = await mountPicker({ regions: regions(8), selected: 'R84' }) // 지역7
-    assert.deepEqual(view.names(), names(1, 2, 3, 4, 5, 7))
-    assert.equal(view.chip('지역7').props['aria-pressed'], 'true')
-    assert.equal(view.toggle().props['aria-expanded'], 'false')
-
+  it('누르면 바로 고르고, 이미 선택한 지역은 다시 알리지 않는다', async () => {
+    const view = await mountPicker({ regions: regions(8), selected: 'R90' })
     await view.click(view.chip('지역2'))
     assert.deepEqual(view.selected, ['R89'])
     view.props.selected = 'R89'
     await view.nextTick()
-    assert.deepEqual(view.names(), names(1, 2, 3, 4, 5))
+    assert.equal(view.chip('지역2').props['aria-pressed'], 'true')
     await view.click(view.chip('지역2'))
-    assert.deepEqual(view.selected, ['R89'], '이미 선택한 지역은 다시 알리지 않는다')
+    assert.deepEqual(view.selected, ['R89'])
     view.unmount()
   })
 
-  it('5곳 이하이면 버튼을 그리지 않는다', async () => {
-    for (const count of [1, 5]) {
-      const view = await mountPicker({ regions: regions(count), selected: 'R90' })
-      assert.equal(view.names().length, count)
-      assert.equal(view.toggle(), null)
-      view.unmount()
-    }
+  it('좌우 화살표·Home·End는 초점만 옮기고 고르지 않는다(끝에서는 멈춘다)', async () => {
+    const view = await mountPicker({ regions: regions(4), selected: 'R90' })
+    const chips = view.chips()
+    const focused = []
+    chips.forEach((chip, i) => (chip.focus = () => focused.push(i)))
+    view.scroller().querySelectorAll = () => chips
+    let prevented = 0
+    const press = (key, at) => view.scroller().props.onKeydown({ key, target: chips[at], preventDefault: () => (prevented += 1) })
+    press('ArrowRight', 0)
+    press('ArrowLeft', 0)
+    press('End', 1)
+    press('Home', 3)
+    press('ArrowRight', 3)
+    assert.deepEqual(focused, [1, 0, 3, 0, 3])
+    assert.equal(prevented, 5)
+    press('a', 0)
+    assert.equal(prevented, 5, '다른 키는 그대로 둔다')
+    assert.deepEqual(view.selected, [])
+    view.unmount()
   })
 })
 
@@ -171,8 +176,8 @@ describe('모바일 가격 화면', () => {
   })
 })
 
-describe('홈 히어로', () => {
-  it('h1은 하나이고, 바로가기 2개와 장식 일러스트가 있으며 보조 문장은 지역 이름을 나열하지 않는다', async () => {
+describe('홈 머리 (v5.1)', () => {
+  const renderHome = async () => {
     const [{ createSSRApp }, { renderToString }, { createRouter, createMemoryHistory }, { default: HomeView }] = await Promise.all([
       import('vue'),
       import('vue/server-renderer'),
@@ -184,65 +189,34 @@ describe('홈 히어로', () => {
     const pinia = createPinia()
     const html = await renderToString(createSSRApp(HomeView).use(pinia).use(router))
     disposePinia(pinia)
+    return html
+  }
+
+  it('h1은 하나이고 지금 문구를 유지하며, 보조 문장은 지역·품목·개수를 쓰지 않는다. 풍경 그림은 없다', async () => {
+    const html = await renderHome()
     assert.equal((html.match(/<h1[\s>]/g) ?? []).length, 1)
     assert.match(html, /<h1 id="page-title"[^>]*>오늘 우리 지역 소매가격을 큰 글씨로 편하게 확인하세요<\/h1>/)
-    assert.match(html, /<div class="home-hero__art" aria-hidden="true">/)
-    assert.match(html, /href="\/prices" class="[^"]*home-hero__link--prices/)
-    assert.match(html, /href="\/board" class="[^"]*home-hero__link--board/)
+    assert.doesNotMatch(html, /home-hero|art-sun/)
     const description = html.match(/<p class="page-description">([^<]*)<\/p>/)[1]
     assert.doesNotMatch(description, /춘천|강릉|청주|전주|포항/)
-    // 고정 문구라 품목 이름·개수를 쓰지 않는다
     assert.doesNotMatch(description, /배추|무·|양파|사과|[0-9]/)
   })
 
-  it('바로가기 2개의 접근 가능한 이름과 순서를 유지한다', async () => {
-    const template = read('src/components/home/HomeHero.vue').split('<template>')[1]
-    const links = [...template.matchAll(/<RouterLink to="([^"]+)"[^>]*>([\s\S]*?)<\/RouterLink>/g)]
-    assert.deepEqual(
-      links.map(([, to, body]) => [to, body.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()]),
-      [['/prices', '소매가격 보러가기 →'], ['/board', '이웃 게시판 보러가기 →']],
-    )
+  it('바로가기는 출하 지켜보기·AI 도우미이고, 스위치가 꺼져 있으면(기본) 그리지 않는다', async () => {
+    const template = read('src/components/home/HomeShortcuts.vue').split('<template>')[1]
+    assert.match(template, /<li v-if="watchOn">\s*<RouterLink to="\/watch"[\s\S]*?출하 지켜보기[\s\S]*?<li v-if="aiOn">[\s\S]*?AI 도우미/)
+    const script = read('src/components/home/HomeShortcuts.vue').split('<template>')[0]
+    assert.match(script, /const watchOn = env\.shipmentWatch\nconst aiOn = env\.aiChat/)
+    assert.doesNotMatch(await renderHome(), /home-shortcut|href="\/watch"|href="\/ai"/)
   })
 
-  it('풍경은 해·구름(비율 유지)과 땅(폭에 맞춰 늘림)의 두 장이고 책 모양 테두리가 없다 (SCRUM-120)', () => {
-    const vue = read('src/components/home/HomeHero.vue')
-    assert.match(vue, /<svg class="home-hero__sky" viewBox="660 72 675 312" focusable="false">/)
-    assert.match(vue, /<svg class="home-hero__land" viewBox="0 225 1440 295" preserveAspectRatio="none" focusable="false">/)
-    const sky = vue.match(/<svg class="home-hero__sky"[\s\S]*?<\/svg>/)[0]
-    const land = vue.match(/<svg class="home-hero__land"[\s\S]*?<\/svg>/)[0]
-    assert.equal((sky.match(/<circle /g) ?? []).length, 2, '해와 후광은 늘리지 않는 쪽에 있다')
-    assert.equal((sky.match(/<rect class="art-cloud /g) ?? []).length, 3)
-    assert.doesNotMatch(land, /<circle/)
-    assert.deepEqual(
-      [...land.matchAll(/<path class="([\w-]+)"/g)].map((m) => m[1]),
-      ['art-ridge-far', 'art-ridge', 'art-hill', 'art-soil', 'art-ground'],
-    )
+  it('가격 카드가 초록 바탕에 겹치고, 768px 이상은 3열 칸이다', () => {
     const css = read('src/styles/base.css')
-    assert.doesNotMatch(vue + css, /art-frame|art-page/)
-    assert.doesNotMatch(vue, /fill="/, '색은 CSS 변수로 둔다')
-  })
-
-  it('그림은 768px 이상에서만 보이고, 767px 이하는 바로가기 2개를 나란히 둔다', () => {
-    const css = read('src/styles/base.css')
-    assert.match(css, /\n\.home-hero__art \{\s*display: none;/)
-    assert.match(css, /\n\.home-hero__stage \{[^}]*grid-template-areas: 'prices board';/)
-    assert.match(css, /@media \(min-width: 768px\) \{\s*\.home-hero \{[\s\S]*?\.home-hero__art \{[^}]*display: block;/)
-    const mobile = mobileRules()
-    assert.doesNotMatch(mobile, /\.home-hero__art \{[^}]*display: (?!none)/)
-    assert.match(mobile, /\.price-explorer--home > \.notice--live \{\s*order: 1;/)
-    // SCRUM-99: 홈에는 품목 상자가 아예 없다(마크업 확인은 mobilePriceHome.test.mjs). 숨기던 규칙도 남기지 않는다.
+    assert.match(css, /\.price-page--home > \.home-head \+ \.price-explorer,[^{]*\{\s*margin-top: -40px;/)
+    assert.match(css, /\.home-prices \.latest-list \{\s*grid-template-columns: repeat\(auto-fill, minmax\(320px, 1fr\)\);/)
+    assert.match(mobileRules(), /\.price-explorer--home > \.notice--live \{\s*order: 1;/)
+    // SCRUM-99: 홈에는 품목 상자가 아예 없다(마크업 확인은 mobilePriceHome.test.mjs).
     assert.doesNotMatch(css, /\.price-explorer--home[^{]*\.field--item/)
-  })
-
-  it('움직임은 움직임 줄이기 설정이 없을 때만 넣고 반복하지 않는다', () => {
-    const css = read('src/styles/base.css')
-    const motion = css.match(/@media \(prefers-reduced-motion: no-preference\) \{[\s\S]*?\n\}/)[0]
-    const used = css.match(/animation: hero-[^;]+;/g)
-    assert.ok(used.length > 0)
-    for (const rule of used) {
-      assert.ok(motion.includes(rule), rule)
-      assert.doesNotMatch(rule, /infinite/)
-    }
   })
 })
 

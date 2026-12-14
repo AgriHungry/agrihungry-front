@@ -11,6 +11,8 @@ import AccountMenu from '@/components/account/AccountMenu.vue'
 import { watchHeaderProfile } from '@/features/account/headerProfile'
 import { mainNavItems } from '@/features/account/mainNav'
 import { useUserStore } from '@/stores/user'
+import { useNotificationStore } from '@/stores/notification'
+import SiteFooter from '@/components/common/SiteFooter.vue'
 import { useScrolled } from '@/composables/useScrolled'
 import { BOARD_PATH, BOARD_SEARCH_HASH } from '@/features/posts/boardSearch'
 import { env } from '@/config/env'
@@ -27,7 +29,7 @@ const announcement = ref('')
 
 const auth = useAuthStore()
 
-// 주요 메뉴: 홈·가격·게시판·프로필, 챌린지 스위치(VITE_CHALLENGE)가 켜지면 다섯 번째에 챌린지 (SCRUM-113). 알림은 주요 메뉴가 아니라 헤더 프로필 메뉴에 있다.
+// 주요 메뉴: 홈·가격·게시판·챌린지·프로필. 챌린지는 스위치(VITE_CHALLENGE)가 켜졌을 때만 있다 (SCRUM-113·128). 알림은 주요 메뉴가 아니라 헤더의 종 버튼과 프로필 메뉴에 있다.
 // 같은 <nav> 하나를 CSS로 767px 이하에서는 화면 아래 고정 탭, 768px 이상에서는 상단 메뉴로 보인다(컴포넌트를 두 번 그리지 않는다).
 // 로그인 상태면 상단 오른쪽에 로그인·회원가입 대신 프로필 버튼(내 프로필·알림·로그아웃 메뉴)을 보여준다.
 const navItems = mainNavItems(env.challenge)
@@ -46,6 +48,13 @@ function navCurrent(item) {
   if (item.home) return null
   return [item.to, ...(item.also ?? [])].some((base) => path.startsWith(`${base}/`)) ? 'true' : null
 }
+// v5.1 헤더 (SCRUM-128): 767px 이하에서 홈은 초록 머리, 탭 화면은 화면 제목이 있는 흰 머리다. 그 밖의 화면은 브랜드가 있는 흰 머리다.
+const isHome = computed(() => route.path === '/')
+const tabTitle = computed(() => navItems.find((item) => !item.home && item.to === trimPath(route.path))?.label ?? null)
+// 알림 종의 빨간 점: 프로필 메뉴와 같은 저장소 값을 쓴다(여기서 새로 요청하지 않는다).
+const notifications = useNotificationStore()
+const hasUnread = computed(() => notifications.active && (notifications.unread.count ?? 0) > 0)
+
 // 프로필 버튼의 이미지를 위해 로그인되면 M-1을 한 번 읽는다(사용자 저장소가 중복 요청을 막는다). 서버 렌더링에서는 부르지 않는다.
 const user = useUserStore()
 onMounted(() => watchHeaderProfile(auth, user))
@@ -86,11 +95,16 @@ router.afterEach(async (to, from, failure) => {
   <a class="skip-link" href="#main-content">본문 바로가기</a>
 
   <!-- meta.focused(글 상세·작성·수정, 로그인·가입·비밀번호 찾기·소셜 가입, 회원 프로필·비밀번호 변경·탈퇴): 767px 이하에서는 화면의 위 줄("← 뒤로")이 헤더·하단 탭을 대신한다 (SCRUM-100·101·103). -->
-  <header class="app-header" :class="{ 'app-header--focused': route.meta.focused, 'is-scrolled': scrolled }">
+  <header
+    class="app-header"
+    :class="{ 'app-header--focused': route.meta.focused, 'app-header--home': isHome, 'app-header--tab': tabTitle, 'is-scrolled': scrolled }"
+  >
     <div class="container">
       <div class="header-inner">
         <!-- 브랜드 링크 이름은 "agrimate 들녘"으로 이어서 읽힌다(사이의 공백은 일반 글줄 안의 띄어쓰기). 로고 마크 글자는 CSS 장식이다. -->
         <RouterLink to="/" class="brand"><span class="brand-mark" aria-hidden="true"></span><span class="brand-text"><span class="brand-name">agrimate</span> <span class="brand-sub">들녘</span></span></RouterLink>
+        <!-- 화면의 제목(h1)은 본문에 있으므로 여기 글자는 읽지 않는다. 767px 이하의 탭 화면에서만 보인다. -->
+        <span v-if="tabTitle" class="header-title" aria-hidden="true">{{ tabTitle }}</span>
         <nav class="main-nav" aria-label="주요 메뉴">
           <ul class="nav-list">
             <li v-for="item in navItems" :key="item.to">
@@ -111,7 +125,7 @@ router.afterEach(async (to, from, failure) => {
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
               <path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
             </svg>
-            <!-- 767px 이하의 보이는 글자는 "검색"이고, 읽히는 이름은 어느 폭에서나 "글 검색"이다. -->
+            <!-- 767px 이하·좁은 PC에서는 돋보기만 보이고, 읽히는 이름은 어느 폭에서나 "글 검색"이다. -->
             <span class="header-search__text"><span class="header-search__prefix">글 </span>검색</span>
           </a>
         </RouterLink>
@@ -120,6 +134,16 @@ router.afterEach(async (to, from, failure) => {
             <li v-for="item in guestItems" :key="item.to">
               <RouterLink :to="item.to" class="nav-link" :class="item.to === '/login' ? 'header-login' : 'header-signup'" exact-active-class="is-active">
                 {{ item.label }}
+              </RouterLink>
+            </li>
+            <li v-if="auth.status === 'authenticated'">
+              <RouterLink v-slot="{ href, navigate }" to="/notifications" custom>
+                <a :href="href" class="header-bell" :aria-label="hasUnread ? '알림, 읽지 않은 알림 있음' : '알림'" data-testid="header-bell" @click="navigate">
+                  <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">
+                    <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                  <span v-if="hasUnread" class="header-bell__dot" aria-hidden="true" data-testid="header-bell-dot"></span>
+                </a>
               </RouterLink>
             </li>
             <!-- 프로필 버튼 + 펼침 메뉴(내 프로필·알림·로그아웃). 화면에 하나만 둔다. -->
@@ -132,13 +156,15 @@ router.afterEach(async (to, from, failure) => {
 
   <div class="container"><SessionNotice /></div>
 
-  <main id="main-content" ref="mainRef" class="container app-main" tabindex="-1">
+  <main id="main-content" ref="mainRef" class="container app-main" :class="{ 'app-main--home': isHome }" tabindex="-1">
     <!-- SCRUM-90: 보호된 주소로 첫 진입했고 로그인 상태 복원을 기다리는 동안은 화면이 비어 있으므로 확인 중임을 알린다. -->
     <LoadingState v-if="guardWaiting" message="로그인 상태를 확인하는 중입니다…" />
     <RouterView />
   </main>
 
   <component :is="AiEntry" v-if="AiEntry" />
+
+  <SiteFooter />
 
   <!-- 개발 진단 푸터와 개발용 상태 확인 링크는 개발 서버에서만 보인다. 빌드에서는 __AGRIHUNGRY_DEV_SERVER__가 false로 치환돼 이 컴포넌트 코드가 번들에서 빠진다. -->
   <DevFooter v-if="DevFooter" />
