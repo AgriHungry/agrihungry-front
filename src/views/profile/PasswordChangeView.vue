@@ -15,11 +15,12 @@ import { PASSWORD_MIN_LENGTH } from '@/auth/signup'
 
 /** D5 비밀번호 변경 (M-5). 비밀번호는 이 화면의 입력 상태에만 두고, 결과가 정해지거나 화면을 벗어나면 지운다. */
 const FIELDS = [
-  { name: 'currentPassword', id: 'password-current', label: '현재 비밀번호', autocomplete: 'current-password', placeholder: '현재 비밀번호 입력' },
+  { name: 'currentPassword', id: 'password-current', label: '현재 비밀번호', peek: true, autocomplete: 'current-password', placeholder: '현재 비밀번호 입력' },
   {
     name: 'newPassword',
     id: 'password-new',
     label: '새 비밀번호',
+    peek: true,
     autocomplete: 'new-password',
     placeholder: `${PASSWORD_MIN_LENGTH}자 이상 입력`,
     hint: `${PASSWORD_MIN_LENGTH}자 이상, ${PASSWORD_MAX_BYTES}바이트 이하 (한글은 한 글자에 3바이트)`,
@@ -30,6 +31,7 @@ const FIELDS = [
 const router = useRouter()
 const auth = useAuthStore()
 const form = reactive({ currentPassword: '', newPassword: '', confirmPassword: '' })
+const shown = reactive({ currentPassword: false, newPassword: false }) // "글자 보기". 제출할 때는 다시 가린다.
 const errors = ref({})
 const formError = ref('')
 const message = ref('')
@@ -38,7 +40,10 @@ const errorRef = ref(null)
 let unmounted = false
 
 function clear(names = FIELDS.map((f) => f.name)) {
-  for (const name of names) form[name] = ''
+  for (const name of names) {
+    form[name] = ''
+    if (name in shown) shown[name] = false
+  }
 }
 // SCRUM-90: 요청을 보낸 뒤 결과를 이 화면이 처리하는 동안은 세션이 끝나도(결과가 곧 세션 종료일 수 있다) 라우터가 먼저 로그인 화면으로 옮기지 않는다.
 // 결과 처리 뒤의 이동은 아래 onSubmit이 한 번만 한다(이력을 덮어쓰고, 원래 주소를 redirect로 넘긴다. 비밀번호를 바꾼 뒤의 재로그인만 redirect 없이).
@@ -72,6 +77,7 @@ async function onSubmit() {
   if (submitting.value) return
   message.value = ''
   formError.value = ''
+  for (const name in shown) shown[name] = false
   errors.value = validatePasswordChange(form)
   if (Object.keys(errors.value).length) return focusFirstError()
   submitting.value = true
@@ -123,20 +129,35 @@ async function onSubmit() {
       <form class="form" novalidate :aria-busy="submitting" @submit.prevent="onSubmit">
         <div v-for="field in FIELDS" :key="field.name" class="field">
           <label :for="field.id">{{ field.label }}</label>
-          <input
-            :id="field.id"
-            v-model="form[field.name]"
-            class="input"
-            type="password"
-            :name="field.name"
-            :autocomplete="field.autocomplete"
-            :placeholder="field.placeholder"
-            :readonly="submitting"
-            required
-            :aria-invalid="errors[field.name] ? 'true' : undefined"
-            :aria-describedby="`${field.id}-msg`"
-            @input="errors[field.name] = ''"
-          />
+          <div class="input-row">
+            <input
+              :id="field.id"
+              v-model="form[field.name]"
+              class="input"
+              :type="shown[field.name] ? 'text' : 'password'"
+              :name="field.name"
+              :autocomplete="field.autocomplete"
+              autocapitalize="off"
+              spellcheck="false"
+              :placeholder="field.placeholder"
+              :readonly="submitting"
+              required
+              :aria-invalid="errors[field.name] ? 'true' : undefined"
+              :aria-describedby="`${field.id}-msg`"
+              @input="errors[field.name] = ''"
+            />
+            <button
+              v-if="field.peek"
+              type="button"
+              class="password-toggle"
+              :aria-label="`${field.label} 글자 보기`"
+              :aria-controls="field.id"
+              :aria-pressed="shown[field.name]"
+              @click="shown[field.name] = !shown[field.name]"
+            >
+              글자 보기
+            </button>
+          </div>
           <p v-if="field.hint" class="field-hint">{{ field.hint }}</p>
           <p :id="`${field.id}-msg`" class="field-message field-message--slot field-message--error" role="status">{{ errors[field.name] }}</p>
         </div>

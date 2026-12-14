@@ -12,9 +12,16 @@ const props = defineProps({
   error: { type: null, required: true },
   /** 재시도 버튼 대신 같은 영역 밖 동작만 제공하고 싶을 때 false */
   retryable: { type: Boolean, default: true },
+  /** 이 화면의 목록으로 돌아가는 링크 { to, label }. 오류가 홈 이동을 안내하거나 안내가 없을 때 그 자리에 둔다. */
+  back: { type: Object, default: null },
 })
 const emit = defineEmits(['retry'])
 const info = computed(() => describeApiError(props.error))
+// 로그인으로 보내는 안내는 그대로 둔다.
+const action = computed(() => {
+  const own = info.value.action
+  return props.back && (!own || own.to === '/') ? props.back : own
+})
 </script>
 
 <template>
@@ -25,8 +32,8 @@ const info = computed(() => describeApiError(props.error))
       :retryable="retryable && info.retryable"
       @retry="emit('retry')"
     >
-      <RouterLink v-if="info.action" :to="info.action.to" class="button">
-        {{ info.action.label }}
+      <RouterLink v-if="action" :to="action.to" class="button" :class="{ 'button--secondary': retryable && info.retryable }">
+        {{ action.label }}
       </RouterLink>
     </ErrorState>
   </div>

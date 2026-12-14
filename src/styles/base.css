@@ -430,7 +430,7 @@ textarea {
     width: 100%;
     min-height: 56px;
     padding: 4px 2px;
-    font-size: var(--font-size-small);
+    font-size: 0.75rem; /* 시안 11px, 최소 12px (SCRUM-136) */
     color: var(--color-muted);
     line-height: 1.2;
   }
@@ -667,9 +667,10 @@ textarea {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    gap: 8px 16px;
-    padding-top: 28px;
-    padding-bottom: 20px;
+    gap: 12px 16px;
+    padding-top: 34px;
+    padding-bottom: 28px;
+    line-height: 20px;
   }
   .site-footer p {
     margin: 0;
@@ -681,26 +682,39 @@ textarea {
     gap: 8px;
     font-size: 1.125rem;
     font-weight: 800;
+    line-height: 26px;
   }
   .site-footer .brand-mark {
+    width: 26px;
+    height: 26px;
     background: var(--color-surface);
     color: var(--color-primary);
   }
   .site-footer__source {
-    color: var(--color-on-primary-sub);
+    color: rgba(255, 255, 255, 0.6);
   }
   .site-footer__links {
     display: flex;
     gap: 24px;
-    margin: 0;
+    margin: calc((20px - var(--touch-min)) / 2) 0; /* 누르는 높이는 두고 줄 높이만 20px */
     padding: 0;
     list-style: none;
+  }
+  .site-footer__links li + li {
+    position: relative;
+  }
+  .site-footer__links li + li::before {
+    position: absolute;
+    top: calc((var(--touch-min) - 20px) / 2);
+    left: -14px;
+    color: rgba(255, 255, 255, 0.75);
+    content: '·' / '';
   }
   .site-footer__links a {
     display: inline-flex;
     align-items: center;
     min-height: var(--touch-min);
-    color: var(--color-on-primary-sub);
+    color: rgba(255, 255, 255, 0.75);
     text-decoration: none;
   }
   .site-footer__links a:hover {
@@ -781,24 +795,32 @@ textarea {
   gap: 12px;
 }
 
+/* 입력 안내 글자 (SCRUM-136): 따로 정하지 않은 칸이 브라우저마다 다른 회색을 쓰지 않게 한다 */
+input::placeholder,
+textarea::placeholder {
+  color: var(--color-muted);
+  opacity: 1;
+}
+
 /* buttons / chips */
 .button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   padding: 12px 20px;
-  font-weight: 700;
+  font: inherit;
+  font-weight: 700; /* font 줄임 속성 뒤에 둔다 (SCRUM-136: 앞에 있으면 굵기가 지워진다) */
   border: 1px solid var(--color-primary);
   border-radius: var(--radius);
   background: var(--color-primary);
   color: var(--color-primary-contrast);
-  font: inherit;
   text-decoration: none;
   cursor: pointer;
 }
 .button--secondary {
   background: var(--color-surface);
   color: var(--color-primary);
+  font-weight: 500; /* 시안: 테두리 버튼은 Medium */
 }
 .chip-list {
   display: flex;
@@ -887,7 +909,7 @@ textarea {
 }
 /* 전체 화면 기다림 (states2): 고리 · 제목 · 설명 */
 .state.state--loading {
-  padding: 30px 20px 24px;
+  padding: 30px 20px 29px; /* 시안 152px */
 }
 .state-spinner {
   flex: none;
@@ -1664,7 +1686,7 @@ sup {
 .input-row {
   position: relative;
 }
-.auth-page .form .field .input-row .input {
+.auth-page .form .field .input-row .input:has(~ *) {
   padding-right: 84px;
 }
 .auth-page .form .field .input-row--time .input {
@@ -3708,12 +3730,10 @@ summary.price-table__head {
     gap: 24px;
   }
   .chart-card {
+    container: chart-card / inline-size;
     grid-area: chart;
     padding: 28px 36px 24px;
     border-radius: 20px;
-  }
-  .chart-card .price-card__head {
-    margin-bottom: 34px;
   }
   .chart-card .price-card__title,
   .price-table .price-table__title,
@@ -3722,20 +3742,29 @@ summary.price-table__head {
     line-height: 28px;
   }
   .chart-card .price-card__aside {
-    position: absolute;
-    top: 397px;
-    right: 36px;
     font-size: 0.8125rem;
-  }
-  .chart-card .period-group {
-    position: absolute;
-    top: 22px;
-    right: 36px;
-    width: 324px;
-    margin: 0;
   }
   .chart-card .period-group::before {
     inset: 0;
+  }
+  /* 시안 배치(기간은 제목 줄 오른쪽, 단위는 범례 줄 오른쪽)는 카드가 넓을 때만 쓴다 (SCRUM-136).
+     960~1199px나 AI 패널을 연 폭에서는 좁아져 글자가 겹치므로 767px 이하처럼 위에서부터 쌓는다. */
+  @container chart-card (min-width: 620px) {
+    .chart-card .price-card__head {
+      margin-bottom: 34px;
+    }
+    .chart-card .price-card__aside {
+      position: absolute;
+      top: 397px;
+      right: 36px;
+    }
+    .chart-card .period-group {
+      position: absolute;
+      top: 22px;
+      right: 36px;
+      width: 324px;
+      margin: 0;
+    }
   }
   .price-detail .chart-card .period-chip {
     font-size: 0.9375rem;
@@ -3827,6 +3856,9 @@ summary.price-table__head {
     font-size: 0.8125rem;
     line-height: 18px;
   }
+  .price-card.price-table {
+    container: price-table / inline-size;
+  }
   .price-card.price-table,
   .price-table-skeleton {
     grid-area: table;
@@ -3847,14 +3879,13 @@ summary.price-table__head {
     padding-left: 16px;
     font-size: 0.8125rem;
   }
-  .price-table .table th:first-child {
-    width: 184px;
+  /* 시안 720px 표의 열 184 · 152 · 184 · 200을 비율로 둔다. */
+  .price-table .table th:first-child,
+  .price-table .table th:nth-child(3) {
+    width: 25.5%;
   }
   .price-table .table th:nth-child(2) {
-    width: 152px;
-  }
-  .price-table .table th:nth-child(3) {
-    width: 184px;
+    width: 21%;
   }
   .price-table .table th:last-child,
   .price-table .table td:last-child {
@@ -3886,6 +3917,34 @@ summary.price-table__head {
     display: block;
     width: 200px;
     margin: 16px auto 0;
+  }
+  @container price-table (max-width: 519px) {
+    .price-table__head {
+      padding-inline: 20px;
+    }
+    .price-table__body {
+      padding-inline: 20px;
+    }
+    .price-table .table th,
+    .price-table .table td {
+      padding-left: 8px;
+    }
+    .price-table .table th:last-child,
+    .price-table .table td:last-child {
+      padding-right: 8px;
+    }
+    .price-table .table th:first-child {
+      width: 25%;
+    }
+    .price-table .table th:nth-child(2) {
+      width: 23%;
+    }
+    .price-table .table th:nth-child(3) {
+      width: 28%;
+    }
+    .price-table__range {
+      white-space: normal;
+    }
   }
 }
 
@@ -4693,6 +4752,16 @@ summary.price-table__head {
   width: 160px;
   min-height: 44px;
   font-size: 0.875rem;
+}
+
+/* 목록 카드 안의 빈 상태: 카드 여백과 겹치지 않게 (SCRUM-136, 시안 108px) */
+:is(.board, .search) .list-card .state--empty {
+  padding-block: 12px;
+}
+@media (min-width: 768px) {
+  :is(.board, .search) .list-card .state--empty {
+    padding-block: 0;
+  }
 }
 
 /* 검색: 입력 줄 · 최근 검색어 · 결과 머리 */
@@ -5707,6 +5776,12 @@ span.post-sibling {
 }
 .post-form .seg {
   height: 40px;
+}
+.post-form .seg .seg__item {
+  font-weight: 500;
+}
+.post-form .seg .seg__item.is-active {
+  font-weight: 700;
 }
 .post-form .field .input {
   border-color: var(--color-border);

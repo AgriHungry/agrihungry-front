@@ -49,6 +49,7 @@ const touched = reactive({ email: false, nickname: false, password: false, agree
 const serverErrors = reactive({ email: '', nickname: '', password: '', agreements: '' })
 const formError = ref(documentsInvalid ? SIGNUP_DOCUMENTS_UNAVAILABLE_MESSAGE : '')
 const submitting = ref(false)
+const showPassword = ref(false) // "글자 보기". 제출할 때는 다시 가린다.
 // 서버가 이 화면의 문서 버전을 거절한 상태. 새로고침해 문서를 다시 확인하기 전에는 제출하지 않는다.
 const documentsOutdated = ref(false)
 const signupBlocked = computed(() => documentsInvalid || documentsOutdated.value)
@@ -155,6 +156,7 @@ async function focusFirstError() {
 async function onSubmit() {
   if (submitting.value || signupBlocked.value) return // 중복 제출·가입 불가 상태 방지
   formError.value = ''
+  showPassword.value = false
   Object.assign(touched, { email: true, nickname: true, password: true, agreements: true })
   if (Object.values(errors.value).some(Boolean)) {
     // 다른 항목에 오류가 있어 가입 요청은 보내지 않는다. 다만 확인 실패 안내가 약속한 재확인은 여기서도 한다.
@@ -280,19 +282,33 @@ const describedBy = (id, message) => (message ? id : undefined)
 
           <div class="field">
             <label for="signup-password">비밀번호</label>
-            <input
-              id="signup-password"
-              v-model="form.password"
-              class="input"
-              type="password"
-              name="password"
-              autocomplete="new-password"
-              :placeholder="`${PASSWORD_MIN_LENGTH}자 이상`"
-              required
-              :aria-invalid="passwordMessage ? 'true' : undefined"
-              :aria-describedby="`signup-password-hint${passwordMessage ? ' signup-password-msg' : ''}`"
-              @blur="touched.password = true"
-            />
+            <div class="input-row">
+              <input
+                id="signup-password"
+                v-model="form.password"
+                class="input"
+                :type="showPassword ? 'text' : 'password'"
+                name="password"
+                autocomplete="new-password"
+                autocapitalize="off"
+                spellcheck="false"
+                :placeholder="`${PASSWORD_MIN_LENGTH}자 이상`"
+                required
+                :aria-invalid="passwordMessage ? 'true' : undefined"
+                :aria-describedby="`signup-password-hint${passwordMessage ? ' signup-password-msg' : ''}`"
+                @blur="touched.password = true"
+              />
+              <button
+                type="button"
+                class="password-toggle"
+                aria-label="비밀번호 글자 보기"
+                aria-controls="signup-password"
+                :aria-pressed="showPassword"
+                @click="showPassword = !showPassword"
+              >
+                글자 보기
+              </button>
+            </div>
             <p id="signup-password-hint" class="field-hint visually-hidden">
               {{ PASSWORD_MIN_LENGTH }}자 이상.
             </p>

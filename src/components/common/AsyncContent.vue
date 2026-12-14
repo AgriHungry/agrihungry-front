@@ -1,5 +1,6 @@
 <script setup>
 import { ref, watch } from 'vue'
+import { RouterLink } from 'vue-router'
 import { isApiError } from '@/api/ApiError'
 import ApiErrorState from './ApiErrorState.vue'
 import EmptyState from './EmptyState.vue'
@@ -22,6 +23,8 @@ const props = defineProps({
   /** 검색·필터 결과가 없는 빈 상태면 "?" 아이콘 (시안 E3) */
   emptySearch: { type: Boolean, default: false },
   errorTitle: { type: String, default: undefined },
+  /** 오류 카드 안의 "목록으로" 링크 { to, label } */
+  errorBack: { type: Object, default: null },
 })
 const emit = defineEmits(['retry'])
 
@@ -63,13 +66,15 @@ watch(
       <slot v-if="$slots.loading" name="loading" />
       <LoadingState v-else :message="loadingMessage" />
     </template>
-    <ApiErrorState v-else-if="status === 'error' && isApiError(error)" :error="error" @retry="onRetry" />
+    <ApiErrorState v-else-if="status === 'error' && isApiError(error)" :error="error" :back="errorBack" @retry="onRetry" />
     <ErrorState
       v-else-if="status === 'error'"
       :title="errorTitle"
       :message="error?.message || undefined"
       @retry="onRetry"
-    />
+    >
+      <RouterLink v-if="errorBack" :to="errorBack.to" class="button button--secondary">{{ errorBack.label }}</RouterLink>
+    </ErrorState>
     <EmptyState
       v-else-if="status === 'empty'"
       :class="{ 'state--search': emptySearch }"

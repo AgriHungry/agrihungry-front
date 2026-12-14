@@ -15,6 +15,7 @@ import {
   summarizePoints,
   toLineSegments,
 } from '@/features/prices/priceFormat'
+import { DATE_LABEL_W, pickDateTicks, TODAY_LABEL_W } from '@/features/prices/chartTicks'
 
 /**
  * 실측 가격 선 차트 (SVG). 값이 없는 날은 회색 띠로 표시하고 선으로 잇지 않는다.
@@ -101,12 +102,10 @@ const yTicks = computed(() => {
   for (let v = domain.value.min; v <= domain.value.max + 1e-9; v += domain.value.step) ticks.push(v)
   return ticks
 })
-/** 날짜 눈금 라벨이 겹치지 않는 최소 간격(px): 12px 글자 'MM.DD'(약 34px)의 절반 + 이웃 칸 + 여유 */
-const TICK_GAP = 56
 const todayInRange = computed(
   () => Boolean(props.today && startDate.value && predictionPoints.value.length && props.today >= startDate.value && props.today <= endDate.value),
 )
-/** 양 끝 → 오늘 → 가운데 순서로 자리를 잡고, 겹치는 눈금은 뺀다. */
+/** 시작 → 오늘 → 끝 → 가운데 순서로 자리를 잡는다. 좁으면 가운데와 끝 날짜를 빼고 "오늘"은 남긴다. */
 const xTicks = computed(() => {
   if (!startDate.value) return []
   const last = todayInRange.value ? props.today : endDate.value
@@ -115,13 +114,13 @@ const xTicks = computed(() => {
         new Date(dateToMs(startDate.value) + Math.round(daysBetween(startDate.value, last) * f) * 86_400_000).toISOString().slice(0, 10),
       )
     : [allDates.value[Math.floor(allDates.value.length / 2)]]
-  const picked = []
-  for (const date of [startDate.value, endDate.value, ...(todayInRange.value ? [props.today] : []), ...middles]) {
-    if (picked.every((other) => other !== date && Math.abs(xFor(date) - xFor(other)) >= TICK_GAP)) picked.push(date)
+  const tick = (date) => {
+    const anchor = date === startDate.value ? 'start' : date === endDate.value ? 'end' : 'middle'
+    const width = todayInRange.value && date === props.today ? TODAY_LABEL_W : DATE_LABEL_W
+    return { date, anchor, width, x: xFor(date) }
   }
-  return picked
-    .sort()
-    .map((date) => ({ date, anchor: date === startDate.value ? 'start' : date === endDate.value ? 'end' : 'middle' }))
+  const order = [startDate.value, ...(todayInRange.value ? [props.today] : []), endDate.value, ...middles]
+  return pickDateTicks(order.map(tick))
 })
 
 const toPath = (segment) => segment.map((p, i) => `${i ? 'L' : 'M'}${xFor(p.date).toFixed(1)},${yFor(p.price).toFixed(1)}`).join(' ')
