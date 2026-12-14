@@ -6756,6 +6756,10 @@ span.post-sibling {
   font-size: 0.875rem;
   font-weight: 800;
 }
+/* SCRUM-136: 팔로잉(테두리 버튼)은 시안처럼 Medium */
+.profile-summary .follow-control .button.button--secondary {
+  font-weight: 500;
+}
 .profile-summary .follow-control .button::after,
 .profile-summary .profile-links a::after {
   position: absolute;

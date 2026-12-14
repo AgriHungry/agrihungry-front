@@ -94,3 +94,9 @@ describe('768~1199px에서 눌리던 곳', () => {
     assert.match(read('src/styles/challenge.css'), /@media \(min-width: 768px\) and \(max-width: 1199px\) \{\s*\.ch-home \.ch-home__item \{\s*column-gap: 24px;/)
   })
 })
+
+describe('프로필의 "팔로잉" 버튼', () => {
+  it('테두리 버튼은 시안처럼 500이다', () => {
+    assert.match(css, /\.profile-summary \.follow-control \.button\.button--secondary \{\s*font-weight: 500;/)
+  })
+})
