@@ -1399,3 +1399,10 @@
     grid-area: records;
   }
 }
+
+/* SCRUM-136: 768~1199px의 홈 챌린지 줄은 칸 사이를 띄운다(위의 gap: 0이 넓은 화면 규칙의 간격을 지워 글자가 붙었다). */
+@media (min-width: 768px) and (max-width: 1199px) {
+  .ch-home .ch-home__item {
+    column-gap: 24px;
+  }
+}

@@ -82,3 +82,15 @@ describe('좁은 폭과 버튼 모양', () => {
     assert.match(css.match(/\n\.button--secondary \{[^}]*\}/)[0], /font-weight: 500/)
   })
 })
+
+describe('768~1199px에서 눌리던 곳', () => {
+  it('관찰 작물 카드가 좁으면 가격 두 칸 아래에 변동 줄을 둔다', () => {
+    const watch = read('src/styles/watch.css')
+    assert.match(watch, /container: watch-item \/ inline-size;/)
+    assert.match(watch, /@container watch-item \(max-width: 379px\) \{\s*\.watch-actual \{[^}]*grid-template-areas:\s*'prices'\s*'line'\s*'message';/)
+  })
+
+  it('홈 챌린지 줄은 칸 사이를 띄운다', () => {
+    assert.match(read('src/styles/challenge.css'), /@media \(min-width: 768px\) and \(max-width: 1199px\) \{\s*\.ch-home \.ch-home__item \{\s*column-gap: 24px;/)
+  })
+})

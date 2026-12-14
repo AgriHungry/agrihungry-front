@@ -921,3 +921,36 @@
     text-align: right;
   }
 }
+
+/* SCRUM-136: 두 칸 배치에서 카드가 좁으면(768px 부근) PC의 가격 줄이 눌려 "원"이 다음 줄로 간다.
+   카드 폭을 기준으로 가격 두 칸 아래에 변동 줄을 둔다. */
+@media (min-width: 768px) {
+  .watch-item {
+    container: watch-item / inline-size;
+  }
+  @container watch-item (max-width: 379px) {
+    .watch-actual {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas:
+        'prices'
+        'line'
+        'message';
+    }
+    .watch-actual__prices {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 12px;
+    }
+    .watch-actual__prices strong,
+    .watch-actual__none {
+      font-size: 1.1875rem;
+      line-height: 27px;
+    }
+    .watch-actual__line {
+      flex-direction: row;
+      align-items: baseline;
+      justify-content: space-between;
+      margin-top: 9px;
+      padding-top: 0;
+    }
+  }
+}
