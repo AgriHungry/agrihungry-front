@@ -188,12 +188,12 @@ export function usePriceExplorer(api, options = {}) {
 
   async function loadPosts() {
     const task = tasks.posts.begin()
-    const query = postsMode === 'item' ? { itemId: itemId.value, size: 2 } : { size: 2 }
+    const query = postsMode === 'item' ? { itemId: itemId.value, size: 2 } : { size: 4 } // 홈 최근 글: PC 시안은 4건, 모바일은 앞의 2건만 보인다(CSS)
     setLoading(posts)
     try {
       const page = await api.getPosts({ ...query, signal: task.signal })
       if (!task.isCurrent()) return
-      const content = Array.isArray(page?.content) ? page.content.slice(0, 2) : []
+      const content = Array.isArray(page?.content) ? page.content.slice(0, query.size) : []
       settle(posts, content, content.length === 0)
     } catch (error) {
       if (task.isCurrent()) fail(posts, error)

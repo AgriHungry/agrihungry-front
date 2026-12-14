@@ -182,13 +182,14 @@ describe('createLivePriceSource (SCRUM-47)', () => {
     scope.stop()
   })
 
-  it('홈(recent): 관련 글은 품목 없이 page=1·size=2로 한 번 요청한다', async () => {
+  it('홈(recent): 관련 글은 품목 없이 page=1·size=4로 한 번 요청한다', async () => {
     const { backend, ex, scope } = setup(undefined, 'recent')
     ex.start()
     await settled(ex)
     const posts = backend.calls.filter((c) => c.path === '/api/v1/posts')
     assert.equal(posts.length, 1)
-    assert.deepEqual(posts[0].query, { page: '1', size: '2' })
+    // SCRUM-137: v5.1 PC 홈은 최근 글 4건(모바일은 CSS로 2건)
+    assert.deepEqual(posts[0].query, { page: '1', size: '4' })
     scope.stop()
   })
 

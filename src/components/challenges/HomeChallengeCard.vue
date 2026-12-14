@@ -5,7 +5,7 @@ import { isAbortError } from '@/api/ApiError'
 import SkeletonBlock from '@/components/common/SkeletonBlock.vue'
 import { useAuthStore } from '@/stores/auth'
 import { waitForAuthSettled } from '@/features/posts/authReady'
-import { HOME_FETCH_SIZE, formatPeriod, homeCards } from '@/features/challenges/challengeContract'
+import { HOME_FETCH_SIZE, formatPeriodShort, homeCards } from '@/features/challenges/challengeContract'
 import { loadChallengeSource } from '@/features/challenges/challengeSource'
 import ChallengeProgress from './ChallengeProgress.vue'
 import '@/styles/challenge.css'
@@ -70,8 +70,8 @@ onBeforeUnmount(() => {
         <h3 class="ch-home__title">
           <RouterLink :to="{ name: 'challenge-detail', params: { challengeId: card.challenge.challengeId } }">{{ card.challenge.title }}</RouterLink>
         </h3>
-        <p class="ch-card__meta">{{ formatPeriod(card.challenge.startDate, card.challenge.endDate) }} · 목표 {{ card.challenge.goalCount }}회</p>
-        <ChallengeProgress :goal="card.challenge.goalCount" :count="card.challenge.my.checkinCount" />
+        <p class="ch-card__meta">{{ formatPeriodShort(card.challenge.startDate, card.challenge.endDate) }} · 목표 {{ card.challenge.goalCount }}회</p>
+        <ChallengeProgress variant="summary" :goal="card.challenge.goalCount" :count="card.challenge.my.checkinCount" />
         <RouterLink v-if="card.needsCheckin" class="button ch-home__go" :to="{ name: 'challenge-detail', params: { challengeId: card.challenge.challengeId } }">
           인증하러 가기<span class="visually-hidden"> · {{ card.challenge.title }}</span>
         </RouterLink>

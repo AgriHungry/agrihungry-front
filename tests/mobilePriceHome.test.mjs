@@ -438,9 +438,12 @@ describe('관련 글이 없을 때', () => {
     const bare = { postId: 12, title: '태그 없는 글', author: { nickname: '합성회원' } }
     const view = await mount({ posts: [POST, bare] })
     const [full, plain] = view.all('li.post-card')
-    assert.equal(squash(full.querySelector('.post-card__top')), '병해충#품목하나사진 첨부')
+    assert.equal(squash(full.querySelector('.post-card__top')), '병해충#품목하나')
+    // SCRUM-137: 사진 첨부 글자 대신 게시판처럼 썸네일 그림(대체 글자 "사진 첨부")
+    assert.equal(full.querySelector('img.post-card__photo').props.alt, '사진 첨부')
     assert.match(squash(full.querySelector('.post-card__meta')), /합성회원.*조회 34.*좋아요 5.*댓글 3/)
     assert.ok(plain.querySelector('.post-card__top') === null)
+    assert.ok(plain.querySelector('img.post-card__photo') === null)
     assert.doesNotMatch(squash(plain), /조회|사진/)
     assert.ok(view.one('.related-link') === null)
   })
