@@ -2,7 +2,7 @@
 import { onMounted, shallowRef } from 'vue'
 import { RouterLink } from 'vue-router'
 import EmptyState from '@/components/common/EmptyState.vue'
-import LoadingState from '@/components/common/LoadingState.vue'
+import SkeletonBlock from '@/components/common/SkeletonBlock.vue'
 import MyProfilePanel from '@/components/profile/MyProfilePanel.vue'
 import { useAuthStore } from '@/stores/auth'
 import { isLoginUnconfirmed } from '@/auth/session'
@@ -20,7 +20,7 @@ onMounted(async () => {
 <template>
   <section class="profile-page" aria-label="내 프로필">
     <p v-if="source?.notice" class="notice notice--sample">{{ source.notice }}</p>
-    <LoadingState v-if="!source || auth.status === 'initializing'" message="로그인 상태를 확인하는 중입니다…" />
+    <SkeletonBlock v-if="!source || auth.status === 'initializing'" variant="profile" label="로그인 상태를 확인하는 중입니다…" :count="2" />
     <MyProfilePanel v-else-if="auth.status === 'authenticated'" :api="source.api" />
     <LoginUnconfirmedState v-else-if="isLoginUnconfirmed(auth)" />
     <EmptyState v-else class="state--login" title="로그인이 필요합니다" description="내 프로필은 로그인한 뒤 볼 수 있습니다.">

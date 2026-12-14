@@ -7,13 +7,17 @@ import { describe, it } from 'node:test'
  */
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const css = read('src/styles/base.css')
-const list = read('src/components/profile/ProfilePostList.vue')
+const list = read('src/components/board/PostRows.vue') // 프로필 글 목록도 게시판의 줄을 쓴다 (SCRUM-134)
 const auth = css.slice(css.indexOf('/* A1·A2·A5 인증'), css.indexOf('/* session notice */'))
 const profile = css.slice(css.indexOf('/* D 프로필'), css.indexOf('/* 터치 영역'))
 
 describe('프로필 글 카드', () => {
-  const start = list.indexOf('<li v-for="post in result.content"')
+  const start = list.indexOf('<li v-for="post in posts"')
   const card = list.slice(start, list.indexOf('</li>', start))
+
+  it('프로필 글 목록은 게시판과 같은 PostRows를 그린다', () => {
+    assert.match(read('src/components/profile/ProfilePostList.vue'), /<PostRows :posts="result\.content" \/>/)
+  })
 
   it('카드 안의 링크는 제목 하나뿐이고 이름은 글 제목이다 (작성자는 글자로만 보인다)', () => {
     assert.equal((card.match(/<RouterLink/g) ?? []).length, 1)

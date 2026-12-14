@@ -5,8 +5,9 @@ import { useAuthStore } from '@/stores/auth'
 import { isLoginUnconfirmed } from '@/auth/session'
 import LoginUnconfirmedState from '@/components/common/LoginUnconfirmedState.vue'
 import AsyncContent from '@/components/common/AsyncContent.vue'
-import LoadingState from '@/components/common/LoadingState.vue'
 import ApiErrorState from '@/components/common/ApiErrorState.vue'
+import PageBar from '@/components/common/PageBar.vue'
+import SkeletonBlock from '@/components/common/SkeletonBlock.vue'
 import { describeApiError } from '@/api/errorPresentation'
 import { useNotificationStore } from '@/stores/notification'
 import {
@@ -14,6 +15,7 @@ import {
   formatNotificationTime,
   resolveNotificationLink,
 } from '@/features/notifications/notificationModel'
+import { formatListDate } from '@/features/posts/listDate'
 
 /**
  * E1 알림 목록 (N-1 커서 목록, N-2 미읽음 수, N-3 단건 읽음, N-4 전체 읽음).
@@ -54,24 +56,25 @@ async function openTarget(row) {
 
 <template>
   <section class="page notifications-page" aria-labelledby="page-title">
-    <div class="notifications-head">
-      <h1 id="page-title" class="page-title">알림</h1>
+    <!-- 767px 이하에서는 헤더 대신 이 위 줄(뒤로·알림·모두 읽음), 하단 탭은 남는다(v5.1). -->
+    <PageBar to="/" label="홈" history>
+      <h1 id="page-title" class="page-title sub-bar__title">알림</h1>
       <button
         v-if="auth.status === 'authenticated' && store.active"
         type="button"
-        class="button button--secondary button--small"
+        class="sub-bar__action notifications-read-all"
         :disabled="!canReadAll"
         :aria-busy="readAllPending"
         data-testid="read-all"
         @click="store.markAllRead()"
       >
-        {{ readAllPending ? '처리 중…' : '모두 읽음' }}
+        모두 읽음
       </button>
-    </div>
+    </PageBar>
 
     <p class="visually-hidden" role="status" aria-live="polite" data-testid="notification-feedback">{{ store.feedback }}</p>
 
-    <LoadingState v-if="auth.status === 'initializing'" message="로그인 상태를 확인하는 중입니다…" />
+    <SkeletonBlock v-if="auth.status === 'initializing'" variant="notifications" label="로그인 상태를 확인하는 중입니다…" :count="4" />
 
     <LoginUnconfirmedState v-else-if="isLoginUnconfirmed(auth)" />
 
@@ -82,8 +85,8 @@ async function openTarget(row) {
     </div>
 
     <template v-else>
-      <p v-if="unreadCount !== null" class="page-description" data-testid="unread-summary">
-        읽지 않은 알림 {{ unreadCount > 99 ? '99개 이상' : `${unreadCount}개` }}
+      <p v-if="unreadCount !== null" class="notifications-summary" data-testid="unread-summary">
+        읽지 않은 알림 {{ unreadCount > 99 ? '99개 이상' : unreadCount }}
       </p>
       <p v-if="store.readAllState.status === 'error'" class="form-error" role="alert" data-testid="read-all-error">
         모두 읽음 처리에 실패했습니다. {{ describeApiError(store.readAllState.error).message }}
@@ -93,11 +96,13 @@ async function openTarget(row) {
         :status="store.listStatus"
         :data="rows"
         :error="store.listError"
-        loading-message="알림을 불러오는 중입니다…"
         empty-title="아직 알림이 없습니다"
         empty-description="팔로우·새 글·댓글·언급 알림이 여기에 표시됩니다."
         @retry="store.retryList()"
       >
+        <template #loading>
+          <SkeletonBlock variant="notifications" label="알림을 불러오는 중입니다…" :count="4" />
+        </template>
         <template #default="{ data }">
           <ul class="notification-list" aria-label="알림 목록">
             <li
@@ -113,30 +118,31 @@ async function openTarget(row) {
                   <span class="notification-state" :class="{ 'notification-state--unread': !row.item.read }">{{ row.item.read ? '읽음' : '읽지 않음' }}</span>
                 </p>
                 <p class="notification-message">{{ row.item.message }}</p>
-                <p class="notification-time"><time :datetime="row.item.createdAt">{{ formatNotificationTime(row.item.createdAt) }}</time></p>
+                <p class="notification-time"><time :datetime="row.item.createdAt" :title="formatNotificationTime(row.item.createdAt)">{{ formatListDate(row.item.createdAt) }}</time></p>
                 <p v-if="row.error" class="notification-note notification-note--error" role="alert">
                   {{ row.error.message }}
                 </p>
                 <p v-else-if="row.link.status !== 'available'" class="notification-note">{{ row.link.message }}</p>
 
                 <div class="notification-actions">
+                  <!-- 줄 전체가 누르는 영역이다(오른쪽 꺾쇠). 읽히는 이름에는 어느 알림인지가 들어간다. -->
                   <button
                     v-if="row.link.status === 'available'"
                     type="button"
-                    class="button button--small"
+                    class="notification-open"
                     @click="openTarget(row)"
                   >
-                    보기<span class="visually-hidden">: {{ row.item.message }}</span>
+                    <span class="visually-hidden">보기<span>: {{ row.item.message }}</span></span>
                   </button>
                   <button
                     v-if="!row.item.read && row.error?.kind !== 'gone'"
                     type="button"
-                    class="button button--secondary button--small"
-                    :disabled="row.pending"
+                    class="notification-read"
+                    :aria-disabled="row.pending ? 'true' : undefined"
                     :aria-busy="row.pending"
-                    @click="store.markRead(row.item)"
+                    @click="row.pending || store.markRead(row.item)"
                   >
-                    {{ row.pending ? '처리 중…' : row.error ? '다시 읽음 표시' : '읽음 표시' }}
+                    {{ row.error ? '다시 읽음 표시' : '읽음 표시' }}
                     <span class="visually-hidden">: {{ row.item.message }}</span>
                   </button>
                 </div>
@@ -144,22 +150,19 @@ async function openTarget(row) {
             </li>
           </ul>
 
+          <!-- 더 불러오는 동안에도 같은 버튼 자리를 둔다: 목록 아래가 늘었다 줄지 않는다. -->
           <div class="notification-more">
-            <LoadingState v-if="store.moreStatus === 'loading'" message="알림을 더 불러오는 중입니다…" />
-            <ApiErrorState
-              v-else-if="moreErrorInfo"
-              :error="store.listError"
-              data-testid="more-error"
-              @retry="store.loadMore()"
-            />
+            <ApiErrorState v-if="moreErrorInfo" :error="store.listError" data-testid="more-error" @retry="store.loadMore()" />
             <button
-              v-else-if="store.hasMore"
+              v-else-if="store.hasMore || store.moreStatus === 'loading'"
               type="button"
               class="button button--secondary"
               data-testid="load-more"
-              @click="store.loadMore()"
+              :aria-disabled="store.moreStatus === 'loading' ? 'true' : undefined"
+              :aria-busy="store.moreStatus === 'loading'"
+              @click="store.moreStatus === 'loading' || store.loadMore()"
             >
-              알림 더 보기
+              {{ store.moreStatus === 'loading' ? '불러오는 중…' : '알림 더 보기' }}
             </button>
             <p v-else class="notification-end">모든 알림을 확인했습니다.</p>
           </div>
@@ -170,176 +173,311 @@ async function openTarget(row) {
 </template>
 
 <style scoped>
-/* E1 알림 (시안 v2): 안 읽은 알림은 크림 바탕 + 테라코타 테두리 + 굵은 글자, 읽은 알림은 흰 카드. 색은 :root 변수만 쓴다. */
+/* E1 알림 (v5.1): 흰 카드 하나에 줄. 읽지 않은 줄은 왼쪽 점과 진한 글씨, 읽은 줄은 흐린 글씨. 색은 :root 변수만 쓴다.
+ * 시안의 둘째 줄(글 제목)은 알림 응답에 없어 알림 종류를 둔다. 11px 글자는 12px로 올렸다. */
 .notifications-page {
   display: grid;
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 14px;
   width: 100%;
-  max-width: 896px;
-  margin-inline: auto;
   min-width: 0;
 }
-.notifications-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
-  flex-wrap: wrap;
+.notifications-read-all:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
-.notifications-head .page-title {
+.notifications-summary {
   margin: 0;
-  font-size: 1.5rem;
-  line-height: 1.3;
-}
-.notifications-page .page-description {
-  margin: 0;
-  font-weight: 700;
-  color: var(--color-text-sub);
+  padding-inline: 4px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 18px;
 }
 .notification-list {
-  list-style: none;
   margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 12px;
+  padding: 6px 0;
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  list-style: none;
 }
 .notification-item {
-  display: block;
-  padding: 16px;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
+  position: relative;
+  padding: 12px 40px 7px 34px;
 }
-.notification-item.is-unread {
-  background: var(--color-primary-tint);
-  border-color: var(--color-primary);
+.notification-item + .notification-item::before {
+  position: absolute;
+  top: 0;
+  right: 18px;
+  left: 18px;
+  height: 1px;
+  background: var(--color-border);
+  content: '';
 }
 .notification-body {
   display: grid;
-  gap: 6px;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    'message message'
+    'type type'
+    'time read'
+    'note note';
+  column-gap: 10px;
   min-width: 0;
 }
 .notification-body p {
   margin: 0;
 }
 .notification-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: var(--font-size-small);
+  grid-area: type;
+  margin-top: 2px !important;
+  font-size: 0.75rem;
+  line-height: 17px;
 }
 .notification-type {
-  padding: 2px 10px;
-  border-radius: var(--radius);
-  background: var(--color-primary-tint);
-  color: var(--color-primary-dark);
-  font-weight: 800;
+  color: var(--color-sub);
+  font-size: 0.75rem;
+  line-height: 17px;
 }
+/* 상태 글자는 읽히기만 하고, 눈에는 읽지 않은 줄의 점만 보인다. */
 .notification-state {
-  color: var(--color-muted);
-  font-weight: 600;
-}
-.notification-state--unread {
-  padding: 2px 10px;
-  border-radius: var(--radius);
-  background: var(--color-error-bg);
-  color: var(--color-error);
-  font-weight: 800;
+  position: absolute;
+  top: 19px;
+  left: 18px;
+  overflow: hidden;
+  width: 7px;
+  height: 7px;
+  font-size: 0;
 }
 .notification-state--unread::before {
   content: '\25CF\00a0';
   content: '\25CF\00a0' / '';
+  display: block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-primary);
 }
 .notification-message {
+  grid-area: message;
+  color: var(--color-sub);
+  font-size: 0.875rem;
+  line-height: 20px;
   overflow-wrap: anywhere;
-  line-height: 1.6;
 }
 .is-unread .notification-message {
+  color: var(--color-text);
   font-weight: 800;
 }
 .notification-time {
-  font-size: var(--font-size-small);
-  font-weight: 600;
+  grid-area: time;
+  margin-top: 3px !important;
   color: var(--color-muted);
+  font-size: 0.75rem;
+  line-height: 17px;
+  white-space: nowrap;
 }
 .notification-note {
-  margin-top: 4px !important;
-  font-size: var(--font-size-small);
+  grid-area: note;
   color: var(--color-muted);
+  font-size: 0.75rem;
+  line-height: 17px;
 }
 .notification-note--error {
   color: var(--color-error);
 }
 .notification-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 4px;
+  display: contents;
 }
-.notification-actions:empty {
-  display: none;
+.notification-open {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.notification-open::after {
+  position: absolute;
+  top: 50%;
+  right: 20px;
+  width: 16px;
+  height: 16px;
+  margin-top: -8px;
+  background: var(--color-faint);
+  content: '';
+  mask: var(--icon-chevron) center / 16px no-repeat;
+}
+.notification-read {
+  position: relative;
+  z-index: 1;
+  grid-area: read;
+  justify-self: start;
+  min-width: 0;
+  min-height: 0;
+  margin-top: 3px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-primary);
+  font-size: 0.75rem;
+  font-weight: 800;
+  line-height: 17px;
+  cursor: pointer;
+}
+/* 보이는 것은 작은 글자, 누르는 영역은 44px */
+.notification-read::after {
+  position: absolute;
+  inset: -14px -10px -13px;
+  content: '';
 }
 .notification-more {
-  margin-top: 4px;
+  margin-top: 16px;
   text-align: center;
+}
+.notification-more .button {
+  width: 100%;
+  min-height: 48px;
+  border-color: var(--color-border);
+  color: var(--color-text);
+  font-size: 0.875rem;
+  font-weight: 500;
 }
 .notification-end {
   margin: 0;
   color: var(--color-muted);
-  font-size: var(--font-size-small);
-  font-weight: 600;
+  font-size: 0.75rem;
 }
-/* 767px 이하 (SCRUM-104, 시안 v2 E1): 낮은 카드로 쌓는다. 누르는 영역은 44px 이상이다. */
+.notifications-page :deep(.state--empty) {
+  padding: 40px 18px;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+.notifications-page :deep(.state--empty)::before {
+  display: none;
+}
+.notifications-page :deep(.state--empty .state-title) {
+  font-size: 1.0625rem;
+}
+.notifications-page :deep(.state--empty .state-message) {
+  font-size: 0.8125rem;
+}
 @media (max-width: 767px) {
-  .notifications-page {
-    gap: 10px;
-  }
-  .notifications-head .page-title {
-    font-size: 1.25rem;
-  }
-  .notification-list {
-    gap: 10px;
-  }
-  .notification-item {
-    padding: 12px;
-  }
-  .notification-body {
-    gap: 4px;
-  }
-  .notification-message {
-    font-weight: 700;
-    line-height: 1.5;
-  }
-  .notification-actions .button {
-    min-height: 44px;
-    padding-block: 8px;
+  .notifications-summary {
+    margin-top: 2px;
   }
 }
-/* 태블릿 768px~: 흰 큰 카드 안에 알림을 담는다(시안 PC E1). 안의 상태 카드는 겹테두리를 없앤다. */
+/* 768px 이상: 가운데 792px 칼럼. 위 줄의 제목·버튼이 이 격자에 놓인다(PageBar가 틀을 없앤다). */
 @media (min-width: 768px) {
   .notifications-page {
-    padding: 32px;
-    background: var(--color-surface);
+    grid-template-columns: minmax(0, 1fr) auto;
+    max-width: 792px;
+    margin-inline: auto;
+    padding-top: 15px;
+    gap: 6px 16px;
+  }
+  .notifications-page > * {
+    grid-column: 1 / -1;
+  }
+  .notifications-page :deep(.board-back) {
+    display: none;
+  }
+  .notifications-page h1 {
+    grid-column: 1;
+    grid-row: 1;
+    margin: 0;
+    font-size: 1.875rem;
+    line-height: 42px;
+  }
+  .notifications-read-all {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: start;
+    width: 120px;
+    height: 44px;
+    min-height: 44px;
+    margin-top: -2px;
     border: 1px solid var(--color-border);
-    border-radius: var(--radius-card);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+    color: var(--color-text);
+    font-size: 0.875rem;
+    font-weight: 500;
+    cursor: pointer;
   }
-  .notifications-head {
-    padding-bottom: 12px;
-    border-bottom: 1px solid var(--color-border);
+  .notifications-summary {
+    grid-column: 1;
+    grid-row: 2;
+    padding: 0;
+    color: var(--color-sub);
+    font-size: 0.9375rem;
+    line-height: 21px;
   }
-  .notifications-head .page-title {
-    font-size: 1.625rem;
+  .notifications-page > :not(h1, .notifications-read-all, .notifications-summary, .visually-hidden, :deep(.sub-bar)) {
+    margin-top: 13px;
+  }
+  .notification-list {
+    padding: 12px 0;
+    border-radius: 20px;
   }
   .notification-item {
-    background: var(--color-bg);
+    padding: 16px 68px 24px 56px;
   }
-  .notification-item.is-unread {
-    background: var(--color-primary-tint);
+  .notification-item + .notification-item::before {
+    right: 32px;
+    left: 32px;
   }
-  .notifications-page :deep(.state) {
-    background: none;
-    border: 0;
+  .notification-body {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'message time'
+      'type read'
+      'note note';
+    column-gap: 16px;
+  }
+  .notification-state {
+    top: 24px;
+    left: 32px;
+    width: 8px;
+    height: 8px;
+  }
+  .notification-state--unread::before {
+    width: 8px;
+    height: 8px;
+  }
+  .notification-message {
+    font-size: 1rem;
+    line-height: 23px;
+  }
+  .notification-meta {
+    margin-top: 5px !important;
+  }
+  .notification-type {
+    font-size: 0.875rem;
+    line-height: 20px;
+  }
+  .notification-time {
+    justify-self: end;
+    margin-top: 2px !important;
+    font-size: 0.8125rem;
+    line-height: 18px;
+  }
+  .notification-read {
+    justify-self: end;
+    align-self: center;
+    margin-top: 5px;
+  }
+  .notification-open::after {
+    right: 34px;
+    width: 18px;
+    height: 18px;
+    margin-top: -9px;
+    mask-size: 18px;
+  }
+  .notification-meta {
+    font-size: 0.875rem;
+    line-height: 20px;
   }
 }
 </style>

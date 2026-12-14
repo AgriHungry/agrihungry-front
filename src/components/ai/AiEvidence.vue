@@ -62,26 +62,13 @@ function changeView(e) {
       </li>
     </ul>
 
-    <div v-if="evidence.length" class="ai-sources">
-      <p class="ai-sources__title"><AiIcon name="info" />답변 근거 (확인 기준)</p>
-      <dl>
-        <div v-if="bases.length">
-          <dt>비교 기준</dt>
-          <dd v-for="basis in bases" :key="basis">{{ basis }}</dd>
-        </div>
-        <div>
-          <dt>관측일</dt>
-          <dd>{{ dates.join(', ') }}</dd>
-        </div>
-        <div v-if="priceTypes.length">
-          <dt>가격 종류</dt>
-          <dd>{{ priceTypes.join(', ') }}</dd>
-        </div>
-      </dl>
-    </div>
+    <p v-if="evidence.length" class="ai-sources">
+      근거 · <template v-if="priceTypes.length">{{ priceTypes.join(', ') }} · </template
+      ><template v-if="bases.length">{{ bases.join(', ') }} · </template>관측일 {{ dates.join(', ') }}
+    </p>
 
-    <RouterLink v-for="link in priceLinks" :key="link.route" :to="link.route" class="ai-button ai-button--primary">
-      <AiIcon name="chart" /><span>{{ link.label }}</span><AiIcon name="next" />
+    <RouterLink v-for="link in priceLinks" :key="link.route" :to="link.route" class="ai-link">
+      {{ link.label }}<AiIcon name="next" />
     </RouterLink>
   </div>
 </template>

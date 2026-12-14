@@ -394,6 +394,20 @@ describe('전체 읽음과 서버 처리 범위 (N-4 경합)', () => {
       assert.equal(store.hasMore.value, false)
     })
 
+    it(`"더 보기"로 펼친 목록은 전체 읽음 뒤에도 첫 페이지로 줄지 않고 모두 읽음이 된다 (SCRUM-134)${label}`, async () => {
+      const { api, store } = await loaded([n(1), n(2)], 'c1')
+      store.loadMore()
+      api.calls.list.at(-1).resolve({ content: [n(3), n(4)], nextCursor: null })
+      await tick()
+      const listCalls = api.calls.list.length
+      const p = store.markAllRead()
+      api.calls.readAll[0].resolve(null)
+      await p
+      await tick()
+      assert.equal(api.calls.list.length, listCalls, '목록을 다시 받지 않는다')
+      assert.deepEqual(state(store), ['1:R', '2:R', '3:R', '4:R'])
+    })
+
     it(`전체 읽음 전에 보낸 목록 요청의 오래된 응답은 버리고, 확정한 읽음은 되돌리지 않는다${label}`, async () => {
       const { api, store } = await loaded([n(1), n(2)], 'c1')
       store.loadMore() // 처리 전 상태의 다음 페이지 요청

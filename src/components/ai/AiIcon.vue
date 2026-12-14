@@ -15,6 +15,7 @@ const PATHS = {
   next: 'M9 5l7 7-7 7',
   back: 'M15 5l-7 7 7 7',
   close: 'M6 6l12 12M18 6L6 18',
+  send: 'M22 2L11 13M22 2l-7 20-4-9-9-4z',
 }
 </script>
 

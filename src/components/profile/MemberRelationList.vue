@@ -3,6 +3,8 @@ import { nextTick, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import ApiErrorState from '@/components/common/ApiErrorState.vue'
 import AsyncContent from '@/components/common/AsyncContent.vue'
+import SkeletonBlock from '@/components/common/SkeletonBlock.vue'
+import UiIcon from '@/components/common/UiIcon.vue'
 import { useCursorList } from '@/composables/useCursorList'
 import { RELATION_SIZE } from '@/features/profile/profileContract'
 import FollowButton from './FollowButton.vue'
@@ -17,6 +19,8 @@ const props = defineProps({
   authenticated: { type: Boolean, required: true },
   emptyTitle: { type: String, required: true },
   dropUnfollowed: { type: Boolean, default: false },
+  /** 바뀌면 보이는 목록을 둔 채 첫 페이지를 다시 받는다(머리의 팔로우로 팔로워가 바뀔 때) */
+  refreshKey: { type: Number, default: 0 },
 })
 const emit = defineEmits(['changed'])
 
@@ -25,6 +29,10 @@ const list = useCursorList((params) => props.fetchPage(params), {
   getKey: (m) => m.memberId,
 })
 const { items, status, moreStatus, error, hasMore, loading } = list
+watch(
+  () => props.refreshKey,
+  () => list.refresh(),
+)
 
 const listRoot = ref(null)
 async function onFollowChanged(result) {
@@ -65,19 +73,21 @@ watch(
     :status="status"
     :data="items"
     :error="error"
-    loading-message="목록을 불러오는 중입니다…"
     :empty-title="emptyTitle"
     @retry="list.retry"
   >
+    <template #loading>
+      <SkeletonBlock variant="members" label="목록을 불러오는 중입니다…" :count="4" />
+    </template>
     <ul ref="listRoot" class="member-list">
       <li v-for="member in items" :key="member.memberId" class="member-row">
         <img v-if="member.profileImageUrl" class="avatar avatar--small" :src="member.profileImageUrl" alt="" />
-        <span v-else class="avatar avatar--small avatar--empty" aria-hidden="true">{{ [...member.nickname][0] }}</span>
+        <span v-else class="avatar avatar--small avatar--empty" aria-hidden="true"><UiIcon name="user" :size="22" /></span>
         <div class="member-row__text">
           <RouterLink :to="{ name: 'member-profile', params: { memberId: member.memberId } }">
             {{ member.nickname }}<span v-if="member.isMe" class="member-row__me">&nbsp;(나)</span>
           </RouterLink>
-          <p v-if="member.bio" class="muted">{{ member.bio }}</p>
+          <p v-if="member.bio" class="member-row__bio">{{ member.bio }}</p>
         </div>
         <FollowButton
           v-if="!member.isMe && authenticated"
@@ -85,6 +95,8 @@ watch(
           :member-id="member.memberId"
           :nickname="member.nickname"
           :following="member.isFollowing"
+          following-label="팔로잉"
+          steady
           @changed="onFollowChanged"
         />
       </li>
@@ -95,10 +107,10 @@ watch(
         <!-- 400 INVALID_CURSOR 등 같은 커서로 다시 보낼 수 없는 실패 -->
         <button type="button" class="button button--secondary" @click="list.reload">처음부터 다시 보기</button>
       </template>
-      <button v-else-if="hasMore" type="button" class="button" :aria-busy="loading" @click="list.loadMore">
+      <button v-else-if="hasMore" type="button" class="button button--secondary" :aria-busy="loading" @click="list.loadMore">
         {{ moreStatus === 'loading' ? '불러오는 중…' : '더 보기' }}
       </button>
-      <p v-else class="muted">목록의 끝입니다.</p>
+      <p v-else class="visually-hidden">목록의 끝입니다.</p>
     </div>
   </AsyncContent>
 </template>
