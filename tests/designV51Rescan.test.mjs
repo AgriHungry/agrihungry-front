@@ -100,3 +100,9 @@ describe('프로필의 "팔로잉" 버튼', () => {
     assert.match(css, /\.profile-summary \.follow-control \.button\.button--secondary \{\s*font-weight: 500;/)
   })
 })
+
+describe('목록 카드의 "검색 결과 없음"', () => {
+  it('비어 있는 버튼 줄은 자리를 차지하지 않는다', () => {
+    assert.match(css, /\.state--empty \.state-actions:empty \{\s*display: none;/)
+  })
+})

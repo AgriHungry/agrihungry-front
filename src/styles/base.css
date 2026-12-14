@@ -4755,6 +4755,9 @@ summary.price-table__head {
 }
 
 /* 목록 카드 안의 빈 상태: 카드 여백과 겹치지 않게 (SCRUM-136, 시안 108px) */
+:is(.board, .search) .list-card .state--empty .state-actions:empty {
+  display: none;
+}
 :is(.board, .search) .list-card .state--empty {
   padding-block: 12px;
 }
