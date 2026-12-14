@@ -750,7 +750,7 @@ export function createAuthMock(options = {}) {
       hasPassword: !user.socialProviders && user.passwordHash !== null,
       role: user.role ?? 'USER',
       createdAt: iso(user.createdAt),
-      // EXP-subscription: 구독 mock을 함께 연결한 때만 등급을 더한다.
+      // SCRUM-130: 구독 mock을 함께 연결한 때만 등급을 더한다.
       ...(options.tierOf ? { tier: options.tierOf(user.memberId) } : {}),
     })
     return { status: 200, code: null }

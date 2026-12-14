@@ -27,7 +27,7 @@ import { WITHDRAWN_DONE_TEXT } from '@/auth/sessionNoticeView'
  * 소셜 재인증 단계(M-15)를, 그 밖에는 안내만 보인다. 재인증 뒤의 화면은 WithdrawalReauthView(/auth/oauth/reauth)다.
  * 탈퇴가 끝나면 세션은 이미 정리돼 있고(session.withdraw), 홈으로 보낸다. 완료 안내는 세션 안내 영역이 한 번 알린다.
  */
-// EXP-subscription: 탈퇴 안내의 구독 문구. 스위치(VITE_SUBSCRIPTION)가 꺼져 있으면 만들지 않아 요청도 늘지 않는다.
+// SCRUM-130: 탈퇴 안내의 구독 문구. 스위치(VITE_SUBSCRIPTION)가 꺼져 있으면 만들지 않아 요청도 늘지 않는다.
 const WithdrawalSubscriptionNotice = env.subscription
   ? defineAsyncComponent(() => import('@/components/subscription/WithdrawalSubscriptionNotice.vue'))
   : null

@@ -15,7 +15,7 @@ export function authMockPlugin({ basePath }) {
     name: AUTH_MOCK_PLUGIN_NAME,
     apply: 'serve',
     configureServer(server) {
-      // 구독 mock(EXP-subscription): 등급은 M-1의 tier와 AI 하루 한도에 반영한다. 인증 확인은 아래에서 만든 인증 mock을 쓴다.
+      // 구독 mock(SCRUM-130): 등급은 M-1의 tier와 AI 하루 한도에 반영한다. 인증 확인은 아래에서 만든 인증 mock을 쓴다.
       let authenticate = null
       const subscription = createSubscriptionMock({ basePath, authenticate: (req) => authenticate(req) })
       const mock = createAuthMock({ basePath, tierOf: subscription.tierOf })

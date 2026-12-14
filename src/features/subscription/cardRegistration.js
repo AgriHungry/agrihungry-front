@@ -8,7 +8,7 @@ export const TEST_CLIENT_KEY_PREFIX = 'test_ck_'
 
 /**
  * 'toss'        : 테스트 클라이언트 키가 있다
- * 'invalid-key' : 키가 있지만 API 개별 연동 테스트 클라이언트 키가 아니다(실험 구현은 테스트 키만 쓴다)
+ * 'invalid-key' : 키가 있지만 API 개별 연동 테스트 클라이언트 키가 아니다(테스트 키만 받는다)
  * 'fake'        : 키가 없고 개발 서버다(fakePath는 개발 서버에서만 값이 있다)
  * 'not-ready'   : 키가 없는 빌드
  */

@@ -80,7 +80,7 @@ export const env = Object.freeze({
    */
   shipmentWatch: parseBoolean(import.meta.env.VITE_SHIPMENT_WATCH),
   /**
-   * 유료 구독(agrimate 플러스) 화면 (EXP-subscription, 실험). VITE_SUBSCRIPTION의 값이 true인 경우에만 켜진다. 기본 꺼짐.
+   * 유료 구독(agrimate 플러스) 화면 (SCRUM-130). VITE_SUBSCRIPTION의 값이 true인 경우에만 켜진다. 기본 꺼짐.
    * 꺼져 있으면 /subscription 경로를 등록하지 않고 진입점·안내·등급 표시가 없다.
    */
   subscription: parseBoolean(import.meta.env.VITE_SUBSCRIPTION),

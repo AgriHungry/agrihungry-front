@@ -79,7 +79,7 @@ function onFile(event) {
   if (file) aiChat.uploadPhoto(file, { regionCode: launcher.regionCode })
 }
 
-// EXP-subscription: 스위치(VITE_SUBSCRIPTION)가 꺼져 있으면 저장소를 만들지 않아 요청도 문구 변화도 없다.
+// SCRUM-130: 스위치(VITE_SUBSCRIPTION)가 꺼져 있으면 저장소를 만들지 않아 요청도 문구 변화도 없다.
 const subscription = env.subscription ? useSubscriptionStore() : null
 const loginMessage = computed(() => (subscription ? aiLoginMessage(subscription.plan) : null))
 const plusOffer = computed(() => (subscription && signedIn.value ? aiPlusOffer(subscription.plan, subscription.mine) : null))

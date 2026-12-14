@@ -202,7 +202,7 @@ const routes = [
     component: () => import('@/views/profile/MemberProfileView.vue'),
     meta: { title: '회원 프로필', group: 'D', focused: true },
   },
-  // EXP-subscription: 유료 구독(실험). 목록은 subscriptionRoutes.js
+  // SCRUM-130: 유료 구독. 목록은 subscriptionRoutes.js
   ...(env.subscription ? subscriptionRoutes() : []),
   // E. 알림
   {

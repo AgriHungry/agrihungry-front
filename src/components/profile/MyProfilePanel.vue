@@ -18,7 +18,7 @@ import ProfileTabPanel from './ProfileTabPanel.vue'
 
 /** 본인 화면(M-1). 로그인 상태일 때만 렌더링하므로 로그아웃하면 본인 전용 데이터와 함께 사라진다. */
 const props = defineProps({ api: { type: Object, required: true } })
-// EXP-subscription: 플러스 표시·진입점. 스위치(VITE_SUBSCRIPTION)가 꺼져 있으면 만들지 않는다.
+// SCRUM-130: 플러스 표시·진입점. 스위치(VITE_SUBSCRIPTION)가 꺼져 있으면 만들지 않는다.
 const ProfileSubscription = env.subscription ? defineAsyncComponent(() => import('@/components/subscription/ProfileSubscription.vue')) : null
 
 // 내 정보(M-1)는 전역 사용자 저장소에 둔다. 이미 받아 둔 값이 있으면 그대로 보이고 다시 받아 맞춘다(실패해도 값을 유지).

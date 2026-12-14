@@ -59,7 +59,7 @@ const hasUnread = computed(() => notifications.active && (notifications.unread.c
 // 프로필 버튼의 이미지를 위해 로그인되면 M-1을 한 번 읽는다(사용자 저장소가 중복 요청을 막는다). 서버 렌더링에서는 부르지 않는다.
 const user = useUserStore()
 onMounted(() => watchHeaderProfile(auth, user))
-// EXP-subscription: 계정 메뉴의 구독 진입점은 요금제를 확인한 뒤에 보인다(503이면 없음).
+// SCRUM-130: 계정 메뉴의 구독 진입점은 요금제를 확인한 뒤에 보인다(503이면 없음).
 const subscription = env.subscription ? useSubscriptionStore() : null
 onMounted(() => subscription?.ensurePlan())
 const guestItems = computed(() => (auth.status === 'authenticated' ? [] : guestNavItems))

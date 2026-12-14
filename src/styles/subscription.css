@@ -1,4 +1,4 @@
-/* agrimate 플러스(구독) 화면 (EXP-subscription). 색·크기·모서리는 base.css 변수만 쓴다. */
+/* agrimate 플러스(구독) 화면 (SCRUM-130). 색·크기·모서리는 base.css 변수만 쓴다. */
 .sub-page {
   display: grid;
   gap: 16px;

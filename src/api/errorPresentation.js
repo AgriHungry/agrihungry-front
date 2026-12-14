@@ -91,7 +91,7 @@ const PRESETS = {
   },
 }
 
-/** 구독 오류 코드(EXP-subscription)의 제목·문구. 분류·재시도 여부는 위의 상태별 규칙을 따른다. */
+/** 구독 오류 코드(SCRUM-130)의 제목·문구. 분류·재시도 여부는 위의 상태별 규칙을 따른다. */
 const CODE_MESSAGES = {
   SUBSCRIPTION_UNAVAILABLE: { title: '지금은 이용할 수 없습니다', message: '구독 기능을 잠시 쓸 수 없습니다.' },
   SUBSCRIPTION_TERMS_VERSION_MISMATCH: { title: '이용 조건이 바뀌었습니다', message: '새 조건을 확인하고 다시 동의해 주세요.' },

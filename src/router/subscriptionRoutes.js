@@ -1,6 +1,6 @@
 /* global __AGRIHUNGRY_DEV_SERVER__ */
 /**
- * EXP-subscription: 유료 구독(실험) 경로. router/index.js가 VITE_SUBSCRIPTION=true일 때만 등록한다: 꺼져 있으면 모두 "페이지를 찾을 수 없음"이다.
+ * SCRUM-130: 유료 구독 경로. router/index.js가 VITE_SUBSCRIPTION=true일 때만 등록한다: 꺼져 있으면 모두 "페이지를 찾을 수 없음"이다.
  * 카드 등록창의 복귀 주소(card/*)는 가드로 보내지 않는다: 화면이 주소의 authKey를 먼저 지우고, 비로그인이면 로그인으로 보냈다가 돌아온다.
  */
 const member = { group: 'D', requiresAuth: true, focused: true }

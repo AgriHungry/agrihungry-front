@@ -1,5 +1,5 @@
 /**
- * 유료 구독(agrimate 플러스) 계약과 화면 모델 (EXP-subscription FE-1, BE docs/subscription/subscription-contract.md).
+ * 유료 구독(agrimate 플러스) 계약과 화면 모델 (SCRUM-130, BE docs/subscription/subscription-contract.md).
  * 화면과 Node 테스트가 함께 쓰므로 Vue·DOM·별칭(@/) 없이 순수 함수로 둔다. 계약에 없는 필드는 만들지 않는다.
  */
 import { ApiError } from '../../api/ApiError.js'

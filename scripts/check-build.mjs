@@ -85,7 +85,7 @@ const forbidden = [
   // SCRUM-109 개발 전용 AI 도우미 mock (개발 서버 미들웨어·조작 경로·상태 선택 화면)
   { pattern: 'AGRIHUNGRY_DEV_MOCK_AI', reason: '개발 AI mock 서버가 번들에 포함됨' },
   { pattern: '/__mock-ai', reason: '개발 AI mock 조작 경로가 번들에 포함됨' },
-  // EXP-subscription 개발 전용 구독 mock·가짜 카드 등록
+  // SCRUM-130 개발 전용 구독 mock·가짜 카드 등록
   { pattern: 'AGRIHUNGRY_DEV_MOCK_SUBSCRIPTION', reason: '개발 구독 mock 서버가 번들에 포함됨' },
   { pattern: '/__mock-subscription', reason: '개발 구독 mock 조작 경로가 번들에 포함됨' },
   { pattern: '/dev/subscription', reason: '개발 가짜 카드 등록 경로가 번들에 포함됨' },

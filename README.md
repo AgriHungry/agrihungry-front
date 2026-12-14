@@ -47,7 +47,7 @@ npm run dev                # http://localhost:5173
 | `VITE_AI_CHAT` | 비어 있음(꺼짐) | AI 농사 도우미 화면 (SCRUM-109, AI-1~AI-3). 값이 `true`인 경우에만 켜짐. 꺼져 있으면 진입 버튼이 없고 `/ai`는 404 화면. 아래 "AI 농사 도우미" |
 | `VITE_CHALLENGE` | 비어 있음(꺼짐) | 챌린지 메뉴·화면 (SCRUM-113·114, CH-1~CH-11). 값이 `true`인 경우에만 켜짐: 주요 메뉴 다섯 번째에 챌린지가 생기고 `/challenges`·`/challenges/new`·`/challenges/:challengeId`가 등록되며 홈에 "진행 중인 내 챌린지" 카드가 생김. 꺼져 있으면 주요 메뉴는 4개이고 세 경로는 404 화면, 홈 카드도 없음. 알림은 스위치와 무관하게 헤더 프로필 메뉴에 있음. 아래 "챌린지" |
 | `VITE_SHIPMENT_WATCH` | 비어 있음(꺼짐) | 출하 전 시세 지켜보기 (SCRUM-119, WG-1~WG-8). 값이 `true`인 경우에만 켜짐: `/watch`·`/watch/:groupId`가 등록되고(회원 전용), 헤더 프로필 메뉴에 "출하 지켜보기", 가격 화면에 "출하 전 시세 지켜보기" 버튼이 생김. 꺼져 있으면 두 경로는 404 화면이고 진입 버튼도 없음. 작물 추가의 지역·품목 선택은 가격 카탈로그를 쓰므로 실제 BE에서는 `VITE_PRICE_API=live`도 필요. 아래 "출하 지켜보기" |
-| `VITE_SUBSCRIPTION` | 비어 있음(꺼짐) | 유료 구독 agrimate 플러스 화면 (EXP-subscription, **실험**). 값이 `true`인 경우에만 켜짐. 꺼져 있으면 구독 경로는 404 화면이고 진입점·안내·등급 표시가 없음. 아래 "유료 구독" |
+| `VITE_SUBSCRIPTION` | 비어 있음(꺼짐) | 유료 구독 agrimate 플러스 화면 (SCRUM-130). 값이 `true`인 경우에만 켜짐. 꺼져 있으면 구독 경로는 404 화면이고 진입점·안내·등급 표시가 없음. 아래 "유료 구독" |
 | `VITE_TOSS_CLIENT_KEY` | 비어 있음 | 토스페이먼츠 **API 개별 연동 테스트 클라이언트 키**(`test_ck_…`)만. 다른 값이면 구독 시작·카드 변경을 막고 안내. 비어 있으면 개발 서버는 가짜 카드 등록, 빌드는 "준비 중". 비밀 키는 넣지 않음 |
 | `VITE_SIGNUP_EFFECTIVE_DATE` | 비어 있음(시행 전) | 가입 문서 v1을 공개 배포한 KST 날짜 (SCRUM-21). 잘못된 값·원문 작성일 이전은 빌드 실패 |
 | `VITE_SIGNUP_DOCUMENT_VERSION`, `VITE_SIGNUP_TERMS_URL`, `VITE_SIGNUP_PRIVACY_URL` | 비어 있음(꺼짐) | 가입 문서 버전 기록 연결 (SCRUM-21). 셋 다 설정해야 켜지고 일부·위험한 URL, 시행일이 없거나 시행일 전인 저장소 문서는 빌드 실패. BE 확인·설정 뒤에만 설정. [가입 문서 동의 연결](docs/signup-document-consent.md) |
@@ -369,10 +369,14 @@ BE의 일회용 합성 가격 서버(`source=SYNTHETIC`)는 위 live 모드에�
 | 확인 토큰 무효 | 후보를 누르면 "사진을 다시 올려 주세요" |
 | 기능 꺼짐 | AI-3 `available:false` → 입력 막힘 |
 
-## 유료 구독 (agrimate 플러스, EXP-subscription 실험)
+## 유료 구독 (agrimate 플러스, SCRUM-130)
 
-본 코드에 넣을지는 아직 정하지 않았습니다. BE 계약은 `agrihungry-back-spring` `exp/subscription` 브랜치의 `docs/subscription/subscription-contract.md`입니다.
-유료 혜택은 AI 하루 횟수 확대뿐이며 결제는 테스트 환경(실제 청구 없음)입니다. 가입 문서(약관)는 고치지 않았습니다.
+BE 계약은 BE 저장소의 `docs/subscription/subscription-contract.md`입니다.
+유료 혜택은 AI 하루 횟수 확대뿐이며 가입 문서(약관)는 고치지 않았습니다.
+
+- **기본 꺼짐**입니다. `VITE_SUBSCRIPTION`의 값이 `true`인 경우에만 켜집니다.
+- **테스트 결제만** 씁니다. 클라이언트 키는 `test_ck_`로 시작하는 것만 받고 실제로 청구되지 않습니다. 요금제·구독 관리·카드 등록 복귀 화면에 "지금은 테스트 결제로 운영합니다. 카드를 등록해도 실제로 청구되지 않습니다."를 보입니다.
+- **운영에서 켜기:** Vercel 환경 변수 `VITE_SUBSCRIPTION=true`와 `VITE_TOSS_CLIENT_KEY`(토스 테스트 클라이언트 키)를 넣고 다시 배포합니다(빌드 시점 값). BE의 `SUBSCRIPTION_ENABLED`와 함께 켜야 합니다. FE만 켜면 `/subscription/plan`이 503이라 진입점이 없고, 주소로 들어오면 "지금은 이용할 수 없습니다"가 보입니다. 키를 비우면 "구독 결제를 준비하고 있습니다"가 보입니다.
 
 | 경로 | 화면 |
 | --- | --- |
@@ -382,6 +386,28 @@ BE의 일회용 합성 가격 서버(`source=SYNTHETIC`)는 위 live 모드에�
 
 - 켜면 내 프로필과 계정 메뉴에 `agrimate 플러스` 또는 `구독 관리`, AI 화면의 한도 소진 카드(무료 회원)와 결제 실패 안내 띠가 생깁니다. `/subscription/plan`이 503이면 진입점이 없습니다.
 - 카드 등록 왕복 동안 이 탭의 `sessionStorage`에 `customerKey`·동의한 약관 버전만 보관합니다.
+
+### 기존 공용 코드에 닿는 변경
+
+같은 파일을 고치는 작업은 아래를 확인해 주세요. 오른쪽은 스위치(`VITE_SUBSCRIPTION`)가 꺼져 있을 때 달라지는 것입니다.
+
+| 파일 | 더한 것 | 꺼져 있을 때 |
+| --- | --- | --- |
+| `components/profile/WithdrawalPanel.vue` | 안내 목록 아래 `after-notes` 슬롯 | 슬롯을 채우지 않아 화면이 같음 |
+| `components/profile/SocialWithdrawalPanel.vue` | 안내 목록 아래 `after-notes` 슬롯 | 슬롯을 채우지 않아 화면이 같음 |
+| `views/profile/WithdrawalView.vue` | 두 패널의 `after-notes`에 구독 안내 | 안내 컴포넌트를 만들지 않고 요청도 없음 |
+| `features/account/accountMenu.js` | `subscription` 인자(로그아웃 앞 항목) | 값이 없어 항목이 늘지 않음 |
+| `components/account/AccountMenu.vue` | 구독 저장소를 읽어 항목 전달 | 저장소를 만들지 않아 메뉴가 같음 |
+| `components/ai/AiChat.vue` | 비로그인 문구, 한도 소진 안내, 결제 실패 띠 | 저장소를 만들지 않아 문구·요청이 같음 |
+| `components/ai/AiPhotoEntry.vue` | `plusOffer` 속성(한도 소진 안내) | 값이 없어 화면이 같음 |
+| `components/ai/AiStateCard.vue` | `message` 속성(기본 문구 바꾸기) | 값이 없어 기본 문구 |
+| `components/profile/MyProfilePanel.vue` | 플러스 표시·진입점 | 만들지 않아 화면이 같음 |
+| `components/common/ConfirmDialog.vue` | `danger` 속성(기본 `true`) | 기본값이라 기존 확인 창이 같음 |
+| `api/errorPresentation.js` | `SUBSCRIPTION_*` 오류 코드의 문구 | 구독 API를 부르지 않아 쓰이지 않음. 다른 코드의 문구는 같음 |
+| `router/index.js` | 구독 경로 등록(`router/subscriptionRoutes.js`) | 등록하지 않아 구독 주소는 404 화면 |
+| `App.vue` | 요금제 확인(`ensurePlan`) | 저장소를 만들지 않아 요청이 없음 |
+| `config/env.js` | `subscription`·`tossClientKey` | `subscription`이 `false`. 다른 값은 같음 |
+| `styles/ai.css` | 결제 실패 띠 모양 | 그 요소가 없어 보이는 것이 같음 |
 
 로컬에서 보기:
 
@@ -399,7 +425,7 @@ BE의 일회용 합성 가격 서버(`source=SYNTHETIC`)는 위 live 모드에�
 - 같은 `authKey`로 빌링키 발급을 두 번 보내면 두 번째는 404 `NOT_FOUND`입니다.
 - `customerKey`는 영문 대소문자·숫자·`-` `_` `=` `.` `@`로 된 22~255자여야 합니다. 어긋나면 SDK가 `INVALID_CUSTOMER_KEY`로 거절합니다.
 
-**실제 BE 연동 통합 확인** (2026-12-14, Mac, BE `c37538d`의 `SUBSCRIPTION_GATEWAY=toss` + FE `c6ba5a8` + 토스 테스트 환경):
+**실제 BE 연동 통합 확인** (2026-12-14, BE `c37538d`의 `SUBSCRIPTION_GATEWAY=toss` + FE `c6ba5a8` + 토스 테스트 환경):
 
 - 시작, 복귀 뒤 새로 고침·뒤로 가기, 해지·해지 취소, 환불, 다시 구독, 갱신, 갱신 거절 → `PAST_DUE` → 만료, 카드 변경(`ACTIVE`·`PAST_DUE`), 탈퇴, 스위치 끔에서 화면과 DB가 계약대로였습니다.
 - 여기서 나온 화면 문구 3건(등록 거절 사유, 탈퇴 화면의 구독 안내, `PAST_DUE`의 환불 칸)은 그 뒤에 고쳤고, 실제 BE·토스로는 다시 확인하지 않았습니다.

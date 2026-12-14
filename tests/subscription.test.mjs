@@ -42,7 +42,7 @@ import {
 import { mockEnv } from '../src/mocks/mockTransport.js'
 import { readVercelConfig, resolveVercelRequest, spaRewriteMatcher } from '../scripts/vercelSpaRouting.mjs'
 
-/** EXP-subscription FE-1: 유료 구독(agrimate 플러스). BE 계약은 docs/subscription/subscription-contract.md 기준이다. */
+/** SCRUM-130: 유료 구독(agrimate 플러스). BE 계약은 docs/subscription/subscription-contract.md 기준이다. */
 const root = fileURLToPath(new URL('..', import.meta.url))
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -477,7 +477,7 @@ describe('시작 왕복의 복귀', () => {
   })
 })
 
-describe('통합 확인에서 나온 문구 (FE-4)', () => {
+describe('통합 확인에서 나온 문구', () => {
   const FALLBACK = '카드 등록을 마치지 못했습니다. 다시 시도해 주세요.'
   const DECLINED = '카드사에서 카드 등록을 거절했습니다. 카드를 확인하거나 다른 카드를 사용해 주세요.'
   const UNSUPPORTED = '이 카드는 등록할 수 없습니다. 다른 카드를 사용해 주세요.'
@@ -967,7 +967,7 @@ describe('VITE_SUBSCRIPTION 스위치', () => {
   })
 })
 
-describe('코드 검토 결함과 요청 제한 (FE-5)', () => {
+describe('결제 내역 키·기간이 지난 구독·요청 제한', () => {
   const pay = (sequence, status, at) => ({ sequence, amount: 990, status, requestedAt: at, approvedAt: status === 'FAILED' ? null : at, refundedAt: null })
 
   it('결제 내역의 키: 같은 회차의 실패 2건과 다시 구독한 1회차가 섞여도 모두 다르다', () => {
@@ -1039,7 +1039,7 @@ describe('코드 검토 결함과 요청 제한 (FE-5)', () => {
   })
 })
 
-describe('화면이 뜬 뒤에 확인되는 로그인과 lapsed 화면 (FE-5, Vite SSR)', () => {
+describe('화면이 뜬 뒤에 확인되는 로그인과 lapsed 화면 (Vite SSR)', () => {
   let restore
   before(() => (restore = stubBrowser()))
   after(() => restore())

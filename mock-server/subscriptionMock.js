@@ -1,4 +1,4 @@
-// 개발 전용 구독 mock (EXP-subscription). Node 미들웨어로 Vite 개발 서버에만 연결한다(viteAuthMockPlugin).
+// 개발 전용 구독 mock (SCRUM-130). Node 미들웨어로 Vite 개발 서버에만 연결한다(viteAuthMockPlugin).
 // - src/ 밖에 두어 브라우저 번들에 들어가지 않는다. 회원 확인은 인증 mock의 Bearer 확인을 그대로 쓴다.
 // - BE docs/subscription/subscription-contract.md의 응답 모양을 흉내 낼 뿐이며 결제사를 부르지 않는다. 날짜·카드는 화면 확인용 임의 값이다.
 // - 상태는 개발 서버 메모리에 남는다(카드 등록 왕복의 새로 고침을 넘긴다). 상태를 고르면 모든 회원이 그 상태에서 다시 시작한다.
