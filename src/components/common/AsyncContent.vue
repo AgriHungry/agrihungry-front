@@ -23,6 +23,8 @@ const props = defineProps({
   /** 검색·필터 결과가 없는 빈 상태면 "?" 아이콘 (시안 E3) */
   emptySearch: { type: Boolean, default: false },
   errorTitle: { type: String, default: undefined },
+  /** API 오류 중 다시 시도할 수 있는 것의 제목(가격 화면) */
+  apiErrorTitle: { type: String, default: undefined },
   /** 오류 카드 안의 "목록으로" 링크 { to, label } */
   errorBack: { type: Object, default: null },
 })
@@ -66,7 +68,7 @@ watch(
       <slot v-if="$slots.loading" name="loading" />
       <LoadingState v-else :message="loadingMessage" />
     </template>
-    <ApiErrorState v-else-if="status === 'error' && isApiError(error)" :error="error" :back="errorBack" @retry="onRetry" />
+    <ApiErrorState v-else-if="status === 'error' && isApiError(error)" :error="error" :back="errorBack" :title="apiErrorTitle" @retry="onRetry" />
     <ErrorState
       v-else-if="status === 'error'"
       :title="errorTitle"

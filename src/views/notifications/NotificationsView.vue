@@ -139,6 +139,7 @@ async function openTarget(row) {
                     v-if="!row.item.read && row.error?.kind !== 'gone'"
                     type="button"
                     class="notification-read"
+                    :class="{ 'notification-read--row': row.link.status === 'available' && !row.error }"
                     :aria-disabled="row.pending ? 'true' : undefined"
                     :aria-busy="row.pending"
                     @click="row.pending || store.markRead(row.item)"
@@ -373,6 +374,18 @@ async function openTarget(row) {
 @media (max-width: 767px) {
   .notifications-summary {
     margin-top: 2px;
+  }
+  /* 줄을 누르면 읽음 처리되므로 시안처럼 단추를 보이지 않는다. 화면 읽기 프로그램·키보드로는 쓸 수 있고 포커스가 오면 보인다.
+   * 이동할 곳이 없는 줄과 읽음 처리에 실패한 줄은 이 단추가 필요하므로 그대로 보인다. */
+  .notification-read--row {
+    position: absolute;
+    right: 40px;
+    bottom: 7px;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .notification-read--row:focus-visible {
+    opacity: 1;
   }
 }
 /* 768px 이상: 가운데 792px 칼럼. 위 줄의 제목·버튼이 이 격자에 놓인다(PageBar가 틀을 없앤다). */

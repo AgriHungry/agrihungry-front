@@ -161,7 +161,7 @@ async function onSubmit() {
           <p v-if="field.hint" class="field-hint">{{ field.hint }}</p>
           <p :id="`${field.id}-msg`" class="field-message field-message--slot field-message--error" role="status">{{ errors[field.name] }}</p>
         </div>
-        <p class="auth-note">변경하면 이 기기는 로그인이 유지되고 다른 기기에서는 다시 로그인해야 합니다.</p>
+        <p class="auth-note">변경하면 이 기기는 로그인이 유지되고 다른 기기에서는 로그아웃돼요.</p>
         <p v-if="formError" ref="errorRef" class="form-error" role="alert" tabindex="-1">{{ formError }}</p>
         <button class="button button--block" type="submit" :disabled="submitting || auth.busy === 'logging-out'">
           {{ submitting ? '변경 중…' : '비밀번호 변경' }}

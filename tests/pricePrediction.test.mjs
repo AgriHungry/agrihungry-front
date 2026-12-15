@@ -178,7 +178,7 @@ describe('예측 상태 구분', () => {
     const view = describePrediction(section('success', batch((p) => ({ lowerBound: p - 300, upperBound: p + 400 }))), context)
     assert.equal(
       view.message,
-      '과거 가격으로 계산한 참고용 범위예요. 실제 가격과 다를 수 있고, 출하·매매를 권하는 것이 아니에요.',
+      '과거 가격으로 계산한 범위예요. 실제 가격과 다를 수 있고, 출하나 매매를 권하는 것이 아니에요.',
     )
     assert.deepEqual(view.rows.map((r) => r.label), ['1일 뒤', '1주 뒤', '2주 뒤', '4주 뒤'])
     assert.equal(view.rows[0].value, '3,200원 (2,900~3,600원)')
@@ -613,7 +613,7 @@ describe('예측 차트·표·상태 영역 렌더링', () => {
     const view = describePrediction(section('success', data), context)
     const html = await render('PredictionStatus', { view })
     const text = html.replace(/<!--[^>]*-->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
-    assert.match(text, /참고용 예측 참고용 과거 가격으로 계산한 참고용 범위예요/)
+    assert.match(text, /참고용 예측 참고용 과거 가격으로 계산한 범위예요/)
     assert.match(text, /기준일 2026\.11\.28/)
     assert.match(text, /1일 뒤 11\.29 예측 1,100원 900 ~ 1,300원/)
     assert.match(text, /4주 뒤 12\.26 예측 1,300원 1,000 ~ 1,800원/)

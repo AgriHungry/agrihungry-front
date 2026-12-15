@@ -84,7 +84,7 @@ const clockText = computed(() => {
   const left = remainingSeconds.value ?? 0
   const minutes = Math.floor(left / 60)
   const seconds = String(left % 60).padStart(2, '0')
-  return `${minutes}분 ${seconds}초`
+  return `${minutes}:${seconds}`
 })
 // 스크린 리더에는 매초 읽히지 않게 눈에 보이는 시간은 숨기고, 1분 이하·끝남일 때 한 번씩만 알린다.
 const timeAnnouncement = computed(() => {
