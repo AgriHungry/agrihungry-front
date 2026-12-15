@@ -108,6 +108,9 @@ function onLogout() {
       </AuthTopBar>
       <div class="profile-side">
         <ProfileSummary :profile="profile" title-id="profile-title">
+          <template v-if="ProfileSubscription" #badge>
+            <component :is="ProfileSubscription" part="badge" />
+          </template>
           <template #meta>
             <p class="profile-head__meta">가입일 {{ profile.createdAt.slice(0, 10).replaceAll('-', '.') }}</p>
             <p class="profile-head__meta">{{ profile.email }}</p>
@@ -134,7 +137,6 @@ function onLogout() {
             <RouterLink :to="{ name: 'profile-withdrawal' }" class="profile-withdrawal-link">회원 탈퇴 안내 보기</RouterLink>
           </div>
         </details>
-        <component :is="ProfileSubscription" v-if="ProfileSubscription" />
         <p v-if="unsaved && !editing" class="profile-unsaved" role="status">저장하지 않은 수정 내용이 있습니다.</p>
         <ApiErrorState v-if="refreshError" :error="refreshError" @retry="user.refresh" />
         <nav class="profile-menu" aria-label="계정 메뉴">
@@ -142,6 +144,7 @@ function onLogout() {
             <li v-if="shipmentWatch">
               <RouterLink to="/watch" class="profile-menu__row">출하 지켜보기<UiIcon name="chev" :size="16" :stroke="2" /></RouterLink>
             </li>
+            <component :is="ProfileSubscription" v-if="ProfileSubscription" part="row" />
             <li>
               <RouterLink :to="{ name: 'notifications' }" class="profile-menu__row">
                 알림

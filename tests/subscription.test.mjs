@@ -1135,3 +1135,100 @@ describe('화면이 뜬 뒤에 확인되는 로그인과 lapsed 화면 (Vite SSR
       assert.doesNotMatch(canceling, /구독 해지|해지 취소|카드 변경<|환불 요청|data-testid="sub-refund"/)
     }))
 })
+
+/* ---------- v5.1 구독 시안 (SCRUM-140): 모양만 바꿨다. 버튼 배치 규칙, 내용 유지·스켈레톤, 꺼짐 동작 ---------- */
+
+describe('v5.1 구독 시안 (SCRUM-140)', () => {
+  let restore
+  before(() => (restore = stubBrowser()))
+  after(() => restore())
+
+  async function withManage(run) {
+    const mocks = await startMocks()
+    try {
+      await withVite({ VITE_SUBSCRIPTION: 'true', VITE_API_BASE_URL: mocks.baseUrl, VITE_TOSS_CLIENT_KEY: 'test_ck_layout' }, async (vite) => {
+        globalThis.__subAuth = 'authenticated'
+        const { useSubscriptionStore } = await vite.ssrLoadModule('/src/stores/subscription.js')
+        async function open(scenario) {
+          mocks.subscription.setScenario(scenario)
+          const pinia = createPinia()
+          setActivePinia(pinia)
+          const store = useSubscriptionStore(pinia)
+          await Promise.all([store.loadPlan(), store.loadMine()])
+          return { pinia, store }
+        }
+        await run({ vite, mocks, open })
+      })
+    } finally {
+      mocks.close()
+    }
+  }
+  /** 상태 카드 안의 버튼을 보이는 순서대로: [글, 모양] */
+  const stateButtons = (html) =>
+    [...html.slice(html.indexOf('sub-card--state'), html.indexOf('sub-card--payments')).matchAll(/<(button|a)\b([^>]*class="[^"]*\bbutton\b[^>]*)>([\s\S]*?)<\/\1>/g)].map((m) => [
+      m[3].trim(),
+      /button--danger/.test(m[2]) ? 'danger' : /sub-button--plain/.test(m[2]) ? 'outline' : 'primary',
+    ])
+
+  const card = ['카드 변경', 'outline']
+  const cancel = ['구독 해지', 'outline']
+  const refund = ['환불 요청', 'danger']
+  const recheck = ['상태 다시 확인', 'outline']
+  const restart = ['agrimate 플러스 보기', 'primary']
+  for (const [scenario, expected, stacked] of [
+    ['active', [card, cancel, refund], false],
+    ['period-expired', [card, cancel], false],
+    ['canceling', [['해지 취소', 'primary'], card], false],
+    ['past-due', [['카드 변경', 'primary'], cancel], true],
+    ['lapsed', [card, cancel, recheck], false],
+    ['lapsed-canceling', [recheck], false],
+    ['pending', [recheck], false],
+    ['refunding', [recheck], false],
+    ['expired', [restart], false],
+    ['none', [restart], false],
+  ]) {
+    it(`상태 카드의 버튼 배치: ${scenario}`, () =>
+      withManage(async ({ vite, open }) => {
+        const { pinia } = await open(scenario)
+        const html = await render(vite, '/src/views/subscription/SubscriptionManageView.vue', { pinia })
+        assert.deepEqual(stateButtons(html), expected)
+        assert.equal(html.includes('sub-actions__pair--stack'), stacked, '결제 실패만 위아래로 둔다')
+        disposePinia(pinia)
+      }))
+  }
+
+  it('다시 불러오는 동안 상태 카드는 그대로이고 스켈레톤으로 바꾸지 않는다', () =>
+    withManage(async ({ vite, open }) => {
+      const { pinia, store } = await open('active')
+      const reloading = store.loadMine() // 응답 전
+      const html = await render(vite, '/src/views/subscription/SubscriptionManageView.vue', { pinia })
+      assert.match(html, /data-sub-kind="active"/)
+      assert.doesNotMatch(html, /skeleton-block--sub-manage/)
+      await reloading
+      disposePinia(pinia)
+    }))
+
+  it('첫 진입은 카드 모양 스켈레톤이고, 읽어 주는 문장은 그대로다', () =>
+    withVite({ VITE_SUBSCRIPTION: 'true' }, async (vite) => {
+      globalThis.__subAuth = 'authenticated'
+      for (const [name, variant, label] of [
+        ['SubscriptionPlanView', 'sub-plan', '요금제를 불러오는 중입니다…'],
+        ['SubscriptionManageView', 'sub-manage', '구독 정보를 불러오는 중입니다…'],
+      ]) {
+        const html = await render(vite, `/src/views/subscription/${name}.vue`)
+        assert.match(html, new RegExp(`skeleton-block--${variant} is-waiting`), name)
+        assert.ok(html.includes(`<span class="visually-hidden">${label}</span>`), name)
+      }
+      // base.css는 막대를 기본으로 숨기므로 구독 변형이 다시 보여야 한다.
+      assert.match(read('src/styles/subscription.css'), /:is\(\.skeleton-block--sub-plan, \.skeleton-block--sub-manage, \.skeleton-block--sub-rows\) \.sk-bar \{\s*display: block;/)
+    }))
+
+  it('꺼짐: 프로필의 표시 자리와 메뉴 줄은 구독 컴포넌트가 있을 때만 만들고, 한도 카드의 안내는 글이 없으면 아무것도 그리지 않는다', () =>
+    withVite({}, async (vite) => {
+      const panel = read('src/components/profile/MyProfilePanel.vue')
+      assert.match(panel, /<template v-if="ProfileSubscription" #badge>/)
+      assert.match(panel, /<component :is="ProfileSubscription" v-if="ProfileSubscription" part="row" \/>/)
+      const offer = await render(vite, '/src/components/ai/AiPlusOffer.vue')
+      assert.doesNotMatch(offer, /<p|<a|플러스/)
+    }))
+})

@@ -58,21 +58,22 @@ watch(
 </script>
 
 <template>
-  <section class="page sub-page" aria-labelledby="page-title">
-    <h1 id="page-title" class="page-title">카드 등록</h1>
+  <section class="page sub-page profile-screen" aria-labelledby="page-title">
+    <h1 id="page-title" class="page-title sub-return-title">카드 등록</h1>
     <p class="sub-note" data-testid="sub-test-payment">{{ TEST_PAYMENT_NOTICE }}</p>
     <LoginUnconfirmedState v-if="isLoginUnconfirmed(auth) && state.status === 'ready'" />
-    <template v-else>
+    <!-- 처리 중과 결과가 같은 카드 자리를 쓴다. 읽어 주는 영역(role=status)은 그대로 남는다. -->
+    <div v-else class="sub-card sub-card--narrow" :class="{ 'sub-card--working': working }">
       <div role="status" aria-live="polite">
         <LoadingState v-if="working" :message="`${cardReturnView({ status: 'processing', flow: state.flow }).title}…`" />
-        <div v-else class="sub-card" :data-return-status="state.status">
+        <div v-else class="sub-result-card" :data-return-status="state.status">
           <p class="sub-badge" :class="`sub-badge--${view.tone}`">{{ view.badge }}</p>
-          <h2 ref="heading" tabindex="-1">{{ view.title }}</h2>
-          <p>{{ view.message }}</p>
-          <RouterLink v-if="view.action" :to="view.action.to" class="button button--block">{{ view.action.label }}</RouterLink>
+          <h2 ref="heading" class="sub-title" tabindex="-1">{{ view.title }}</h2>
+          <p class="sub-desc">{{ view.message }}</p>
+          <RouterLink v-if="view.action" :to="view.action.to" class="button button--block sub-card__action">{{ view.action.label }}</RouterLink>
         </div>
       </div>
       <p v-if="working" class="sub-muted">{{ cardReturnView({ status: 'processing', flow: state.flow }).message }}</p>
-    </template>
+    </div>
   </section>
 </template>

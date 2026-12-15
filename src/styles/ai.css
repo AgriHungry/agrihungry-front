@@ -641,3 +641,25 @@
     padding-right: 45px;
   }
 }
+
+/* 한도 소진 카드의 agrimate 플러스 안내 (SCRUM-140, 시안 m_entry). 안내가 있는 카드만 왼쪽 정렬이 된다(스위치가 꺼지면 요소가 없다). */
+.ai-card.ai-state:has(.ai-plus__text) {
+  align-items: stretch;
+  padding: 18px;
+  text-align: left;
+}
+.ai-card.ai-state:has(.ai-plus__text) .ai-card__title {
+  font-size: 1.0625rem;
+  line-height: 1.4;
+}
+.ai-card .ai-plus__text {
+  font-size: 0.875rem;
+  line-height: 1.4;
+  word-break: keep-all;
+}
+.ai-card .ai-plus__button {
+  align-self: stretch;
+  min-height: 48px;
+  margin-top: 6px;
+  font-weight: 700;
+}
