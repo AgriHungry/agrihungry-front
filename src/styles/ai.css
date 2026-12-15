@@ -624,3 +624,20 @@
 .ai-card.ai-card--answer.ai-waiting {
   border-radius: var(--radius-card);
 }
+
+/* v5.1 시안 대조(SCRUM-139): 점검표 글의 시작 위치(카드에서 62px), 기다림 카드 높이 */
+.ai-checklist li {
+  gap: 15px;
+}
+.ai-waiting {
+  padding-bottom: 28px;
+}
+@media (max-width: 767px) {
+  .ai-mine {
+    min-width: min(264px, 88%);
+  }
+  /* 시안은 글자가 가운데이고 아이콘이 그 왼쪽이다 */
+  .ai-composer__photo {
+    padding-right: 45px;
+  }
+}

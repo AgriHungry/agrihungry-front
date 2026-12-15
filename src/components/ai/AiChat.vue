@@ -72,8 +72,9 @@ const usageLine = computed(() => {
   return state.usage.status === 'error' ? '남은 횟수를 확인하지 못했어요' : '남은 횟수를 확인하는 중이에요'
 })
 const examples = computed(() => exampleQuestions(launcher.context))
-const exampleTitle = computed(() =>
-  launcher.context ? `${launcher.context.regionName} · ${launcher.context.itemName} 기준 예시 질문` : '예시 질문',
+// 시안의 머리는 "예시 질문"이다. 어느 지역·품목 기준인지는 질문 글에 보이므로 머리에는 읽히는 글로만 둔다.
+const exampleContext = computed(() =>
+  launcher.context ? `${launcher.context.regionName} · ${launcher.context.itemName} 기준 ` : '',
 )
 
 const disclaimer = computed(() =>
@@ -246,7 +247,7 @@ const goBack = () => (window.history.state?.back ? router.back() : router.push('
 
         <!-- 예시 질문은 답 아래에도 남는다(시안). 기다리는 동안에는 자리를 둔 채 누를 수 없다. -->
         <div v-if="mode === 'chat'" class="ai-examples">
-          <p class="ai-examples__title">{{ exampleTitle }}</p>
+          <p class="ai-examples__title"><span v-if="exampleContext" class="visually-hidden">{{ exampleContext }}</span>예시 질문</p>
           <button
             v-for="example in examples"
             :key="example"

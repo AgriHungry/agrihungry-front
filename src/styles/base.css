@@ -8097,3 +8097,29 @@ input:not([type='checkbox']):not([type='radio']),
 .prediction-state > .prediction-empty {
   padding: 16px 0 10px;
 }
+
+/* v5.1 일별 가격 표(SCRUM-139): 예측 줄은 시안처럼 꼬리표 68px, 줄 간격 44px */
+@media (max-width: 767px) {
+  .price-table .price-table__tag {
+    min-width: 68px;
+    padding-inline: 3px;
+    text-align: center;
+  }
+  .price-table .table .is-prediction td {
+    height: 44px;
+    padding-block: 1px;
+  }
+}
+.price-table .table td.price-table__diff[data-direction='flat'] {
+  color: var(--color-muted);
+}
+
+/* v5.1 프로필 카드(SCRUM-139): 글 목록 아래 여백은 시안처럼 18px, "더 보기"는 누르는 최소 높이 44px */
+@media (max-width: 767px) {
+  .profile-tabs .post-list:last-child {
+    margin-bottom: -8px;
+  }
+  .profile-main .more .button {
+    min-height: 44px;
+  }
+}

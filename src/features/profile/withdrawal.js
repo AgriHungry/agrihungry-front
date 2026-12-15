@@ -23,7 +23,7 @@ export const WITHDRAWAL_NOTES = Object.freeze([
 ])
 
 export const WITHDRAWAL_TEXT = Object.freeze({
-  notesTitle: '탈퇴하기 전에 꼭 읽어 주세요',
+  notesTitle: '탈퇴하기 전에 확인해 주세요',
   agreeLabel: '위 내용을 확인했고 탈퇴에 동의합니다',
   passwordLabel: '현재 비밀번호',
   passwordHint: '본인 확인을 위해 지금 사용하는 비밀번호를 입력해 주세요.',

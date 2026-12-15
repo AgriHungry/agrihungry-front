@@ -15,7 +15,7 @@ export function isPredictionUnavailable(error) {
 /** 상태 영역의 제목과 안내. 범위가 없는 예측에는 '범위'라고 말하지 않는다. */
 export const PREDICTION_TITLE = '참고용 예측'
 const GUIDE_TAIL = '실제 가격과 다를 수 있고, 출하·매매를 권하는 것이 아니에요.'
-export const PREDICTION_GUIDE_WITH_RANGE = `과거 가격으로 계산한 참고용 범위예요. ${GUIDE_TAIL}`
+export const PREDICTION_GUIDE_WITH_RANGE = '과거 가격으로 계산한 범위예요. 실제 가격과 다를 수 있고, 출하나 매매를 권하는 것이 아니에요.'
 export const PREDICTION_GUIDE = `과거 가격으로 계산한 참고용 예측이에요. ${GUIDE_TAIL}`
 /** 상태 영역에 점마다 한 줄씩 적는 최대 개수 (BE는 기준일 +1·+7·+14·+28일 네 점) */
 const MAX_ROWS = 8

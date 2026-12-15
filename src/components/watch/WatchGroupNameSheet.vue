@@ -82,7 +82,7 @@ async function submit() {
           :aria-invalid="fieldError ? 'true' : undefined"
           :aria-describedby="[ids.hint, fieldError ? ids.error : null].filter(Boolean).join(' ')"
         />
-        <p :id="ids.hint" class="v-help">내 그룹끼리는 이름이 겹칠 수 없어요.</p>
+        <p :id="ids.hint" class="v-help">{{ WATCH_LIMITS.name }}자 이하 · 내 그룹끼리는 이름이 겹칠 수 없어요.</p>
         <p v-if="fieldError" :id="ids.error" class="field-message field-message--error" role="alert">{{ fieldError }}</p>
       </div>
       <div class="v-actions">
