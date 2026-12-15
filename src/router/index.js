@@ -11,7 +11,7 @@ import { subscriptionRoutes } from './subscriptionRoutes'
 import { hasPendingResult, hasUnsavedInput } from './unsavedInput'
 
 // 시행 전인 가입 문서는 탭 제목에도 남긴다
-const legalTitleSuffix = env.signupBundle.inForce ? '' : ' (시행 전)'
+const legalTitleSuffix = (version) => (env.signupBundles.find((bundle) => bundle.version === version).inForce ? '' : ' (시행 전)')
 
 /**
  * A–E 기능군의 대표 진입 라우트.
@@ -68,19 +68,31 @@ const routes = [
         },
       ]
     : []),
-  // SCRUM-21: 가입 문서 v1 (로그인 불필요). 버전마다 경로를 새로 만들고 시행한 원문은 바꾸지 않는다.
+  // SCRUM-21·141: 가입 문서 v1·v2 (로그인 불필요). 버전마다 경로를 새로 만들고 시행한 원문은 바꾸지 않는다.
   // 시행 전에도 이 경로로 누구나 열 수 있다. 가입 화면은 설정 전에는 연결하지 않는다 (docs/signup-document-consent.md).
   {
     path: '/legal/v1/terms',
     name: 'legal-terms',
     component: () => import('@/views/legal/LegalDocumentView.vue'),
-    meta: { title: `서비스 이용약관${legalTitleSuffix}`, group: 'A', document: 'terms', focused: true },
+    meta: { title: `서비스 이용약관${legalTitleSuffix('v1')}`, group: 'A', version: 'v1', document: 'terms', focused: true },
   },
   {
     path: '/legal/v1/privacy',
     name: 'legal-privacy',
     component: () => import('@/views/legal/LegalDocumentView.vue'),
-    meta: { title: `개인정보 처리방침${legalTitleSuffix}`, group: 'A', document: 'privacy', focused: true },
+    meta: { title: `개인정보 처리방침${legalTitleSuffix('v1')}`, group: 'A', version: 'v1', document: 'privacy', focused: true },
+  },
+  {
+    path: '/legal/v2/terms',
+    name: 'legal-v2-terms',
+    component: () => import('@/views/legal/LegalDocumentView.vue'),
+    meta: { title: `서비스 이용약관${legalTitleSuffix('v2')}`, group: 'A', version: 'v2', document: 'terms', focused: true },
+  },
+  {
+    path: '/legal/v2/privacy',
+    name: 'legal-v2-privacy',
+    component: () => import('@/views/legal/LegalDocumentView.vue'),
+    meta: { title: `개인정보 처리방침${legalTitleSuffix('v2')}`, group: 'A', version: 'v2', document: 'privacy', focused: true },
   },
   // B. 홈/가격
   {

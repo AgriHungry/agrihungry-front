@@ -72,13 +72,13 @@ describe('설정 문서는 판정과 같다(#8)', () => {
       assert.doesNotMatch(text, /VITE_PASSWORD_RESET=true|`true`일 때만 켜짐|true일 때만 (켜진다|등록)/, `${path}: 예전 기본(꺼짐) 설명이 남음`)
     }
   })
-  it('D1 운영 BE의 메일 발송은 켜져 있다고 말한다(꺼져 있다·A-10이 503이라는 설명이 없다). 가입 문서 v1 문장은 v2 개정 때 고친다고 말한다', () => {
+  it('D1 운영 BE의 메일 발송은 켜져 있다고 말한다(꺼져 있다·A-10이 503이라는 설명이 없다). 가입 문서 v1 문장은 남기고 v2에서 바로잡았다고 말한다', () => {
     for (const path of ['README.md', '.env.example', 'src/config/env.js']) {
       const text = read(path)
       assert.doesNotMatch(text, /메일 발송이 꺼져 있|발송이 준비된 뒤|발송이 준비되고/, path)
       assert.match(text, /메일 발송은 켜져 있/, path)
       assert.match(text, /가입 문서 v1에 재설정 미제공 문장|재설정 기능은 현재 제공하지 않습니다/, path)
-      assert.match(text, /다음 문서 개정\(v2\) 때 고(친다|칩니다)/, path)
+      assert.match(text, /v2( 원문이 이를 |\(SCRUM-141\)에서 )바로잡/, path)
     }
   })
   it('관례를 따른다: 공백·대소문자 변형의 false는 꺼짐, 그 밖의 값(오타 포함)은 켜짐(다른 설정과 같은 trim·소문자 처리)', () => {

@@ -1,8 +1,8 @@
-# 가입 문서 동의 연결 (SCRUM-21, Notion D02)
+# 가입 문서 동의 연결 (SCRUM-21·141, Notion D02)
 
-**문서 v1(이용약관·개인정보 처리방침)은 2026-12-04(KST)에 작성해 적용을 준비했다. 아직 배포하지 않았고, 시행일은 정해지지 않았으며,
-가입 화면에 연결되어 있지 않다.** 원문은 `src/legal/`에 있다. 설정이 없으면(기본) 가입 화면은 문서 링크와 버전 없이 가입을 받고, BE에는 `document_version=NULL`로
-남는다. 그 동의 체크는 어떤 문서 버전에 대한 동의도 아니다.
+**지금 저장소에는 문서 두 버전(v1, v2)이 있다.** 운영에서는 v1이 시행 중이다(시행일 2026-12-04, 2026-12-15 읽기 전용 확인 결과: BE
+`SIGNUP_DOCUMENT_VERSION=v1`, `SIGNUP_DOCUMENT_VERSION_REQUIRED=true`, 동의 기록 v1 9건·버전 없음 7건. 이 문서를 고친 작업에서 직접 다시 조회하지는 않았다).
+**v2(2026-12-15 작성, SCRUM-141)는 아직 배포·전환하지 않았다.** 원문은 `src/legal/`에 있다. 아래 "v1 ..." 절들은 v1을 준비하던 때의 기록이다.
 
 SCRUM-21 블로커의 완료 조건(승인 문서·적용일 연결, FE 표시와 BE 동의 저장 대조)은 아래 릴리스 2단계와 4단계를 **실제 환경**에서 마치기 전에는
 충족되지 않는다. 이 문서의 격리 확인은 그 대체가 아니다. 완료 조건의 "승인 문서"를 판정할 때는 아래 구분을 그대로 적는다.
@@ -38,7 +38,7 @@ BE 계약(`agrihungry-back-spring` dev `632a69d`): 선택 필드 `agreements.doc
 - 실제 날짜(`YYYY-MM-DD`)가 아니거나 원문 작성일보다 앞서면 빌드가 실패한다. **실제 공개일보다 앞선 날짜(작성일 이후의 소급)는 빌드가 알 수 없다.**
 - 시행일이 없거나 빌드 날짜(KST)보다 뒤면 `v1`을 가입 동의 버전으로 켤 수 없다(빌드 실패). 미래 시행일로 만든 산출물은 그날이 지나도
   그대로이므로 다시 빌드한다.
-- 공개한 뒤에는 `v1` 원문과 시행일 값을 바꾸지 않는다. 변경은 새 버전·새 경로로 만들고 `v1` 화면은 남긴다(현재 코드는 버전 하나만 담는다).
+- 공개한 뒤에는 `v1` 원문과 시행일 값을 바꾸지 않는다. 변경은 새 버전·새 경로로 만들고 `v1` 화면은 남긴다(v2는 아래 "문서 v2").
 - 두 주소(`/legal/v1/terms`, `/legal/v1/privacy`)는 설정과 관계없이 라우터에 등록되어 로그인 없이 열리며 운영자 이름과 문의 이메일이 보인다.
 
 ## 문서의 사실 근거 (FE dev `bdbe91a`, BE dev `632a69d`)
@@ -77,11 +77,199 @@ BE 계약(`agrihungry-back-spring` dev `632a69d`): 선택 필드 `agreements.doc
 | 문의 메일 | 보관 기간 정한 바 없음 | 처리 완료 후 필요 없는 메일을 주기적으로 삭제 | 주기를 원문·절차에 적고 첫 삭제를 실행해 기록 |
 | 만 14세 이상, 이용 제한·이의 접수 | 원문의 규칙. 나이 확인·제한 관리 화면 없음 | 자기 선언 기준, 계정 상태 변경으로 수동 제한 | 격리 DB에서 제한·해제와 이의 답변 절차를 실행 확인 |
 
+## 문서 v2 (SCRUM-141)
+
+| 파일 | 내용 |
+| --- | --- |
+| `src/legal/signupDocumentBundle.js` | `v1`·`v2`의 버전, 작성일, 경로, 시행일 변수 이름. `currentBundle`: 시행 중인 가장 새 버전(없으면 v1) |
+| `src/legal/signupDocumentContentV2.js` | v2 두 문서 원문. `signupDocumentContent.js`(v1)는 바꾸지 않았다(테스트가 해시로 고정) |
+| `src/views/legal/LegalDocumentView.vue` | 라우트의 `version`으로 원문을 고른다. v2가 시행 중이면 v1 화면의 본문 밖에 새 버전 안내와 링크 |
+
+- 경로는 `/legal/v2/terms`, `/legal/v2/privacy`. 작성일 `preparedOn: '2026-12-15'`.
+- 시행일 변수는 `VITE_SIGNUP_EFFECTIVE_DATE_V2`. v1은 `VITE_SIGNUP_EFFECTIVE_DATE`를 그대로 쓴다. 검사 규칙(실제 날짜, 작성일 이후, 시행일 없는·시행 전 버전은
+  가입 동의 버전으로 켤 수 없음, 버전과 다른 경로 거부)은 버전마다 같다. 어느 한 버전의 시행일 값이 틀려도 빌드가 실패한다.
+- 운영 설정을 바꾸지 않고 이 코드를 배포하면 가입 화면·푸터는 v1에 연결된 그대로이고, v2 두 주소는 "(시행 전)"으로 열린다.
+- 푸터(넓은 화면)의 문서 링크는 시행 중인 가장 새 버전을 가리킨다. v2 시행일을 설정하면 가입 설정이 v1이어도 푸터는 v2를 가리킨다.
+- 기존 회원에게 다시 동의를 받는 기능은 만들지 않았다. 원문에 그렇게 적었다.
+- v2도 법률 자문을 받은 문서가 아니며, 문구를 직접 검토·승인한 기록이 없다. 방향은 2026-12-15 사용자 결정(지금 기능에 맞게 정정)이다.
+
+### v1 대비 바뀐 문장
+
+v1 문장이 v2에서 달라진 것만 적는다. 표의 한 행이 v1의 한 곳(문장 또는 표의 한 칸)이다. 새로 더한 절·행·문장은 표 아래에 따로 적는다.
+
+| # | 위치 | v1 문장 | v2 문장 | 이유 |
+| --- | --- | --- | --- | --- |
+| 1 | 약관·방침 요약 | agrimate(화면 표시명 AgriHungry) | agrimate(이메일 안내 등에서는 AgriHungry로도 표시) | 화면 표시명은 agrimate로 바뀌었고 메일 제목이 AgriHungry다 |
+| 2 | 약관 1 | 서비스는 무료로 제공합니다. | 유료 구독(agrimate 플러스)을 뺀 기능은 요금 없이 제공합니다. 유료 구독은 6절을 따릅니다. | 유료 구독(테스트 결제)이 켜져 있다 |
+| 3 | 약관 2 | 이메일 가입과 로그인, 프로필, 게시글·댓글·좋아요·팔로우·알림, 농산물 가격 정보 화면을 다룹니다. | 이메일 또는 Google·네이버 계정 가입·로그인, 검색까지. 가격·예측·출하 지켜보기, 챌린지, AI 도우미를 항목으로 나눠 적음 | 소셜 로그인과 새 기능 |
+| 4 | 약관 2 | 일부 화면과 기능(가격 정보, 이미지 업로드 등)은 준비 중이며 사용할 수 없을 수 있습니다. | 일부 기능은 운영 설정에 따라 꺼져 있거나 일시적으로 사용할 수 없을 수 있습니다. | 예로 든 기능이 더는 "준비 중"이 아니다 |
+| 5 | 약관 3 | 본인이 사용하는 이메일로 가입합니다. 서비스에는 나이나 이메일 소유를 확인하는 절차가 없습니다. | 이메일이나 소셜 계정으로 가입. 나이 확인 절차는 없고, 이메일 가입은 이메일 소유를 확인하지 않음 | 소셜 가입은 이메일을 확인한다 |
+| 6 | 약관 3 | 비밀번호는 이용자가 관리하며 … | 비밀번호와 소셜 계정은 이용자가 관리하며 … | 소셜 계정 |
+| 7 | 약관 3 | 비밀번호를 잊었을 때 쓰는 재설정(이메일 발송) 기능은 현재 제공하지 않습니다. | 로그인 화면에서 이메일 인증 코드를 받아 새 비밀번호를 정할 수 있습니다. … | 재설정 기능이 있다 |
+| 8 | 약관 4 | (금지 행위 문장) | 같은 문장 + 챌린지 인증과 AI에 보내는 글·사진에도 적용 | 새 입력 경로 |
+| 9 | 약관 5 | 서비스 화면에는 아직 회원 탈퇴 기능이 없습니다. 탈퇴나 삭제를 원하면 (이메일)로 요청해 주세요. 처리 방식은 개인정보 처리방침을 따릅니다. | 프로필에서 탈퇴할 수 있고 본인 확인 방법, 화면에서 못 하면 이메일 요청, 탈퇴 결과 4항목 | 탈퇴 기능이 있다 |
+| 10 | 약관 7(v2 8) | 기존 회원에게 다시 동의를 받는 기능은 아직 없습니다. | 기존 회원에게 다시 동의를 받는 기능은 없고, 변경을 따로 알리는 기능도 없습니다. + v2·v1 주소 | 사실과 볼 수 있는 곳을 적음 |
+| 11 | 방침 1 표 | 항목 ‘이메일, 닉네임, 비밀번호’ | ‘이메일 가입: …’ 행과 ‘소셜 가입: 이메일, 닉네임, 제공자 이름, 제공자의 계정 식별값’ 행 | 소셜 가입 |
+| 12 | 방침 1 표 | … (자동 삭제 기능 없음) | … (자동 삭제 기능 없음, 탈퇴해도 남음) | 탈퇴가 이메일·닉네임·해시를 지우지 않는다 |
+| 13 | 방침 1 | 이 경우 이메일 가입은 할 수 없습니다. | 이 경우 가입할 수 없습니다. | 소셜 가입도 같은 동의를 받는다 |
+| 14 | 방침 2 표 ‘계정’ | 비밀번호 해시, … 가입·수정 시각 | 비밀번호 해시(비밀번호 계정), … 가입·수정·탈퇴 시각 | 소셜 전용 계정, `withdrawn_at` |
+| 15 | 방침 3 | 이 절과 다음 절의 보유·삭제·파기 내용은 … 검증하지 않았습니다. | 이 절과 다음 두 절의 … | 절이 하나 늘었다 |
+| 16 | 방침 3 | 정해진 시간이 지나면 만료되는 정보는 다음과 같습니다. | 정해진 시간이 지나면 만료되거나 지워지도록 되어 있는 정보는 다음과 같습니다. | AI 원문 삭제 같은 정리 작업을 함께 적는다. 운영 실행은 확인하지 않았다 |
+| 17 | 방침 3 | 회원 정보, 동의 기록, 프로필, 게시글·댓글, 좋아요·팔로우, 알림, 조회 기록, 문의 메일은 … 자동 삭제되지 않습니다. | 회원 정보, 동의 기록, 게시글·댓글과 그 첨부 이미지, 알림, 조회 기록, AI 이용 기록(원문 제외), 출하 지켜보기, 구독·결제 기록, 문의 메일은 … | 새 기록. 프로필 이미지·좋아요·팔로우는 탈퇴·변경 때 지워져 목록에서 뺐다 |
+| 18 | 방침 4(v2 5) | (이메일)로 요청해 주세요. … 자동 처리 기능은 없습니다. | 닉네임·자기소개·프로필 이미지·게시글·댓글은 화면에서 고치거나 지울 수 있고 그 밖은 이메일. … 이메일 요청을 자동으로 처리하는 기능은 없습니다. | 탈퇴·편집 화면이 있다 |
+| 19 | 방침 4(v2 5) | 위 처리 원칙은 목표이며, 탈퇴·삭제·파기 절차는 아직 만들거나 실행해 확인하지 않았습니다. | 위 처리 원칙은 목표입니다. 탈퇴는 화면에서 할 수 있지만, 탈퇴 뒤에 남는 정보의 삭제·파기 절차는 아직 만들거나 실행해 확인하지 않았습니다. | 탈퇴 절차는 만들어졌다 |
+| 20 | 방침 4(v2 5) | 탈퇴 요청은 계정의 서비스 접근을 차단하고, 남기는 공개 게시글·댓글은 작성자를 알 수 없게 표시하며, 그 밖의 개인정보는 삭제하는 것을 원칙으로 합니다. | 탈퇴 뒤에 남는 개인정보의 삭제를 요청하면, 남기는 공개 게시글·댓글은 작성자를 알 수 없게 하고 그 밖의 개인정보는 삭제하는 것을 원칙으로 합니다. | 화면 탈퇴는 남기는 항목이 있다. 삭제 원칙은 요청 처리에 적용 |
+| 21 | 방침 5(v2 6) 표 | ‘서비스, 용도’ 2열 | ‘보내거나 받는 정보’ 열 추가(기존 4개 서비스 포함) | 무엇이 나가는지 보이게 |
+| 22 | 방침 6(v2 7) | 이 경우 로그인 유지가 되지 않을 수 있습니다. | 이 경우 로그인 유지와 일부 기능이 되지 않을 수 있습니다. | 저장소를 쓰는 기능이 늘었다 |
+| 23 | 방침 7(v2 8) | 닉네임, 자기소개, 프로필 이미지, 게시글, 댓글은 … 보일 수 있습니다. | … 게시글과 첨부 이미지, 댓글, 팔로잉·팔로워 목록은 … | 팔로우 목록이 공개다 |
+| 24 | 방침 7(v2 8) | 서비스는 업로드한 사진의 촬영 위치 같은 부가 정보를 지우지 않습니다. 올리기 전에 확인해 주세요. | 게시글 첨부·프로필·챌린지 대표 이미지는 지우지 않고 저장. 챌린지 인증 사진과 AI 사진은 새 사본 | 사진 종류별로 다르다 |
+| 25 | 방침 7(v2 8) | 비밀번호는 bcrypt 해시로, 로그인 갱신 토큰은 해시로 저장합니다. | 같은 문장 + 자동 결제 키는 암호화해 저장합니다. | 구독 |
+| 26 | 방침 8(v2 9) | 내용을 바꾸면 새 버전의 문서를 가입 화면에 연결합니다. | 같은 문장 + 재동의·변경 알림 기능 없음, v2·v1 주소 | 사실과 볼 수 있는 곳을 적음 |
+
+바뀐 v1 문장·칸: **26곳**.
+
+새로 더한 것
+- 약관: 2절 AI 주의 문장, 3절 같은 이메일 자동 연결 없음, 6절 ‘유료 구독(agrimate 플러스)’ 전체(이후 절 번호 7·8).
+- 방침: 1절 소셜 가입에서 읽는 정보 설명, 2절 표의 행(소셜 로그인, 이메일 인증 코드, 검색, AI 2행, 챌린지, 출하 지켜보기, 유료 구독)과 표 아래 2문장, 3절 만료 항목 4개와 이미지·기록 삭제 문단, 4절 ‘회원 탈퇴 때 지우는 정보와 남는 정보’ 전체(이후 절 번호 5~9), 6절 외부 서비스 4행(소셜 로그인, AI, 토스페이먼츠, SMTP)과 AI 전달 주의, 7절 쿠키·저장소 4행과 토스 스크립트 문장, 8절 비공개 정보 문장.
+
+## v2의 사실 근거 (FE `b00dd89`, BE `464c67e`)
+
+줄 번호는 위 두 커밋 기준이다(FE의 `env.js`·`SiteFooter.vue`처럼 SCRUM-141이 고친 파일은 이 변경을 적용한 상태). 코드와 저장소의 배포 구성을 읽어 확인한 것이며,
+**운영 서버·DB·로그·환경 값은 조회하지 않았다.** "부재의 근거"는 해당 기능·코드를 찾지 못했다는 뜻이다.
+
+### 근거: 공통
+
+| 서술 | 확인한 근거 | 한계 |
+| --- | --- | --- |
+| 표시 이름 agrimate, 메일 제목은 AgriHungry | BE `auth/mail/SmtpPasswordResetMailer.java:45`, BE `subscription/service/SubscriptionNotices.java:35` |  |
+| 운영 주체·문의 담당·이메일 | FE `src/legal/signupDocumentContent.js:9` | v1 값 그대로(Notion D02) |
+| 기존 회원 재동의·변경 알림 기능 없음 | BE `notification/domain/NotificationType.java:10`, BE `member/mapper/MemberSignupConsentMapper.java:17` | 재동의 API·화면을 FE·BE에서 찾지 못함(부재의 근거) |
+| 푸터 문서 링크는 넓은 화면에서만 | FE `src/components/common/SiteFooter.vue:6`, FE `src/components/common/SiteFooter.vue:5` |  |
+
+### 근거: 이용약관
+
+| 서술 | 확인한 근거 | 한계 |
+| --- | --- | --- |
+| 유료 구독 외 기능은 무료 | BE `src/main/resources/application.yml:225`, BE `subscription/service/SubscriptionBenefits.java:27` | 다른 결제 경로를 코드에서 찾지 못함 |
+| 이메일·Google·네이버 가입·로그인 | BE `auth/oauth/GoogleProviderClient.java:24`, BE `auth/oauth/NaverProviderClient.java:52`, BE `member/service/SocialSignupService.java:48` | 운영에서 제공자별 로그인 성공은 확인하지 않음 |
+| 가격(KAMIS 일별 소매가격)·예측 | FE `src/components/home/HomeHead.vue:17`, BE `price/controller/PricePredictionController.java:26` | 운영 데이터의 최신성은 확인하지 않음 |
+| 출하 지켜보기: 품목·지역·예정일 저장, 알림 없음 | BE `docs/watch/shipment-watch-contract.md:16`, BE `notification/domain/NotificationType.java:10` | 알림 종류에 가격 알림이 없음 |
+| 챌린지 참여·날짜별 인증, 보상 없음 | BE `challenge/service/ChallengeCheckinService.java:56`, BE `src/main/resources/db/migration/V202612091000__create_challenge.sql:13` | 스키마에 보상 항목이 없음(부재의 근거) |
+| AI 시세 질문·사진 점검, 하루 횟수 제한 | BE `src/main/resources/application.yml:191`, BE `src/main/resources/application.yml:199` |  |
+| 일부 기능은 설정에 따라 꺼짐 | FE `src/config/env.js:64`, BE `subscription/controller/SubscriptionDisabledController.java:26` |  |
+| 만 14세 이상, 나이·이메일 확인 없음 | FE `src/legal/signupDocumentContent.js:30`, BE `member/dto/SignupRequest.java:14`, BE `member/service/MemberService.java:44` | 절차가 없다는 것은 부재의 근거 |
+| 같은 이메일 자동 연결 없음 | BE `auth/service/SocialLoginService.java:21` |  |
+| 비밀번호 재설정(메일 인증 코드), 메일 불가 시 사용 불가, 소셜 전용 계정은 비밀번호 없음 | BE `auth/controller/PasswordResetController.java:28`, BE `auth/mail/UnconfiguredPasswordResetMailer.java:7`, BE `member/MemberPasswordMapper.xml:67` | 운영 메일 발송 성공은 이번에 확인하지 않음 |
+| 운영자의 게시물 삭제 | BE `member/config/AdminProperties.java:17` | 계정 이용 제한 화면은 없어 수동 처리 |
+| 탈퇴 위치·본인 확인 방법 | FE `src/components/profile/MyProfilePanel.vue:137`, FE `src/features/profile/withdrawal.js:17`, BE `auth/service/WithdrawalReauthService.java:72` | 소셜 탈퇴는 운영 스위치가 켜져 있다는 전달 사실 기준 |
+| 탈퇴 뒤 로그아웃·복구 불가·글 잔존·재가입 | FE `src/features/profile/withdrawal.js:19`, FE `src/features/profile/withdrawal.js:22`, BE `member/service/MemberWithdrawalService.java:187` |  |
+| 토스 테스트 결제, 실제 청구 없음 | FE `src/features/subscription/subscriptionContract.js:13`, BE `deploy/prod.env.example:118` | 운영 키가 테스트 키라는 것은 전달 사실이며 비밀값은 읽지 않음 |
+| 월 단위 자동 결제, 별도 동의 | FE `src/features/subscription/subscriptionContract.js:154`, BE `subscription/SubscriptionMapper.xml:436` |  |
+| 해지 후 기간 끝까지, 결제 실패 상태의 해지는 즉시 | FE `src/features/subscription/subscriptionContract.js:155`, BE `subscription/service/SubscriptionService.java:248` |  |
+| 환불 조건(기간 안·플러스 횟수 미사용), 환불 시 종료 | FE `src/features/subscription/subscriptionContract.js:156`, BE `subscription/domain/RefundPolicy.java:7` | 실제 환불 처리는 테스트 결제만 |
+| 자동 결제 재시도 후 종료 | BE `src/main/resources/application.yml:259`, BE `src/main/resources/application.yml:260` |  |
+| 탈퇴 시 구독 즉시 종료·자동 환불 없음 | BE `subscription/service/SubscriptionWithdrawal.java:15`, BE `docs/subscription/subscription-contract.md:199` |  |
+
+### 근거: 개인정보: 가입·처리 항목
+
+| 서술 | 확인한 근거 | 한계 |
+| --- | --- | --- |
+| 이메일 가입 항목, 필수 동의, 마케팅 false | FE `src/auth/signup.js:11`, BE `member/domain/MemberSignupConsent.java:16` |  |
+| 소셜 가입 항목: Google 확인 이메일, 네이버는 코드 확인, 이름·사진 미저장 | BE `auth/oauth/GoogleProviderClient.java:49`, BE `auth/oauth/NaverProviderClient.java:52`, BE `auth/service/SocialLoginService.java:73`, BE `member/SocialAccountMapper.xml:6` |  |
+| 계정·탈퇴 시각, 동의 기록 | BE `member/ProfileMapper.xml:97`, BE `src/main/resources/db/migration/V202612031000__add_signup_consent_document_version.sql:7` |  |
+| 로그인 유지(세션·갱신 토큰 해시) | BE `auth/session/AuthSessionStore.java:34`, BE `auth/token/RefreshTokenCodec.java:19` |  |
+| 이메일 인증 코드는 확인용 값만 | BE `auth/session/PasswordResetStore.java:22`, BE `auth/session/SocialSignupProofStore.java:29` |  |
+| 요청 제한(해시·횟수) | BE `auth/ratelimit/AuthRateLimiter.java:40` |  |
+| 검색어는 DB에 저장하지 않음, 접속 로그의 쿼리는 가림 | BE `member/mapper/MemberSearchMapper.java:14`, BE `deploy/Caddyfile:18` | 검색 기록 테이블이 없음(부재의 근거). 프런트 서버(Vercel)의 로그는 확인하지 않음 |
+| 조회 기록(회원 번호·비회원 해시) | BE `post/PostViewMapper.xml:5` |  |
+| AI에 보내는 것: 질문·이전 대화·사진·작물·지역 | BE `ai/openai/OpenAiCompatibleAiClient.java:54`, FE `src/features/ai/aiContract.js:8` | 요청 본문의 회원 식별 필드는 클라이언트 코드에 없음 |
+| AI 이용 기록 항목, 하루 횟수 | BE `ai/AiUsageLogMapper.xml:5`, BE `ai/quota/AiQuota.java:49` |  |
+| 챌린지 참여 시각·인증 날짜·메모·사진 | BE `challenge/ChallengeParticipationMapper.xml:12`, BE `challenge/ChallengeCheckinMapper.xml:41` |  |
+| 출하 지켜보기 저장 항목 | BE `docs/watch/shipment-watch-contract.md:194` |  |
+| 구독 저장 항목 | BE `docs/subscription/subscription-contract.md:29`, BE `subscription/crypto/BillingKeyCipher.java:19`, BE `src/main/resources/db/migration/V202612111500__create_subscription.sql:4`, BE `src/main/resources/db/migration/V202612141000__create_subscription_notice.sql:4` |  |
+| 접속·오류 기록 | BE `deploy/Caddyfile:13`, BE `deploy/compose.prod.yaml:22` | 저장소 구성 기준. 운영 서버의 로그는 조회하지 않음 |
+| AI 사진 미저장, 대화는 브라우저 메모리 | BE `docs/ai/crop-coaching-api.md:35`, FE `src/features/ai/aiChatController.js:16` |  |
+| 카드 번호 전체 미저장 | FE `src/features/subscription/subscriptionContract.js:157` |  |
+
+### 근거: 개인정보: 보유·삭제·탈퇴
+
+| 서술 | 확인한 근거 | 한계 |
+| --- | --- | --- |
+| 세션 14일, 로그아웃 시 삭제 | BE `src/main/resources/application.yml:326`, BE `auth/service/AuthService.java:172` |  |
+| 요청 제한 1분~1시간 | BE `auth/ratelimit/AuthRateLimiter.java:44` |  |
+| 코드·진행 상태·AI 확인 값 5~10분 | BE `auth/session/PasswordResetStore.java:32`, BE `auth/session/OAuthStateStore.java:39`, BE `src/main/resources/application.yml:212` |  |
+| AI 횟수 48시간 | BE `ai/quota/AiQuota.java:49` |  |
+| 비회원 쿠키 24시간 | BE `post/view/GuestViewCookie.java:31`, BE `post/view/GuestViewCookie.java:33` |  |
+| 임시 이미지 24시간 | BE `src/main/resources/application.yml:123` | 정리 작업의 운영 실행은 확인하지 않음 |
+| AI 질문·답 30일 뒤 원문 삭제, 행은 남음 | BE `src/main/resources/application.yml:181`, BE `ai/usage/AiUsageContentCleanup.java:26` | 운영 실행 여부는 확인하지 않음 |
+| 연결 해제용 토큰 50분 | BE `auth/oauth/ProviderRevocationWorker.java:45`, BE `auth/oauth/ProviderRevocationWorker.java:43` | 작업자의 운영 실행은 확인하지 않음 |
+| 이미지 교체·제거 시 파일 삭제와 재시도 | BE `member/service/ProfileImageCleanup.java:34`, BE `challenge/service/ChallengeImageCleanup.java:42`, BE `post/PostImageMapper.xml:46` | 객체 저장소에서 실제 삭제는 확인하지 않음 |
+| 인증 기록·출하 지켜보기 삭제는 실제 삭제 | BE `challenge/ChallengeCheckinMapper.xml:95`, BE `watch/WatchGroupMapper.xml:129` |  |
+| 게시글·댓글 삭제 뒤 원문 잔존 | BE `post/PostMapper.xml:101`, BE `comment/CommentMapper.xml:47` |  |
+| 30일은 목표, 10MB×3 회전 | BE `deploy/compose.prod.yaml:26`, BE `deploy/compose.prod.yaml:27` | 실제 서버·백업은 조회하지 않음 |
+| 탈퇴: 상태 변경·로그아웃·공개 프로필 비공개 | BE `member/ProfileMapper.xml:96`, BE `auth/session/WithdrawnSessionCleanup.java:33`, BE `member/service/ProfileService.java:138` |  |
+| 탈퇴: 프로필 이미지·좋아요·팔로우·챌린지 삭제 | BE `member/service/MemberWithdrawalService.java:150`, BE `member/service/MemberWithdrawalService.java:190`, BE `member/service/MemberWithdrawalService.java:191`, BE `member/service/MemberWithdrawalService.java:196` |  |
+| 탈퇴: 소셜 연결 해제 기록 잔존, 제공자 해제는 보장 없음 | BE `member/ProfileMapper.xml:101`, BE `docs/deployment/SCRUM-27-revocation-withdrawal.md:3` |  |
+| 탈퇴: 결제 키 삭제 대상, 결제·동의 기록 잔존 | BE `subscription/service/SubscriptionWithdrawal.java:22`, BE `docs/db/subscription.md:25` | 결제사 삭제는 구독 기능이 켜진 동안만, 일시적이 아닌 실패는 5회까지 |
+| 탈퇴: 글·댓글·이메일·닉네임·해시·소개·동의 잔존 | BE `member/ProfileMapper.xml:97`, BE `notification/service/NotificationService.java:52` | UPDATE가 상태·시각만 바꿈 |
+| 탈퇴: 알림·조회·AI 기록·출하 지켜보기 잔존 | BE `member/service/MemberWithdrawalService.java:197` | 탈퇴 트랜잭션에 해당 삭제 호출이 없음(부재의 근거) |
+| 화면에서 고치거나 지울 수 있는 항목 | BE `member/controller/ProfileController.java:48`, BE `comment/CommentMapper.xml:81` |  |
+
+### 근거: 개인정보: 외부 서비스·쿠키·공개 범위
+
+| 서술 | 확인한 근거 | 한계 |
+| --- | --- | --- |
+| Vercel·AWS 사용 | FE `vercel.json:2`, BE `deploy/compose.prod.yaml:29` | Notion D26 배포 기록 기준(v1과 같음). 리전 미확인 |
+| Cloudflare R2 | BE `image/storage/R2ImageStorage.java:31` | 운영 업로드 설정 값은 읽지 않음 |
+| Gmail 문의 수신 | FE `src/legal/signupDocumentContent.js:9` | 문의 주소의 도메인 |
+| AI: SSAFY GMS를 거친 OpenAI 모델 | BE `src/main/resources/application.yml:172`, BE `src/main/resources/application.yml:189`, BE `deploy/prod.env.example:107` | 코드 기본값·배포 예시 기준. 운영 AI_BASE_URL과 보관·학습 정책은 확인하지 못함 |
+| 토스페이먼츠에 보내는 정보 | BE `subscription/gateway/TossPaymentGateway.java:70`, BE `subscription/gateway/TossPaymentGateway.java:103`, FE `src/features/subscription/tossSdk.js:2` |  |
+| SMTP 메일 발송, 사업자 미확인 | BE `auth/mail/SmtpPasswordResetMailer.java:43`, BE `subscription/service/SubscriptionNotices.java:35` | 사업자는 운영 환경 값이라 확인하지 못함 |
+| AI에 계정 식별 정보를 붙이지 않고, 사진은 다시 만든 사본 | BE `image/JpegReencoder.java:32`, BE `ai/openai/OpenAiCompatibleAiClient.java:207` | 질문·사진에 이용자가 넣은 내용은 그대로 전달 |
+| 쿠키 refresh_token·guest_view_id·소셜 확인 쿠키 | BE `auth/controller/RefreshCookieFactory.java:39`, BE `auth/controller/OAuthCookieFactory.java:14`, BE `src/main/resources/application-prod.yml:13` |  |
+| 로컬·세션 저장소 | FE `src/auth/session.js:108`, FE `src/features/search/recentSearches.js:8`, FE `src/auth/socialLogin.js:17`, FE `src/auth/loginRedirect.js:7`, FE `src/features/subscription/cardRegistration.js:5` |  |
+| 토스 스크립트 로드, 토스 쿠키 미확인 | FE `src/features/subscription/tossSdk.js:2` | 제3자 쿠키·저장소는 확인하지 못함 |
+| 공개 정보: 닉네임·소개·이미지·글·댓글·팔로우 목록 | BE `member/controller/FollowController.java:47`, BE `auth/config/SecurityConfig.java:34` |  |
+| 비공개: 좋아요 목록·챌린지 인증·출하 지켜보기·AI·구독 | BE `member/service/LikedPostsAccessPolicy.java:14`, BE `docs/db/challenge.md:45`, BE `docs/watch/watch-group-api.md:25` | 운영자는 저장소를 조회할 수 있음 |
+| 원본 저장 이미지(게시글·프로필·챌린지 대표) | BE `challenge/service/ChallengeCommandService.java:62`, BE `member/service/ProfileImageService.java:77`, BE `post/service/PostImageService.java:96` | 부가 정보 제거 코드가 없음(부재의 근거) |
+| 인증 사진·AI 사진은 새 사본 | BE `challenge/service/ChallengePhotoProcessor.java:26`, BE `image/JpegReencoder.java:32` |  |
+| 비밀번호 bcrypt, 토큰 해시, 결제 키 암호화 | BE `global/config/PasswordEncoderConfig.java:16`, BE `subscription/crypto/BillingKeyCipher.java:23` |  |
+
+원문에 "확인하지 못함"·"목표"로 남긴 것: 처리 위탁·국외 이전의 세부, 사업자별 처리 지역·보관 기간, AI 서비스의 보관 기간·학습 이용 여부와 운영의 실제 AI 설정,
+메일 발송(SMTP) 사업자 이름, 토스페이먼츠 창이 쓰는 쿠키·저장소, 보유·삭제·파기의 운영 이행, 로그·백업 30일(목표).
+
+## v2 릴리스 순서 — **아직 실행하지 않음**
+
+BE는 승인 버전을 하나만 받는다(`SIGNUP_DOCUMENT_VERSION`). FE가 보내는 버전과 다르면 `REQUIRED` 값과 관계없이 400 `TERMS_VERSION_MISMATCH`다.
+따라서 BE와 FE를 따로 바꾸는 사이의 가입(이메일·소셜)은 실패한다. 이 구간을 없앨 수는 없고 줄인다.
+
+1. **코드 배포(설정 변경 없음).** 이 변경이 담긴 `main`을 배포한다. 확인: 가입 화면은 "문서 버전: v1"과 v1 링크, `/legal/v2/*`는 "(시행 전)", v1 화면에 새 버전 안내 없음.
+2. **v2 공개.** Vercel Production에 `VITE_SIGNUP_EFFECTIVE_DATE_V2=<그날의 KST 날짜>`를 더하고 다시 빌드·배포한다. 버전·URL 세 변수는 v1 그대로다.
+   확인: `/legal/v2/*`에 시행일이 보이고 "(시행 전)"이 없음, v1 화면에 새 버전 안내, 가입 화면은 여전히 v1. 배포 커밋 SHA·시행일을 D02에 남긴다.
+3. **전환 준비.** 버전·URL을 v2로 바꾼 값(`VITE_SIGNUP_DOCUMENT_VERSION=v2`, URL 두 개 `/legal/v2/...`)으로 만들 배포를 미리 확인한다. 로컬에서 같은 값으로
+   `npm run build`가 통과하는지 보고, BE `prod.env` 수정 내용과 실행 명령을 준비한다. Vercel의 Production 환경 변수를 먼저 저장해 두되 재배포는 아직 하지 않는다
+   (저장만으로는 운영 번들이 바뀌지 않는다. 다만 저장한 뒤에는 `main` 병합 등 다른 Production 배포도 v2 설정으로 빌드되므로, 전환을 마칠 때까지 배포를 멈춘다). 가능하면 새 값으로 만든 빌드를 승격(promote) 대기 상태로 준비한다.
+4. **전환(이용이 적은 시간).** BE `SIGNUP_DOCUMENT_VERSION=v2`로 `bash dc.sh up -d --force-recreate app` → 헬스 확인 → 곧바로 FE를 v2 설정으로 배포(또는 승격).
+   BE 재생성 동안에는 API 전체가 잠시 끊긴다. BE를 바꾼 때부터 FE 배포가 끝날 때까지의 가입이 400이다.
+5. **확인.** 새로 연 가입 화면의 v2 링크·버전, 합성 가입 1건의 요청 `documentVersion: "v2"`와 DB의 `document_version='v2'`(위 4단계의 SQL). 합성 계정은 화면에서 탈퇴해도
+   회원 행과 동의 기록이 남는다.
+6. 전환 전에 열려 있던 탭의 가입은 400이며 새로고침 안내가 보인다.
+
+### v2 되돌리기
+
+- FE의 버전·URL 세 변수를 v1 값으로, BE `SIGNUP_DOCUMENT_VERSION=v1`로 함께 되돌린다(순서와 끊기는 구간은 전환과 같다). `REQUIRED`는 그대로 둔다.
+- `VITE_SIGNUP_EFFECTIVE_DATE_V2`는 공개한 뒤에는 지우지 않는다(지우면 동의를 받은 v2 문서가 "시행 전"으로 보인다). v1·v2 원문과 두 시행일 값은 고치지 않는다.
+- 배포 호스트에서 이전 배포로 되돌리면 그 빌드의 설정값과 문서 화면이 함께 돌아온다. SCRUM-141 이전 배포로 되돌리면 `/legal/v2/*` 주소가 사라진다
+  (v2에 동의한 회원이 있으면 쓰지 않는다).
+
 ## FE 설정 (빌드 시점)
+
+아래 값의 예는 v1이다. v2는 버전 `v2`와 `/legal/v2/...` 주소를 쓴다.
 
 | 변수 | 값 |
 | --- | --- |
 | `VITE_SIGNUP_EFFECTIVE_DATE` | `v1`을 공개 배포한 KST 날짜. 한 번 공개하면 이후 모든 Production 빌드에 같은 값 유지 |
+| `VITE_SIGNUP_EFFECTIVE_DATE_V2` | `v2`를 공개 배포한 KST 날짜. 위와 같은 규칙. 비우면 v2는 "시행 전" |
 | `VITE_SIGNUP_DOCUMENT_VERSION` | `v1`. BE `SIGNUP_DOCUMENT_VERSION`과 대소문자까지 같음 (영문·숫자로 시작, 32자 이하의 `[A-Za-z0-9._-]`) |
 | `VITE_SIGNUP_TERMS_URL` | `https://app.agrimate.site/legal/v1/terms` (D26의 FE 주소) |
 | `VITE_SIGNUP_PRIVACY_URL` | `https://app.agrimate.site/legal/v1/privacy` |
@@ -102,7 +290,7 @@ URL은 공개 도메인의 절대 `https://`만 허용한다. `http`·`javascrip
 > **구버전 BE 위험:** PR #36 이전 BE(예: `b03d965`)는 `documentVersion`을 오류 없이 버리고 **201로 가입시킨다.** 화면에는 버전이 보이지만
 > 어디에도 저장되지 않는다(2026-12-04 격리 재확인). BE 확인 없이 FE를 켜지 않는다.
 
-## 릴리스 순서 (이 변경에서는 실행하지 않음)
+## v1 릴리스 순서 (v1 준비 때의 기록)
 
 배포 전: 이 변경을 `dev`에 병합하고 배포할 커밋에서 `npm ci`, `npm test`, `npm run build`, `npm run check:build`. Production은 `main` 배포다.
 Vercel Production에 `VITE_SIGNUP_DOCUMENT_VERSION`·`VITE_SIGNUP_TERMS_URL`·`VITE_SIGNUP_PRIVACY_URL`이 **없는지** 확인한다.
@@ -173,7 +361,7 @@ BE `SIGNUP_DOCUMENT_VERSION_REQUIRED=true`로 바꾸고 app을 다시 만든다.
 - 5단계 뒤 이전 탭의 가입은 400이다. SCRUM-21 FE PR #27 이후의 빌드는 새로고침 안내를, 그 이전 빌드는 일반 실패 문구("가입하지 못했습니다")만 보인다.
 - 다음 버전으로 바꿀 때 BE는 한 버전만 받는다. BE와 FE를 잇달아 바꾸며, 그 사이의 가입과 이전 버전 탭의 가입은 400이다.
 - 기존 사용자의 동의에는 버전을 소급하지 않는다(`NULL` = 확인 불가). 재동의 요청 화면은 없고 로그인에도 영향이 없다.
-- 소셜 가입은 아직 없다. 연결할 때 같은 설정·검증을 적용해야 한다.
+- 소셜 가입(SCRUM-27)은 이메일 가입과 같은 설정·검증(`documentVersion`)을 쓴다.
 
 ## 되돌리기
 
@@ -183,6 +371,8 @@ BE `SIGNUP_DOCUMENT_VERSION_REQUIRED=true`로 바꾸고 app을 다시 만든다.
 - 배포 호스트에서 이전 배포로 즉시 되돌리면 그 빌드에 들어간 이전 설정값(과 이전 문서 화면)이 함께 돌아온다.
 
 ## 검증 범위
+
+SCRUM-141: `tests/signupDocuments.test.mjs`에 v1 원문 해시 고정, 버전별 시행일, 버전·경로 대응, 라우트 등록, v2 화면 SSR, v2 빌드 성공·실패를 더했다.
 
 `tests/signupDocuments.test.mjs`: 설정 판정·URL 거부, 작성일·시행일·경로 검사, 요청 본문, 개발 mock의 `TERMS_VERSION_MISMATCH`,
 가입·문서 화면의 SSR 초기 렌더링, 빌드 성공·실패.
