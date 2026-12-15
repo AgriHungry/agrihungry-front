@@ -8,7 +8,7 @@ defineProps({ text: { type: String, default: null } })
 
 <template>
   <template v-if="text">
-    <p class="ai-note" data-testid="ai-plus-offer">{{ text }}</p>
-    <RouterLink :to="PLUS_PATH" class="ai-button ai-button--primary">agrimate 플러스 보기</RouterLink>
+    <p class="ai-card__text ai-plus__text" data-testid="ai-plus-offer">{{ text }}</p>
+    <RouterLink :to="PLUS_PATH" class="ai-button ai-button--primary ai-plus__button">agrimate 플러스 보기</RouterLink>
   </template>
 </template>

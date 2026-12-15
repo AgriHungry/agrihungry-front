@@ -9,6 +9,8 @@ import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import LoadingState from '@/components/common/LoadingState.vue'
 import LoginUnconfirmedState from '@/components/common/LoginUnconfirmedState.vue'
+import SkeletonBlock from '@/components/common/SkeletonBlock.vue'
+import UiIcon from '@/components/common/UiIcon.vue'
 import { isLoginUnconfirmed } from '@/auth/session'
 import { cardMethod, registerCard, subscriptionApi } from '@/features/subscription/appSubscription'
 import { windowFailureText } from '@/features/subscription/cardRegistration'
@@ -61,6 +63,11 @@ watch(
 
 const view = computed(() => (store.mine ? subscriptionView(store.mine, store.plan) : null))
 const rows = computed(() => (payments.value ? paymentRows(payments.value) : []))
+// 결제 내역 상태 글자의 색(시안: 완료 초록, 실패 빨강, 환불 보조 색, 확인 중 주황).
+const rowTone = (row) => ({ 'is-failed': row.failed, 'is-refunded': row.status === '환불 완료', 'is-checking': row.status === '확인 중' })
+// 버튼 배치(SCRUM-140): 카드 변경·구독 해지는 나란히, 결제 실패는 카드 변경을 앞세워 위아래로 둔다(767px 이하). 환불은 그 아래 한 줄.
+// 카드를 바꿀 수 있는 설정(토스 테스트 키 또는 개발 서버의 가짜 등록)
+const canChangeCard = cardMethod === 'toss' || cardMethod === 'fake'
 
 const busy = ref(null) // 'cancel' | 'resume' | 'refund' | 'card' | 'recheck'
 const message = ref('')
@@ -161,7 +168,8 @@ onBeforeUnmount(() => window.removeEventListener('pageshow', onPageShow))
 </script>
 
 <template>
-  <section class="page sub-page" aria-labelledby="page-title">
+  <section class="page sub-page profile-screen" aria-labelledby="page-title">
+    <button type="button" class="sub-back" @click="backToMyProfile(router)"><UiIcon name="back" :size="20" :stroke="2" />프로필</button>
     <AuthTopBar @back="backToMyProfile(router)">
       <h1 id="page-title" class="page-title post-topbar__title">구독 관리</h1>
     </AuthTopBar>
@@ -172,71 +180,87 @@ onBeforeUnmount(() => window.removeEventListener('pageshow', onPageShow))
     <LoginUnconfirmedState v-else-if="isLoginUnconfirmed(auth)" />
     <EmptyState v-else-if="store.mineStatus === 'unavailable'" title="지금은 이용할 수 없습니다" description="구독 기능을 잠시 쓸 수 없습니다." />
     <ApiErrorState v-else-if="store.mineError" :error="store.mineError" @retry="load" />
-    <LoadingState v-else-if="!view" message="구독 정보를 불러오는 중입니다…" />
+    <SkeletonBlock v-else-if="!view" variant="sub-manage" label="구독 정보를 불러오는 중입니다…" :count="2" />
 
     <template v-else>
       <p class="sub-result" role="status" aria-live="polite" data-testid="sub-result">{{ message }}</p>
       <p v-if="error" class="form-error" role="alert">{{ error }}</p>
 
-      <div class="sub-card" :data-sub-kind="view.kind">
-        <p class="sub-badge" :class="`sub-badge--${view.tone}`">{{ view.badge }}</p>
-        <h2 ref="heading" tabindex="-1">{{ view.title }}</h2>
-        <p>{{ view.description }}</p>
-        <dl v-if="view.nextPayment" class="sub-facts">
-          <div>
-            <dt>다음 결제</dt>
-            <dd>{{ view.nextPayment.at }}<template v-if="view.nextPayment.amount"> · {{ view.nextPayment.amount }}</template></dd>
+      <div class="sub-columns">
+        <div class="sub-card sub-card--state" :data-sub-kind="view.kind">
+          <p class="sub-badge" :class="`sub-badge--${view.tone}`">{{ view.badge }}</p>
+          <h2 ref="heading" class="sub-title" tabindex="-1">{{ view.title }}</h2>
+          <p class="sub-desc">{{ view.description }}</p>
+          <dl v-if="view.nextPayment || view.card || view.refund?.available" class="sub-facts">
+            <div v-if="view.nextPayment">
+              <dt>다음 결제</dt>
+              <dd>{{ view.nextPayment.at }}<template v-if="view.nextPayment.amount"> · {{ view.nextPayment.amount }}</template></dd>
+            </div>
+            <div v-if="view.card">
+              <dt>결제 카드</dt>
+              <dd data-testid="sub-card-label">{{ view.card }}</dd>
+            </div>
+            <div v-if="view.refund?.available">
+              <dt>환불 가능 기한</dt>
+              <dd>{{ view.refund.deadline }}까지</dd>
+            </div>
+          </dl>
+          <div class="sub-actions">
+            <button v-if="view.actions.resume" type="button" class="button button--block" :disabled="busy !== null" @click="ask('resume', $event)">
+              해지 취소
+            </button>
+            <div v-if="view.actions.changeCard || view.actions.cancel" class="sub-actions__pair" :class="{ 'sub-actions__pair--stack': view.kind === 'past-due' }">
+              <template v-if="view.actions.changeCard">
+                <button
+                  v-if="canChangeCard"
+                  type="button"
+                  class="button button--block"
+                  :class="{ 'sub-button--plain': view.kind !== 'past-due' }"
+                  :disabled="busy !== null"
+                  @click="changeCard"
+                >
+                  {{ busy === 'card' ? '카드 등록창을 여는 중…' : '카드 변경' }}
+                </button>
+              </template>
+              <button v-if="view.actions.cancel" type="button" class="button button--block sub-button--plain" :disabled="busy !== null" @click="ask('cancel', $event)">
+                구독 해지
+              </button>
+            </div>
+            <button v-if="view.actions.recheck" type="button" class="button button--block sub-button--plain" :disabled="busy !== null" @click="recheck">
+              {{ busy === 'recheck' ? '확인 중…' : '상태 다시 확인' }}
+            </button>
+            <RouterLink v-if="view.actions.restart" :to="PLUS_PATH" class="button button--block">agrimate 플러스 보기</RouterLink>
+            <div v-if="view.refund" class="sub-refund" data-testid="sub-refund">
+              <h3 class="visually-hidden">환불</h3>
+              <template v-if="view.refund.available">
+                <button type="button" class="button button--block button--danger" :disabled="busy !== null" @click="ask('refund', $event)">환불 요청</button>
+                <p class="sub-hint">{{ view.refund.deadline }}까지 전액 환불을 요청할 수 있습니다.</p>
+              </template>
+              <p v-else class="sub-hint sub-hint--reason">{{ view.refund.reason }}</p>
+            </div>
+            <p v-if="view.actions.changeCard && !canChangeCard" class="sub-hint sub-hint--reason">지금은 카드를 바꿀 수 없습니다.</p>
           </div>
-        </dl>
-        <button v-if="view.actions.resume" type="button" class="button button--block" :disabled="busy !== null" @click="ask('resume', $event)">
-          해지 취소
-        </button>
-        <button v-if="view.actions.cancel" type="button" class="button button--block sub-button--plain" :disabled="busy !== null" @click="ask('cancel', $event)">
-          구독 해지
-        </button>
-        <button v-if="view.actions.recheck" type="button" class="button button--block sub-button--plain" :disabled="busy !== null" @click="recheck">
-          {{ busy === 'recheck' ? '확인 중…' : '상태 다시 확인' }}
-        </button>
-        <RouterLink v-if="view.actions.restart" :to="PLUS_PATH" class="button button--block">agrimate 플러스 보기</RouterLink>
-      </div>
+        </div>
 
-      <div v-if="view.card || view.actions.changeCard" class="sub-card">
-        <h2>결제 카드</h2>
-        <p v-if="view.card" data-testid="sub-card-label">{{ view.card }}</p>
-        <template v-if="view.actions.changeCard">
-          <button v-if="cardMethod === 'toss' || cardMethod === 'fake'" type="button" class="button button--block button--secondary" :disabled="busy !== null" @click="changeCard">
-            {{ busy === 'card' ? '카드 등록창을 여는 중…' : '카드 변경' }}
-          </button>
-          <p v-else class="sub-muted">지금은 카드를 바꿀 수 없습니다.</p>
-        </template>
-      </div>
-
-      <div v-if="view.refund" class="sub-card" data-testid="sub-refund">
-        <h2>환불</h2>
-        <template v-if="view.refund.available">
-          <p>{{ view.refund.deadline }}까지 전액 환불을 요청할 수 있습니다.</p>
-          <button type="button" class="button button--block button--danger" :disabled="busy !== null" @click="ask('refund', $event)">환불 요청</button>
-        </template>
-        <p v-else>{{ view.refund.reason }}</p>
-      </div>
-
-      <div class="sub-card">
-        <h2>결제 내역</h2>
-        <ApiErrorState v-if="paymentsError" :error="paymentsError" @retry="loadPayments" />
-        <p v-else-if="!payments" class="sub-muted" role="status">결제 내역을 불러오는 중입니다…</p>
-        <p v-else-if="!rows.length" class="sub-muted">결제 내역이 없습니다.</p>
-        <ul v-else class="sub-payments" data-testid="sub-payments">
-          <li v-for="row in rows" :key="row.key">
-            <strong>{{ row.title }}</strong>
-            <span :class="{ 'is-failed': row.failed }">{{ row.status }}</span>
-            <span class="sub-muted">{{ row.detail }}</span>
-          </li>
-        </ul>
+        <div class="sub-card sub-card--payments">
+          <h2 class="sub-head">결제 내역</h2>
+          <ApiErrorState v-if="paymentsError" :error="paymentsError" @retry="loadPayments" />
+          <SkeletonBlock v-else-if="!payments" variant="sub-rows" label="결제 내역을 불러오는 중입니다…" :count="1" />
+          <p v-else-if="!rows.length" class="sub-muted sub-empty">결제 내역이 없습니다.</p>
+          <ul v-else class="sub-payments" data-testid="sub-payments">
+            <li v-for="row in rows" :key="row.key">
+              <strong>{{ row.title }}</strong>
+              <span class="sub-payments__status" :class="rowTone(row)">{{ row.status }}</span>
+              <span class="sub-payments__meta">{{ row.detail }}</span>
+            </li>
+          </ul>
+        </div>
       </div>
     </template>
 
     <ConfirmDialog
       v-if="asking"
+      class="sub-dialog"
       :title="DIALOGS[asking].title"
       :message="dialogMessage"
       cancel-label="닫기"
