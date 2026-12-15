@@ -383,6 +383,20 @@ describe('저장소의 가입 문서 버전 (v1·v2)', () => {
     }
   })
 
+  it('v2 원문은 운영 주체를 밝히고, 옛 이름은 브라우저에 저장되는 식별자에만 남긴다', () => {
+    const { terms, privacy } = SIGNUP_DOCUMENT_CONTENT_V2
+    assert.equal(terms.summary, 'agrimate는 이영후, 고경민이 운영하는 농산물 가격 정보·커뮤니티 웹 서비스입니다.')
+    assert.equal(privacy.summary, 'agrimate의 운영자 이영후, 고경민이 개인정보를 어떻게 다루는지 설명합니다.')
+    const [operator, contact] = terms.sections.at(-1).paragraphs.slice(-2)
+    assert.equal(operator, '운영 주체: 이영후, 고경민')
+    assert.match(contact, /^문의 담당: 고경민 · /)
+    const [privacyOperator, officer] = privacy.sections.at(-1).paragraphs
+    assert.equal(privacyOperator, '운영 주체: 이영후, 고경민')
+    assert.match(officer, /^개인정보 보호책임자·문의 담당: 고경민 · /)
+    const identifiers = /agrihungry-(auth-\*|oauth-started|login-redirect|subscription-card)/g
+    assert.doesNotMatch(JSON.stringify(SIGNUP_DOCUMENT_CONTENT_V2).replace(identifiers, ''), /agrihungry/i)
+  })
+
   it('v2 원문은 지금 기능을 밝히고, 확인하지 못한 것은 그렇게 적는다', () => {
     const terms = JSON.stringify(SIGNUP_DOCUMENT_CONTENT_V2.terms)
     const privacy = JSON.stringify(SIGNUP_DOCUMENT_CONTENT_V2.privacy)

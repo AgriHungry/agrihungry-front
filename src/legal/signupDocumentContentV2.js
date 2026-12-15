@@ -11,7 +11,7 @@ const CONTACT_EMAIL = 'rhrudals312@gmail.com'
 
 const TERMS = Object.freeze({
   title: '서비스 이용약관',
-  summary: 'agrimate(이메일 안내 등에서는 AgriHungry로도 표시)는 고경민이 운영하는 농산물 가격 정보·커뮤니티 웹 서비스입니다.',
+  summary: 'agrimate는 이영후, 고경민이 운영하는 농산물 가격 정보·커뮤니티 웹 서비스입니다.',
   sections: [
     {
       heading: '1. 적용',
@@ -86,7 +86,8 @@ const TERMS = Object.freeze({
       paragraphs: [
         '약관을 바꾸면 새 버전의 문서를 가입 화면에 연결합니다. 기존 회원에게 다시 동의를 받는 기능은 없고, 변경을 따로 알리는 기능도 없습니다.',
         '이 문서(v2)는 /legal/v2/terms, 이전 버전(v1)은 /legal/v1/terms 주소에서 볼 수 있습니다. 넓은 화면에서는 화면 아래 ‘이용약관’ 링크로도 열 수 있습니다.',
-        `운영 주체·문의 담당: 고경민 · ${CONTACT_EMAIL}`,
+        '운영 주체: 이영후, 고경민',
+        `문의 담당: 고경민 · ${CONTACT_EMAIL}`,
       ],
     },
   ],
@@ -94,7 +95,7 @@ const TERMS = Object.freeze({
 
 const PRIVACY = Object.freeze({
   title: '개인정보 처리방침',
-  summary: 'agrimate(이메일 안내 등에서는 AgriHungry로도 표시)의 운영자 고경민이 개인정보를 어떻게 다루는지 설명합니다.',
+  summary: 'agrimate의 운영자 이영후, 고경민이 개인정보를 어떻게 다루는지 설명합니다.',
   sections: [
     {
       heading: '1. 가입할 때의 수집·이용 동의',
@@ -258,6 +259,7 @@ const PRIVACY = Object.freeze({
     {
       heading: '9. 책임자와 변경',
       paragraphs: [
+        '운영 주체: 이영후, 고경민',
         `개인정보 보호책임자·문의 담당: 고경민 · ${CONTACT_EMAIL}`,
         '내용을 바꾸면 새 버전의 문서를 가입 화면에 연결합니다. 기존 회원에게 다시 동의를 받는 기능은 없고, 변경을 따로 알리는 기능도 없습니다.',
         '이 문서(v2)는 /legal/v2/privacy, 이전 버전(v1)은 /legal/v1/privacy 주소에서 볼 수 있습니다. 넓은 화면에서는 화면 아래 ‘개인정보처리방침’ 링크로도 열 수 있습니다.',
