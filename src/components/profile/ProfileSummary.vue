@@ -18,6 +18,7 @@ const tabLink = (tab) => ({ query: toProfileQuery(tab), state: { keepScroll: tru
       <span v-else class="avatar avatar--empty" aria-hidden="true"><UiIcon name="user" :size="36" /></span>
       <div class="profile-head__text">
         <h2 :id="titleId" class="page-title">{{ profile.nickname }}</h2>
+        <slot name="badge" />
         <slot name="meta" />
       </div>
     </div>
