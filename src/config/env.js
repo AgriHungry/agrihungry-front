@@ -16,6 +16,7 @@ const signupDocumentSettings = {
   VITE_SIGNUP_PRIVACY_URL: import.meta.env.VITE_SIGNUP_PRIVACY_URL,
   VITE_SIGNUP_EFFECTIVE_DATE: import.meta.env.VITE_SIGNUP_EFFECTIVE_DATE,
   VITE_SIGNUP_EFFECTIVE_DATE_V2: import.meta.env.VITE_SIGNUP_EFFECTIVE_DATE_V2,
+  VITE_SIGNUP_EFFECTIVE_DATE_V3: import.meta.env.VITE_SIGNUP_EFFECTIVE_DATE_V3,
 }
 
 /** 저장소 가입 문서의 버전별 시행일·시행 여부 */

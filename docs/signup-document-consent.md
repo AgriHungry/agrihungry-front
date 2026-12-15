@@ -1,8 +1,9 @@
-# 가입 문서 동의 연결 (SCRUM-21·141, Notion D02)
+# 가입 문서 동의 연결 (SCRUM-21·141·144, Notion D02)
 
-**지금 저장소에는 문서 두 버전(v1, v2)이 있다.** 운영에서는 v1이 시행 중이다(시행일 2026-12-04, 2026-12-15 읽기 전용 확인 결과: BE
-`SIGNUP_DOCUMENT_VERSION=v1`, `SIGNUP_DOCUMENT_VERSION_REQUIRED=true`, 동의 기록 v1 9건·버전 없음 7건. 이 문서를 고친 작업에서 직접 다시 조회하지는 않았다).
-**v2(2026-12-15 작성, SCRUM-141)는 아직 시행·전환하지 않았다.** 원문은 `src/legal/`에 있다. 아래 "v1 ..." 절들은 v1을 준비하던 때의 기록이다.
+**지금 저장소에는 문서 세 버전(v1, v2, v3)이 있다.** 운영에서는 v2가 2026-12-15부터 시행 중이다(마스터가 확인한 사실: FE `VITE_SIGNUP_DOCUMENT_VERSION=v2`,
+BE `SIGNUP_DOCUMENT_VERSION=v2`; 이 문서를 고친 작업에서 직접 다시 조회하지는 않았다). v1은 이전 버전으로 화면이 남아 있다(시행일 2026-12-04).
+**v3(2026-12-15 작성, SCRUM-144)는 아직 시행·전환하지 않았다.** 원문은 `src/legal/`에 있다. 아래 "v1 ..." 절들은 v1을 준비하던 때의 기록이다.
+(v1 시행 때 2026-12-15 읽기 전용 확인 결과: BE `SIGNUP_DOCUMENT_VERSION=v1`, `SIGNUP_DOCUMENT_VERSION_REQUIRED=true`, 동의 기록 v1 9건·버전 없음 7건.)
 
 SCRUM-21 블로커의 완료 조건(승인 문서·적용일 연결, FE 표시와 BE 동의 저장 대조)은 아래 릴리스 2단계와 4단계를 **실제 환경**에서 마치기 전에는
 충족되지 않는다. 이 문서의 격리 확인은 그 대체가 아니다. 완료 조건의 "승인 문서"를 판정할 때는 아래 구분을 그대로 적는다.
@@ -240,7 +241,7 @@ v1 문장이 v2에서 달라진 것만 적는다. 표의 한 행이 v1의 한 �
 원문에 "확인하지 못함"·"목표"로 남긴 것: 처리 위탁·국외 이전의 세부, 사업자별 처리 지역·보관 기간, AI 서비스의 보관 기간·학습 이용 여부와 운영의 실제 AI 설정,
 메일 발송(SMTP) 사업자 이름, 토스페이먼츠 창이 쓰는 쿠키·저장소, 보유·삭제·파기의 운영 이행, 로그·백업 30일(목표).
 
-## v2 릴리스 순서 — **아직 실행하지 않음**
+## v2 릴리스 순서 (v2는 2026-12-15에 시행·전환했다. 단계별 실행 기록은 이 문서에 없다)
 
 BE는 승인 버전을 하나만 받는다(`SIGNUP_DOCUMENT_VERSION`). FE가 보내는 버전과 다르면 `REQUIRED` 값과 관계없이 400 `TERMS_VERSION_MISMATCH`다.
 따라서 BE와 FE를 따로 바꾸는 사이의 가입(이메일·소셜)은 실패한다. 이 구간을 없앨 수는 없고 줄인다.
@@ -264,14 +265,106 @@ BE는 승인 버전을 하나만 받는다(`SIGNUP_DOCUMENT_VERSION`). FE가 보
 - 배포 호스트에서 이전 배포로 되돌리면 그 빌드의 설정값과 문서 화면이 함께 돌아온다. SCRUM-141 이전 배포로 되돌리면 `/legal/v2/*` 주소가 사라진다
   (v2에 동의한 회원이 있으면 쓰지 않는다).
 
+## 문서 v3 (SCRUM-144)
+
+탈퇴한 지 30일이 지난 회원의 개인정보를 지우는 BE 정리 작업(SCRUM-143, BE dev `d51e88c`)이 생겨, "탈퇴해도 남는다"는 전제로 쓴 v2 원문이 사실과 어긋난다.
+v2는 공개한 원문이라 고치지 않고 v3를 만든다. **v3는 아직 시행·전환하지 않았다.**
+
+| 파일 | 내용 |
+| --- | --- |
+| `src/legal/signupDocumentBundle.js` | `SIGNUP_DOCUMENT_BUNDLE_V3`(버전 `v3`, 작성일 `preparedOn: '2026-12-15'`, 경로 `/legal/v3/terms`·`/legal/v3/privacy`), 시행일 변수 이름 `EFFECTIVE_DATE_V3_ENV` |
+| `src/legal/signupDocumentContentV3.js` | v3 두 문서 원문. v2 원문을 옮긴 뒤 아래 "v2 대비 바뀐 문장"만 고쳤다. `signupDocumentContentV2.js`·`signupDocumentContent.js`는 바꾸지 않았다(테스트가 해시로 고정) |
+| `src/views/legal/LegalDocumentView.vue`, `src/router/index.js` | v3 원문 연결, `/legal/v3/*` 라우트 2개 |
+| `src/config/env.js`, `.env.example`, `README.md` | `VITE_SIGNUP_EFFECTIVE_DATE_V3` |
+
+- 시행일 변수는 `VITE_SIGNUP_EFFECTIVE_DATE_V3`. 검사 규칙(실제 날짜, 작성일 이후, 시행일 없는·시행 전 버전은 가입 동의 버전으로 켤 수 없음, 버전과 다른 경로 거부)은 v1·v2와 같다.
+  `vite.config.js`의 검사는 `SIGNUP_DOCUMENT_BUNDLES`를 읽으므로 고치지 않았다.
+- 운영 설정을 바꾸지 않고 이 코드를 배포하면 가입 화면·푸터는 v2에 연결된 그대로이고, `/legal/v3/*`는 "(시행 전)"으로 열린다. v1 화면의 새 버전 안내는 v2를 가리키고 v2 화면에는 안내가 없다.
+- 버전을 하나 더할 때 고칠 곳(구조 개선은 이번 범위가 아님): `signupDocumentBundle.js`(묶음·시행일 변수·`SIGNUP_DOCUMENT_BUNDLES`), 원문 파일, `LegalDocumentView.vue`(import·`CONTENTS`),
+  `router/index.js`(라우트 2개; `legalTitleSuffix`는 버전으로 찾으므로 그대로), `config/env.js`(시행일 변수), `.env.example`·`README.md`(설명), `tests/signupDocuments.test.mjs`,
+  `tests/boardMobile.test.mjs`(`focused: true` 개수). `vite.config.js`·`signupDocuments.js`의 검사는 목록을 읽어 고치지 않는다(주석만).
+- 기존 회원에게 다시 동의를 받는 기능은 만들지 않았다. 원문에 그렇게 적었다.
+- v3도 법률 자문을 받은 문서가 아니며, 문구를 직접 검토·승인한 기록이 없다. 방향은 2026-12-15 사용자 결정(탈퇴 30일 뒤 삭제, 하루 한 번; Notion D02)이다.
+
+### v2 대비 바뀐 문장
+
+v2 문장이 v3에서 달라진 것만 적는다(번호는 v3 절 번호). 약관 2곳, 방침 18곳(v2의 문장 또는 표의 한 칸·한 행)이 달라졌고 v3 쪽 새 단위는 29개다.
+그 밖의 단위(약관 41, 방침 78)는 글자가 같다(`.claude/scrum144-report/v2-v3-compare.txt`의 비교 출력으로 확인).
+
+| # | 위치 | v2 문장 | v3 문장 | 이유 |
+| --- | --- | --- | --- | --- |
+| 1 | 약관 5 | 탈퇴해도 남는 개인정보가 있습니다. 자세한 내용은 개인정보 처리방침을 따릅니다. | 탈퇴한 지 30일이 지나면 이메일·닉네임 등 개인정보를 지우지만, 게시글·댓글과 결제 기록 등은 남습니다. 30일이 되기 전에는 지우기 전의 정보가 남아 있습니다. 자세한 내용은 … | 정리 작업이 있다 |
+| 2 | 약관 8 | 이 문서(v2)는 /legal/v2/terms, 이전 버전(v1)은 /legal/v1/terms 주소에서 … | 이 문서(v3)는 /legal/v3/terms, 이전 버전은 /legal/v2/terms(v2)와 /legal/v1/terms(v1) 주소에서 … | 새 버전 주소 |
+| 3 | 방침 1 표(이메일 가입) 보유 기간 | … (자동 삭제 기능 없음, 탈퇴해도 남음) | … (탈퇴하지 않으면 자동 삭제 기능 없음, 탈퇴한 지 30일이 지나면 삭제) | 탈퇴 30일 뒤 삭제 |
+| 4 | 방침 1 표(소셜 가입) 보유 기간 | 위와 같음 | 위와 같음 | 같음 |
+| 5 | 방침 3 AI 원문 항목 | …나머지 기록은 남습니다. | 같은 문장 + 탈퇴한 회원의 원문은 탈퇴한 지 30일이 지나면 지웁니다(4절). | 정리 작업이 원문을 지운다 |
+| 6 | 방침 3 (새 항목) | — | 탈퇴한 회원의 개인정보: 탈퇴한 지 30일이 지나면 하루 한 번 도는 정리 작업이 지웁니다(4절). | 정리 작업을 만료 목록에 올림 |
+| 7 | 방침 3 문단 | 회원 정보, 동의 기록, … 문의 메일은 기간이 지났다는 이유로 자동 삭제되지 않습니다. | 탈퇴한 회원에 대한 4절의 정리를 빼고, 회원 정보, 동의 기록, … 문의 메일은 … | 탈퇴 회원은 정리 대상 |
+| 8 | 방침 4 표 머리 | 정보 \| 탈퇴할 때의 처리 | 정보 \| 탈퇴할 때의 처리 \| 탈퇴한 지 30일이 지나면 | 30일 뒤의 처리 열 |
+| 9 | 방침 4 표 행: 로그인과 공개 프로필, 프로필 이미지, 좋아요·팔로우, 챌린지 | 2열 | 같은 두 칸 + 세 번째 칸(이미 처리함; 프로필 이미지는 연결이 남았으면 이때 지움) | 열 추가 |
+| 10 | 방침 4 표 행: 소셜 계정 연결 | …해제 기록(제공자, 식별값, 저장한 제공자 이메일)은 남습니다. … | …은 탈퇴한 지 30일이 지날 때까지 남습니다. … + 30일 뒤: 해제 기록과 연결 해제 요청 기록 삭제 | 연결·해제 요청 기록 삭제 |
+| 11 | 방침 4 표 행: 유료 구독 | …결제·동의 기록은 남으며 자동 환불은 없습니다. | 같은 칸 + 30일 뒤: 카드 표시 값(카드사, 끝 4자리) 삭제, 구독·결제·동의 기록은 남고 보관 기한 미정, 자동 결제 키 암호문은 결제사 삭제가 확인될 때까지 | 카드 표시 값만 삭제 |
+| 12 | 방침 4 표 행: 게시글, 댓글, 첨부 이미지 | 남습니다. 글쓴이는 ‘탈퇴한 회원’으로 표시합니다. | 같은 칸 + 30일 뒤: 계속 남음, 본문·사진에 적은 개인정보는 그대로, 댓글 언급 관계와 등록한 챌린지도 남음 | 남는 것을 구체화 |
+| 13 | 방침 4 표 행: 이메일, 닉네임, 비밀번호 해시, 자기소개, 가입 동의 기록 → ‘…자기소개’ 행과 ‘가입 동의 기록’ 행으로 나눔 | 저장소에 남습니다. | 탈퇴할 때는 같음 + 30일 뒤: 이메일·닉네임은 알아볼 수 없는 값으로 바꾸고 비밀번호 해시·자기소개·이메일 확인 시각 삭제 / 가입 동의 기록은 계속 남음 | 이메일·닉네임·해시·소개 삭제, 동의 기록 유지 |
+| 14 | 방침 4 표 행: 알림, 조회 기록, AI 이용 기록, 출하 지켜보기, 문의 메일 → 행 6개(회원 번호·시각·상태, 받은 알림·출하 지켜보기, 다른 회원이 받은 알림, 조회 기록, AI 이용 기록, 문의 메일)로 나눔 | 저장소에 남습니다. | 탈퇴할 때는 같음 + 30일 뒤: 받은 알림·출하 지켜보기 삭제, 다른 회원이 받은 알림은 남음(행위자 ‘탈퇴한 회원’), 조회 기록은 회원 연결만 끊음, AI 원문 삭제·나머지 남음, 회원 번호·시각·상태와 문의 메일은 남음 | 항목마다 처리가 다르다 |
+| 15 | 방침 4 문단 | 남은 정보의 삭제를 원하면 다음 절의 방법으로 요청해 주세요. | 문단 3개: 하루 한 번(한국 시간 오전 4시 30분), 30일 뒤 최대 하루 더, 30일 전에는 ‘탈퇴할 때’ 열대로 남음 / 2026-12-15에 켰고 실제 삭제는 아직 확인하지 않음, 되돌릴 수 없음, 로그·백업 사본은 따로 / 30일 전 삭제는 다음 절로 요청 | 시점·한계를 밝힘 |
+| 16 | 방침 5 항목 | 탈퇴 뒤에 남는 개인정보의 삭제를 요청하면, … | 탈퇴한 지 30일이 되기 전에 삭제를 요청하거나 4절 표에서 계속 남는다고 한 개인정보의 삭제를 요청하면, … | 요청 대상을 정리 |
+| 17 | 방침 5 문단 | 위 처리 원칙은 목표입니다. 탈퇴는 화면에서 할 수 있지만, 탈퇴 뒤에 남는 정보의 삭제·파기 절차는 아직 만들거나 실행해 확인하지 않았습니다. 백업 복원 뒤의 재삭제와 … | 탈퇴는 화면에서 할 수 있고 탈퇴한 지 30일이 지난 회원의 정보를 지우는 정리 작업은 만들었지만(4절), 이메일 요청에 따라 정보를 삭제하는 절차는 아직 만들거나 실행해 확인하지 않았습니다. 백업 복원 뒤의 재삭제와 … | 자동 정리는 만들었다, 수동 절차는 아님 |
+| 18 | 방침 9 | 이 문서(v2)는 /legal/v2/privacy, 이전 버전(v1)은 /legal/v1/privacy 주소에서 … | 이 문서(v3)는 /legal/v3/privacy, 이전 버전은 /legal/v2/privacy(v2)와 /legal/v1/privacy(v1) 주소에서 … | 새 버전 주소 |
+
+달라진 v2 단위 20곳은 약관 2(#1·#2)와 방침 18(#3·#4, #5·#7, 4절 표 머리·아홉 행·문단 11곳(#8~#15), #16·#17, #18)이다. 새로 더한 것은 #6과 4절 표에서 나눈 행이다.
+
+### v3의 사실 근거 (BE `d51e88c`, FE는 이 브랜치)
+
+줄 번호는 BE `d51e88c`(origin/dev) 기준이다. 코드와 저장소의 문서·배포 구성을 읽어 확인한 것이며 **운영 서버·DB·로그·환경 값은 조회하지 않았다.** BE 문서
+`docs/db/member-withdrawal-purge.md` 2·3절과 코드(`MemberPurgeMapper.xml`, `WithdrawnMemberPurge.java`)는 같은 내용이었다(다른 곳을 찾지 못함).
+"부재의 근거"는 해당 처리를 찾지 못했다는 뜻이다.
+
+| 서술 | 확인한 근거 | 한계 |
+| --- | --- | --- |
+| 탈퇴한 지 30일이 지난 회원이 대상, 하루 한 번(KST 04:30), 하루 늦을 수 있음 | BE `member/service/WithdrawnMemberPurge.java:62`(지금 − 보관 기간), `member/config/WithdrawalPurgeProperties.java:16`(`P30D`), `member/service/WithdrawnMemberPurgeScheduler.java:21`(`0 30 4 * * *`, Asia/Seoul), `src/main/resources/mapper/member/MemberPurgeMapper.xml:13`(`withdrawn_at < cutoff`), BE `docs/db/member-withdrawal-purge.md:12` | 운영의 실제 `WITHDRAWAL_PURGE_RETENTION`·`CRON` 값은 읽지 않음(기본값 기준; `deploy/prod.env.example:125-126`). 하루 한 번 실행되므로 최대 하루 늦음 |
+| 정리 작업은 2026-12-15에 켰다 | 사용자·마스터 전달 사실(2026-12-15) | 코드로 확인하는 사실이 아님. 켠 시점의 대상은 0명이고 실제 삭제가 이행되는지는 확인하지 못함(가장 이른 대상일 2027-01-05). 기본은 꺼짐(`application.yml:132`, `WithdrawnMemberPurge.java:35`) |
+| 이메일·닉네임을 알아볼 수 없는 값으로, 비밀번호 해시·자기소개·이메일 확인 시각·프로필 이미지 연결 삭제 | BE `MemberPurgeMapper.xml:64-69`, `WithdrawnMemberPurge.java:39,93,102` | |
+| 소셜 계정 연결 기록(제공자 식별값·이메일)과 연결 해제 요청 기록 삭제 | BE `MemberPurgeMapper.xml:26-32`, `WithdrawnMemberPurge.java:94-95` | |
+| 받은 알림, 출하 지켜보기(그룹·항목) 삭제 | BE `MemberPurgeMapper.xml:34-44`, `WithdrawnMemberPurge.java:96-98` | |
+| 조회 기록은 남기고 회원 연결만 끊음 | BE `MemberPurgeMapper.xml:48-50`, `WithdrawnMemberPurge.java:99` | 되짚을 수 없는 난수로 바꾼다는 설명은 원문에 쓰지 않음 |
+| AI 질문·답 원문 삭제, 나머지 기록 유지 | BE `MemberPurgeMapper.xml:52-55`, `WithdrawnMemberPurge.java:100` | |
+| 카드 표시 값(카드사·끝 4자리) 삭제 | BE `MemberPurgeMapper.xml:58-61`, `WithdrawnMemberPurge.java:101` | |
+| 자동 결제 키 암호문은 남고 결제사 삭제 확인 뒤 비움 | BE `MemberPurgeMapper.xml:57`(주석), `subscription/SubscriptionMapper.xml:200`, BE `docs/db/member-withdrawal-purge.md:48` | 정리 작업은 암호문을 건드리지 않음(부재의 근거). 삭제 확인 뒤 비우는 흐름은 해당 SQL만 확인하고 호출 경로는 따라가지 않음 |
+| 구독·결제·동의 기록, 가입 동의 기록, 문의 메일, 회원 번호·시각·상태는 남음, 결제 기록 보관 기한 미정 | 정리 SQL에 해당 표의 삭제·수정이 없음(`MemberPurgeMapper.xml` 전체, 부재의 근거), BE `docs/db/member-withdrawal-purge.md:41,46-47,87` | 문의 메일은 DB 밖(Gmail)이라 코드로 확인할 수 없음 |
+| 게시글·댓글·첨부 이미지·댓글 언급 관계·등록한 챌린지는 남고, 본문·사진 속 개인정보는 그대로 | 정리 SQL에 해당 표의 삭제·수정이 없음(부재의 근거), BE `docs/db/member-withdrawal-purge.md:42-43,45`, BE `comment/dto/CommentResponse.java:26` | 본문·사진의 내용은 이용자가 적은 것이라 코드가 알 수 없음 |
+| 다른 회원이 받은 알림은 남고 행위자는 ‘탈퇴한 회원’ | BE `MemberPurgeMapper.xml:34-36`(받은 알림만 삭제), `notification/dto/NotificationResponse.java:9`, `notification/service/NotificationService.java:52` | |
+| 탈퇴할 때 이미 처리하는 것(프로필 이미지, 좋아요, 팔로우, 챌린지 참여·인증, 소셜 연결 해제 표시) | BE `member/service/MemberWithdrawalService.java:185-197` | v2 근거 표와 같음 |
+| 지운 값은 되돌릴 수 없고, 로그·백업의 사본은 따로 | BE `docs/db/member-withdrawal-purge.md:3,79-82`, `WithdrawnMemberPurge.java:21` | 백업·로그 보관은 이번에도 확인하지 못함(v2와 같음) |
+| 이메일 요청에 따른 삭제 절차·백업 복원 뒤 재삭제·서비스 종료 때 삭제는 확인하지 않음 | BE `docs/db/member-withdrawal-purge.md:77-87`(백업 복원 시 다시 지운다는 설명은 문서뿐, 이행 확인 없음) | 원문에 "아직 확인하지 않았습니다"로 남김 |
+
+원문에 "확인하지 못함"·"목표"로 남긴 것은 v2와 같다(처리 위탁·국외 이전, 사업자별 지역·보관 기간, AI 서비스 보관·학습, SMTP 사업자, 토스 쿠키, 보유·삭제·파기의 운영 이행, 로그·백업 30일).
+여기에 더해 **정리 작업의 운영 이행(실제 삭제)** 을 확인하지 못했다고 4절에 적었다.
+
+## v3 릴리스 순서 — **아직 실행하지 않음**
+
+순서와 끊기는 구간은 위 "v2 릴리스 순서"와 같고 값만 다르다(`VITE_SIGNUP_EFFECTIVE_DATE_V3`, 버전 `v3`, `/legal/v3/...`, BE `SIGNUP_DOCUMENT_VERSION=v3`, DB 확인은 `document_version='v3'`).
+v1·v2의 시행일 변수는 그대로 둔다.
+
+0. **공개 전 확인.** v3 4절은 "정리 작업은 2026-12-15에 켰다"고 적는다. 공개하는 날에 운영의 정리 작업 설정(`WITHDRAWAL_PURGE_ENABLED`)이 켜진 채인지 확인하고, 꺼져 있으면 원문과 어긋나므로 공개하지 않는다(원문은 공개 전에만 고칠 수 있다).
+1. **코드 배포(설정 변경 없음).** 확인: 가입 화면은 "문서 버전: v2"와 v2 링크, `/legal/v3/*`는 "(시행 전)", v1 화면의 새 버전 안내는 v2를 가리키고 v2 화면에는 안내가 없음.
+2. **v3 공개.** Vercel Production에 `VITE_SIGNUP_EFFECTIVE_DATE_V3=<그날의 KST 날짜>`를 더하고 다시 빌드·배포한다. 확인: `/legal/v3/*`에 시행일, v1·v2 화면에 v3 안내, 가입 화면은 여전히 v2.
+3. **전환 준비·4. 전환·5. 확인·6. 열린 탭**: v2 순서의 3~6단계와 같다(버전·URL을 v3로).
+
+### v3 되돌리기
+
+v2 되돌리기와 같다: FE의 버전·URL 세 변수를 v2 값으로, BE `SIGNUP_DOCUMENT_VERSION=v2`로 함께 되돌린다. `VITE_SIGNUP_EFFECTIVE_DATE_V3`는 공개한 뒤에는 지우지 않는다.
+v1·v2·v3 원문과 세 시행일 값은 고치지 않는다. SCRUM-144 이전 배포로 되돌리면 `/legal/v3/*` 주소가 사라진다(v3에 동의한 회원이 있으면 쓰지 않는다).
+
 ## FE 설정 (빌드 시점)
 
-아래 값의 예는 v1이다. v2는 버전 `v2`와 `/legal/v2/...` 주소를 쓴다.
+아래 값의 예는 v1이다. v2·v3는 버전 `v2`·`v3`와 `/legal/v2/...`·`/legal/v3/...` 주소를 쓴다.
 
 | 변수 | 값 |
 | --- | --- |
 | `VITE_SIGNUP_EFFECTIVE_DATE` | `v1`을 공개 배포한 KST 날짜. 한 번 공개하면 이후 모든 Production 빌드에 같은 값 유지 |
 | `VITE_SIGNUP_EFFECTIVE_DATE_V2` | `v2`를 공개 배포한 KST 날짜. 위와 같은 규칙. 비우면 v2는 "시행 전" |
+| `VITE_SIGNUP_EFFECTIVE_DATE_V3` | `v3`를 공개 배포한 KST 날짜. 위와 같은 규칙. 비우면 v3는 "시행 전" |
 | `VITE_SIGNUP_DOCUMENT_VERSION` | `v1`. BE `SIGNUP_DOCUMENT_VERSION`과 대소문자까지 같음 (영문·숫자로 시작, 32자 이하의 `[A-Za-z0-9._-]`) |
 | `VITE_SIGNUP_TERMS_URL` | `https://app.agrimate.site/legal/v1/terms` (D26의 FE 주소) |
 | `VITE_SIGNUP_PRIVACY_URL` | `https://app.agrimate.site/legal/v1/privacy` |
@@ -373,6 +466,8 @@ BE `SIGNUP_DOCUMENT_VERSION_REQUIRED=true`로 바꾸고 app을 다시 만든다.
 - 배포 호스트에서 이전 배포로 즉시 되돌리면 그 빌드에 들어간 이전 설정값(과 이전 문서 화면)이 함께 돌아온다.
 
 ## 검증 범위
+
+SCRUM-144: `tests/signupDocuments.test.mjs`에 v2 원문 해시 고정, v3 묶음, v3 시행일·버전·경로 대응, v3 원문 검사(탈퇴 30일 서술·v2와 같은 곳), v3 화면 SSR(운영과 같은 설정, 시행 전, 시행 중 안내), v3 빌드 성공·실패를 더했다. 고친 기존 검사: 버전 목록 `['v1','v2']`→`['v1','v2','v3']`, 시행일 해석의 항목 수(2→3), `tests/boardMobile.test.mjs`의 `focused: true` 개수 21→23(라우트 2개 추가).
 
 SCRUM-141: `tests/signupDocuments.test.mjs`에 v1 원문 해시 고정, 버전별 시행일, 버전·경로 대응, 라우트 등록, v2 화면 SSR, v2 빌드 성공·실패를 더했다.
 

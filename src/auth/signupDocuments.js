@@ -5,7 +5,7 @@
  * 세 값은 빌드 시점에 같은 번들에 들어가므로, 보여 주는 링크와 보내는 버전이 한 배포로 묶인다.
  * 설정에는 어떤 URL·버전의 기본값도 없다. vite.config.js(빌드 검사)와 src/config/env.js(화면)가 같은 판정을 쓴다.
  * 저장소에 함께 배포하는 문서(src/legal/)를 설정에 쓰려면 그 버전의 시행일(v1: VITE_SIGNUP_EFFECTIVE_DATE,
- * v2: VITE_SIGNUP_EFFECTIVE_DATE_V2)이 설정되어 그날이 되었으며, 버전·경로가 맞아야 한다. 다른 주소의 문서는 시행 여부를 FE가 확인할 수 없다.
+ * v2: VITE_SIGNUP_EFFECTIVE_DATE_V2, v3: VITE_SIGNUP_EFFECTIVE_DATE_V3)이 설정되어 그날이 되었으며, 버전·경로가 맞아야 한다. 다른 주소의 문서는 시행 여부를 FE가 확인할 수 없다.
  * 어느 버전이든 시행일 값이 틀리면 세 값이 비어 있어도 invalid다.
  *
  *   - off     : 셋 다 비어 있음. 링크를 보여 주지 않고 버전도 보내지 않는다(설정 전 동작).
