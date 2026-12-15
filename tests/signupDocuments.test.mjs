@@ -14,8 +14,10 @@ import { SIGNUP_DOCUMENT_ENV, resolveSignupDocuments, signupDocumentsProblemMess
 import {
   EFFECTIVE_DATE_ENV,
   EFFECTIVE_DATE_V2_ENV,
+  EFFECTIVE_DATE_V3_ENV,
   SIGNUP_DOCUMENT_BUNDLE,
   SIGNUP_DOCUMENT_BUNDLE_V2,
+  SIGNUP_DOCUMENT_BUNDLE_V3,
   SIGNUP_DOCUMENT_BUNDLES,
   currentBundle,
   kstDate,
@@ -23,6 +25,7 @@ import {
 } from '../src/legal/signupDocumentBundle.js'
 import { SIGNUP_DOCUMENT_CONTENT } from '../src/legal/signupDocumentContent.js'
 import { SIGNUP_DOCUMENT_CONTENT_V2 } from '../src/legal/signupDocumentContentV2.js'
+import { SIGNUP_DOCUMENT_CONTENT_V3 } from '../src/legal/signupDocumentContentV3.js'
 import { routerPaths } from '../scripts/vercelSpaRouting.mjs'
 import { createBrowser, settleAuthHarness, startMockServer } from './helpers/authHarness.mjs'
 
@@ -44,6 +47,7 @@ const EMPTY = {
   VITE_SIGNUP_PRIVACY_URL: '',
   VITE_SIGNUP_EFFECTIVE_DATE: '',
   VITE_SIGNUP_EFFECTIVE_DATE_V2: '',
+  VITE_SIGNUP_EFFECTIVE_DATE_V3: '',
 }
 const NAMES = Object.values(SIGNUP_DOCUMENT_ENV)
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -295,12 +299,17 @@ describe('저장소의 가입 문서', () => {
 })
 
 const V2 = SIGNUP_DOCUMENT_BUNDLE_V2
+const V3 = SIGNUP_DOCUMENT_BUNDLE_V3
+const bundledV3 = (effectiveDate, paths = V3.paths) => ({
+  ...bundledSettings('v3', paths.terms, paths.privacy),
+  [EFFECTIVE_DATE_V3_ENV]: effectiveDate,
+})
 const bundledV2 = (effectiveDate, paths = V2.paths) => ({
   ...bundledSettings('v2', paths.terms, paths.privacy),
   [EFFECTIVE_DATE_V2_ENV]: effectiveDate,
 })
 
-describe('저장소의 가입 문서 버전 (v1·v2)', () => {
+describe('저장소의 가입 문서 버전 (v1·v2·v3)', () => {
   const [TODAY, NEXT] = ['2026-12-20', '2026-12-21']
   const status = (settings) => resolveSignupDocuments(settings, SIGNUP_DOCUMENT_BUNDLES, TODAY)
 
@@ -311,8 +320,13 @@ describe('저장소의 가입 문서 버전 (v1·v2)', () => {
     assert.deepEqual(SIGNUP_DOCUMENT_BUNDLE.paths, { terms: '/legal/v1/terms', privacy: '/legal/v1/privacy' })
   })
 
+  it('v2 원문은 고치지 않는다 (SCRUM-144: 시행한 원문의 고정 해시)', () => {
+    const hash = createHash('sha256').update(JSON.stringify(SIGNUP_DOCUMENT_CONTENT_V2)).digest('hex')
+    assert.equal(hash, 'e2a7f94f0f71864a1d6404db9bbb77e7722649e7fa354d89759363e51954060e')
+  })
+
   it('v2는 작성일 2026-12-15, 새 경로, 자기 시행일 변수를 쓴다', () => {
-    assert.deepEqual(SIGNUP_DOCUMENT_BUNDLES.map((b) => b.version), ['v1', 'v2'])
+    assert.deepEqual(SIGNUP_DOCUMENT_BUNDLES.map((b) => b.version), ['v1', 'v2', 'v3'])
     assert.deepEqual(V2, {
       version: 'v2',
       preparedOn: '2026-12-15',
@@ -321,14 +335,69 @@ describe('저장소의 가입 문서 버전 (v1·v2)', () => {
     })
   })
 
+  it('v3는 작성일 2026-12-15, 새 경로, 자기 시행일 변수를 쓴다', () => {
+    assert.deepEqual(V3, {
+      version: 'v3',
+      preparedOn: '2026-12-15',
+      paths: { terms: '/legal/v3/terms', privacy: '/legal/v3/privacy' },
+      effectiveDateEnv: 'VITE_SIGNUP_EFFECTIVE_DATE_V3',
+    })
+    assert.equal(EFFECTIVE_DATE_V3_ENV, 'VITE_SIGNUP_EFFECTIVE_DATE_V3')
+  })
+
   it('시행일은 버전마다 따로 해석하고, 안내하는 문서는 시행 중인 가장 새 버전이다', () => {
     const resolve = (vars) => SIGNUP_DOCUMENT_BUNDLES.map((b) => scheduleBundle(vars, b, TODAY))
     const onlyV1 = resolve({ [EFFECTIVE_DATE_ENV]: '2026-12-04' })
-    assert.deepEqual(onlyV1.map((b) => [b.effectiveDate, b.inForce]), [['2026-12-04', true], [null, false]])
+    assert.deepEqual(onlyV1.map((b) => [b.effectiveDate, b.inForce]), [['2026-12-04', true], [null, false], [null, false]])
     assert.equal(currentBundle(onlyV1).version, 'v1')
     assert.equal(currentBundle(resolve({ [EFFECTIVE_DATE_ENV]: '2026-12-04', [EFFECTIVE_DATE_V2_ENV]: NEXT })).version, 'v1')
     assert.equal(currentBundle(resolve({ [EFFECTIVE_DATE_ENV]: '2026-12-04', [EFFECTIVE_DATE_V2_ENV]: TODAY })).version, 'v2')
     assert.equal(currentBundle(resolve({})).version, 'v1')
+    // SCRUM-144: v3는 자기 시행일이 되어야 안내 대상이 되고, v2 시행일이 없어도 v3가 시행 중이면 v3다.
+    const both = { [EFFECTIVE_DATE_ENV]: '2026-12-04', [EFFECTIVE_DATE_V2_ENV]: '2026-12-15' }
+    assert.equal(currentBundle(resolve({ ...both, [EFFECTIVE_DATE_V3_ENV]: NEXT })).version, 'v2')
+    assert.equal(currentBundle(resolve({ ...both, [EFFECTIVE_DATE_V3_ENV]: TODAY })).version, 'v3')
+  })
+
+  it('v3는 v3 시행일이 되어야 켤 수 있고 v1·v2 시행일로는 켤 수 없다', () => {
+    assert.equal(status(bundledV3(TODAY)).status, 'ready')
+    assert.equal(status(bundledV3(TODAY)).version, 'v3')
+    for (const [vars, pattern] of [
+      [{ ...bundledV3(''), [EFFECTIVE_DATE_ENV]: '2026-12-04', [EFFECTIVE_DATE_V2_ENV]: '2026-12-15' }, /VITE_SIGNUP_EFFECTIVE_DATE_V3: 비어 있음/],
+      [bundledV3(NEXT), /VITE_SIGNUP_EFFECTIVE_DATE_V3: .*시행일 전/],
+      [bundledV3('2026-12-14'), /VITE_SIGNUP_EFFECTIVE_DATE_V3: .*작성일/],
+    ]) {
+      assert.match(status(vars).problems.join(), pattern)
+    }
+  })
+
+  it('v2 설정은 v3 시행일이 없어도, 있어도(미래·오늘) 그대로 ready v2', () => {
+    for (const v3 of ['', TODAY, NEXT]) {
+      const result = status({ ...bundledV2('2026-12-15'), [EFFECTIVE_DATE_ENV]: '2026-12-04', [EFFECTIVE_DATE_V3_ENV]: v3 })
+      assert.deepEqual([result.status, result.version], ['ready', 'v2'], v3)
+    }
+  })
+
+  it('잘못된 v3 시행일은 가입 설정이 비었거나 v2여도 invalid', () => {
+    for (const vars of [EMPTY, bundledV2('2026-12-15')]) {
+      const result = status({ ...vars, [EFFECTIVE_DATE_V3_ENV]: '2026-12-14' })
+      assert.match(result.problems.join(), /VITE_SIGNUP_EFFECTIVE_DATE_V3: /)
+    }
+  })
+
+  it('v3 버전에 v2·v1 경로를, v2 버전에 v3 경로를 넣으면 거부한다', () => {
+    const dates = { [EFFECTIVE_DATE_ENV]: '2026-12-04', [EFFECTIVE_DATE_V2_ENV]: TODAY, [EFFECTIVE_DATE_V3_ENV]: TODAY }
+    for (const [version, paths] of [
+      ['v3', V2.paths],
+      ['v3', BUNDLE_PATHS],
+      ['v2', V3.paths],
+      ['v3', { terms: V3.paths.terms, privacy: V2.paths.privacy }],
+      ['v3', { terms: V3.paths.privacy, privacy: V3.paths.terms }],
+    ]) {
+      const result = status({ ...bundledSettings(version, paths.terms, paths.privacy), ...dates })
+      assert.equal(result.status, 'invalid', JSON.stringify([version, paths]))
+      assert.match(result.problems.join(), /경로가 맞지 않음/)
+    }
   })
 
   it('v1 설정은 v2 시행일이 없어도, 있어도 그대로 ready', () => {
@@ -372,7 +441,7 @@ describe('저장소의 가입 문서 버전 (v1·v2)', () => {
     }
   })
 
-  it('라우터에 두 버전의 문서 경로가 버전·종류와 함께 등록돼 있다', () => {
+  it('라우터에 모든 버전의 문서 경로가 버전·종류와 함께 등록돼 있다', () => {
     const source = readFileSync(join(root, 'src/router/index.js'), 'utf8')
     for (const bundle of SIGNUP_DOCUMENT_BUNDLES) {
       for (const [kind, path] of Object.entries(bundle.paths)) {
@@ -412,6 +481,34 @@ describe('저장소의 가입 문서 버전 (v1·v2)', () => {
     assert.match(privacy, /보유·삭제·파기 내용은 운영 환경에서 실제로 이행되는지 검증하지 않았습니다/)
     assert.match(privacy, /30일 이내 보관을 운영 목표로 합니다/)
     assert.match(privacy, /마케팅 수신 동의를 받지 않습니다/)
+  })
+
+  it('v3 원문은 탈퇴 30일 뒤 정리를 밝히고, 확인하지 못한 것은 그렇게 적는다', () => {
+    const terms = JSON.stringify(SIGNUP_DOCUMENT_CONTENT_V3.terms)
+    const privacy = JSON.stringify(SIGNUP_DOCUMENT_CONTENT_V3.privacy)
+    assert.match(terms, /탈퇴한 지 30일이 지나면 이메일·닉네임 등 개인정보를 지우지만/)
+    assert.match(privacy, /탈퇴한 지 30일이 지난 회원은 하루 한 번\(한국 시간 오전 4시 30분\) 도는 정리 작업이 위 표대로 지웁니다/)
+    assert.match(privacy, /하루에 한 번이므로 30일이 지난 뒤 최대 하루가 더 걸릴 수 있습니다/)
+    assert.match(privacy, /실제로 삭제가 이루어지는지는 아직 확인하지 않았습니다\. 지운 값은 되돌릴 수 없습니다/)
+    assert.match(privacy, /이메일 요청에 따라 정보를 삭제하는 절차는 아직 만들거나 실행해 확인하지 않았습니다/)
+    assert.match(privacy, /보관 기한은 정하지 않았습니다/)
+    // v2의 "탈퇴해도 남는다" 전제와 "삭제 절차를 만들지 않았다"는 서술이 남아 있지 않다
+    assert.doesNotMatch(terms + privacy, /탈퇴해도 남|자동 삭제 기능 없음, 탈퇴해도|탈퇴 뒤에 남는 정보의 삭제·파기 절차는 아직|남은 정보의 삭제를 원하면/)
+    assert.doesNotMatch(terms + privacy, /법령을 준수|법령에 따라 안전하게/)
+    // 이 문서와 이전 문서의 주소
+    assert.match(terms, /\/legal\/v3\/terms.*\/legal\/v2\/terms.*\/legal\/v1\/terms/)
+    assert.match(privacy, /\/legal\/v3\/privacy.*\/legal\/v2\/privacy.*\/legal\/v1\/privacy/)
+  })
+
+  it('v3 원문의 서비스·구독·외부 서비스·쿠키·운영 주체·문의 담당은 v2와 같다', () => {
+    const [t2, p2, t3, p3] = [SIGNUP_DOCUMENT_CONTENT_V2.terms, SIGNUP_DOCUMENT_CONTENT_V2.privacy, SIGNUP_DOCUMENT_CONTENT_V3.terms, SIGNUP_DOCUMENT_CONTENT_V3.privacy]
+    assert.equal(t3.summary, t2.summary)
+    assert.equal(p3.summary, p2.summary)
+    const same = (a, b, heading) => assert.deepEqual(a.sections.find((x) => x.heading.startsWith(heading)), b.sections.find((x) => x.heading.startsWith(heading)), heading)
+    for (const heading of ['1.', '2.', '3.', '4.', '6.', '7.']) same(t3, t2, heading)
+    for (const heading of ['2.', '6.', '7.', '8.']) same(p3, p2, heading)
+    assert.deepEqual(t3.sections.at(-1).paragraphs.slice(-2), t2.sections.at(-1).paragraphs.slice(-2))
+    assert.deepEqual(p3.sections.at(-1).paragraphs.slice(0, 3), p2.sections.at(-1).paragraphs.slice(0, 3))
   })
 })
 
@@ -563,6 +660,54 @@ describe('v2 화면 (SSR 초기 렌더링)', () => {
   })
 })
 
+describe('v3 화면 (SSR 초기 렌더링)', () => {
+  // 지금 운영과 같은 시행일: v1 2026-12-04, v2 2026-12-15, v3 없음
+  const dates = (v3) => ({ [EFFECTIVE_DATE_ENV]: '2026-12-04', [EFFECTIVE_DATE_V2_ENV]: '2026-12-15', [EFFECTIVE_DATE_V3_ENV]: v3 })
+  const renderVersion = (version, kind, v3) => renderView('/src/views/legal/LegalDocumentView.vue', { ...EMPTY, ...dates(v3) }, { version, document: kind })
+
+  it('v3 설정이면 가입 화면이 v3 링크와 버전을 보내고 보인다', async () => {
+    const html = await renderSignup({ ...bundledV3(V3.preparedOn), ...dates(V3.preparedOn) })
+    for (const path of Object.values(V3.paths)) assert.ok(tagWith(html, 'a', `href="https://app.example.test${path}"`), path)
+    assert.ok(html.includes('문서 버전: v3'))
+    assert.equal(signupAgreements(form, resolveSignupDocuments({ ...bundledV3(V3.preparedOn), ...dates(V3.preparedOn) })).documentVersion, 'v3')
+  })
+
+  it('운영과 같은 설정(v2, v3 시행일 없음)이면 가입 화면은 v2 링크·버전 그대로다', async () => {
+    const html = await renderSignup({ ...bundledV2('2026-12-15'), ...dates('') })
+    for (const path of Object.values(V2.paths)) assert.ok(tagWith(html, 'a', `href="https://app.example.test${path}"`), path)
+    assert.ok(html.includes('문서 버전: v2'))
+    assert.doesNotMatch(html, /\/legal\/v3|문서 버전: v3/)
+  })
+
+  it('v3 시행일이 없으면 v3 문서는 시행 전이고, v1 화면은 v2를 안내하며 v2 화면에는 안내가 없다', async () => {
+    for (const kind of ['terms', 'privacy']) {
+      const v3 = await renderVersion('v3', kind, '')
+      assert.ok(v3.includes(`${SIGNUP_DOCUMENT_CONTENT_V3[kind].title} (시행 전)</h1>`), kind)
+      assert.ok(v3.includes('문서 버전 v3 · 시행일 미정'), kind)
+      const v1 = await renderVersion('v1', kind, '')
+      assert.match(v1, /새 버전\(v2\)이 있습니다/)
+      assert.ok(tagWith(v1, 'a', `href="${V2.paths[kind]}"`), kind)
+      assert.doesNotMatch(v1, /href="\/legal\/v3/)
+      assert.doesNotMatch(await renderVersion('v2', kind, ''), /새 버전\(|시행 전/)
+      assert.doesNotMatch(await renderVersion('v2', kind, '9999-01-01'), /새 버전\(|href="\/legal\/v3/)
+    }
+  })
+
+  it('v3가 시행 중이면 v1·v2 화면이 v3를 안내하고, v3 화면에는 안내가 없다', async () => {
+    for (const kind of ['terms', 'privacy']) {
+      for (const old of ['v1', 'v2']) {
+        const html = await renderVersion(old, kind, V3.preparedOn)
+        assert.match(html, /새 버전\(v3\)이 있습니다/, old)
+        assert.ok(tagWith(html, 'a', `href="${V3.paths[kind]}"`), old)
+        assert.doesNotMatch(html, /새 버전\(v2\)/, old)
+      }
+      const v3 = await renderVersion('v3', kind, V3.preparedOn)
+      assert.ok(v3.includes(`문서 버전 v3 · 시행일 ${V3.preparedOn}`), kind)
+      assert.doesNotMatch(v3, /시행 전|새 버전\(/)
+    }
+  })
+})
+
 describe('빌드 설정 검사', () => {
   const work = mkdtempSync(join(tmpdir(), 'agrihungry-docs-build-'))
   after(() => rmSync(work, { recursive: true, force: true }))
@@ -627,6 +772,23 @@ describe('빌드 설정 검사', () => {
     assert.equal(ok.code, 0, ok.output)
     const bundle = bundleOf(ok.outDir)
     for (const value of Object.values(bundledV2(V2.preparedOn))) assert.ok(bundle.includes(value), value)
+  })
+
+  it('v3는 시행일이 없거나 미래거나 v2 경로를 넣으면 빌드가 실패하고, 올바르면 빌드된다', () => {
+    const dates = { [EFFECTIVE_DATE_ENV]: '2026-12-04', [EFFECTIVE_DATE_V2_ENV]: '2026-12-15' }
+    for (const [name, vars, pattern] of [
+      ['v3-unscheduled', bundledV3(''), /VITE_SIGNUP_EFFECTIVE_DATE_V3: 비어 있음/],
+      ['v3-future', bundledV3('9999-01-01'), /VITE_SIGNUP_EFFECTIVE_DATE_V3: .*시행일 전/],
+      ['v3-v2-path', bundledV3(V3.preparedOn, V2.paths), /VITE_SIGNUP_TERMS_URL: .*경로가 맞지 않음/],
+    ]) {
+      const result = build(name, { ...EMPTY, ...vars, ...dates })
+      assert.notEqual(result.code, 0, name)
+      assert.match(result.output, pattern, name)
+    }
+    const ok = build('v3', { ...EMPTY, ...bundledV3(V3.preparedOn), ...dates })
+    assert.equal(ok.code, 0, ok.output)
+    const bundle = bundleOf(ok.outDir)
+    for (const value of Object.values(bundledV3(V3.preparedOn))) assert.ok(bundle.includes(value), value)
   })
 
   it('위험한 URL은 빌드가 실패한다', () => {

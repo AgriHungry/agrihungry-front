@@ -68,7 +68,7 @@ const routes = [
         },
       ]
     : []),
-  // SCRUM-21·141: 가입 문서 v1·v2 (로그인 불필요). 버전마다 경로를 새로 만들고 시행한 원문은 바꾸지 않는다.
+  // SCRUM-21·141·144: 가입 문서 v1·v2·v3 (로그인 불필요). 버전마다 경로를 새로 만들고 시행한 원문은 바꾸지 않는다.
   // 시행 전에도 이 경로로 누구나 열 수 있다. 가입 화면은 설정 전에는 연결하지 않는다 (docs/signup-document-consent.md).
   {
     path: '/legal/v1/terms',
@@ -93,6 +93,18 @@ const routes = [
     name: 'legal-v2-privacy',
     component: () => import('@/views/legal/LegalDocumentView.vue'),
     meta: { title: `개인정보 처리방침${legalTitleSuffix('v2')}`, group: 'A', version: 'v2', document: 'privacy', focused: true },
+  },
+  {
+    path: '/legal/v3/terms',
+    name: 'legal-v3-terms',
+    component: () => import('@/views/legal/LegalDocumentView.vue'),
+    meta: { title: `서비스 이용약관${legalTitleSuffix('v3')}`, group: 'A', version: 'v3', document: 'terms', focused: true },
+  },
+  {
+    path: '/legal/v3/privacy',
+    name: 'legal-v3-privacy',
+    component: () => import('@/views/legal/LegalDocumentView.vue'),
+    meta: { title: `개인정보 처리방침${legalTitleSuffix('v3')}`, group: 'A', version: 'v3', document: 'privacy', focused: true },
   },
   // B. 홈/가격
   {
