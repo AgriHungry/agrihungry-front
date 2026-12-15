@@ -12,6 +12,8 @@ const props = defineProps({
   error: { type: null, required: true },
   /** 재시도 버튼 대신 같은 영역 밖 동작만 제공하고 싶을 때 false */
   retryable: { type: Boolean, default: true },
+  /** 다시 시도할 수 있는 오류의 제목만 화면의 말로 바꾼다. 원인 문장은 오류 종류를 그대로 따른다. */
+  title: { type: String, default: undefined },
   /** 이 화면의 목록으로 돌아가는 링크 { to, label }. 오류가 홈 이동을 안내하거나 안내가 없을 때 그 자리에 둔다. */
   back: { type: Object, default: null },
 })
@@ -27,7 +29,7 @@ const action = computed(() => {
 <template>
   <div class="api-error" :data-error-kind="info.kind" :data-error-status="info.status || undefined">
     <ErrorState
-      :title="info.title"
+      :title="(info.retryable && title) || info.title"
       :message="info.message"
       :retryable="retryable && info.retryable"
       @retry="emit('retry')"

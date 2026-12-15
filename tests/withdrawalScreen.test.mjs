@@ -145,7 +145,7 @@ describe('라우트와 보호', () => {
 describe('폼 구조 (WithdrawalPanel)', () => {
   it('안내 → 현재 비밀번호 → 동의 → 탈퇴하기·취소 순서(v5.1), 레이블과 aria 연결', async () => {
     const html = await renderPath('/panel')
-    const order = ['탈퇴하기 전에 꼭 읽어 주세요', '>현재 비밀번호<', '위 내용을 확인했고 탈퇴에 동의합니다', '>탈퇴하기<', '>취소<']
+    const order = ['탈퇴하기 전에 확인해 주세요', '>현재 비밀번호<', '위 내용을 확인했고 탈퇴에 동의합니다', '>탈퇴하기<', '>취소<']
     let at = -1
     for (const needle of order) {
       const next = html.indexOf(needle)

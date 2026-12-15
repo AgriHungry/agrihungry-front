@@ -280,7 +280,7 @@ watch(
     <template v-if="regionsFailed">
       <slot name="notice" />
       <div class="panel async-region" tabindex="-1">
-        <ApiErrorState v-if="isApiError(ex.regions.error)" :error="ex.regions.error" @retry="ex.retryRegions" />
+        <ApiErrorState v-if="isApiError(ex.regions.error)" :error="ex.regions.error" title="가격을 불러오지 못했어요" @retry="ex.retryRegions" />
         <ErrorState
           v-else-if="ex.regions.status === 'error'"
           title="지역 목록을 불러오지 못했습니다"
@@ -315,6 +315,7 @@ watch(
             :error="overview.view.value.error"
             empty-title="이 지역에서 제공하는 품목이 없습니다"
             error-title="최신 가격을 불러오지 못했습니다"
+            api-error-title="가격을 불러오지 못했어요"
             @retry="ex.retryOverview"
           >
             <template #loading>
@@ -429,6 +430,7 @@ watch(
           :error="overview.view.value.error"
           empty-title="이 지역에서 제공하는 품목이 없습니다"
           error-title="최신 가격을 불러오지 못했습니다"
+          api-error-title="가격을 불러오지 못했어요"
           @retry="retryOverview"
         />
       </div>
@@ -470,6 +472,7 @@ watch(
               :empty-title="noRecordTitle"
               empty-description="선택한 지역·품목·기간에 아직 수집되지 않았거나 지원 전입니다. 관측이 없는 날은 0원으로 그리지 않고 비워 둡니다."
               error-title="기간 가격을 불러오지 못했습니다"
+              api-error-title="가격을 불러오지 못했어요"
               @retry="ex.retrySeries"
             >
               <template #loading>

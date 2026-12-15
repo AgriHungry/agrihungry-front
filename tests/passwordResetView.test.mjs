@@ -740,7 +740,7 @@ describe('화면 동작 (실제 인증 mock 연결)', () => {
       assert.doesNotMatch(html, /840초/)
     })
 
-    it('N3 재전송 성공 직후: 화면 시계를 갱신해 대기 "1분 뒤"·남은 시간 "5분 00초"로 보인다(1초 묵은 시계로 61초·"2분 뒤"로 올리지 않는다)', async () => {
+    it('N3 재전송 성공 직후: 화면 시계를 갱신해 대기 "1분 뒤"·남은 시간 "5:00"로 보인다(1초 묵은 시계로 61초·"2분 뒤"로 올리지 않는다)', async () => {
       realNow = Date.now
       const base = realNow()
       let skew = 0
@@ -754,7 +754,7 @@ describe('화면 동작 (실제 인증 mock 연결)', () => {
         assert.equal(screen.state.notice, 'resent')
       })
       assert.match(html, /data-testid="reset-resend-wait"[^>]*>1분 뒤에 다시 보낼 수 있습니다\./)
-      assert.match(html, /남은 시간 5분 00초/)
+      assert.match(html, /남은 시간 5:00/)
       assert.doesNotMatch(html, /2분 뒤|5분 01초/)
     })
 
@@ -762,7 +762,7 @@ describe('화면 동작 (실제 인증 mock 연결)', () => {
       freezeNow()
       const known = await renderScreen(toCode)
       assert.match(element(known, 'data-testid="reset-remaining"') ?? '', /aria-hidden="true"/)
-      assert.match(known, /남은 시간 5분 00초/)
+      assert.match(known, /남은 시간 5:00/)
       const unknown = await renderScreen(async (screen) => {
         screen.email = 'a@example.test'
         server.control('pwreset-429')

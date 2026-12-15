@@ -969,3 +969,15 @@
     column-gap: 8px;
   }
 }
+
+/* v5.1 PC 시안 대조(SCRUM-139): 제목과 변화 글자의 세로 위치 */
+@media (min-width: 768px) {
+  .watch-list .watch-head__title {
+    position: relative;
+    top: 3px;
+  }
+  .watch-actual__status {
+    position: relative;
+    top: 2px;
+  }
+}

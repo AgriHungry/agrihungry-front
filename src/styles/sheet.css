@@ -262,7 +262,7 @@ select.v-input {
   border: 1px dashed var(--color-border);
   border-radius: var(--radius);
   background: var(--color-surface);
-  color: var(--color-sub);
+  color: var(--color-muted);
   font-size: 0.75rem;
   cursor: pointer;
 }
