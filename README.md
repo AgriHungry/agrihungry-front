@@ -51,6 +51,7 @@ npm run dev                # http://localhost:5173
 | `VITE_TOSS_CLIENT_KEY` | 비어 있음 | 토스페이먼츠 **API 개별 연동 테스트 클라이언트 키**(`test_ck_…`)만. 다른 값이면 구독 시작·카드 변경을 막고 안내. 비어 있으면 개발 서버는 가짜 카드 등록, 빌드는 "준비 중". 비밀 키는 넣지 않음 |
 | `VITE_SIGNUP_EFFECTIVE_DATE` | 비어 있음(시행 전) | 가입 문서 v1을 공개 배포한 KST 날짜 (SCRUM-21). 잘못된 값·원문 작성일 이전은 빌드 실패 |
 | `VITE_SIGNUP_EFFECTIVE_DATE_V2` | 비어 있음(시행 전) | 가입 문서 v2를 공개 배포한 KST 날짜 (SCRUM-141). 규칙은 v1과 같음. 가입 화면은 버전·URL 변수를 v2로 바꾸기 전까지 그대로 |
+| `VITE_SIGNUP_EFFECTIVE_DATE_V3` | 비어 있음(시행 전) | 가입 문서 v3를 공개 배포한 KST 날짜 (SCRUM-144). 규칙은 v1과 같음. 가입 화면은 버전·URL 변수를 v3로 바꾸기 전까지 그대로 |
 | `VITE_SIGNUP_DOCUMENT_VERSION`, `VITE_SIGNUP_TERMS_URL`, `VITE_SIGNUP_PRIVACY_URL` | 비어 있음(꺼짐) | 가입 문서 버전 기록 연결 (SCRUM-21). 셋 다 설정해야 켜지고 일부·위험한 URL, 시행일이 없거나 시행일 전인 저장소 문서는 빌드 실패. BE 확인·설정 뒤에만 설정. [가입 문서 동의 연결](docs/signup-document-consent.md) |
 | `AGRIHUNGRY_DEV_API_PROXY_TARGET` | 비어 있음(꺼짐) | 개발 서버 전용 `/api` 프록시 대상 로컬 BE origin. `VITE_` 값이 아니라 번들에 들어가지 않음 (아래 "로컬 BE 연결") |
 | `AGRIHUNGRY_DEV_SYNTHETIC_PRICE` | 비어 있음(꺼짐) | 개발 서버 전용 합성 가격 시연(SCRUM-77). `true`는 `VITE_PRICE_API=live`·mock off·로컬 프록시와 함께만 허용. `build`·`preview`는 읽지 않음. [합성 가격의 로컬 시연](docs/synthetic-price-local-demo.md) |
@@ -678,7 +679,8 @@ API 명세 v2 §1(A-1~A-6)과 "FE 재발급 기준안"을 구현했습니다. �
   MVP는 마케팅을 발송하지 않으므로(D02) 수신 동의 입력이 없고 A-3 `agreements.marketing`은 항상 false입니다.
   문서 링크와 `agreements.documentVersion`은 세 빌드 변수를 모두 올바르게 설정했을 때만 연결하며 기본은 꺼짐입니다(꺼져 있어도 가입 가능).
   저장소의 문서 v1(`/legal/v1/terms`, `/legal/v1/privacy`)은 2026-12-04에 작성했고, 시행일은 공개 배포 때 `VITE_SIGNUP_EFFECTIVE_DATE`로 정합니다.
-  v2(`/legal/v2/terms`, `/legal/v2/privacy`)는 2026-12-15에 작성했고 시행일 변수는 `VITE_SIGNUP_EFFECTIVE_DATE_V2`입니다(운영 전환은 아직 하지 않음).
+  v2(`/legal/v2/terms`, `/legal/v2/privacy`)는 2026-12-15에 작성했고 시행일 변수는 `VITE_SIGNUP_EFFECTIVE_DATE_V2`입니다(2026-12-15에 시행·전환됨).
+  v3(`/legal/v3/terms`, `/legal/v3/privacy`)는 탈퇴한 지 30일이 지난 회원의 개인정보 정리를 반영해 2026-12-15에 작성했고 시행일 변수는 `VITE_SIGNUP_EFFECTIVE_DATE_V3`입니다(아직 시행·전환하지 않음).
   `TERMS_VERSION_MISMATCH`는
   새로고침 안내 + 동의 해제 + 제출 차단입니다(자동 재전송 없음). [가입 문서 동의 연결](docs/signup-document-consent.md)
 - 소셜 로그인은 시작 버튼(기본 꺼짐)과 콜백 화면까지 있습니다([소셜 로그인과 콜백](docs/scrum28-oauth-callback.md)). 소셜 최초 가입(A-9)과 가입 이메일 확인(A-13·A-14) 화면은 콜백 뒤에 있습니다([소셜 가입](docs/scrum28-social-signup.md)). 실제 제공자·BE와 맞물린 확인은 하지 않았습니다. 비밀번호 찾기·재설정은 화면이 있지만 기본 꺼짐입니다(아래). 회원 탈퇴는 비밀번호 계정이 기본이고, 소셜 전용 계정은 `VITE_SOCIAL_WITHDRAWAL=true`일 때만 됩니다(아래).

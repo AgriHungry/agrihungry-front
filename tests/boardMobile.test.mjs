@@ -669,7 +669,8 @@ describe('상세·작성의 위 줄 (767px 이하)', () => {
     // SCRUM-134: 알림이 1개 더해졌다(위 줄에 뒤로·모두 읽음, 하단 탭은 남는다).
     // SCRUM-135: 가입 문서 2개가 더해졌다(위 줄에 뒤로·문서 이름).
     // SCRUM-141: 가입 문서 v2의 2개가 더해졌다(v1과 같은 화면).
-    assert.equal(router.match(/focused: true/g).length, 21)
+    // SCRUM-144: 가입 문서 v3의 2개가 더해졌다(같은 화면).
+    assert.equal(router.match(/focused: true/g).length, 23)
     // SCRUM-132: 글 상세(meta.tabBar)는 머리만 숨기고 하단 탭은 남긴다
     assert.match(read('src/App.vue'), /'app-header--focused': headerFocused/)
     assert.match(read('src/App.vue'), /const headerFocused = computed\(\(\) => \(route\.meta\.focused && !route\.meta\.tabBar\)/)

@@ -5,12 +5,13 @@ import PageBar from '@/components/common/PageBar.vue'
 import { env } from '@/config/env'
 import { SIGNUP_DOCUMENT_CONTENT } from '@/legal/signupDocumentContent'
 import { SIGNUP_DOCUMENT_CONTENT_V2 } from '@/legal/signupDocumentContentV2'
+import { SIGNUP_DOCUMENT_CONTENT_V3 } from '@/legal/signupDocumentContentV3'
 
 /**
- * 가입 문서 원문 화면 (SCRUM-21·141). 어떤 문서인지는 라우트 meta.document('terms' | 'privacy')와 meta.version('v1' | 'v2')이 정한다. 로그인 없이 열린다.
+ * 가입 문서 원문 화면 (SCRUM-21·141·144). 어떤 문서인지는 라우트 meta.document('terms' | 'privacy')와 meta.version('v1' | 'v2' | 'v3')이 정한다. 로그인 없이 열린다.
  * 두 버전의 주소는 같은 화면을 재사용하므로 라우트에 따라 바뀌는 값은 모두 computed다.
  */
-const CONTENTS = { v1: SIGNUP_DOCUMENT_CONTENT, v2: SIGNUP_DOCUMENT_CONTENT_V2 }
+const CONTENTS = { v1: SIGNUP_DOCUMENT_CONTENT, v2: SIGNUP_DOCUMENT_CONTENT_V2, v3: SIGNUP_DOCUMENT_CONTENT_V3 }
 const route = useRoute()
 const bundle = computed(() => env.signupBundles.find((item) => item.version === route.meta.version) ?? env.signupBundles[0])
 const documents = computed(() => CONTENTS[bundle.value.version])
