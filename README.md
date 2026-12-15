@@ -43,13 +43,14 @@ npm run dev                # http://localhost:5173
 | `VITE_NOTIFICATION_STREAM` | 비어 있음(켜짐) | 알림 SSE(N-5, SCRUM-74). `off`면 연결하지 않고 미읽음 수 폴링만. 개발 서버에서 `VITE_USE_MOCK=true`이면 연결하지 않음. [알림 SSE](docs/scrum74-notification-sse.md) |
 | `VITE_OAUTH_PROVIDERS` | 비어 있음(버튼 없음) | 로그인 화면의 소셜 로그인 버튼 (SCRUM-28). `google`, `naver`를 쉼표로. [소셜 로그인과 콜백](docs/scrum28-oauth-callback.md) |
 | `VITE_SOCIAL_WITHDRAWAL` | 비어 있음(꺼짐) | 비밀번호 없는 소셜 계정(google·naver)의 탈퇴 (SCRUM-28, M-15~M-18 → M-6). `true`일 때만 켜지고 복귀 경로 `/auth/oauth/reauth`가 등록됨. **운영에서 켜려면 BE 조건이 먼저**입니다: BE는 `prod` 프로필에서 이 기능을 켜면 기동을 거부합니다(BE `docs/deployment/SCRUM-27-social-withdrawal.md` §6). 아래 "회원 탈퇴" |
-| `VITE_PASSWORD_RESET` | 비어 있음(켜짐) | 비밀번호 찾기·재설정 화면(`/password-reset`, A-10~A-12)과 로그인 화면의 링크 (SCRUM-28). **기본 켜짐**이고 `false`일 때만 꺼짐(대소문자·앞뒤 공백은 무시, `true`·`1`·`yes`·오타 등 그 밖의 값은 모두 켜짐). 운영 BE의 메일 발송은 켜져 있습니다(2026-12-04부터). 가입 문서 v1의 "재설정 기능은 현재 제공하지 않습니다" 문장은 다음 문서 개정(v2) 때 고칩니다. 아래 "비밀번호 찾기·재설정" |
+| `VITE_PASSWORD_RESET` | 비어 있음(켜짐) | 비밀번호 찾기·재설정 화면(`/password-reset`, A-10~A-12)과 로그인 화면의 링크 (SCRUM-28). **기본 켜짐**이고 `false`일 때만 꺼짐(대소문자·앞뒤 공백은 무시, `true`·`1`·`yes`·오타 등 그 밖의 값은 모두 켜짐). 운영 BE의 메일 발송은 켜져 있습니다(2026-12-04부터). 가입 문서 v1의 "재설정 기능은 현재 제공하지 않습니다" 문장은 v1에 그대로 두고 v2(SCRUM-141)에서 바로잡았습니다. 아래 "비밀번호 찾기·재설정" |
 | `VITE_AI_CHAT` | 비어 있음(꺼짐) | AI 농사 도우미 화면 (SCRUM-109, AI-1~AI-3). 값이 `true`인 경우에만 켜짐. 꺼져 있으면 진입 버튼이 없고 `/ai`는 404 화면. 아래 "AI 농사 도우미" |
 | `VITE_CHALLENGE` | 비어 있음(꺼짐) | 챌린지 메뉴·화면 (SCRUM-113·114, CH-1~CH-11). 값이 `true`인 경우에만 켜짐: 주요 메뉴 다섯 번째에 챌린지가 생기고 `/challenges`·`/challenges/new`·`/challenges/:challengeId`가 등록되며 홈에 "진행 중인 내 챌린지" 카드가 생김. 꺼져 있으면 주요 메뉴는 4개이고 세 경로는 404 화면, 홈 카드도 없음. 알림은 스위치와 무관하게 헤더 프로필 메뉴에 있음. 아래 "챌린지" |
 | `VITE_SHIPMENT_WATCH` | 비어 있음(꺼짐) | 출하 전 시세 지켜보기 (SCRUM-119, WG-1~WG-8). 값이 `true`인 경우에만 켜짐: `/watch`·`/watch/:groupId`가 등록되고(회원 전용), 헤더 프로필 메뉴에 "출하 지켜보기", 가격 화면에 "출하 전 시세 지켜보기" 버튼이 생김. 꺼져 있으면 두 경로는 404 화면이고 진입 버튼도 없음. 작물 추가의 지역·품목 선택은 가격 카탈로그를 쓰므로 실제 BE에서는 `VITE_PRICE_API=live`도 필요. 아래 "출하 지켜보기" |
 | `VITE_SUBSCRIPTION` | 비어 있음(꺼짐) | 유료 구독 agrimate 플러스 화면 (SCRUM-130). 값이 `true`인 경우에만 켜짐. 꺼져 있으면 구독 경로는 404 화면이고 진입점·안내·등급 표시가 없음. 아래 "유료 구독" |
 | `VITE_TOSS_CLIENT_KEY` | 비어 있음 | 토스페이먼츠 **API 개별 연동 테스트 클라이언트 키**(`test_ck_…`)만. 다른 값이면 구독 시작·카드 변경을 막고 안내. 비어 있으면 개발 서버는 가짜 카드 등록, 빌드는 "준비 중". 비밀 키는 넣지 않음 |
 | `VITE_SIGNUP_EFFECTIVE_DATE` | 비어 있음(시행 전) | 가입 문서 v1을 공개 배포한 KST 날짜 (SCRUM-21). 잘못된 값·원문 작성일 이전은 빌드 실패 |
+| `VITE_SIGNUP_EFFECTIVE_DATE_V2` | 비어 있음(시행 전) | 가입 문서 v2를 공개 배포한 KST 날짜 (SCRUM-141). 규칙은 v1과 같음. 가입 화면은 버전·URL 변수를 v2로 바꾸기 전까지 그대로 |
 | `VITE_SIGNUP_DOCUMENT_VERSION`, `VITE_SIGNUP_TERMS_URL`, `VITE_SIGNUP_PRIVACY_URL` | 비어 있음(꺼짐) | 가입 문서 버전 기록 연결 (SCRUM-21). 셋 다 설정해야 켜지고 일부·위험한 URL, 시행일이 없거나 시행일 전인 저장소 문서는 빌드 실패. BE 확인·설정 뒤에만 설정. [가입 문서 동의 연결](docs/signup-document-consent.md) |
 | `AGRIHUNGRY_DEV_API_PROXY_TARGET` | 비어 있음(꺼짐) | 개발 서버 전용 `/api` 프록시 대상 로컬 BE origin. `VITE_` 값이 아니라 번들에 들어가지 않음 (아래 "로컬 BE 연결") |
 | `AGRIHUNGRY_DEV_SYNTHETIC_PRICE` | 비어 있음(꺼짐) | 개발 서버 전용 합성 가격 시연(SCRUM-77). `true`는 `VITE_PRICE_API=live`·mock off·로컬 프록시와 함께만 허용. `build`·`preview`는 읽지 않음. [합성 가격의 로컬 시연](docs/synthetic-price-local-demo.md) |
@@ -677,6 +678,7 @@ API 명세 v2 §1(A-1~A-6)과 "FE 재발급 기준안"을 구현했습니다. �
   MVP는 마케팅을 발송하지 않으므로(D02) 수신 동의 입력이 없고 A-3 `agreements.marketing`은 항상 false입니다.
   문서 링크와 `agreements.documentVersion`은 세 빌드 변수를 모두 올바르게 설정했을 때만 연결하며 기본은 꺼짐입니다(꺼져 있어도 가입 가능).
   저장소의 문서 v1(`/legal/v1/terms`, `/legal/v1/privacy`)은 2026-12-04에 작성했고, 시행일은 공개 배포 때 `VITE_SIGNUP_EFFECTIVE_DATE`로 정합니다.
+  v2(`/legal/v2/terms`, `/legal/v2/privacy`)는 2026-12-15에 작성했고 시행일 변수는 `VITE_SIGNUP_EFFECTIVE_DATE_V2`입니다(운영 전환은 아직 하지 않음).
   `TERMS_VERSION_MISMATCH`는
   새로고침 안내 + 동의 해제 + 제출 차단입니다(자동 재전송 없음). [가입 문서 동의 연결](docs/signup-document-consent.md)
 - 소셜 로그인은 시작 버튼(기본 꺼짐)과 콜백 화면까지 있습니다([소셜 로그인과 콜백](docs/scrum28-oauth-callback.md)). 소셜 최초 가입(A-9)과 가입 이메일 확인(A-13·A-14) 화면은 콜백 뒤에 있습니다([소셜 가입](docs/scrum28-social-signup.md)). 실제 제공자·BE와 맞물린 확인은 하지 않았습니다. 비밀번호 찾기·재설정은 화면이 있지만 기본 꺼짐입니다(아래). 회원 탈퇴는 비밀번호 계정이 기본이고, 소셜 전용 계정은 `VITE_SOCIAL_WITHDRAWAL=true`일 때만 됩니다(아래).
@@ -718,7 +720,7 @@ API 명세 v2 §1(A-1~A-6)과 "FE 재발급 기준안"을 구현했습니다. �
 ### 비밀번호 찾기·재설정 (A-10~A-12, SCRUM-28) — `/password-reset`, 기본 꺼짐
 
 **설정:** 기본 켜짐. 끄려면 `VITE_PASSWORD_RESET=false`(`.env.example` 참고, 명시적으로 `false`일 때만 꺼짐: 대소문자·앞뒤 공백은 무시하고, 설정이 없거나 비어 있거나 `true`·`1`·`yes`·오타 등 그 밖의 값은 모두 켜짐, 빌드 때 정해짐). 꺼져 있으면 로그인 화면에 링크가 없고 `/password-reset`은 라우터에 등록되지 않아 "페이지를 찾을 수 없습니다" 화면이 나옵니다.
-**운영 BE의 메일 발송은 켜져 있습니다(2026-12-04부터). 2026-12-06에 개발 단계라는 이유로 기본을 켜짐으로 바꿨습니다. 가입 문서 v1의 "재설정(이메일 발송) 기능은 현재 제공하지 않습니다" 문장(`src/legal/*`)은 이번에 바꾸지 않았고, 다음 문서 개정(v2) 때 고칩니다.** 발송 수단이 꺼진 환경(BE `PASSWORD_RESET_MAIL_ENABLED=false`)에서는 A-10이 503 `PASSWORD_RESET_UNAVAILABLE`이고, 화면은 그 오류를 그대로 안내합니다.
+**운영 BE의 메일 발송은 켜져 있습니다(2026-12-04부터). 2026-12-06에 개발 단계라는 이유로 기본을 켜짐으로 바꿨습니다. 가입 문서 v1의 "재설정(이메일 발송) 기능은 현재 제공하지 않습니다" 문장은 v1에 그대로 두고 v2(SCRUM-141)에서 바로잡았습니다.** 발송 수단이 꺼진 환경(BE `PASSWORD_RESET_MAIL_ENABLED=false`)에서는 A-10이 503 `PASSWORD_RESET_UNAVAILABLE`이고, 화면은 그 오류를 그대로 안내합니다.
 (꺼짐 빌드에도 화면 코드 조각은 번들에 있으나 어디에서도 연결되지 않습니다.)
 
 흐름(한 화면, 단계마다 제목·첫 입력으로 포커스 이동, 안내는 `role="status"`, 오류는 `role="alert"`+`aria-describedby`):
@@ -825,7 +827,7 @@ refresh는 `HttpOnly; SameSite=Lax; Path=/api/v1/auth` mock 쿠키입니다. 이
 
 ### 팀 확인 대상 (임의로 확정하지 않음)
 
-- 가입 문서: v1 원문은 2026-12-04 작성(원문을 직접 검토·승인한 기록은 없음). 공개 배포·시행일·가입 화면 연결·운영 저장 대조는 남아 있고, 처리 위탁·국외 이전·파기 절차 등은 미확인 ([릴리스 순서](docs/signup-document-consent.md#릴리스-순서-이-변경에서는-실행하지-않음))
+- 가입 문서: v1은 2026-12-04부터 운영에서 시행 중(2026-12-15 읽기 전용 확인). v2(2026-12-15 작성)의 배포·전환은 아직 실행하지 않음. 원문을 직접 검토·승인한 기록은 없고, 처리 위탁·국외 이전·파기 절차 등은 미확인 ([v2 릴리스 순서](docs/signup-document-consent.md#v2-릴리스-순서--아직-실행하지-않음))
 - 비밀번호 조합·최대 길이(41-5 인코더 정책): 회원가입 화면은 10자 이상만 확인 (M-5 화면은 D03의 72바이트 상한도 확인)
 - "회전을 시작하지 않았음을 보장하는 503"의 식별 방법: 현재는 서버가 만든 problem+json `AUTH_STATE_UNAVAILABLE`을 그 보장으로 간주
   (BE dev `58fdcb9` 코드는 조회 실패를 이 코드로, 회전 명령 뒤의 실패를 `AUTH_REFRESH_OUTCOME_UNKNOWN`으로 나눕니다. 팀 확정 기록은 아닙니다)

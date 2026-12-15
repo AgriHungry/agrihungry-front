@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -10,8 +11,19 @@ import { createHttpClient } from '../src/api/httpClient.js'
 import { mockEnv } from '../src/mocks/mockTransport.js'
 import { SIGNUP_DOCUMENTS_OUTDATED_MESSAGE, signupAgreements, signupErrorsFrom } from '../src/auth/signup.js'
 import { SIGNUP_DOCUMENT_ENV, resolveSignupDocuments, signupDocumentsProblemMessage } from '../src/auth/signupDocuments.js'
-import { EFFECTIVE_DATE_ENV, SIGNUP_DOCUMENT_BUNDLE, kstDate, scheduleBundle } from '../src/legal/signupDocumentBundle.js'
+import {
+  EFFECTIVE_DATE_ENV,
+  EFFECTIVE_DATE_V2_ENV,
+  SIGNUP_DOCUMENT_BUNDLE,
+  SIGNUP_DOCUMENT_BUNDLE_V2,
+  SIGNUP_DOCUMENT_BUNDLES,
+  currentBundle,
+  kstDate,
+  scheduleBundle,
+} from '../src/legal/signupDocumentBundle.js'
 import { SIGNUP_DOCUMENT_CONTENT } from '../src/legal/signupDocumentContent.js'
+import { SIGNUP_DOCUMENT_CONTENT_V2 } from '../src/legal/signupDocumentContentV2.js'
+import { routerPaths } from '../scripts/vercelSpaRouting.mjs'
 import { createBrowser, settleAuthHarness, startMockServer } from './helpers/authHarness.mjs'
 
 /**
@@ -31,6 +43,7 @@ const EMPTY = {
   VITE_SIGNUP_TERMS_URL: '',
   VITE_SIGNUP_PRIVACY_URL: '',
   VITE_SIGNUP_EFFECTIVE_DATE: '',
+  VITE_SIGNUP_EFFECTIVE_DATE_V2: '',
 }
 const NAMES = Object.values(SIGNUP_DOCUMENT_ENV)
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -208,7 +221,7 @@ describe('저장소의 가입 문서', () => {
   it('v1은 원문 작성일만 두고 승인일·시행일은 저장소에 적지 않는다', () => {
     assert.equal(BUNDLE_VERSION, 'v1')
     assert.equal(PREPARED_ON, '2026-12-04')
-    assert.deepEqual(Object.keys(SIGNUP_DOCUMENT_BUNDLE), ['version', 'preparedOn', 'paths'])
+    assert.deepEqual(Object.keys(SIGNUP_DOCUMENT_BUNDLE), ['version', 'preparedOn', 'paths', 'effectiveDateEnv'])
     assert.deepEqual(resolveSignupDocuments({}), { status: 'off' })
   })
 
@@ -278,6 +291,113 @@ describe('저장소의 가입 문서', () => {
     assert.match(terms, /아직 회원 탈퇴 기능이 없습니다/)
     assert.match(terms, /재설정\(이메일 발송\) 기능은 현재 제공하지 않습니다/)
     assert.doesNotMatch(privacy + terms, /초안/)
+  })
+})
+
+const V2 = SIGNUP_DOCUMENT_BUNDLE_V2
+const bundledV2 = (effectiveDate, paths = V2.paths) => ({
+  ...bundledSettings('v2', paths.terms, paths.privacy),
+  [EFFECTIVE_DATE_V2_ENV]: effectiveDate,
+})
+
+describe('저장소의 가입 문서 버전 (v1·v2)', () => {
+  const [TODAY, NEXT] = ['2026-12-20', '2026-12-21']
+  const status = (settings) => resolveSignupDocuments(settings, SIGNUP_DOCUMENT_BUNDLES, TODAY)
+
+  it('v1 원문은 고치지 않는다 (시행한 원문의 고정 해시)', () => {
+    const hash = createHash('sha256').update(JSON.stringify(SIGNUP_DOCUMENT_CONTENT)).digest('hex')
+    assert.equal(hash, '4c4e004c4400c771a8adae1f07eb6625c6934e5dfa833d7ab470d88daf088c8d')
+    assert.equal(SIGNUP_DOCUMENT_BUNDLE.preparedOn, '2026-12-04')
+    assert.deepEqual(SIGNUP_DOCUMENT_BUNDLE.paths, { terms: '/legal/v1/terms', privacy: '/legal/v1/privacy' })
+  })
+
+  it('v2는 작성일 2026-12-15, 새 경로, 자기 시행일 변수를 쓴다', () => {
+    assert.deepEqual(SIGNUP_DOCUMENT_BUNDLES.map((b) => b.version), ['v1', 'v2'])
+    assert.deepEqual(V2, {
+      version: 'v2',
+      preparedOn: '2026-12-15',
+      paths: { terms: '/legal/v2/terms', privacy: '/legal/v2/privacy' },
+      effectiveDateEnv: 'VITE_SIGNUP_EFFECTIVE_DATE_V2',
+    })
+  })
+
+  it('시행일은 버전마다 따로 해석하고, 안내하는 문서는 시행 중인 가장 새 버전이다', () => {
+    const resolve = (vars) => SIGNUP_DOCUMENT_BUNDLES.map((b) => scheduleBundle(vars, b, TODAY))
+    const onlyV1 = resolve({ [EFFECTIVE_DATE_ENV]: '2026-12-04' })
+    assert.deepEqual(onlyV1.map((b) => [b.effectiveDate, b.inForce]), [['2026-12-04', true], [null, false]])
+    assert.equal(currentBundle(onlyV1).version, 'v1')
+    assert.equal(currentBundle(resolve({ [EFFECTIVE_DATE_ENV]: '2026-12-04', [EFFECTIVE_DATE_V2_ENV]: NEXT })).version, 'v1')
+    assert.equal(currentBundle(resolve({ [EFFECTIVE_DATE_ENV]: '2026-12-04', [EFFECTIVE_DATE_V2_ENV]: TODAY })).version, 'v2')
+    assert.equal(currentBundle(resolve({})).version, 'v1')
+  })
+
+  it('v1 설정은 v2 시행일이 없어도, 있어도 그대로 ready', () => {
+    for (const v2 of ['', TODAY, NEXT]) {
+      const result = status({ ...bundled('2026-12-04'), [EFFECTIVE_DATE_V2_ENV]: v2 })
+      assert.deepEqual([result.status, result.version], ['ready', 'v1'], v2)
+    }
+  })
+
+  it('v2는 v2 시행일이 되어야 켤 수 있고 v1 시행일로는 켤 수 없다', () => {
+    assert.equal(status(bundledV2(TODAY)).status, 'ready')
+    for (const [vars, pattern] of [
+      [{ ...bundledV2(''), [EFFECTIVE_DATE_ENV]: '2026-12-04' }, /VITE_SIGNUP_EFFECTIVE_DATE_V2: 비어 있음/],
+      [bundledV2(NEXT), /VITE_SIGNUP_EFFECTIVE_DATE_V2: .*시행일 전/],
+      [bundledV2('2026-12-14'), /VITE_SIGNUP_EFFECTIVE_DATE_V2: .*작성일/],
+    ]) {
+      assert.match(status(vars).problems.join(), pattern)
+    }
+  })
+
+  it('잘못된 v2 시행일은 가입 설정이 비었거나 v1이어도 invalid', () => {
+    for (const vars of [EMPTY, bundled('2026-12-04')]) {
+      const result = status({ ...vars, [EFFECTIVE_DATE_V2_ENV]: '2026-12-14' })
+      assert.match(result.problems.join(), /VITE_SIGNUP_EFFECTIVE_DATE_V2: /)
+    }
+  })
+
+  it('버전과 다른 버전의 경로는 거부한다', () => {
+    const both = { [EFFECTIVE_DATE_ENV]: '2026-12-04', [EFFECTIVE_DATE_V2_ENV]: TODAY }
+    for (const [version, paths] of [
+      ['v2', BUNDLE_PATHS],
+      ['v1', V2.paths],
+      ['v2', { terms: V2.paths.terms, privacy: BUNDLE_PATHS.privacy }],
+      ['v2', { terms: V2.paths.privacy, privacy: V2.paths.terms }],
+      ['test-only.3', V2.paths],
+      ['test-only.3', BUNDLE_PATHS],
+    ]) {
+      const result = status({ ...bundledSettings(version, paths.terms, paths.privacy), ...both })
+      assert.equal(result.status, 'invalid', JSON.stringify([version, paths]))
+      assert.match(result.problems.join(), /경로가 맞지 않음/)
+    }
+  })
+
+  it('라우터에 두 버전의 문서 경로가 버전·종류와 함께 등록돼 있다', () => {
+    const source = readFileSync(join(root, 'src/router/index.js'), 'utf8')
+    for (const bundle of SIGNUP_DOCUMENT_BUNDLES) {
+      for (const [kind, path] of Object.entries(bundle.paths)) {
+        assert.ok(routerPaths(source).includes(path), path)
+        const route = source.slice(source.indexOf(`path: '${path}'`)).split('\n  },')[0]
+        assert.ok(route.includes(`version: '${bundle.version}', document: '${kind}'`), path)
+      }
+    }
+  })
+
+  it('v2 원문은 지금 기능을 밝히고, 확인하지 못한 것은 그렇게 적는다', () => {
+    const terms = JSON.stringify(SIGNUP_DOCUMENT_CONTENT_V2.terms)
+    const privacy = JSON.stringify(SIGNUP_DOCUMENT_CONTENT_V2.privacy)
+    assert.match(terms, /테스트 결제로만 운영합니다\. 카드를 등록해도 실제로 청구되지 않습니다/)
+    assert.match(terms, /새 비밀번호를 정할 수 있습니다/)
+    assert.match(terms, /회원 탈퇴 안내 보기/)
+    assert.match(terms + privacy, /기존 회원에게 다시 동의를 받는 기능은 없고/)
+    assert.doesNotMatch(terms, /서비스는 무료로 제공합니다|기능은 현재 제공하지 않습니다|아직 회원 탈퇴 기능이 없습니다/)
+    // 요금·횟수는 구독 화면이 보여 주므로 원문에 숫자를 두지 않는다
+    assert.doesNotMatch(terms + privacy, /990|\d원|하루 \d+회/)
+    assert.doesNotMatch(terms + privacy, /포트폴리오|portfolio|승인|초안/i)
+    assert.match(privacy, /처리 위탁\(수탁자와 위탁 업무\)과 국외 이전.*세부는 아직 확인하지 못했습니다/)
+    assert.match(privacy, /보유·삭제·파기 내용은 운영 환경에서 실제로 이행되는지 검증하지 않았습니다/)
+    assert.match(privacy, /30일 이내 보관을 운영 목표로 합니다/)
+    assert.match(privacy, /마케팅 수신 동의를 받지 않습니다/)
   })
 })
 
@@ -393,6 +513,42 @@ describe('시행일에 따른 가입 문서 화면 (SSR 초기 렌더링)', () =
   })
 })
 
+describe('v2 화면 (SSR 초기 렌더링)', () => {
+  const bothDates = (v2) => ({ ...EMPTY, [EFFECTIVE_DATE_ENV]: '2026-12-04', [EFFECTIVE_DATE_V2_ENV]: v2 })
+  const renderVersion = (version, kind, v2) => renderView('/src/views/legal/LegalDocumentView.vue', bothDates(v2), { version, document: kind })
+
+  it('v2 설정이면 가입 화면이 v2 링크와 버전을 보인다', async () => {
+    const html = await renderSignup(bundledV2(V2.preparedOn))
+    for (const path of Object.values(V2.paths)) assert.ok(tagWith(html, 'a', `href="https://app.example.test${path}"`), path)
+    assert.ok(html.includes('문서 버전: v2'))
+    assert.equal(signupAgreements(form, resolveSignupDocuments(bundledV2(V2.preparedOn))).documentVersion, 'v2')
+  })
+
+  it('v2 시행일이 없으면 v2 문서는 시행 전이고 v1 화면에 새 버전 안내가 없다', async () => {
+    for (const kind of ['terms', 'privacy']) {
+      const html = await renderVersion('v2', kind, '')
+      assert.ok(html.includes(`${SIGNUP_DOCUMENT_CONTENT_V2[kind].title} (시행 전)</h1>`), kind)
+      assert.ok(html.includes('문서 버전 v2 · 시행일 미정'), kind)
+      assert.ok(tagWith(html, 'a', `href="${V2.paths[kind === 'terms' ? 'privacy' : 'terms']}"`), kind)
+      assert.doesNotMatch(await renderVersion('v1', kind, ''), /새 버전\(/)
+      assert.doesNotMatch(await renderVersion('v1', kind, '9999-01-01'), /새 버전\(|href="\/legal\/v2/)
+    }
+  })
+
+  it('v2가 시행 중이면 v1 화면이 본문 밖에서 v2를 안내하고, v2 화면에는 안내가 없다', async () => {
+    for (const kind of ['terms', 'privacy']) {
+      const v1 = await renderVersion('v1', kind, V2.preparedOn)
+      assert.ok(v1.includes('문서 버전 v1 · 시행일 2026-12-04'), kind)
+      assert.match(v1, /새 버전\(v2\)이 있습니다/)
+      assert.ok(tagWith(v1, 'a', `href="${V2.paths[kind]}"`), kind)
+      assert.ok(v1.indexOf('새 버전(v2)') < v1.indexOf(SIGNUP_DOCUMENT_CONTENT[kind].summary), kind)
+      const v2 = await renderVersion('v2', kind, V2.preparedOn)
+      assert.ok(v2.includes(`문서 버전 v2 · 시행일 ${V2.preparedOn}`), kind)
+      assert.doesNotMatch(v2, /시행 전|새 버전\(/)
+    }
+  })
+})
+
 describe('빌드 설정 검사', () => {
   const work = mkdtempSync(join(tmpdir(), 'agrihungry-docs-build-'))
   after(() => rmSync(work, { recursive: true, force: true }))
@@ -441,6 +597,22 @@ describe('빌드 설정 검사', () => {
     assert.equal(result.code, 0, result.output)
     const bundle = bundleOf(result.outDir)
     for (const value of Object.values(bundled(PREPARED_ON))) assert.ok(bundle.includes(value), value)
+  })
+
+  it('v2는 시행일이 없거나 미래거나 v1 경로를 넣으면 빌드가 실패하고, 올바르면 빌드된다', () => {
+    for (const [name, vars, pattern] of [
+      ['v2-unscheduled', bundledV2(''), /VITE_SIGNUP_EFFECTIVE_DATE_V2: 비어 있음/],
+      ['v2-future', bundledV2('9999-01-01'), /VITE_SIGNUP_EFFECTIVE_DATE_V2: .*시행일 전/],
+      ['v2-v1-path', bundledV2(V2.preparedOn, BUNDLE_PATHS), /VITE_SIGNUP_TERMS_URL: .*경로가 맞지 않음/],
+    ]) {
+      const result = build(name, { ...EMPTY, ...vars })
+      assert.notEqual(result.code, 0, name)
+      assert.match(result.output, pattern, name)
+    }
+    const ok = build('v2', { ...EMPTY, ...bundledV2(V2.preparedOn) })
+    assert.equal(ok.code, 0, ok.output)
+    const bundle = bundleOf(ok.outDir)
+    for (const value of Object.values(bundledV2(V2.preparedOn))) assert.ok(bundle.includes(value), value)
   })
 
   it('위험한 URL은 빌드가 실패한다', () => {
