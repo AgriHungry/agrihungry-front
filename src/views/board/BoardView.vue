@@ -38,7 +38,7 @@ const hasFilter = computed(() => Boolean(filters.value.category || filters.value
 const items = ref([])
 const itemsFailed = ref(false)
 
-const { view, held, nav, load, retry } = useListResults({ scope: 'board', source, filters })
+const { view, held, refreshing, nav, load, retry } = useListResults({ scope: 'board', source, filters })
 
 // 같은 화면에서 query만 바뀌면 다시 불러온다. 다른 화면으로 떠나는 중에는 요청하지 않는다.
 watch(
@@ -167,7 +167,7 @@ const showPager = computed(
         <p v-if="itemsFailed" class="field-hint board-filter__hint">품목 목록을 불러오지 못해 품목 필터를 쓸 수 없습니다.</p>
       </div>
 
-      <div class="list-card board-list held" :class="{ 'is-refreshing': held }" :aria-busy="held">
+      <div class="list-card board-list held" :class="{ 'is-refreshing': refreshing }" :aria-busy="held">
         <AsyncContent
           :status="view.status"
           :data="view.data"

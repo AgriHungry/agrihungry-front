@@ -26,7 +26,7 @@ export function useListResults({ scope, source, filters }) {
     ({ page, size, signal }) => source.value.api.list({ filters: { ...requested.value, page }, size, signal }),
     { size: POST_LIST_SIZE, immediate: false },
   )
-  const { view, held } = useHeldView(
+  const { view, held, refreshing } = useHeldView(
     () => ({ status: pager.status.value, data: pager.data.value, error: pager.error.value, filters: requested.value }),
     {
       pending: (next) => isWaiting(next.status),
@@ -53,5 +53,5 @@ export function useListResults({ scope, source, filters }) {
     pageNavigation({ page: view.value.filters.page, totalPages: view.value.data?.totalPages ?? 0 }),
   )
 
-  return { view, held, nav, load, retry: load }
+  return { view, held, refreshing, nav, load, retry: load }
 }

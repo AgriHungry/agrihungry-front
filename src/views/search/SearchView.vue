@@ -28,7 +28,7 @@ const filters = computed(() => parseSearchQuery(route.query))
 const keyword = computed(() => filters.value.keyword)
 const listQuery = computed(() => toSearchQuery(filters.value))
 
-const { view, held, nav, load, retry } = useListResults({ scope: 'search', source, filters })
+const { view, held, refreshing, nav, load, retry } = useListResults({ scope: 'search', source, filters })
 
 const store = createRecentSearches()
 const recent = ref(store.list())
@@ -179,7 +179,7 @@ const showPager = computed(
         </label>
       </div>
 
-      <div class="list-card search-list held" :class="{ 'is-refreshing': held }" :aria-busy="held">
+      <div class="list-card search-list held" :class="{ 'is-refreshing': refreshing }" :aria-busy="held">
         <AsyncContent
           :status="view.status"
           :data="view.data"

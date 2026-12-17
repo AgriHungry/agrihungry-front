@@ -29,7 +29,7 @@ watch(
   (next) => pager.goTo(next),
 )
 
-const { view, held } = useHeldView(
+const { view, held, refreshing } = useHeldView(
   () => ({ status: status.value, data: data.value, nav: nav.value }),
   { pending: (v) => isWaiting(v.status), drawable: (v) => hasContent(v.status) },
 )
@@ -39,7 +39,7 @@ const showPager = computed(() => hasContent(view.value.status) && (view.value.da
 </script>
 
 <template>
-  <div class="profile-posts held" :class="{ 'is-refreshing': held }" :aria-busy="held ? 'true' : undefined">
+  <div class="profile-posts held" :class="{ 'is-refreshing': refreshing }" :aria-busy="held ? 'true' : undefined">
     <p v-if="view.data && showPager" class="visually-hidden" aria-live="polite">
       총 {{ view.data.totalElements }}건 · {{ view.nav.page }} / {{ view.nav.lastPage }}페이지
     </p>
