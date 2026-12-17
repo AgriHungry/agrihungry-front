@@ -15,6 +15,7 @@ const props = defineProps({
   today: { type: String, required: true },
   currency: { type: String, default: 'KRW' },
   busy: { type: Boolean, default: false },
+  nearest: { type: Object, default: null }, // 가까운 날짜 예측(SCRUM-152). 예측 상자만 나중에 채워진다.
 })
 const emit = defineEmits(['menu'])
 const title = computed(() => itemTitle(props.item.item))
@@ -52,6 +53,6 @@ const remaining = computed(() => (props.item.shipDatePassed ? '출하일 지남'
     </p>
     <p class="watch-item__label" :class="{ 'watch-item__label--empty': !item.label }">{{ item.label ? `메모 · ${item.label}` : '메모 없음' }}</p>
     <WatchActualPanel :actual="item.actual" :currency="currency" :unit="item.item.unit ?? ''" :today="today" />
-    <WatchPredictionPanel :prediction="item.prediction" :currency="currency" :today="today" />
+    <WatchPredictionPanel :prediction="item.prediction" :currency="currency" :today="today" :nearest="nearest" />
   </li>
 </template>
