@@ -34,8 +34,11 @@ describe('상승·하락은 색만으로 구분하지 않는다 (소스 확인)'
     assert.match(css, /\[data-direction='down'\]:is\([^)]*\) \{\s*color: var\(--color-down-text\);/)
     const format = read('src/features/prices/priceFormat.js')
     for (const mark of ['▲', '▼', '올랐어요', '내렸어요']) assert.ok(format.includes(mark), mark)
+    // 수정 시안(SCRUM-156): 보이는 "▼ 60원"은 aria-hidden, 뜻("60원 내렸어요")은 visually-hidden으로 따로 읽힌다.
     for (const file of ['PriceExplorer', 'PriceLatestSummary']) {
-      assert.match(read(`src/components/price/${file}.vue`), /aria-hidden="true">\{\{ `\$\{change\.arrow\} ` \}\}/)
+      const source = read(`src/components/price/${file}.vue`)
+      assert.match(source, /aria-hidden="true"[^>]*>\{\{ change\.shown \}\}/)
+      assert.match(source, /class="visually-hidden"[^>]*>(?:<template[^>]*>[^<]*<\/template>)?\{\{ change\.text \}\}/)
     }
   })
 })

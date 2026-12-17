@@ -10,8 +10,8 @@ describe('등락 문장 (v5.1)', () => {
   const day = { date: '2026-12-11', comparisonDate: '2026-12-10' }
 
   it('내림·오름은 금액과 방향을 글자로 읽히게 하고, 화살표는 따로 준다(장식)', () => {
-    assert.deepEqual(describeChange(-60, day), { direction: 'down', arrow: '▼', text: '60원 내렸어요' })
-    assert.deepEqual(describeChange(1200, day), { direction: 'up', arrow: '▲', text: '1,200원 올랐어요' })
+    assert.deepEqual(describeChange(-60, day), { direction: 'down', arrow: '▼', amount: '60원', shown: '▼ 60원', text: '60원 내렸어요' })
+    assert.deepEqual(describeChange(1200, day), { direction: 'up', arrow: '▲', amount: '1,200원', shown: '▲ 1,200원', text: '1,200원 올랐어요' })
     assert.doesNotMatch(describeChange(-60, day).text, /[▲▼−+%]/)
   })
 
@@ -20,10 +20,11 @@ describe('등락 문장 (v5.1)', () => {
     assert.equal(describeChange(0, { date: '2026-12-11', comparisonDate: '2026-12-08' }).text, '이전과 같아요')
     assert.equal(describeChange(0, {}).text, '이전과 같아요')
     assert.equal(describeChange(0, day).arrow, '')
+    assert.equal(describeChange(0, day).shown, '-', '화면에는 "-"만 보인다')
   })
 
   it('값이 없으면 지어내지 않는다', () => {
-    assert.deepEqual(describeChange(null, day), { direction: 'none', arrow: '', text: '비교 불가' })
+    assert.deepEqual(describeChange(null, day), { direction: 'none', arrow: '', amount: '', shown: '비교 불가', text: '비교 불가' })
     assert.equal(formatRate(null), '')
     assert.equal(describeComparison(null, '2026-12-11'), '')
   })
@@ -51,7 +52,7 @@ describe('머리와 안내 (v5.1)', () => {
   })
 
   it('보이는 크기가 작은 버튼도 누르는 높이는 44px이다', () => {
-    for (const rule of [/\.session-notice \.button \{[^}]*min-height: 44px;/, /\.region-chip \{[^}]*min-height: 44px;/, /\.price-detail \.period-chip \{[^}]*min-height: 44px;/]) {
+    for (const rule of [/\.session-notice \.button \{[^}]*min-height: 44px;/, /\.region-button::after \{[^}]*inset: -2px 0;/, /\.price-detail \.period-chip \{[^}]*min-height: 44px;/]) {
       assert.match(css, rule)
     }
   })
@@ -63,6 +64,6 @@ describe('머리와 안내 (v5.1)', () => {
   })
 
   it('바로가기가 하나뿐이면 초록 영역의 아래 여백을 줄인다', () => {
-    assert.match(css, /\.home-head:has\(\.home-shortcuts > li:only-child\) \{\s*min-height: 340px;/)
+    assert.match(css, /\.home-head:has\(\.home-shortcuts > li:only-child\) \{\s*min-height: 0;/)
   })
 })

@@ -17,6 +17,7 @@ export const PREDICTION_TITLE = '참고용 예측'
 const GUIDE_TAIL = '실제 가격과 다를 수 있고, 출하·매매를 권하는 것이 아니에요.'
 export const PREDICTION_GUIDE_WITH_RANGE = '과거 가격으로 계산한 범위예요. 실제 가격과 다를 수 있고, 출하나 매매를 권하는 것이 아니에요.'
 export const PREDICTION_GUIDE = `과거 가격으로 계산한 참고용 예측이에요. ${GUIDE_TAIL}`
+export const RANGE_NOTE = '범위는 10~90% 구간'
 /** 상태 영역에 점마다 한 줄씩 적는 최대 개수 (BE는 기준일 +1·+7·+14·+28일 네 점) */
 const MAX_ROWS = 8
 
@@ -39,7 +40,7 @@ const view = (kind, title = '', message = '', extra = {}) => ({
  *   baseDate?: string, basis?: string, rows?: { date: string, label: string, value: string }[],
  *   notes?: string[], model?: string | null }}
  *   points는 실측 차트·표에 함께 그려도 되는 예측점(날짜 오름차순). 범위가 쓸 수 있는 점만 lowerBound·upperBound를 갖는다.
- *   baseDate·basis·rows·notes·model은 'available'에만 있다. 그 밖의 상태의 points는 []
+ *   baseDate·basis·rangeNote·rows·notes·model은 'available'에만 있다. 그 밖의 상태의 points는 []
  */
 export function describePrediction(section, { series, seriesStatus, today }) {
   const { status, data, error } = section
@@ -99,6 +100,8 @@ export function describePrediction(section, { series, seriesStatus, today }) {
     points,
     baseDate: data.baseDate,
     basis,
+    // 수정 시안(SCRUM-156)의 기준일 줄: 범위가 있는 예측에만 "범위는 10~90% 구간"을 덧붙인다.
+    rangeNote: hasRange ? RANGE_NOTE : '',
     rows,
     notes,
     model: data.modelVersion ?? null,

@@ -142,7 +142,7 @@ describe('VITE_CHALLENGE 스위치와 경로', () => {
       withVite(value, async (vite) => {
         const html = await render(vite, '/src/views/home/HomeView.vue')
         assert.doesNotMatch(html, /home-challenges|진행 중인 내 챌린지|ch-home/)
-        assert.match(html, /오늘 우리 지역 소매가격/, '홈의 다른 내용은 그대로다')
+        assert.match(html, /농산물 가격을 한눈에/, '홈의 다른 내용은 그대로다')
       }))
   }
 })

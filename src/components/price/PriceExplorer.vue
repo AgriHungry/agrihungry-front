@@ -12,12 +12,14 @@ import {
   DEFAULT_PRICE_WORDING,
   PRICE_PERIODS,
   describeChange,
+  daysBetween,
   describeComparison,
   findPeriod,
   formatDate,
   formatPrice,
   formatShortDate,
   isPriceValue,
+  itemMeta,
   statusLabel,
   summarizePoints,
   toChartPoints,
@@ -129,12 +131,11 @@ const latest = computed(() => overview.view.value.data?.latest ?? null)
 const latestRows = computed(() =>
   Array.isArray(latest.value?.items) ? latest.value.items.filter((r) => r && Number.isInteger(r.item?.itemId)) : [],
 )
-// 시안의 제목은 "소매가격"이다. 값 이름을 바꾼 소스(합성 시연)는 그 이름을 그대로 쓴다.
-const todayTitle = `오늘의 ${props.source.wording ? wording.price : '소매가격'}`
-/** 품목 선택 상자의 두 줄: 이름과 종류·등급·단위 */
+// 수정 시안(SCRUM-156)의 제목은 "오늘의 가격"이다. 값 이름을 바꾼 소스(합성 시연)는 그 이름을 그대로 쓴다.
+const todayTitle = props.source.wording ? `오늘의 ${wording.price}` : '오늘의 가격'
+/** 품목 선택 상자의 두 줄: 이름과 단위(이름이 같은 품목이 있을 때만 종류·등급이 앞에 붙는다) */
 function itemParts(item) {
-  const [name, ...rest] = itemLabel(item).split(' · ')
-  return { name, meta: rest.join(' · ') }
+  return { name: item.name, meta: itemMeta(item, ex.catalog.value) }
 }
 const noRecordTitle = props.source.wording
   ? `최근 기록된 ${wording.price} 값이 없어요`
@@ -189,21 +190,37 @@ async function toggleHomeList(event) {
   await nextTick()
   button.scrollIntoView?.({ block: 'nearest' }) // 접으면 버튼이 화면 위로 밀려날 수 있다
 }
-const itemLabel = (item) =>
-  [item.name, item.kind !== item.name ? item.kind : null, item.grade, item.unit].filter(Boolean).join(' · ')
+/** 품목 선택 창의 글자: 이름 · 단위. 같은 이름의 품목이 있을 때만 종류·등급이 더해진다 (수정 시안에는 종류·등급이 없다). */
+const itemLabel = (item) => [item.name, itemMeta(item, ex.catalog.value)].filter(Boolean).join(' · ')
 const pricesLinkFor = (itemId) => ({
   path: '/prices',
   query: { region: ex.regionCode.value ?? undefined, item: itemId ?? undefined },
 })
 const pricesLink = computed(() => pricesLinkFor(ex.selectionItemId.value))
-/** 홈의 가격 줄: 이름과, 카탈로그의 종류·등급에 이 가격의 단위를 붙인 설명. */
+/** 홈의 가격 줄: 이름과 이 가격의 단위. 같은 화면에 이름이 같은 품목이 또 있을 때만 구분에 필요한 종류·등급이 붙는다. */
+const catalogItemOf = (row) => overview.view.value.data?.items?.find((i) => i.itemId === row.item.itemId) ?? row.item
+const rowItems = computed(() => latestRows.value.map(catalogItemOf))
 function rowParts(row) {
-  const item = overview.view.value.data?.items?.find((i) => i.itemId === row.item.itemId) ?? row.item
-  const [name, ...rest] = itemLabel({ ...item, unit: row.unit }).split(' · ')
-  return { name, meta: rest.join(' · ') }
+  const item = catalogItemOf(row)
+  return { name: item.name ?? row.item.name, meta: itemMeta(item, rowItems.value, row.unit) }
 }
+/** 카드 제목 옆 기준일 (모바일): "12.11 기준, 전날 대비". 비교일이 전날이 아니면 그 날짜를 적는다. */
+const basisInline = computed(() => {
+  const base = latest.value?.baseDate
+  if (!base) return ''
+  const day = formatShortDate(base)
+  const cmp = commonComparisonDate.value
+  if (!cmp) return `${day} 기준`
+  return `${day} 기준, ${daysBetween(cmp, base) === 1 ? '전날' : formatShortDate(cmp)} 대비`
+})
 /** 값 이름: 시안은 "소매가격"이다. 값 이름을 바꾼 소스(합성 시연)는 그 이름을 그대로 쓴다. */
 const priceWord = props.source.wording ? wording.price : '소매가격'
+/** 일별 표 제목 아래 줄: "양파 1kg, 청주" */
+const tableSubtitle = computed(() => {
+  const item = shown.value.item
+  const name = item ? [item.name, itemMeta(item, ex.catalog.value, unit.value || item.unit)].filter(Boolean).join(' ') : ''
+  return [name, regionName.value].filter(Boolean).join(', ')
+})
 const summaryTarget = computed(() =>
   [regionName.value, shown.value.item ? itemLabel(shown.value.item) : ''].filter(Boolean).join(' · '),
 )
@@ -244,12 +261,11 @@ function pickItem(itemId) {
   closeSheet()
 }
 
-// 가격 기록 없음 안내의 동작: 지금 고른 곳이 아닌 첫 지역 칩으로 초점을 옮긴다.
+// 가격 기록 없음 안내의 동작: 지역 선택 창을 연다(지금 고른 곳이 아닌 지역을 고르게 한다).
 const controls = ref(null)
-function focusRegions() {
-  const chip =
-    controls.value?.querySelector('.region-chip[aria-pressed="false"]') ?? controls.value?.querySelector('.region-chip')
-  chip?.focus({ focusVisible: true }) // 누른 뒤에도 옮겨 간 곳이 보이게 한다
+const regionPicker = ref(null)
+function openRegions() {
+  regionPicker.value?.show()
 }
 
 // "다시 시도"로 성공하면 안내가 사라져 초점을 잃는다. 품목 선택 상자로 옮긴다.
@@ -301,9 +317,10 @@ watch(
         <slot name="notice" />
         <div class="price-section__head">
           <h2 id="latest-title" class="section-title">{{ todayTitle }}</h2>
-          <RouterLink :to="pricesLink" class="more-link">{{ wide ? '가격 더보기' : '자세히 보기' }}</RouterLink>
+          <span v-if="!wide && basisInline" class="home-prices__basis-inline">{{ basisInline }}</span>
+          <RouterLink :to="pricesLink" class="more-link">더보기</RouterLink>
         </div>
-        <p class="home-prices__lead">지역을 누르면 그 지역의 최신 {{ priceWord }}을 보여드려요.</p>
+        <p v-if="wide" class="home-prices__lead">해당 지역 별 {{ priceWord }}</p>
         <div class="price-controls">
           <RegionPicker v-if="regionsReady" :regions="ex.regions.data" :selected="ex.regionCode.value" @select="ex.selectRegion" />
           <SkeletonBlock v-else variant="segment" :count="1" label="지역 목록을 불러오는 중입니다…" />
@@ -330,7 +347,7 @@ watch(
                   <RouterLink :to="pricesLinkFor(row.item.itemId)" class="latest-row">
                     <span class="latest-row__name">
                       <span class="latest-row__title">{{ rowParts(row).name }}</span><span class="visually-hidden"> · </span>
-                      <span class="latest-row__meta"><template v-if="rowBasis(row)">{{ rowBasis(row) }} · </template>{{ rowParts(row).meta }}</span>
+                      <span class="latest-row__meta"><template v-if="rowBasis(row)">{{ rowBasis(row) }}<template v-if="rowParts(row).meta"> · </template></template>{{ rowParts(row).meta }}</span>
                     </span>
                     <span class="latest-row__price">
                       <template v-if="isPriceValue(row.price)">
@@ -339,8 +356,12 @@ watch(
                       </template>
                       <span v-else class="status-badge">{{ statusLabel(row.status) }} · 값 없음</span>
                     </span>
+                    <!-- 보이는 것은 "▼ 60원"·"-"이고, 뜻("내렸어요" 등)은 읽히게만 둔다: 색과 기호만으로 뜻을 전하지 않는다. -->
                     <span class="latest-row__change" :data-direction="change.direction">
-                      <span v-if="change.arrow" aria-hidden="true">{{ `${change.arrow} ` }}</span>{{ change.text }}
+                      <template v-if="change.direction === 'none'">{{ change.text }}</template>
+                      <template v-else>
+                        <span aria-hidden="true">{{ change.shown }}</span><span class="visually-hidden">{{ change.text }}</span>
+                      </template>
                     </span>
                   </RouterLink>
                 </li>
@@ -353,8 +374,9 @@ watch(
                 :aria-controls="ids.homeList"
                 @click="toggleHomeList"
               >
-                {{ homeExpanded ? '품목 접기' : `품목 ${homeHiddenCount}개 더 보기` }}
+                {{ homeExpanded ? '품목 접기' : '품목 더보기' }}
               </button>
+              <!-- 기준일 줄은 PC에서만 카드 아래에 보인다(모바일은 제목 옆). 출처 줄은 두 폭 모두 이 자리에 남는다. -->
               <p class="price-source home-prices__foot">
                 <span v-if="latest?.baseDate" class="home-prices__basis"
                   >기준일 {{ formatDate(latest.baseDate) }}<template v-if="comparisonText"> · {{ comparisonText }}</template></span
@@ -397,7 +419,7 @@ watch(
           </span>
         </component>
         <p v-if="overview.view.value.notice" class="price-note price-note--warn" role="status">{{ overview.view.value.notice }}</p>
-        <RegionPicker v-if="regionsReady" :regions="ex.regions.data" :selected="ex.regionCode.value" @select="ex.selectRegion" />
+        <RegionPicker v-if="regionsReady" ref="regionPicker" :regions="ex.regions.data" :selected="ex.regionCode.value" @select="ex.selectRegion" />
         <SkeletonBlock v-else variant="segment" :count="1" label="지역 목록을 불러오는 중입니다…" />
         <div v-if="!wide && shown.visible && (shown.status === 'loading' || shown.status === 'success')" class="held" :class="{ 'is-refreshing': chart.refreshing.value }">
           <SkeletonBlock v-if="shown.status === 'loading'" variant="latest" :count="1" label="요약을 불러오는 중입니다…" />
@@ -410,6 +432,7 @@ watch(
             :price-word="priceWord"
             :badge="wording.badge"
             :target="summaryTarget"
+            :wide="false"
           />
         </div>
         <div v-if="hasActions" class="price-actions">
@@ -499,7 +522,7 @@ watch(
                 </div>
               </template>
               <template #empty-actions>
-                <button type="button" class="button" @click="focusRegions">다른 지역(시) 눌러보기</button>
+                <button type="button" class="button" @click="openRegions">다른 지역(시) 눌러보기</button>
               </template>
             </AsyncContent>
             <p v-if="shown.status === 'empty'" class="price-source">{{ wording.sourceLine(shown.data) }}</p>
@@ -517,6 +540,7 @@ watch(
                 :price-word="priceWord"
                 :badge="wording.badge"
                 :target="summaryTarget"
+                wide
               />
             </div>
             <div class="price-card price-forecast">
@@ -532,6 +556,7 @@ watch(
             :predictions="predictions"
             :currency="currency"
             :caption="`${chartLabel} 일별 값`"
+            :subtitle="tableSubtitle"
             :wide="wide"
           />
           <div v-else-if="shown.status === 'loading'" class="price-card price-table-skeleton">
@@ -549,7 +574,7 @@ watch(
         <PostPreviewCards
           layout="home"
           :title="`#${posts.view.value.itemName} 관련 글`"
-          more-label="게시판으로"
+          :more-label="wide ? '게시판으로' : '더보기'"
           :state="posts.view.value"
           :link-detail="linkPostDetail"
           :empty-link="{
@@ -582,8 +607,8 @@ watch(
       <!-- 홈 최근 글은 지역·품목과 무관하다 (P-1 size=4) -->
       <PostPreviewCards
         layout="home"
-        title="게시판 최근 글"
-        more-label="게시판 더보기"
+        title="최근 글"
+        more-label="더보기"
         :state="posts.view.value"
         :link-detail="linkPostDetail"
         @retry="ex.retryPosts"

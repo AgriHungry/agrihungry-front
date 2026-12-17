@@ -123,6 +123,7 @@ before(async () => {
     PriceLatestSummary: 'src/components/price/PriceLatestSummary.vue',
     PriceTable: 'src/components/price/PriceTable.vue',
     RegionPicker: 'src/components/price/RegionPicker.vue',
+    RegionSheet: 'src/components/price/RegionSheet.vue',
     PriceExplorer: 'src/components/price/PriceExplorer.vue',
   }
   components = Object.fromEntries(await Promise.all(Object.entries(files).map(async ([name, rel]) => [name, await clientComponent(rel)])))
@@ -274,10 +275,10 @@ describe('품목 선택 시트 (B3)', () => {
     const options = dialog.querySelectorAll('button.item-option')
     assert.ok(view.focused() === options[0])
     assert.equal(options[0].props['aria-current'], 'true')
-    assert.match(squash(options[0]), /^품목하나 · 상품 · 1kg ?선택됨$/)
-    assert.match(squash(options[1]), /^품목둘 · 상품 · 10개$/)
+    assert.match(squash(options[0]), /^품목하나 · 1kg ?선택됨$/)
+    assert.match(squash(options[1]), /^품목둘 · 10개$/)
     // 최신 가격 응답에 줄이 없는 품목은 흐리게 두고 값을 만들지 않는다(고를 수는 있다)
-    assert.match(squash(options[2]), /^품목셋 · 상품 · 1개 ?이 지역 자료 없음$/)
+    assert.match(squash(options[2]), /^품목셋 · 1개 ?이 지역 자료 없음$/)
     assert.ok(matches(options[2], '.is-missing') && !matches(options[1], '.is-missing'))
   })
 
@@ -326,7 +327,7 @@ describe('품목 선택 시트 (B3)', () => {
     assert.ok(view.one('dialog') === null)
     assert.ok(view.focused() === change)
     assert.deepEqual(view.requests, [1, 2])
-    assert.match(squash(view.one('.item-row__name')), /품목둘 · 상품 · 10개/)
+    assert.match(squash(view.one('.item-row__name')), /품목둘 · 10개/)
     assert.match(squash(view.one('.price-latest')), /3,490원/)
   })
 
@@ -368,12 +369,138 @@ describe('품목 선택 시트 (B3)', () => {
   })
 })
 
+describe('지역 선택 창 (SCRUM-156, 홈·가격 공통)', () => {
+  const open = async (data) => {
+    const view = await mount(data)
+    const button = view.one('.region-button')
+    assert.ok(view.one('dialog') === null, '눌러야 열린다')
+    await view.click(button)
+    return { view, button, dialog: view.one('dialog.region-sheet') }
+  }
+
+  for (const variant of ['home', 'prices']) {
+    it(`${variant}: 버튼은 현재 지역과 "지역 바꾸기"이고, 누르면 이름 있는 모달 대화상자가 열려 지금 지역에 초점을 둔다`, async () => {
+      const { view, button, dialog } = await open({ variant })
+      assert.match(squash(button), /^선택한 지역: 가시 ?지역 바꾸기$/)
+      assert.equal(button.props['aria-haspopup'], 'dialog')
+      assert.equal(dialog.open, true, 'showModal')
+      assert.equal(dialog.props['aria-modal'], 'true')
+      assert.equal(dialog.props['aria-labelledby'], dialog.querySelector('h2').props.id)
+      assert.equal(squash(dialog.querySelector('h2')), '지역 선택')
+      assert.equal(squash(dialog.querySelector('.item-sheet__note')), '가격을 볼 지역을 골라 주세요')
+      assert.equal(globalThis.document.documentElement.style.overflow, 'hidden')
+      // I-0 응답의 순서·개수 그대로
+      const options = dialog.querySelectorAll('button.item-option')
+      assert.deepEqual(options.map((o) => squash(o)), ['가시선택됨', '나시'])
+      assert.equal(options[0].props['aria-current'], 'true')
+      assert.equal(options[1].props['aria-current'], undefined)
+      assert.ok(view.focused() === options[0])
+    })
+  }
+
+  it('지역을 고르면 창이 닫히고 그 지역으로 바뀌며 초점이 버튼으로 돌아온다. 같은 지역은 다시 불러오지 않는다', async () => {
+    const { view, button, dialog } = await open({ variant: 'prices' })
+    await view.click(dialog.querySelectorAll('button.item-option')[0]) // 이미 고른 지역
+    assert.ok(view.one('dialog') === null && view.focused() === button)
+    assert.deepEqual(view.requests, [1], '같은 지역은 요청이 늘지 않는다')
+
+    await view.click(button)
+    await view.click(view.one('dialog').querySelectorAll('button.item-option')[1])
+    assert.ok(view.one('dialog') === null)
+    assert.ok(view.focused() === button)
+    assert.match(squash(view.one('.region-button__name')), /나시$/)
+    assert.deepEqual(view.requests, [1, 1], '다른 지역은 그 지역의 가격을 불러온다')
+    await view.click(button)
+    assert.equal(view.one('dialog').querySelectorAll('button.item-option')[1].props['aria-current'], 'true')
+  })
+
+  it('"닫기"·Esc(cancel 포함)·바깥 누름으로 닫히고 지역은 그대로이며 버튼으로 초점이 돌아온다', async () => {
+    const ways = {
+      닫기: (view, dialog) => view.click(dialog.querySelector('.item-sheet__close')),
+      Esc: (view, dialog) => view.fire(dialog, 'onKeydown', { key: 'Escape' }),
+      cancel: (view, dialog) => view.fire(dialog, 'onCancel'),
+      바깥: (view, dialog) => view.fire(dialog, 'onClick'),
+    }
+    for (const [name, close] of Object.entries(ways)) {
+      const { view, button, dialog } = await open()
+      await close(view, dialog)
+      assert.ok(view.one('dialog') === null, name)
+      assert.equal(dialog.open, false, name)
+      assert.ok(view.focused() === button, name)
+      assert.equal(globalThis.document.documentElement.style.overflow, '', name)
+      assert.match(squash(view.one('.region-button__name')), /가시$/, name)
+    }
+  })
+
+  it('안쪽을 누른 것은 바깥 누름이 아니고, Tab은 처음과 끝을 이어 창 안에 머문다', async () => {
+    const { view, dialog } = await open()
+    await view.fire(dialog, 'onClick', { target: dialog.querySelector('.item-sheet__body') })
+    assert.ok(view.one('dialog') === dialog)
+    const close = dialog.querySelector('.item-sheet__close')
+    const last = dialog.querySelectorAll('button.item-option').at(-1)
+    const tab = (target, shiftKey = false) => view.fire(dialog, 'onKeydown', { key: 'Tab', target, shiftKey })
+    last.focus()
+    assert.equal((await tab(last)).defaultPrevented, true)
+    assert.ok(view.focused() === close)
+    assert.equal((await tab(close, true)).defaultPrevented, true)
+    assert.ok(view.focused() === last)
+  })
+
+  it('가격 기록 없음 안내의 "다른 지역(시) 눌러보기"는 같은 선택 창을 연다', async () => {
+    const view = await mount({ record: false })
+    await view.click(view.one('.chart-card').querySelector('.state-actions').querySelector('button'))
+    assert.ok(view.one('dialog.region-sheet').open)
+  })
+})
+
+describe('가격 줄의 변동 표시와 접근성 이름 (SCRUM-156)', () => {
+  const changed = (amounts) => {
+    const base = fakeSource({ items: TWELVE, rowCount: amounts.length })
+    const getLatest = base.source.api.getLatest
+    base.source.api.getLatest = async (...args) => {
+      const latest = await getLatest(...args)
+      return { ...latest, items: latest.items.map((row, i) => ({ ...row, changeAmount: amounts[i], comparisonDate: '2026-11-26' })) }
+    }
+    return base
+  }
+
+  it('내림은 "▼ 60원", 오름은 "▲ 120원", 같으면 "-"만 보이고, 뜻은 읽히게만 남는다', async () => {
+    const view = await mount({ variant: 'home', custom: changed([-60, 120, 0]) })
+    const cells = view.all('.latest-row__change')
+    assert.deepEqual(cells.map((c) => c.props['data-direction']), ['down', 'up', 'flat'])
+    const shown = (cell) => findAll(cell, (n) => n.props['aria-hidden'] === 'true').map(squash).join('')
+    const hidden = (cell) => findAll(cell, (n) => matches(n, '.visually-hidden')).map(squash).join('')
+    assert.deepEqual(cells.map(shown), ['▼ 60원', '▲ 120원', '-'])
+    assert.deepEqual(cells.map(hidden), ['60원 내렸어요', '120원 올랐어요', '어제와 같아요'])
+    // 화면에 보이는 글자(aria-hidden 포함, 숨김 글자 제외)에는 "내렸어요" 같은 문구가 없다
+    for (const cell of cells) {
+      const onScreen = findAll(cell, (n) => n.tag === '#text' && !n.parent.props.class?.includes('visually-hidden')).map((n) => n.text).join('')
+      assert.doesNotMatch(onScreen, /내렸어요|올랐어요|같아요/)
+    }
+  })
+
+  it('품종·등급은 같은 화면에 이름이 같은 품목이 있을 때만, 구분에 필요한 만큼만 붙는다', async () => {
+    const items = [
+      { itemId: 1, name: '품목하나', kind: '품목하나', grade: '상품', unit: '1kg' },
+      { itemId: 2, name: '품목둘', kind: '갑종', grade: '상품', unit: '10개' },
+      { itemId: 3, name: '품목둘', kind: '을종', grade: '상품', unit: '10개' },
+      { itemId: 4, name: '품목셋', kind: '품목셋', grade: '특', unit: '1개' },
+      { itemId: 5, name: '품목셋', kind: '품목셋', grade: '상', unit: '1개' },
+    ]
+    const view = await mount({ variant: 'home', items, rowCount: 5, wide: true })
+    const metas = view.all('.latest-row__meta').map(squash)
+    // 이름이 하나뿐이면 단위만, 종류가 다르면 종류(등급은 같아서 뺀다), 등급만 다르면 등급
+    assert.deepEqual(metas, ['1kg', '갑종 · 10개', '을종 · 10개', '특 · 1개', '상 · 1개'])
+  })
+})
+
 describe('가격 화면: 같은 값은 모바일에서 한 번만 (B2)', () => {
   it('최신 가격 요약에 대상·기준일·등락·비교 기준일·기간 최저·최고가 있고, 품목별 최신 목록은 없다', async () => {
     const view = await mount()
     const latest = squash(view.one('.price-latest'))
-    assert.match(latest, /^최신 소매가격 · 11\.27 기준 ?가시 · 품목하나 · 상품 · 1kg ?2,490원/)
-    assert.match(latest, /▼ 60원 내렸어요 ?이전\(11\.25\)과 비교 · −2\.4%/)
+    assert.match(latest, /^소매가격 \(11\.27 기준\) ?가시 · 품목하나 · 1kg ?2,490원/)
+    // 수정 시안(모바일): 보이는 "이전보다 ▼ 60원 (2.4%)"와, 뜻을 읽어 주는 숨은 글자가 함께 있다.
+    assert.match(latest, /이전보다 ▼ 60원 \(2\.4%\) ?이전보다 60원 내렸어요 \(2\.4%\)/)
     assert.match(latest, /3개월 최저 ?2,490원 ?11\.27 ?3개월 최고 ?2,490원 ?11\.27$/)
     assert.equal(view.one('.latest-section'), null)
     assert.equal(view.all('.latest-list').length, 0)
@@ -384,21 +511,21 @@ describe('가격 화면: 같은 값은 모바일에서 한 번만 (B2)', () => {
   })
 
   const sectionOrder = (view) => {
-    const order = ['item-row', 'region-group', 'price-latest', 'period-group', 'price-chart', 'prediction-state', 'price-table', 'post-preview']
+    const order = ['item-row', 'region-picker', 'price-latest', 'period-group', 'price-chart', 'prediction-state', 'price-table', 'post-preview']
     return findAll(view.host, () => true).flatMap((n) => order.filter((name) => matches(n, `.${name}`)))
   }
 
   it('모바일 읽는 순서: 품목 → 지역 → 최신 요약 → 기간 → 차트 → 예측 → 일별 표 → 관련 글', async () => {
     const view = await mount({ posts: [POST] })
-    assert.deepEqual(sectionOrder(view), ['item-row', 'region-group', 'price-latest', 'period-group', 'price-chart', 'prediction-state', 'price-table', 'post-preview'])
+    assert.deepEqual(sectionOrder(view), ['item-row', 'region-picker', 'price-latest', 'period-group', 'price-chart', 'prediction-state', 'price-table', 'post-preview'])
     const table = view.one('details')
     assert.equal(table.props.open, undefined, '기본 접힘')
-    assert.match(squash(table.querySelector('summary')), /일별 가격 표 ?1일 ?· 펼치기접기/)
+    assert.match(squash(table.querySelector('summary')), /일별 가격 표 ?1일 ?펼치기접기/)
   })
 
   it('PC 읽는 순서: 선택 카드 → 흐름 → 요약·예측 → 일별 표(펼침, 전날 대비) → 관련 글', async () => {
     const view = await mount({ wide: true, posts: [POST] })
-    assert.deepEqual(sectionOrder(view), ['item-row', 'region-group', 'period-group', 'price-chart', 'price-latest', 'prediction-state', 'price-table', 'post-preview'])
+    assert.deepEqual(sectionOrder(view), ['item-row', 'region-picker', 'period-group', 'price-chart', 'price-latest', 'prediction-state', 'price-table', 'post-preview'])
     assert.equal(view.one('details'), null)
     assert.match(squash(view.one('.price-table')), /전날 대비/)
   })
@@ -418,8 +545,10 @@ describe('가격 기록 없음 (B4)', () => {
     const button = card.querySelector('.state-actions').querySelector('button')
     assert.equal(squash(button), '다른 지역(시) 눌러보기')
     await view.click(button)
-    assert.equal(squash(view.focused()), '나시')
-    assert.equal(view.focused().props['aria-pressed'], 'false')
+    // 지역 선택 창이 열리고, 초점은 지금 고른 지역에 간다
+    const dialog = view.one('dialog.region-sheet')
+    assert.ok(dialog && dialog.open)
+    assert.equal(squash(view.focused()), '가시선택됨')
   })
 })
 
@@ -460,7 +589,7 @@ describe('품목 12종 (SCRUM-123)', () => {
     const view = await mount({ variant: 'home', items: TWELVE, rowCount: 12 })
     assert.deepEqual(names(view), ['1', '2', '3', '4', '5', '6'])
     const more = view.one('.home-more')
-    assert.equal(squash(more), '품목 6개 더 보기')
+    assert.equal(squash(more), '품목 더보기')
     assert.equal(more.props['aria-expanded'], 'false')
     assert.equal(more.props['aria-controls'], view.one('.latest-list').props.id)
 
@@ -493,12 +622,12 @@ describe('품목 12종 (SCRUM-123)', () => {
     assert.equal(options.length, 12)
     options.forEach((option, i) => {
       const { name, unit } = TWELVE[i]
-      assert.ok(squash(option).startsWith(`${name} · 상품 · ${unit}`), squash(option))
+      assert.ok(squash(option).startsWith(`${name} · ${unit}`), squash(option))
     })
     assert.match(squash(options[0]), /선택됨$/)
     await view.click(options[11])
     assert.ok(view.one('dialog') === null)
-    assert.match(squash(view.one('.item-row__name')), /배 · 상품 · 10개/)
+    assert.match(squash(view.one('.item-row__name')), /배 · 10개/)
     assert.equal(view.requests.at(-1), 12)
   })
 
@@ -511,21 +640,23 @@ describe('품목 12종 (SCRUM-123)', () => {
 })
 
 describe('홈 본문 (B1)', () => {
-  it('오늘의 소매가격 카드(지역 칩·품목 줄·기준일)와 게시판 최근 글만 있고 차트·표·품목 상자가 없다', async () => {
+  it('오늘의 가격 카드(지역 버튼·품목 줄·기준일)와 게시판 최근 글만 있고 차트·표·품목 상자가 없다', async () => {
     const view = await mount({ variant: 'home', posts: [POST] })
     const card = view.one('.home-prices')
-    assert.equal(squash(card.querySelector('h2')), '오늘의 소매가격')
-    assert.ok(card.querySelector('.region-group'))
+    assert.equal(squash(card.querySelector('h2')), '오늘의 가격')
+    assert.ok(card.querySelector('.region-button'))
+    assert.equal(card.querySelector('.region-chip'), null, '가로 지역 칸은 없다')
+    assert.equal(squash(card.querySelector('.home-prices__basis-inline')), '11.27 기준, 11.25 대비')
     const links = card.querySelectorAll('a')
-    assert.equal(squash(links[0]), '자세히 보기')
+    assert.equal(squash(links[0]), '더보기')
     const rows = card.querySelectorAll('a.latest-row')
     assert.deepEqual(rows.map((a) => a.props.href), ['/prices?region=A&item=1', '/prices?region=A&item=2'])
-    assert.match(squash(rows[0]), /품목하나 · 상품 · 1kg ?2,490원 ?▼ 60원 내렸어요/)
+    assert.match(squash(rows[0]), /품목하나 · 1kg ?2,490원 ?▼ 60원 ?60원 내렸어요/)
     assert.match(squash(card.querySelector('.price-source')), /^기준일 2026\.11\.27 · 이전\(11\.25\)과 비교 ?· ?출처: KAMIS .* 수집 시각 정보 없음$/)
 
     const preview = view.one('.post-preview')
-    assert.equal(squash(preview.querySelector('h2')), '게시판 최근 글')
-    assert.equal(squash(preview.querySelector('a')), '게시판 더보기')
+    assert.equal(squash(preview.querySelector('h2')), '최근 글')
+    assert.equal(squash(preview.querySelector('a')), '더보기')
     for (const gone of ['select', 'details', '.price-chart', '.period-group', '.prediction-state', '.item-row']) {
       assert.ok(view.one(gone) === null, gone)
     }
@@ -568,7 +699,12 @@ function gatedSource() {
   }
   return { source: { kind: 'live', api, notice: '합성 안내', scenario: null }, requests: [], hold, calls }
 }
-const chipNamed = (view, name) => view.all('button.region-chip').find((n) => squash(n) === name)
+/** 지역 버튼을 눌러 선택 창을 열고 그 지역을 고른다(창은 닫히고 초점은 버튼으로 돌아온다). */
+const pickRegion = async (view, name) => {
+  await view.click(view.one('.region-button'))
+  const option = view.one('dialog.region-sheet').querySelectorAll('button.item-option').find((n) => squash(n).startsWith(name))
+  await view.click(option)
+}
 const skeletons = (view) => findAll(view.host, (n) => matches(n, '.skeleton-block'))
 
 describe('다시 불러올 때 이전 내용 유지 (SCRUM-128)', () => {
@@ -586,8 +722,8 @@ describe('다시 불러올 때 이전 내용 유지 (SCRUM-128)', () => {
     const list = card.querySelector('.latest-list')
     const row = card.querySelector('a.latest-row')
     const next = gated.hold('latest', 'B')
-    await view.click(chipNamed(view, '나시'))
-    assert.equal(chipNamed(view, '나시').props['aria-pressed'], 'true', '선택 표시는 누른 즉시')
+    await pickRegion(view, '나시')
+    assert.equal(squash(view.one('.region-button__name')), '선택한 지역: 나시', '선택 표시는 누른 즉시')
     assert.ok(card.querySelector('.latest-list') === list && card.querySelector('a.latest-row') === row, '이전 내용의 DOM이 그대로')
     assert.match(squash(row), /1,000원/)
     assert.match(squash(card.querySelector('.price-source')), /^기준일 2026\.11\.27/, '기준일은 내용과 함께 바뀐다')
@@ -596,7 +732,7 @@ describe('다시 불러올 때 이전 내용 유지 (SCRUM-128)', () => {
     await new Promise((resolve) => setTimeout(resolve, 350))
     assert.ok(card.querySelector('.is-refreshing'))
     assert.equal(card.querySelector('.skeleton-block'), null, '다시 불러올 때는 스켈레톤으로 바꾸지 않는다')
-    assert.ok(view.focused() === chipNamed(view, '나시'), '초점은 누른 칸에 남는다')
+    assert.ok(view.focused() === view.one('.region-button'), '초점은 지역 버튼으로 돌아온다')
 
     await next.release()
     assert.ok(card.querySelector('.latest-list') === list, '목록 요소는 다시 만들지 않는다')
@@ -606,7 +742,7 @@ describe('다시 불러올 때 이전 내용 유지 (SCRUM-128)', () => {
     assert.ok(card.querySelector('.is-refreshing'), '뜬 표시는 최소 0.3초 유지한다(내용은 이미 바뀜)')
     await new Promise((resolve) => setTimeout(resolve, 350))
     assert.equal(card.querySelector('.is-refreshing'), null)
-    assert.ok(view.focused() === chipNamed(view, '나시'))
+    assert.ok(view.focused() === view.one('.region-button'))
   })
 
   it('다시 불러오기가 실패하면 이전 지역 내용을 남기지 않고 오류와 "다시 시도"를 보인다', async () => {
@@ -614,7 +750,7 @@ describe('다시 불러올 때 이전 내용 유지 (SCRUM-128)', () => {
       const gated = gatedSource()
       const view = await mount({ variant, custom: gated })
       const next = gated.hold('latest', 'B')
-      await view.click(chipNamed(view, '나시'))
+      await pickRegion(view, '나시')
       await next.fail()
       assert.doesNotMatch(squash(view.host), /1,000원/, variant)
       assert.equal(view.all('.latest-list').length, 0, variant)
@@ -629,8 +765,8 @@ describe('다시 불러올 때 이전 내용 유지 (SCRUM-128)', () => {
     const view = await mount({ variant: 'home', custom: gated })
     const slow = gated.hold('latest', 'B')
     const last = gated.hold('latest', 'C')
-    await view.click(chipNamed(view, '나시'))
-    await view.click(chipNamed(view, '다시'))
+    await pickRegion(view, '나시')
+    await pickRegion(view, '다시')
     await slow.release()
     assert.match(squash(view.one('a.latest-row')), /1,000원/, '늦은 B 응답은 화면에 나오지 않는다')
     await last.release()
@@ -644,7 +780,7 @@ describe('다시 불러올 때 이전 내용 유지 (SCRUM-128)', () => {
     const chart = view.one('.price-chart')
     const table = view.one('details')
     const prediction = gated.hold('predictions', 'B')
-    await view.click(chipNamed(view, '나시'))
+    await pickRegion(view, '나시')
     assert.ok(gated.calls.includes('series:B'), '가격 응답은 이미 왔다')
     assert.ok(view.one('.price-series') === section && view.one('.price-chart') === chart && view.one('details') === table)
     assert.match(squash(section.querySelector('h2')), /^가시 품목하나/)
@@ -688,7 +824,7 @@ describe('다시 불러올 때 이전 내용 유지 (SCRUM-128)', () => {
       const next = gated.hold('series', 'B')
       const table = view.one('.price-table')
       const latest = view.one('.price-latest')
-      await view.click(chipNamed(view, '나시'))
+      await pickRegion(view, '나시')
       assert.ok(view.one('.price-table') === table && view.one('.price-latest') === latest)
       for (const kind of kinds) assert.equal(view.one(`.skeleton-block--${kind}`), null, `다시 ${kind}`)
       await next.release()

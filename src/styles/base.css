@@ -2454,14 +2454,6 @@ sup {
   background: var(--color-primary);
   content: '';
 }
-.home-head__source {
-  margin: 0 0 4px;
-  color: var(--color-on-primary-sub);
-  font-size: 0.8125rem;
-}
-.home-head__source.is-hidden {
-  visibility: hidden;
-}
 /* 문구의 줄바꿈 위치는 화면이 정한다(제목의 줄바꿈 문자). */
 .home-head .page-title {
   margin: 0;
@@ -2584,12 +2576,6 @@ sup {
     flex: 1 1 360px;
     min-width: 0;
   }
-  .home-head__source {
-    margin-bottom: 10px;
-    color: rgba(255, 255, 255, 0.7); /* v5.1 PC 시안 */
-    font-size: 0.875rem;
-    line-height: 20px;
-  }
   .home-head .page-title {
     margin-bottom: 16px;
     font-size: 2rem;
@@ -2694,83 +2680,7 @@ sup {
   min-width: 0;
 }
 /* 지역 세그먼트 (v5.1): 가로로 넘긴다. 보이는 높이는 40px, 누르는 영역은 44px. 선택은 흰 칸 + 그림자 + 굵은 글자(색만으로 구분하지 않는다). */
-.region-group {
-  position: relative;
-  min-width: 0;
-  margin: -2px 0;
-  padding: 0;
-  border: 0;
-}
-.region-group::before {
-  position: absolute;
-  inset: 2px 0;
-  border-radius: var(--radius);
-  background: var(--color-seg);
-  content: '';
-}
-.region-group legend {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-}
-.region-scroll {
-  position: relative;
-  display: flex;
-  overflow-x: auto;
-  padding: 0 4px;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-}
-.region-scroll::-webkit-scrollbar {
-  display: none;
-}
-.region-chip {
-  position: relative;
-  z-index: 0;
-  flex: 0 0 auto;
-  min-width: 52px;
-  min-height: 44px;
-  padding: 0 8px;
-  border: 0;
-  background: none;
-  color: var(--color-muted);
-  font-size: 0.875rem;
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.region-chip[aria-pressed='true'] {
-  color: var(--color-text);
-  font-weight: 700;
-}
-.region-chip[aria-pressed='true']::before {
-  position: absolute;
-  z-index: -1;
-  inset: 6px 0;
-  border-radius: 8px;
-  background: var(--color-surface);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
-  content: '';
-}
-.region-scroll .region-chip:focus-visible {
-  outline-offset: -3px;
-}
 @media (min-width: 768px) {
-  .region-chip {
-    flex: 1 0 auto;
-    min-width: 0;
-    padding: 0 4px;
-    font-size: 0.9375rem;
-  }
-  .price-explorer .region-chip[aria-pressed='true']::before {
-    inset: 4px 0;
-  }
-  .price-explorer .region-group::before {
-    inset: 0;
-  }
 }
 .price-note {
   margin: 0;
@@ -2853,12 +2763,6 @@ sup {
 }
 .home-prices__lead {
   display: none;
-}
-.home-prices .price-controls {
-  margin: 0 -18px 16px 0;
-}
-.home-prices .region-group::before {
-  border-radius: var(--radius) 0 0 var(--radius);
 }
 .latest-list {
   display: grid;
@@ -2976,12 +2880,6 @@ sup {
     color: var(--color-sub);
     font-size: 0.9375rem;
   }
-  .home-prices .price-controls {
-    margin: 0 0 24px;
-  }
-  .home-prices .region-group::before {
-    border-radius: var(--radius);
-  }
   .home-prices .latest-list {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 12px 24px;
@@ -3088,15 +2986,8 @@ button.item-row {
   margin-top: 8px;
 }
 /* 세그먼트는 카드 오른쪽 끝까지 이어져 옆으로 넘길 수 있음을 보인다. */
-.price-top > .region-group,
-.price-top > .skeleton-block--segment {
-  margin: 10px -18px -2px 0;
-}
 .price-top > .skeleton-block--segment {
   margin-top: 12px;
-}
-.price-top .region-group::before {
-  border-radius: var(--radius) 0 0 var(--radius);
 }
 .price-latest {
   display: grid;
@@ -3873,13 +3764,6 @@ summary.price-table__head {
   .price-actions .ai-ask {
     min-height: 48px;
     font-size: 0.9375rem;
-  }
-  .price-top > .region-group,
-  .price-top > .skeleton-block--segment {
-    margin: 20px 0 0;
-  }
-  .price-top .region-group::before {
-    border-radius: var(--radius);
   }
   .price-series__body {
     grid-template-columns: minmax(0, 1fr) clamp(280px, 32%, 384px);
@@ -8268,5 +8152,338 @@ input:not([type='checkbox']):not([type='radio']),
   }
   .profile-main .more .button {
     min-height: 44px;
+  }
+}
+
+/* ===== v5.1 수정 시안 2차 (SCRUM-156): 홈·가격 =====
+ * 위의 v5.1 규칙 위에 덮어쓴다: 홈 머리 그라데이션, 지역 버튼·선택 창, 홈 가격 줄(단위·변동), 가격 요약, 일별 표의 "오늘" 구분선. */
+
+/* 홈 머리: 초록 그라데이션이 가격 카드 뒤에서 바탕색으로 옅어진다. 모바일 머리 높이는 시안 378px(상태 표시줄 44px 제외 334px), PC는 460px. */
+.home-head {
+  height: 270px; /* 헤더(64px) 아래 ~ 334px */
+  margin-top: -8px;
+  padding: 0 4px;
+}
+.home-head::before {
+  border-radius: 0;
+  background: linear-gradient(180deg, var(--color-primary) 0, var(--color-primary) 37%, var(--color-bg) 100%);
+}
+.home-head .page-title {
+  font-size: 2rem;
+  line-height: 52px;
+}
+.home-head .page-description {
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip: auto;
+  margin-top: 4px;
+  color: var(--color-on-primary-sub);
+  font-size: 0.9375rem;
+  line-height: 21px;
+  white-space: normal;
+}
+.price-page--home > .home-head + .price-explorer,
+.price-page--home > .home-head + .panel {
+  margin-top: -173px;
+}
+@media (min-width: 768px) {
+  .home-head {
+    height: 460px;
+    margin-top: 0;
+    padding: 64px 0 0;
+  }
+  .home-head::before {
+    background: linear-gradient(180deg, var(--color-primary) 0, var(--color-primary) 54%, var(--color-bg) 100%);
+  }
+  .home-head__text {
+    padding-top: 41px;
+  }
+  .home-head .page-title {
+    margin: 0;
+    font-size: 2.5rem;
+    line-height: 54px;
+  }
+  .home-head .page-description {
+    margin-top: 21px;
+    font-size: 1.5rem;
+    line-height: 34px;
+  }
+  .price-page--home > .home-head + .price-explorer,
+  .price-page--home > .home-head + .panel {
+    margin-top: -132px;
+  }
+  .home-head:has(.home-shortcuts > li:only-child) {
+    min-height: 0;
+    padding-bottom: 0;
+  }
+}
+@media (min-width: 1200px) {
+  .home-head .page-title {
+    font-size: 4rem;
+    line-height: 54px;
+  }
+}
+
+/* 지역 버튼: 왼쪽 현재 지역, 오른쪽 "지역 바꾸기"와 화살표. 보이는 높이 40px, 누르는 영역은 위아래 2px씩 넓혀 44px. */
+.region-picker {
+  min-width: 0;
+}
+.region-button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  height: 40px;
+  min-height: 0;
+  padding: 0 11px 0 13px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  text-align: left;
+  cursor: pointer;
+}
+.region-button::after {
+  position: absolute;
+  inset: -2px 0;
+  content: '';
+}
+.region-button__name {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.region-button__action {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  color: var(--color-sub);
+  font-size: 0.8125rem;
+  line-height: 18px;
+}
+.home-prices .price-controls {
+  margin: 0 0 16px;
+}
+.price-top > .skeleton-block--segment {
+  margin: 0;
+}
+@media (min-width: 768px) {
+  .home-prices .region-picker,
+  .price-top > .region-picker {
+    width: 280px;
+  }
+  .home-prices .price-controls {
+    margin: 0 0 26px;
+  }
+  .price-top .region-button {
+    height: 48px;
+  }
+  .price-top .region-button::after {
+    inset: 0;
+  }
+}
+
+/* 지역 선택 창: 품목 선택 창(.item-picker)과 같은 시트·대화상자. 모바일 3열(110×52), PC 4열(152×52). */
+.region-sheet .item-sheet__list {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 10px;
+}
+.region-sheet .item-option {
+  height: 52px;
+  min-height: 52px;
+  padding: 0 30px 0 13px;
+}
+.region-sheet .item-option[aria-current='true'] {
+  padding: 0 29.5px 0 12.5px;
+}
+@media (min-width: 768px) {
+  .region-sheet.item-picker {
+    top: 176px;
+  }
+  .region-sheet .item-sheet__list {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px 16px;
+  }
+  .region-sheet .item-option {
+    min-height: 52px;
+    padding-left: 15px;
+  }
+  .region-sheet .item-option[aria-current='true'] {
+    padding-left: 14.5px;
+  }
+}
+
+/* 홈 카드 제목 줄: 모바일은 제목 옆에 "12.11 기준, 전날 대비" */
+.price-section__head .home-prices__basis-inline {
+  flex: 1 1 auto;
+  margin-right: auto;
+  margin-left: -2px;
+  color: var(--color-muted);
+  font-size: 0.75rem;
+  line-height: 17px;
+}
+.price-section__head:has(.home-prices__basis-inline) {
+  justify-content: flex-start;
+  gap: 4px 8px;
+}
+.price-section__head:has(.home-prices__basis-inline) .more-link {
+  margin-left: auto;
+}
+
+/* 홈 가격 줄: 모바일은 "양파 1kg"이 한 줄, 변동은 "▼ 60원"·"-". PC는 회색 칸 안에 이름 위·단위 아래. */
+.home-prices .latest-list li:last-child {
+  border-bottom: 0;
+}
+.home-prices .latest-row__name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 13px;
+}
+.home-prices .latest-row__title {
+  flex: 0 1 auto;
+}
+.home-prices .latest-row__meta {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+@media (min-width: 768px) {
+  .home-prices .latest-row__name {
+    display: grid;
+    gap: 4px;
+    padding-top: 0;
+  }
+  .home-prices .latest-list {
+    row-gap: 12px;
+  }
+  .home-prices .latest-list .latest-row {
+    padding-top: 12px;
+  }
+  .home-prices .latest-row__name {
+    padding-top: 4px;
+  }
+  .home-prices__lead {
+    margin-bottom: 23px;
+  }
+  .home-prices__foot {
+    margin-top: 30px;
+  }
+}
+.price-latest__main {
+  display: contents;
+}
+.price-latest .price-latest__than {
+  color: var(--color-sub);
+}
+
+/* 홈 최근 글(PC): 흰 카드 안에 제목과 회색 칸 2×2 */
+@media (min-width: 768px) {
+  .price-explorer--home .post-preview.price-section {
+    padding: 32px 36px 36px;
+    border-radius: 20px;
+    background: var(--color-surface);
+  }
+  .price-explorer--home .post-preview .price-section__head {
+    margin-bottom: 20px;
+  }
+  .price-explorer--home .post-preview .post-card,
+  .price-explorer--home .post-preview .post-card + .post-card {
+    background: var(--color-bg);
+    border-radius: 12px;
+  }
+  .price-explorer--home .post-preview .post-cards {
+    gap: 24px;
+  }
+}
+
+/* 가격 화면: 품목 선택 버튼은 모바일 "양파 1kg"이 한 줄, PC는 이름 위·단위 아래 */
+.item-row__name {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+@media (min-width: 768px) {
+  .item-row__name {
+    display: grid;
+    gap: 0;
+  }
+  .price-top {
+    grid-template-columns: minmax(0, 360px) minmax(0, 280px) minmax(0, 1fr);
+    column-gap: 12px;
+    padding: 26px 36px;
+  }
+  .price-top:has(.price-actions) {
+    padding-bottom: 26px;
+  }
+  .price-top > .region-picker,
+  .price-top > .skeleton-block--segment {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .price-top > .price-actions {
+    grid-column: 3;
+  }
+  .price-top > .item-row {
+    min-height: 48px;
+    padding-top: 3px;
+    padding-bottom: 3px;
+  }
+  .item-row__title {
+    line-height: 24px;
+  }
+}
+
+/* 예측 가격·일별 표의 참고용 표식 (시안 11px) */
+.prediction-card__tag,
+.price-table__tag {
+  font-size: 0.6875rem;
+}
+.price-table__toggle {
+  gap: 2px;
+}
+.price-table__subtitle {
+  margin: -16px 0 14px;
+  color: var(--color-sub);
+  font-size: 0.8125rem;
+  line-height: 16px;
+}
+.price-table .table .price-table__today td {
+  position: relative;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  background: var(--color-primary);
+}
+.price-table .table .is-before-today td {
+  border-bottom: 0;
+}
+.price-table__today-label {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  padding: 0 8px;
+  border-radius: 9px;
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 17px;
+  transform: translate(-50%, -50%);
+}
+.price-top > .region-picker {
+  margin-top: 12px;
+}
+@media (min-width: 768px) {
+  .price-top > .region-picker {
+    margin-top: 0;
   }
 }

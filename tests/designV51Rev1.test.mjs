@@ -54,8 +54,15 @@ describe('로고: 벼 아이콘 이미지', () => {
     assert.match(css, /\.auth-brand \.brand-mark \{[^}]*width: 36px;[^}]*height: 36px;/)
   })
 
-  it('favicon.svg는 바꾸지 않는다(시안에 없다)', () => {
-    assert.ok(existsSync(new URL('../public/favicon.svg', import.meta.url)))
+  it('파비콘은 벼 아이콘 PNG이고 index.html이 그것을 가리킨다 (SCRUM-156, 옛 SVG는 없다)', () => {
+    assert.ok(existsSync(new URL('../public/favicon.png', import.meta.url)))
+    assert.ok(!existsSync(new URL('../public/favicon.svg', import.meta.url)))
+    const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
+    assert.match(html, /<link rel="icon" href="\/favicon\.png" type="image\/png" \/>/)
+    assert.doesNotMatch(html, /favicon\.svg/)
+    const png = readFileSync(new URL('../public/favicon.png', import.meta.url))
+    assert.equal(png.readUInt32BE(16), 192) // 너비
+    assert.equal(png.readUInt32BE(20), 192) // 높이
   })
 })
 
