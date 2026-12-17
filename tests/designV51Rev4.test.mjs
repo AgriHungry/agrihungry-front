@@ -59,7 +59,7 @@ describe('그래프 아래 출처 한 줄 (formatChartSourceLine)', () => {
   it('가격 화면은 그래프 아래에 "관측 N일 / 기준일 …"와 출처 한 줄만 둔다(기간·단위 줄 없음)', () => {
     const explorer = read('src/components/price/PriceExplorer.vue')
     assert.match(explorer, /관측 \{\{ points\.length \}\}일<template v-if="seriesLatest\?\.date"> \/ 기준일 \{\{ formatDate\(seriesLatest\.date\) \}\}<\/template>/)
-    assert.match(explorer, /<p class="price-source">\{\{ wording\.chartSourceLine\(data\) \}\}<\/p>/)
+    assert.match(explorer, /<p v-if="wide" class="price-source chart-card__source">\{\{ wording\.chartSourceLine\(data\) \}\}<\/p>/)
     assert.doesNotMatch(explorer, /formatDate\(data\.request\.from\)/)
   })
 })
