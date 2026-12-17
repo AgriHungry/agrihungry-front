@@ -49,17 +49,53 @@ const JOSA =
   '에게서|한테서|에게|한테|께서|께|에서|에|으로|로|이랑|랑|하고|부터|까지|처럼|보다|마저|조차|이에요|예요|입니다|이야|은|는|이|가|을|를|의|도|만|와|과|야|아'
 const MENTION_TAIL = new RegExp(`^(?:님|씨)?들?(?:${JOSA}){0,3}(?![가-힣A-Za-z0-9])`)
 
+/** `text[at]`의 `@` 자리에 맞는 닉네임(가장 긴 것 하나). 없으면 null. 입력(buildCommentBody)과 표시(splitCommentContent)가 함께 쓴다. */
+function nicknameAt(text, at, longestFirst) {
+  return (
+    longestFirst.find((name) => name && text.startsWith(name, at + 1) && MENTION_TAIL.test(text.slice(at + 1 + name.length))) ??
+    null
+  )
+}
+
 /** 본문에 토큰으로 남아 있는 닉네임. 한 `@` 자리에 여러 후보가 맞으면 가장 긴 닉네임 하나만 인정한다. */
 function mentionedNicknames(text, nicknames) {
   const found = new Set()
   const longestFirst = [...nicknames].sort((a, b) => b.length - a.length)
   for (let at = text.indexOf('@'); at !== -1; at = text.indexOf('@', at + 1)) {
-    const match = longestFirst.find(
-      (name) => text.startsWith(name, at + 1) && MENTION_TAIL.test(text.slice(at + 1 + name.length)),
-    )
+    const match = nicknameAt(text, at, longestFirst)
     if (match) found.add(match)
   }
   return found
+}
+
+/**
+ * 표시용: 댓글 본문을 글자 조각과 언급 조각으로 나눈다(SCRUM-148). 서버 응답에는 언급의 본문 위치가 없어 본문에서 `@닉네임`을 찾아 맞춘다.
+ * 찾는 규칙은 buildCommentBody와 같다 — `mentions`에 있는 닉네임만, 한 `@` 자리에서는 가장 긴 닉네임, 뒤에 호칭·조사만 허용(MENTION_TAIL).
+ * 조각의 text를 이으면 content와 같다(언급 조각 text = `@닉네임`, 호칭·조사는 다음 글자 조각).
+ * @param {string} content
+ * @param {{ memberId: number | null, nickname: string }[]} mentions
+ * @returns {{ parts: ({ type: 'text', text: string } | { type: 'mention', text: string, memberId: number | null })[],
+ *   unmatched: { memberId: number | null, nickname: string }[] }} unmatched: 본문에서 찾지 못한 언급(응답 순서)
+ */
+export function splitCommentContent(content, mentions = []) {
+  const text = typeof content === 'string' ? content : ''
+  const byNickname = new Map()
+  for (const m of mentions) if (!byNickname.has(m.nickname)) byNickname.set(m.nickname, m)
+  const longestFirst = [...byNickname.keys()].sort((a, b) => b.length - a.length)
+  const parts = []
+  const found = new Set()
+  let from = 0
+  for (let at = text.indexOf('@'); at !== -1; at = text.indexOf('@', at + 1)) {
+    if (at < from) continue
+    const name = nicknameAt(text, at, longestFirst)
+    if (name === null) continue
+    if (at > from) parts.push({ type: 'text', text: text.slice(from, at) })
+    parts.push({ type: 'mention', text: `@${name}`, memberId: byNickname.get(name).memberId })
+    found.add(name)
+    from = at + 1 + name.length
+  }
+  if (from < text.length) parts.push({ type: 'text', text: text.slice(from) })
+  return { parts, unmatched: mentions.filter((m) => !found.has(m.nickname)) }
 }
 
 /**
