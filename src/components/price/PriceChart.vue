@@ -443,11 +443,12 @@ const hover = computed(() => {
 }
 @media (min-width: 768px) {
   .price-chart__legend {
-    column-gap: 30px;
+    column-gap: 29px; /* 시안 범례 글자 x: 182·286·360 (SCRUM-158) */
     margin-top: 17px;
     font-size: 0.8125rem;
   }
-  .swatch {
+  /* 아래의 기본 .swatch(6px)보다 뒤에 오도록 선택자를 한 단계 높인다. */
+  .price-chart__legend .swatch {
     margin-right: 8px;
   }
 }

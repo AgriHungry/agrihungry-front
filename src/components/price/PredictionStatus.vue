@@ -19,7 +19,8 @@ const emit = defineEmits(['retry'])
 <template>
   <div class="prediction-state" aria-live="polite" aria-atomic="true" :data-prediction-state="view.kind">
     <SkeletonBlock v-if="view.kind === 'loading'" variant="prediction" :count="4" label="예측 정보를 확인하는 중입니다…" />
-    <div v-else-if="view.kind === 'available'" class="prediction-card">
+    <!-- 예측 모델 이름은 화면에 두지 않고 data-model로만 남긴다 (SCRUM-158). -->
+    <div v-else-if="view.kind === 'available'" class="prediction-card" :data-model="view.model || undefined">
       <p class="prediction-card__title">
         <span v-if="badge && view.points.length" class="status-badge">{{ badge }}</span>
         <strong>{{ wide ? '가격 예측' : '예측 가격' }}</strong>
@@ -42,7 +43,6 @@ const emit = defineEmits(['retry'])
       <!-- 첫 문장은 차트 표시 설명이라 눈에는 범례가 대신한다. -->
       <p v-if="view.notes?.length" class="visually-hidden">{{ view.notes[0] }}</p>
       <p v-if="view.notes?.length > 1" class="prediction-card__notes">{{ view.notes.slice(1).join(' ') }}</p>
-      <p v-if="view.model" class="prediction-card__model">예측 모델 {{ view.model }}</p>
     </div>
     <div v-else-if="view.kind !== 'idle'" class="prediction-empty">
       <p class="prediction-empty__title">

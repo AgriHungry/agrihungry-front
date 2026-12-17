@@ -514,11 +514,9 @@ watch(
                     :today="ex.today"
                   />
                   <p class="price-source chart-card__count">
-                    관측 {{ points.length }}일<template v-if="seriesLatest?.date"> · 기준일 {{ formatDate(seriesLatest.date) }}</template>
+                    관측 {{ points.length }}일<template v-if="seriesLatest?.date"> / 기준일 {{ formatDate(seriesLatest.date) }}</template>
                   </p>
-                  <p class="price-source">
-                    {{ formatDate(data.request.from) }} ~ {{ formatDate(data.request.to) }} · {{ wording.sourceLine(data) }}
-                  </p>
+                  <p class="price-source">{{ wording.chartSourceLine(data) }}</p>
                 </div>
               </template>
               <template #empty-actions>

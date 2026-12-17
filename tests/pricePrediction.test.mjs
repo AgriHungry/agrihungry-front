@@ -608,7 +608,7 @@ describe('예측 차트·표·상태 영역 렌더링', () => {
     assert.match(html, /<td>1,200원<\/td>/)
   })
 
-  it('상태 영역: 제목 "참고용 예측", 점마다 "N 뒤 · 날짜 · 예측 값 (범위)", 모델 이름은 맨 끝의 작은 줄', async () => {
+  it('상태 영역: 제목 "참고용 예측", 점마다 "N 뒤 · 날짜 · 예측 값 (범위)", 모델 이름은 화면에 없고 data-model로만 남는다 (SCRUM-158)', async () => {
     const data = response({ baseDate: BASE, predictions: ahead })
     const view = describePrediction(section('success', data), context)
     const html = await render('PredictionStatus', { view })
@@ -618,7 +618,8 @@ describe('예측 차트·표·상태 영역 렌더링', () => {
     assert.match(text, /1일 뒤 11\.29 예측 1,100원 900 ~ 1,300원/)
     assert.match(text, /4주 뒤 12\.26 예측 1,300원 1,000 ~ 1,800원/)
     assert.doesNotMatch(text, /검증 전/)
-    assert.match(html, /class="prediction-card__model">예측 모델 v1<\/p><\/div>/)
+    assert.doesNotMatch(text, /예측 모델/)
+    assert.match(html, /class="prediction-card" data-model="v1"/)
   })
 
   it('표는 실제 점만 날짜 내림차순으로 넣고, 겹치는 날짜는 예측 행과 실측 행을 나란히 둔다', async () => {
