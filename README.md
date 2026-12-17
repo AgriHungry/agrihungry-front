@@ -131,7 +131,7 @@ OAuth(A-7/A-8)와 M-1은 아직 없습니다. 이 프록시 경유로 로컬 HTT
 
 | 요청 | 처리 |
 | --- | --- |
-| 산출물에 있는 파일 (`/assets/*.js`, `/favicon.svg`) | 그 파일 |
+| 산출물에 있는 파일 (`/assets/*.js`, `/favicon.png`) | 그 파일 |
 | `/`, `/login`, `/prices/`, `/apiary`, 라우터에 없는 `/nope` | `index.html` 200 → 라우터가 화면 또는 NotFound 화면을 그림 (없는 화면도 HTTP는 200) |
 | `/api`, `/api/...` | fallback 안 함 → 404 |
 | `/assets/...` 중 없는 파일, 마지막 경로 조각에 `.`이 있는 경로 (`/favicon.ico`, `/x.js`) | fallback 안 함 → 404 |

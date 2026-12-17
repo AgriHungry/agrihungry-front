@@ -1,6 +1,6 @@
 <script setup>
 import SkeletonBlock from '@/components/common/SkeletonBlock.vue'
-import { formatShortDate } from '@/features/prices/priceFormat'
+import { formatDate, formatShortDate } from '@/features/prices/priceFormat'
 
 /**
  * 예측(I-4) 상태 안내 영역 (SCRUM-48). 문구·재시도 여부는 describePrediction()이 정한다.
@@ -22,7 +22,7 @@ const emit = defineEmits(['retry'])
     <div v-else-if="view.kind === 'available'" class="prediction-card">
       <p class="prediction-card__title">
         <span v-if="badge && view.points.length" class="status-badge">{{ badge }}</span>
-        <strong>{{ wide ? '가격 예측' : view.title }}</strong>
+        <strong>{{ wide ? '가격 예측' : '예측 가격' }}</strong>
         <span class="prediction-card__tag">참고용</span>
       </p>
       <p class="prediction-card__guide">{{ view.message }}</p>
@@ -36,7 +36,9 @@ const emit = defineEmits(['retry'])
           </span>
         </li>
       </ul>
-      <p class="prediction-card__basis">예측 {{ view.basis }}</p>
+      <p class="prediction-card__basis">
+        예측 기준일 {{ formatDate(view.baseDate) }}<template v-if="view.rangeNote">{{ wide ? ' · ' : '. ' }}{{ view.rangeNote }}</template>
+      </p>
       <!-- 첫 문장은 차트 표시 설명이라 눈에는 범례가 대신한다. -->
       <p v-if="view.notes?.length" class="visually-hidden">{{ view.notes[0] }}</p>
       <p v-if="view.notes?.length > 1" class="prediction-card__notes">{{ view.notes.slice(1).join(' ') }}</p>

@@ -613,8 +613,8 @@ describe('예측 차트·표·상태 영역 렌더링', () => {
     const view = describePrediction(section('success', data), context)
     const html = await render('PredictionStatus', { view })
     const text = html.replace(/<!--[^>]*-->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
-    assert.match(text, /참고용 예측 참고용 과거 가격으로 계산한 범위예요/)
-    assert.match(text, /기준일 2026\.11\.28/)
+    assert.match(text, /예측 가격 참고용 과거 가격으로 계산한 범위예요/)
+    assert.match(text, /예측 기준일 2026\.11\.28\. 범위는 10~90% 구간/)
     assert.match(text, /1일 뒤 11\.29 예측 1,100원 900 ~ 1,300원/)
     assert.match(text, /4주 뒤 12\.26 예측 1,300원 1,000 ~ 1,800원/)
     assert.doesNotMatch(text, /검증 전/)
@@ -623,13 +623,13 @@ describe('예측 차트·표·상태 영역 렌더링', () => {
 
   it('표는 실제 점만 날짜 내림차순으로 넣고, 겹치는 날짜는 예측 행과 실측 행을 나란히 둔다', async () => {
     const html = await render('PriceTable', { points: actual, predictions: sparse, caption: '합성 표' })
-    const bare = html.replace(/<!--[^>]*-->/g, '').replace(/<span class="price-table__tag">([^<]*)<\/span>/g, '$1')
+    const bare = html.replace(/<!--[^>]*-->/g, '').replace(/<span class="price-table__tag">([^<]*)<span class="visually-hidden"> · 참고용<\/span><\/span>/g, '$1')
     const rows = [...bare.matchAll(/<tr[^>]*>\s*<td>([\d.]+)<\/td>\s*<td>([^<]+)<\/td>\s*<td>([^<]+)<\/td>/g)].map((m) => m.slice(1))
     assert.deepEqual(rows, [
-      ['12.26', '예측 · 참고용', '1,300원'],
-      ['12.05', '예측 · 참고용', '1,200원'],
+      ['12.26', '예측', '1,300원'],
+      ['12.05', '예측', '1,200원'],
       ['11.28', '거래', '1,000원'],
-      ['11.27', '예측 · 참고용', '1,100원'],
+      ['11.27', '예측', '1,100원'],
       ['11.27', '거래', '1,000원'],
       ['11.26', '거래', '1,000원'],
       ['11.25', '거래', '1,000원'],

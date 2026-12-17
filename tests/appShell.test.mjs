@@ -254,8 +254,9 @@ describe('공통 틀 CSS 규칙', () => {
     assert.match(block(/\nbutton,\ninput,\nselect,\ntextarea \{[^}]*\}/), /font: inherit/)
   })
 
-  it('지역 칸은 줄을 바꾸지 않고 가로로 넘긴다(품목은 선택 창으로 고른다)', () => {
-    assert.match(block(/\.region-scroll \{[^}]*\}/), /overflow-x: auto/)
+  it('지역은 가로 세그먼트가 아니라 버튼 하나와 선택 창으로 고른다(품목도 선택 창, SCRUM-156)', () => {
+    assert.doesNotMatch(css, /\.region-scroll|\.region-chip|\.region-group/)
+    assert.match(block(/\.region-button \{[^}]*\}/), /height: 40px/)
     assert.doesNotMatch(css, /\.field--item/)
   })
 
