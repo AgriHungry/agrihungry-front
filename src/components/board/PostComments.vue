@@ -21,6 +21,7 @@ import {
   COMMENT_PAGE_SIZE,
   buildCommentBody,
   describeCommentError,
+  splitCommentContent,
   validateCommentContent,
 } from '@/features/posts/reactionContract'
 
@@ -141,6 +142,11 @@ async function createComment() {
   } finally {
     submitting.value = false
   }
+}
+
+/** 본문 안의 `@닉네임`을 링크 조각으로 나눈 표시 값(SCRUM-148). 본문에서 못 찾은 언급만 unmatched로 남아 "언급:" 줄에 나온다. */
+function commentView(c) {
+  return splitCommentContent(c.content, c.mentions)
 }
 
 // ---- 수정 (R-4). 한 번에 한 댓글만: draft가 있으면 그 댓글이 수정 상태다.
@@ -438,15 +444,28 @@ const numberOf = (index) => (page.value - 1) * COMMENT_PAGE_SIZE + index + 1
                 </div>
               </form>
               <template v-else>
-                <p class="post-comment__body">{{ c.content }}</p>
-                <p v-if="c.mentions.length" class="field-hint post-comment__mentions">
-                  언급:
-                  <template v-for="(m, i) in c.mentions" :key="i">
-                    <template v-if="i">, </template>
-                    <span v-if="m.memberId === null">@{{ m.nickname }}</span>
-                    <RouterLink v-else :to="{ name: 'member-profile', params: { memberId: m.memberId } }">@{{ m.nickname }}</RouterLink>
-                  </template>
-                </p>
+                <template v-for="view in [commentView(c)]" :key="c.commentId">
+                  <p class="post-comment__body">
+                    <template v-for="(part, i) in view.parts" :key="i">
+                      <template v-if="part.type === 'text'">{{ part.text }}</template>
+                      <span v-else-if="part.memberId === null" class="post-comment__mention">{{ part.text }}</span>
+                      <RouterLink
+                        v-else
+                        class="post-comment__mention"
+                        :to="{ name: 'member-profile', params: { memberId: part.memberId } }"
+                        >{{ part.text }}</RouterLink
+                      >
+                    </template>
+                  </p>
+                  <p v-if="view.unmatched.length" class="field-hint post-comment__mentions">
+                    언급:
+                    <template v-for="(m, i) in view.unmatched" :key="i">
+                      <template v-if="i">, </template>
+                      <span v-if="m.memberId === null">@{{ m.nickname }}</span>
+                      <RouterLink v-else :to="{ name: 'member-profile', params: { memberId: m.memberId } }">@{{ m.nickname }}</RouterLink>
+                    </template>
+                  </p>
+                </template>
                 <div v-if="c.canEdit || c.canDelete" class="post-comment__actions">
                   <button
                     v-if="c.canEdit"
