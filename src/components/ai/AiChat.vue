@@ -8,7 +8,7 @@ import { env } from '@/config/env'
 import { CHAT_LIMITS, PHOTO_ACCEPT, exampleQuestions, usageBlock } from '@/features/ai/aiContract'
 import { launcher } from '@/features/ai/aiLauncher'
 import { aiChat } from '@/features/ai/appAiChat'
-import { MANAGE_PATH, aiLoginMessage, aiPlusOffer } from '@/features/subscription/subscriptionContract'
+import { MANAGE_PATH, PLUS_PATH, aiLoginMessage, aiPlusOffer } from '@/features/subscription/subscriptionContract'
 import { useAuthStore } from '@/stores/auth'
 import { useSubscriptionStore } from '@/stores/subscription'
 import { isFocusLost } from '@/utils/focus'
@@ -174,6 +174,8 @@ const goBack = () => (window.history.state?.back ? router.back() : router.push('
       <LoginUnconfirmedState v-else-if="auth.loginUnconfirmed" />
       <AiStateCard v-else-if="!signedIn" state="login" :message="loginMessage">
         <RouterLink :to="loginLocation(route.fullPath)" class="ai-button ai-button--primary">로그인 하러 가기</RouterLink>
+        <!-- SCRUM-153: 요금제는 가입 전에도 볼 수 있다. 스위치가 꺼져 있으면(subscription === null) 보이지 않는다. -->
+        <RouterLink v-if="subscription" :to="PLUS_PATH" class="ai-button ai-button--outline" data-testid="ai-plus-preview">agrimate 플러스 보기</RouterLink>
       </AiStateCard>
 
       <template v-else>
