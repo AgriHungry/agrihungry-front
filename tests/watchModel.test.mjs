@@ -99,7 +99,8 @@ describe('예측 상태 5종 (계약 7장)', () => {
   })
   it('범위 밖·값 없음은 기준일을 문구에 넣고, 꺼짐은 준비 중', () => {
     assert.match(describePrediction({ status: 'OUT_OF_RANGE', baseDate: '2026-12-09' }).message, /기준일 2026\.12\.09/)
-    assert.match(describePrediction({ status: 'NO_DATA', baseDate: '2026-12-09' }).message, /계산하지 않아요/)
+    assert.match(describePrediction({ status: 'NO_DATA', baseDate: '2026-12-09' }).message, /출하 예정일 값이 없어요/)
+    assert.doesNotMatch(describePrediction({ status: 'NO_DATA', baseDate: '2026-12-09' }).message, /계산하지 않아요/, '가까운 날짜 예측을 보이는 동작과 어긋나는 문구를 쓰지 않는다')
     assert.equal(describePrediction({ status: 'DISABLED' }).title, '예측 준비 중')
     assert.equal(describePrediction({ status: 'AVAILABLE', price: null }).available, false, '값이 없으면 예측가를 만들지 않는다')
   })
