@@ -3201,7 +3201,7 @@ button.item-row {
 .chart-card__count {
   margin-top: 10px;
 }
-.chart-card__data > .price-source:last-child {
+.chart-card__data > .chart-card__source {
   margin-top: 2px;
 }
 
@@ -8230,6 +8230,11 @@ input:not([type='checkbox']):not([type='radio']),
   }
   .price-page .price-table .table {
     margin-top: -4px;
+  }
+  /* 출처 줄: 관련 글 카드 아래 한 줄. 글자는 카드 안 글자(x 34)와 같은 선 (SCRUM-158) */
+  .price-source--page {
+    margin: 16px 0 0;
+    padding: 0 18px;
   }
 }
 @media (min-width: 768px) {
