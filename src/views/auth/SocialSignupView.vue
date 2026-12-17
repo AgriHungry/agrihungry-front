@@ -296,6 +296,10 @@ const profileFormError = computed(() => (step.value === 'profile' && error.value
       <div v-else-if="step === 'profile'" class="auth-welcome" data-testid="social-steps">
         <p class="auth-welcome__title">소셜 계정으로 처음 오셨네요!</p>
         <p>Agrimate에서 쓸 별명을 정하고 약관에 동의해 주세요.</p>
+        <!-- 제공자 이름은 쓰지 않는다. 이메일 확인을 거쳐 주소를 아는 경우에만 "소셜 계정  주소" 줄을 보인다. -->
+        <p v-if="state.sentEmail" class="auth-welcome__account" data-testid="social-account">
+          <span>소셜 계정</span><strong>{{ state.sentEmail }}</strong>
+        </p>
       </div>
 
       <p v-if="notice" class="notice" role="status" data-testid="social-notice">{{ notice }}</p>

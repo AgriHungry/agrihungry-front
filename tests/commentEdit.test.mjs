@@ -465,7 +465,7 @@ describe('댓글 화면 구조 (소스 확인)', () => {
 
   it('수정됨: edited인 댓글의 시각 옆에 글 상세와 같은 방식으로 표시', () => {
     assert.match(comments, /<span v-if="c\.edited">수정됨 \{\{ formatPostDateTime\(c\.updatedAt\) \}\}<\/span>/)
-    assert.match(read('src/views/board/PostDetailView.vue'), /v-if="p\.edited" class="post-article__date">수정됨 \{\{ formatPostDateTime\(p\.updatedAt\) \}\}/)
+    assert.match(read('src/views/board/PostDetailView.vue'), /v-if="p\.edited" class="post-article__date post-article__date--edited">수정됨 \{\{ formatPostDateTime\(p\.updatedAt\) \}\}/)
   })
 
   it('삭제 확인은 글 삭제와 같은 창: alertdialog, 취소가 앞, 삭제하기는 위험 색(채움)이며 기본 초록 버튼이 아니다', () => {

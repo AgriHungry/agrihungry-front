@@ -177,6 +177,18 @@ export function shipRemaining(shipDate, today = todayKst()) {
   return text.startsWith('D-') ? `${text.slice(2)}일 남음` : text
 }
 
+/**
+ * 출하일 꼬리표(모바일 D-day 배지)의 색 기준 (SCRUM-157): 7일 이내(오늘 포함)는 'soon'(주황), 그 밖은 'later'(초록), 지난 날은 'passed'(회색).
+ * 날짜를 알 수 없으면 ''.
+ */
+export const DDAY_SOON_DAYS = 7
+export function shipDdayTone(shipDate, today = todayKst()) {
+  if (!isValidDate(shipDate)) return ''
+  const days = Math.round((Date.parse(`${shipDate}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000)
+  if (days < 0) return 'passed'
+  return days <= DDAY_SOON_DAYS ? 'soon' : 'later'
+}
+
 /** 출하일까지 남은 날: 'D-3' · '오늘 출하' · '출하일 지남' */
 export function shipCountdown(shipDate, today = todayKst()) {
   if (!isValidDate(shipDate)) return ''

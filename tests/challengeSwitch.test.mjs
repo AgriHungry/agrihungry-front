@@ -158,8 +158,8 @@ describe('화면 렌더링 (켜짐)', () => {
       assert.doesNotMatch(html, /준비하고 있어요|준비 중/)
       assert.match(html, /<h1 id="page-title" class="page-title">챌린지<\/h1>/) // v5.1(SCRUM-133): 화면 제목 "영농 챌린지" → "챌린지"
       assert.match(html, /<nav class="ch-tabs" aria-label="챌린지 목록 종류">/)
-      assert.match(html, /aria-current="page"[^>]*>\s*전체 챌린지\s*<\/a>/)
-      assert.match(html, />\s*내 챌린지\s*<\/a>/)
+      assert.match(html, /aria-current="page"[^>]*>\s*전체 챌린지/)
+      assert.match(html, />\s*내 챌린지/)
       assert.doesNotMatch(html, /챌린지 등록/, '관리자에게만 보인다')
       assert.match(html, /aria-label="상태로 걸러 보기"/)
       for (const label of ['전체', '진행 중', '예정', '종료']) assert.ok(html.includes(`>\n          ${label}`) || html.includes(label), label)
@@ -201,7 +201,8 @@ describe('화면 렌더링 (켜짐)', () => {
       assert.match(html, /data-testid="status-badge">진행 중</)
       assert.match(html, /data-testid="my-badge">참여 중</)
       // v5.1(SCRUM-133): 올해 기간은 연도를 빼고, 참여자 수는 다음 줄이며, 달성도는 "N회 인증"이다.
-      assert.match(html, />12\.01 ~ 12\.28 · 목표 8회</)
+      // SCRUM-157: 기간 줄의 구분은 모바일 쉼표, PC " · "
+      assert.match(html, />12\.01 ~ 12\.28<span class="only-narrow">, <\/span><span class="only-wide"> · <\/span>목표 8회</)
       assert.match(html, />참여자 48명</)
       assert.match(html, />3회 인증</)
       assert.equal((html.match(/<a /g) ?? []).length, 1)

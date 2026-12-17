@@ -30,6 +30,7 @@ onMounted(() => store.openList())
 onBeforeUnmount(() => store.closeList())
 
 const unreadCount = computed(() => store.unread.count)
+const showBadge = computed(() => auth.status === 'authenticated' && store.active && (unreadCount.value ?? 0) > 0)
 const readAllPending = computed(() => store.readAllState.status === 'pending')
 const canReadAll = computed(
   () => !readAllPending.value && (store.hasUnreadLoaded || (unreadCount.value ?? 0) > 0),
@@ -64,7 +65,14 @@ async function openTarget(row) {
   <section class="page notifications-page" aria-labelledby="page-title">
     <!-- 767px 이하에서는 헤더 대신 이 위 줄(뒤로·알림·모두 읽음), 하단 탭은 남는다(v5.1). -->
     <PageBar to="/" label="홈" history>
-      <h1 id="page-title" class="page-title sub-bar__title">알림</h1>
+      <div class="notifications-titlebar">
+        <h1 id="page-title" class="page-title sub-bar__title">알림</h1>
+        <!-- 모바일: 제목 오른쪽의 초록 원(0이면 없다). 눈에는 숫자, 읽히는 이름은 "읽지 않은 알림 N개". PC는 아래 "읽지 않은 알림 N" 줄을 쓴다. -->
+        <span v-if="showBadge" class="notifications-badge" data-testid="unread-badge">
+          <span aria-hidden="true">{{ unreadCount > 99 ? '99+' : unreadCount }}</span>
+          <span class="visually-hidden">읽지 않은 알림 {{ unreadCount > 99 ? '99개 이상' : `${unreadCount}개` }}</span>
+        </span>
+      </div>
       <button
         v-if="auth.status === 'authenticated' && store.active"
         type="button"
@@ -195,12 +203,32 @@ async function openTarget(row) {
   opacity: 0.45;
   cursor: default;
 }
+/* 모바일에서는 줄 대신 제목 옆 초록 원이 읽지 않은 수를 보인다(SCRUM-157). */
 .notifications-summary {
-  margin: 0;
-  padding-inline: 4px;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  line-height: 18px;
+  display: none;
+}
+.notifications-titlebar {
+  display: flex;
+  grid-area: 1 / 2;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+}
+.notifications-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 19px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1;
 }
 .notification-list {
   margin: 0;
@@ -378,9 +406,6 @@ async function openTarget(row) {
   font-size: 0.8125rem;
 }
 @media (max-width: 767px) {
-  .notifications-summary {
-    margin-top: 2px;
-  }
   /* 줄을 누르면 읽음 처리되므로 시안처럼 단추를 보이지 않는다. 화면 읽기 프로그램·키보드로는 쓸 수 있고 포커스가 오면 보인다.
    * 이동할 곳이 없는 줄과 읽음 처리에 실패한 줄은 이 단추가 필요하므로 그대로 보인다. */
   .notification-read--row {
@@ -397,7 +422,7 @@ async function openTarget(row) {
 /* 768px 이상: 가운데 792px 칼럼. 위 줄의 제목·버튼이 이 격자에 놓인다(PageBar가 틀을 없앤다). */
 @media (min-width: 768px) {
   .notifications-page {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     max-width: 792px;
     margin-inline: auto;
     padding-top: 15px;
@@ -416,14 +441,21 @@ async function openTarget(row) {
     font-size: 1.875rem;
     line-height: 42px;
   }
+  .notifications-titlebar {
+    display: contents;
+  }
+  .notifications-badge {
+    display: none;
+  }
   .notifications-read-all {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-    align-self: start;
+    grid-column: 3;
+    grid-row: 1;
+    align-self: center;
+    position: relative;
+    top: 2px;
     width: 120px;
     height: 44px;
     min-height: 44px;
-    margin-top: -2px;
     border: 1px solid var(--color-border);
     border-radius: var(--radius);
     background: var(--color-surface);
@@ -432,16 +464,23 @@ async function openTarget(row) {
     font-weight: 500;
     cursor: pointer;
   }
+  /* 제목 오른쪽 (SCRUM-157) */
   .notifications-summary {
-    grid-column: 1;
-    grid-row: 2;
+    display: block;
+    grid-column: 2;
+    grid-row: 1;
+    align-self: center;
+    position: relative;
+    top: 2px;
+    margin: 0;
     padding: 0;
+    font-weight: 500;
     color: var(--color-sub);
     font-size: 0.9375rem;
     line-height: 21px;
   }
   .notifications-page > :not(h1, .notifications-read-all, .notifications-summary, .visually-hidden, :deep(.sub-bar)) {
-    margin-top: 13px;
+    margin-top: 18px;
   }
   .notification-list {
     padding: 12px 0;

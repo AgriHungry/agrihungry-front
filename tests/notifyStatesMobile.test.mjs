@@ -136,7 +136,7 @@ describe('알림 카드 (E1)', () => {
 
   it('계약에 없는 보관 기간 문구는 두지 않고, 끝 안내와 "모두 읽음"은 그대로다', async () => {
     const body = text(await renderNotifications([item(1, false)]))
-    assert.match(body, /알림 모두 읽음 /)
+    assert.match(body, /모두 읽음 /)
     assert.match(body, /모든 알림을 확인했습니다\./)
     assert.doesNotMatch(body, /30일|보관/)
   })

@@ -779,7 +779,7 @@
     line-height: 28px;
   }
   .watch-item__meta {
-    margin-top: 6px;
+    margin-top: 4px; /* 시안(SCRUM-157): 이름(28px) 아래 4px */
     font-size: 0.875rem;
     line-height: 20px;
   }
@@ -968,6 +968,99 @@
   }
   .watch-prediction__head {
     column-gap: 8px;
+  }
+}
+
+/* v5.1 수정 시안 3차(SCRUM-157): 모바일 관찰 항목 카드 — 제목 줄(이름 + 작은 회색 단위·지역), 출하 예정 + D-day 배지,
+ * 기준가·최신가·"등록할 때와 비교" 3열, 회색 예측 상자. PC(768px~)는 위의 규칙 그대로다. */
+.watch-item__dday {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 6px;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 14px;
+}
+.watch-item__dday[data-tone='soon'] {
+  background: #fff1e6;
+  color: #c2570c;
+}
+.watch-item__dday[data-tone='later'] {
+  background: var(--color-seg);
+  color: var(--color-primary);
+}
+.watch-item__dday[data-tone='passed'] {
+  background: var(--color-seg);
+  color: var(--color-sub);
+}
+@media (max-width: 767px) {
+  .watch-item__title-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 6px;
+  }
+  .watch-item__menu {
+    margin-bottom: -22px; /* 누르는 칸(52px)이 머리 줄(22px)을 늘리지 않게 */
+  }
+  .watch-item__meta {
+    margin: 0;
+    line-height: 22px; /* 이름(16px)과 같은 줄 높이라 기준선이 맞고 머리 줄이 22px로 남는다 */
+  }
+  .watch-item__ship {
+    gap: 2px 6px;
+    margin-top: 9px;
+  }
+  .watch-item__label,
+  .watch-item__label--empty {
+    margin-top: 4px;
+  }
+  .watch-actual {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: 8px;
+    margin-top: 9px;
+  }
+  .watch-actual__prices {
+    display: contents;
+  }
+  .watch-actual__prices > div:nth-child(2) {
+    text-align: center;
+  }
+  .watch-actual__line {
+    flex-direction: column-reverse;
+    align-items: flex-end;
+    justify-content: flex-end; /* column-reverse에서는 flex-end가 위쪽이다 */
+    gap: 0;
+    margin: 0;
+    text-align: right;
+  }
+  .watch-actual__basis {
+    margin: 0;
+  }
+  .watch-actual__status {
+    margin-top: 1px;
+    font-size: 1.0625rem;
+    font-weight: 700;
+    line-height: 24px;
+  }
+  .watch-actual__message {
+    grid-column: 1 / -1;
+  }
+  .watch-actual:not(:has(.watch-actual__basis)) .watch-actual__status {
+    font-size: 0.8125rem;
+    font-weight: 500;
+    line-height: 18px;
+  }
+  .watch-actual:not(:has(.watch-actual__prices)) .watch-actual__line {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: space-between;
+  }
+  .watch-actual + .watch-prediction {
+    margin-top: 16px;
   }
 }
 

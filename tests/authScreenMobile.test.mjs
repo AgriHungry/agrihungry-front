@@ -399,15 +399,13 @@ describe('로그인의 "글자 보기" (A1)', () => {
     assert.equal(password().props.type, 'password')
   })
 
-  it('간편 로그인은 지금 문구 그대로이고 앞의 G·N 표시는 읽지 않는다', async () => {
+  it('간편 로그인은 지금 문구 그대로이고 앞의 G·N 표시는 없다 (SCRUM-157: 시안에 없고 제공자 로고는 보류)', async () => {
     backend({})
     const view = await mount('/login')
-    for (const [provider, mark, label] of [['google', 'G ·', 'Google로 계속하기'], ['naver', 'N ·', '네이버로 계속하기']]) {
+    for (const [provider, label] of [['google', 'Google로 계속하기'], ['naver', '네이버로 계속하기']]) {
       const social = view.one(`button[data-provider="${provider}"]`)
-      const decoration = social.querySelector('span')
-      assert.equal(decoration.props['aria-hidden'], 'true')
-      assert.equal(squash(decoration), mark)
-      assert.equal(squash(social).replace(squash(decoration), '').trim(), label)
+      assert.equal(social.querySelector('span'), null)
+      assert.equal(squash(social), label)
     }
   })
 })

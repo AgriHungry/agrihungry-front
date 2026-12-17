@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import UiIcon from '@/components/common/UiIcon.vue'
-import { itemTitle, shipRemaining, shortDate } from '@/features/watch/watchContract'
+import { itemTitle, shipCountdown, shipDdayTone, shipRemaining, shortDate } from '@/features/watch/watchContract'
 import { formatDate } from '@/features/prices/priceFormat'
 import WatchActualPanel from './WatchActualPanel.vue'
 import WatchPredictionPanel from './WatchPredictionPanel.vue'
@@ -19,10 +19,13 @@ const props = defineProps({
 })
 const emit = defineEmits(['menu'])
 const title = computed(() => itemTitle(props.item.item))
-const meta = computed(() => {
+// 단위·지역 줄: 모바일은 띄어쓰기, PC는 " · " (SCRUM-157, 폭마다 시안이 다르다).
+const metaParts = computed(() => {
   const { name, kind, grade, unit } = props.item.item
-  return [kind && kind !== name ? kind : null, grade, unit, props.item.region.name].filter(Boolean).join(' · ')
+  return [kind && kind !== name ? kind : null, grade, unit, props.item.region.name].filter(Boolean)
 })
+const dday = computed(() => shipCountdown(props.item.shipDate, props.today))
+const ddayTone = computed(() => shipDdayTone(props.item.shipDate, props.today))
 const remaining = computed(() => (props.item.shipDatePassed ? '출하일 지남' : shipRemaining(props.item.shipDate, props.today)))
 </script>
 
@@ -31,7 +34,9 @@ const remaining = computed(() => (props.item.shipDatePassed ? '출하일 지남'
     <div class="watch-item__head">
       <div class="watch-item__title-wrap">
         <h3 class="watch-item__title">{{ item.item.name }}</h3>
-        <p class="watch-item__meta">{{ meta }}</p>
+        <p class="watch-item__meta">
+          <span class="only-narrow">{{ metaParts.join(' ') }}</span><span class="only-wide">{{ metaParts.join(' · ') }}</span>
+        </p>
       </div>
       <button
         type="button"
@@ -47,11 +52,13 @@ const remaining = computed(() => (props.item.shipDatePassed ? '출하일 지남'
     </div>
     <p class="watch-item__ship">
       <span>출하 예정 <strong>{{ shortDate(item.shipDate, today) }}</strong></span>
-      <span aria-hidden="true">·</span>
-      <span class="watch-item__countdown" data-testid="ship-countdown">{{ remaining }}</span>
+      <!-- 모바일은 D-day 배지(7일 이내 주황·그 밖 초록·지남 회색), PC는 "· 6일 남음" 글자. 폭마다 하나만 보인다. -->
+      <span class="watch-item__dday only-narrow" :data-tone="ddayTone" data-testid="ship-dday">{{ dday }}</span>
+      <span class="only-wide" aria-hidden="true">·</span>
+      <span class="watch-item__countdown only-wide" data-testid="ship-countdown">{{ remaining }}</span>
       <span v-if="item.offered === false" class="watch-badge watch-badge--off" data-testid="not-offered">현재 제공되지 않는 품목</span>
     </p>
-    <p class="watch-item__label" :class="{ 'watch-item__label--empty': !item.label }">{{ item.label ? `메모 · ${item.label}` : '메모 없음' }}</p>
+    <p class="watch-item__label" :class="{ 'watch-item__label--empty': !item.label }"><template v-if="item.label">메모<span class="only-wide"> ·</span> {{ item.label }}</template><template v-else>메모 없음</template></p>
     <WatchActualPanel :actual="item.actual" :currency="currency" :unit="item.item.unit ?? ''" :today="today" />
     <WatchPredictionPanel :prediction="item.prediction" :currency="currency" :today="today" :nearest="nearest" />
   </li>

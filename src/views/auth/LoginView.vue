@@ -89,7 +89,6 @@ async function onSubmit() {
     <!-- 시안 A1의 브랜드 영역 -->
     <div class="auth-brand">
       <p class="auth-brand__name"><span class="brand-mark" aria-hidden="true"></span>Agrimate</p>
-      <p class="auth-brand__intro">우리 지역 농산물 소매가격과 게시판</p>
     </div>
 
     <div class="auth-card">
@@ -180,7 +179,7 @@ async function onSubmit() {
           :disabled="socialDisabled"
           @click="onSocialLogin(provider.id)"
         >
-          <span aria-hidden="true">{{ provider.id === 'google' ? 'G' : 'N' }} ·&nbsp;</span>{{ provider.label }}
+          {{ provider.label }}
         </button>
       </div>
     </div>

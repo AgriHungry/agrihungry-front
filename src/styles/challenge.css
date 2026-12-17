@@ -29,20 +29,22 @@
 /* 탭·상태: 흰 카드 안의 세그먼트 두 줄 */
 .ch-filter-card {
   display: grid;
-  gap: 8px;
-  padding: 18px;
+  gap: 14px;
+  padding: 18px 18px 20px;
   border-radius: var(--radius-card);
   background: var(--color-surface);
 }
-.ch-tabs,
-.ch-filters {
+/* 모바일 (SCRUM-157): 탭은 초록 밑줄(바닥 1px 선 위에 2px 막대), 상태 필터는 둥근 칩(선택 = 초록 바탕·흰 글씨). 768px 이상은 아래에서 세그먼트로 되돌린다. */
+.ch-tabs {
   display: grid;
   grid-auto-columns: minmax(0, 1fr);
   grid-auto-flow: column;
   height: 40px;
-  padding: 0 4px;
-  border-radius: var(--radius);
-  background: var(--color-seg);
+  border-bottom: 1px solid var(--color-border);
+}
+.ch-filters {
+  display: flex;
+  gap: 8px;
 }
 .ch-tab {
   position: relative;
@@ -53,7 +55,7 @@
   min-height: 44px;
   margin: -2px 0;
   padding: 0 4px;
-  color: var(--color-muted);
+  color: var(--color-sub);
   font-size: 0.875rem;
   font-weight: 500;
   text-align: center;
@@ -62,32 +64,44 @@
 }
 .ch-chip {
   position: relative;
-  z-index: 0;
-  min-height: 44px;
-  margin: -2px 0;
-  padding: 0 2px;
-  border: 0;
-  background: none;
-  color: var(--color-muted);
+  min-height: 32px;
+  padding: 0 15px;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  background: var(--color-surface);
+  color: var(--color-sub);
   font: inherit;
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
   font-weight: 500;
   cursor: pointer;
 }
-.ch-tab.is-active,
-.ch-chip.is-active {
-  color: var(--color-text);
+/* 보이는 칩은 32px이고 누르는 영역은 위아래로 넓혀 44px을 지킨다 */
+.ch-chip::after {
+  position: absolute;
+  inset: -6px 0;
+  content: '';
+}
+.ch-tab.is-active {
+  color: var(--color-primary);
   font-weight: 700;
 }
-.ch-tab.is-active::before,
-.ch-chip.is-active::before {
+.ch-tab.is-active::after {
   position: absolute;
-  z-index: -1;
-  inset: 6px 0;
-  border-radius: 8px;
-  background: var(--color-surface);
-  box-shadow: 0 1px 4px var(--color-shadow);
+  right: 0;
+  bottom: 2px;
+  left: 0;
+  height: 2px;
+  background: var(--color-primary);
   content: '';
+}
+.ch-chip.is-active {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+  font-weight: 700;
+}
+.ch-filter-card__new {
+  display: none;
 }
 
 /* 배지: 20px 사각 꼬리표 */
@@ -987,17 +1001,15 @@
   .ch-lead {
     display: block;
     grid-row: 2;
-    margin: 10px 0 0;
+    margin: 7px 0 0;
     color: var(--color-muted);
     font-size: 0.9375rem;
     line-height: 21px;
   }
-  .ch-head__new {
-    grid-area: 1 / 2 / span 2 / auto;
-  }
   .ch-filter-card {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: 16px;
     margin-top: -3px;
     padding: 0;
@@ -1005,20 +1017,60 @@
   }
   .ch-tabs,
   .ch-filters {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    gap: 0;
     width: 300px;
     height: 44px;
+    padding: 0 4px;
+    border: 0;
+    border-radius: var(--radius);
+    background: var(--color-seg);
   }
   .ch-filters {
     width: 360px;
   }
   .ch-tab,
   .ch-chip {
+    z-index: 0;
+    min-height: 44px;
     margin: 0;
+    padding: 0 4px;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    color: var(--color-muted);
     font-size: 0.9375rem;
+  }
+  .ch-chip::after,
+  .ch-tab.is-active::after {
+    display: none;
+  }
+  .ch-tab.is-active,
+  .ch-chip.is-active {
+    background: none;
+    color: var(--color-text);
+    font-weight: 700;
   }
   .ch-tab.is-active::before,
   .ch-chip.is-active::before {
+    position: absolute;
+    z-index: -1;
     inset: 4px 0;
+    border-radius: 8px;
+    background: var(--color-surface);
+    box-shadow: 0 1px 4px var(--color-shadow);
+    content: '';
+  }
+  .ch-filter-card .ch-filter-card__new {
+    display: inline-flex;
+    gap: 10px;
+    min-height: 44px;
+    margin-left: auto;
+    padding: 0 24px;
+    font-size: 0.9375rem;
+    font-weight: 800;
   }
   .ch-list {
     grid-template-columns: repeat(2, minmax(0, 1fr));

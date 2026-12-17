@@ -91,3 +91,25 @@ export function toPageNumber(value) {
   }
   return inRange(n, 1, MAX_PAGE_NUMBER) ? n : null
 }
+
+/**
+ * PC 쪽 이동에 보일 번호 목록 (SCRUM-157: ‹ 1 2 3 4 5 ›).
+ * 쪽이 7개 이하면 전부 보이고, 더 많으면 처음·끝과 현재 쪽 앞뒤 2개만 보이며 건너뛴 자리는 'gap'이다.
+ * 한 쪽만 건너뛰는 자리는 줄임표 대신 그 번호를 그대로 보인다(번호가 줄임표보다 길 일이 없다).
+ * @returns {Array<number | 'gap'>}
+ */
+export function pageNumberItems(page, lastPage) {
+  const last = Math.max(Number.isSafeInteger(lastPage) ? lastPage : 1, 1)
+  const current = Math.min(Math.max(Number.isSafeInteger(page) ? page : 1, 1), last)
+  const wanted = new Set([1, last])
+  for (let n = current - 2; n <= current + 2; n += 1) if (n >= 1 && n <= last) wanted.add(n)
+  const sorted = [...wanted].sort((a, b) => a - b)
+  const items = []
+  sorted.forEach((n, i) => {
+    const before = sorted[i - 1]
+    if (before !== undefined && n - before === 2) items.push(before + 1)
+    else if (before !== undefined && n - before > 2) items.push('gap')
+    items.push(n)
+  })
+  return items
+}
