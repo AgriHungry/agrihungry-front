@@ -3557,24 +3557,36 @@ summary.price-table__head {
   top: 12px;
 }
 .post-preview .post-card__title {
+  position: relative;
   margin-top: 6px;
   font-size: 0.9375rem;
   font-weight: 700;
+  overflow-wrap: anywhere;
 }
+/* 제목은 두 줄까지만 보인다. 글자를 자르지 않고 CSS로만 말줄임해 링크 이름은 제목 전체로 남는다. */
+.post-preview .post-card__title:not(:has(> a)),
 .post-preview .post-card__title a {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  margin: -11px 0;
+  display: -webkit-box;
+  overflow: hidden;
   color: var(--color-text);
   text-decoration: none;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+/* 누르는 영역은 줄 높이 밖으로 넓힌다. 말줄임 상자(overflow) 밖에 있어 잘리지 않는다. */
+.post-preview .post-card__title a::after {
+  position: absolute;
+  inset: -11px 0;
+  content: '';
 }
 .post-preview .post-card__excerpt {
   display: -webkit-box;
-  margin-top: 2px;
+  margin-top: 4px;
   overflow: hidden;
   color: var(--color-sub);
   font-size: 0.8125rem;
+  overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 1;
   line-clamp: 1;
@@ -3656,7 +3668,7 @@ summary.price-table__head {
     font-size: 1.125rem;
   }
   .post-preview .post-card__excerpt {
-    margin-top: 5px;
+    margin-top: 6px;
     font-size: 0.875rem;
   }
   .post-preview .post-card__meta {
