@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict'
+﻿import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { after, before, describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -95,6 +95,19 @@ async function renderNotifications(items, extra = {}) {
 }
 
 describe('알림 카드 (E1)', () => {
+  it('이동할 수 없는 알림은 누르기 전부터 종류별 문구를 보이고 이동 단추는 없다(SCRUM-149)', async () => {
+    const html = await renderNotifications([
+      { ...item(1, false), target: null },
+      { ...item(2, false), type: 'FOLLOW', target: null },
+      { ...item(3, false), type: 'SOMETHING_NEW', target: null },
+    ])
+    const cards = [...html.matchAll(/<li[^>]*class="[^"]*notification-item[^"]*"[\s\S]*?<\/li>/g)].map((m) => m[0])
+    assert.equal(cards.length, 3)
+    assert.match(cards[0], /<p class="notification-note"[^>]*>삭제된 글입니다\.<\/p>/)
+    assert.match(cards[1], /<p class="notification-note"[^>]*>탈퇴한 회원이라 프로필을 열 수 없어요\.<\/p>/)
+    assert.match(cards[2], /<p class="notification-note"[^>]*>삭제되었거나 탈퇴한 회원의 알림이라/)
+    for (const card of cards) assert.doesNotMatch(card, /notification-open/)
+  })
   it('읽지 않은 알림은 색뿐 아니라 "읽지 않음" 글자가 종류·내용과 함께 읽힌다', async () => {
     const html = await renderNotifications([item(1, false), item(2, true)])
     const cards = [...html.matchAll(/<li[^>]*class="[^"]*notification-item[^"]*"[\s\S]*?<\/li>/g)].map((m) => m[0])

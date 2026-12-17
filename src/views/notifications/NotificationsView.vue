@@ -16,6 +16,7 @@ import {
   resolveNotificationLink,
 } from '@/features/notifications/notificationModel'
 import { formatListDate } from '@/features/posts/listDate'
+import { setPostFlash, takePostFlash } from '@/features/posts/postSource'
 
 /**
  * E1 알림 목록 (N-1 커서 목록, N-2 미읽음 수, N-3 단건 읽음, N-4 전체 읽음).
@@ -50,7 +51,12 @@ const rows = computed(() =>
 async function openTarget(row) {
   // 읽음 처리 결과와 관계없이 이동한다(읽음 실패는 목록에서 다시 시도할 수 있다).
   store.markRead(row.item)
-  if (row.link.status === 'available') await router.push(row.link.to)
+  if (row.link.status !== 'available') return
+  // 댓글만 삭제된 알림은 글 상세가 한 번 읽어 보여 줄 안내를 싣고 이동한다(메모리 전용이라 새로고침·공유 주소에는 남지 않는다).
+  if (row.link.notice) setPostFlash(row.link.notice)
+  const failure = await router.push(row.link.to)
+  // 이동이 막혔으면(가드·같은 위치) 안내가 다른 글 화면에 뜨지 않게 거둔다.
+  if (row.link.notice && failure) takePostFlash()
 }
 </script>
 
