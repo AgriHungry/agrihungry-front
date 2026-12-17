@@ -54,7 +54,7 @@ const emit = defineEmits(['selection'])
 const ids = { period: useId(), homeList: useId() }
 /** 홈에서 처음에 보이는 품목 줄 수. 나머지는 "품목 더 보기"로 그 자리에서 편다 (SCRUM-123). */
 const HOME_VISIBLE_COUNT = 6
-// 값 이름·출처 표기. 합성 시연 소스(SCRUM-77)만 바꾼다. source가 바뀌면 key로 다시 만들어진다.
+// 값 이름. 합성 시연 소스(SCRUM-77)만 바꾼다. source가 바뀌면 key로 다시 만들어진다.
 const wording = props.source.wording ?? DEFAULT_PRICE_WORDING
 // 개발 mock의 표본 글만 상세 화면이 없다. 나머지 소스의 글은 BE에서 온다.
 const linkPostDetail = props.source.kind !== 'mock'
@@ -287,7 +287,7 @@ watch(
 
 <template>
   <div class="price-explorer" :class="`price-explorer--${variant}`">
-    <!-- 실제 API의 출처는 각 카드의 출처 줄에 있다(v5.1: 안내 띠 없음). 개발 mock·합성 시연의 "실제 값이 아님" 안내는 남긴다. -->
+    <!-- v5.1 시안에는 출처 줄도 안내 띠도 없다. 개발 mock·합성 시연의 "실제 값이 아님" 안내만 남긴다. -->
     <p v-if="source.kind !== 'live'" class="notice notice--sample" role="note" :data-source-kind="source.kind">
       {{ source.notice }}
     </p>
@@ -376,12 +376,11 @@ watch(
               >
                 {{ homeExpanded ? '품목 접기' : '품목 더보기' }}
               </button>
-              <!-- 기준일 줄은 PC에서만 카드 아래에 보인다(모바일은 제목 옆). 출처 줄은 두 폭 모두 이 자리에 남는다. -->
-              <p class="price-source home-prices__foot">
-                <span v-if="latest?.baseDate" class="home-prices__basis"
+              <!-- 기준일 줄은 PC에서만 카드 아래에 있다(모바일은 제목 옆 home-prices__basis-inline). 출처 줄은 시안에 없다. -->
+              <p v-if="wide && latest?.baseDate" class="price-source home-prices__foot">
+                <span class="home-prices__basis"
                   >기준일 {{ formatDate(latest.baseDate) }}<template v-if="comparisonText"> · {{ comparisonText }}</template></span
-                ><span v-if="latest?.baseDate" class="home-prices__sep"> · </span
-                ><span class="home-prices__origin">{{ wording.sourceLine(latest) }}</span>
+                >
               </p>
             </template>
           </AsyncContent>
@@ -516,15 +515,12 @@ watch(
                   <p class="price-source chart-card__count">
                     관측 {{ points.length }}일<template v-if="seriesLatest?.date"> / 기준일 {{ formatDate(seriesLatest.date) }}</template>
                   </p>
-                  <!-- 768px 이상만 카드 안. 모바일은 화면 맨 아래 한 줄(아래쪽 모바일 출처 줄)로 한 번만 둔다 -->
-                  <p v-if="wide" class="price-source chart-card__source">{{ wording.chartSourceLine(data) }}</p>
                 </div>
               </template>
               <template #empty-actions>
                 <button type="button" class="button" @click="openRegions">다른 지역(시) 눌러보기</button>
               </template>
             </AsyncContent>
-            <p v-if="shown.status === 'empty'" class="price-source">{{ wording.sourceLine(shown.data) }}</p>
           </div>
 
           <div class="price-side">
@@ -583,11 +579,6 @@ watch(
           @retry="ex.retryPosts"
         />
       </div>
-
-      <!-- 모바일 출처 줄: 관련 글 카드 아래, 하단 탭 위. 가격 기록이 없으면 빈 결과 카드 안 표기를 그대로 둔다 -->
-      <p v-if="!wide && shown.visible && shown.status === 'success'" class="price-source price-source--page">
-        {{ wording.chartSourceLine(shown.data) }}
-      </p>
 
       <ItemSheet
         v-if="sheetOpen"

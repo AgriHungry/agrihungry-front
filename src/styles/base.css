@@ -735,7 +735,7 @@ textarea {
 .app-main--home {
   padding-top: 0;
 }
-/* PC 하단 (v5.1, SCRUM-155): 흰 바탕 60px. 왼쪽 로고 + 서비스명, 가운데 가격 출처, 오른쪽 이용약관·개인정보처리방침. 767px 이하에는 두지 않는다(하단 탭 아래에 겹쳐 쌓지 않는다). */
+/* PC 하단 (v5.1, SCRUM-155): 흰 바탕 60px. 왼쪽 로고 + 서비스명, 오른쪽 이용약관·개인정보처리방침. 출처 줄은 시안에 없다(SCRUM-159). 767px 이하에는 두지 않는다(하단 탭 아래에 겹쳐 쌓지 않는다). */
 .site-footer {
   display: none;
 }
@@ -771,13 +771,6 @@ textarea {
   .site-footer .brand-mark {
     width: 26px;
     height: 26px;
-  }
-  /* 출처 표시는 시안 하단에 없지만 가격 화면의 출처 안내라 지우지 않고 가운데에 작게 둔다. */
-  .site-footer__source {
-    flex: 1 1 auto;
-    min-width: 0;
-    color: var(--color-sub);
-    font-size: 0.75rem;
   }
   .site-footer__links {
     display: flex;
@@ -1168,7 +1161,7 @@ textarea::placeholder {
   height: 12px;
 }
 .price-explorer--home .skeleton-block--price-list {
-  padding-bottom: 87px; /* "품목 더 보기" 버튼과 기준일·출처 줄 자리 */
+  padding-bottom: 87px; /* "품목 더 보기" 버튼과 기준일 줄 자리 */
 }
 .skeleton-block--posts .sk-item {
   display: grid;
@@ -2877,9 +2870,6 @@ sup {
 .price-explorer .status-badge {
   font-size: 0.75rem;
 }
-.home-prices__foot {
-  margin-top: 14px;
-}
 @media (min-width: 768px) {
   .price-explorer--home .home-prices {
     padding: 32px 36px 28px;
@@ -3200,9 +3190,6 @@ button.item-row {
 }
 .chart-card__count {
   margin-top: 10px;
-}
-.chart-card__data > .chart-card__source {
-  margin-top: 2px;
 }
 
 /* 가격 예측 */
@@ -8151,6 +8138,10 @@ input:not([type='checkbox']):not([type='radio']),
   #app:has(.price-page--home .home-shortcut--ai, .price-explorer--prices .price-actions .ai-ask) .app-main {
     padding-bottom: 32px;
   }
+  /* 가격 화면은 마지막 카드에서 하단 탭까지 24px (시안, SCRUM-159) */
+  #app:has(.price-explorer--prices .price-actions .ai-ask) .app-main {
+    padding-bottom: 24px;
+  }
 }
 .ai-ask {
   display: flex;
@@ -8204,13 +8195,19 @@ input:not([type='checkbox']):not([type='radio']),
   .price-page .price-summary {
     min-height: 268px;
   }
+  /* 그래프 카드: 마지막 줄(범례 줄) 아래 35px (시안, SCRUM-159) */
   .price-page .chart-card {
-    padding-bottom: 16px;
+    padding-bottom: 35px;
   }
 }
 @media (max-width: 767px) {
   .app-main:has(> .price-page--prices) {
     padding-top: 16px;
+    padding-bottom: 24px;
+  }
+  /* 홈 가격 카드: "품목 더 보기" 버튼 아래 19px (시안, SCRUM-159) */
+  .price-explorer--home .home-prices {
+    padding-bottom: 19px;
   }
   .price-range__low small {
     position: relative;
@@ -8224,17 +8221,12 @@ input:not([type='checkbox']):not([type='radio']),
   .price-explorer--prices .chart-card .price-chart__legend {
     margin-top: 11px;
   }
-  /* 마지막 줄 아래 여백 15px: 예측 카드는 출처 한 줄만큼만 시안보다 아래에 온다 (SCRUM-158) */
+  /* 마지막 줄 아래 여백 15px (SCRUM-158) */
   .price-explorer--prices .chart-card {
     padding-bottom: 15px;
   }
   .price-page .price-table .table {
     margin-top: -4px;
-  }
-  /* 출처 줄: 관련 글 카드 아래 한 줄. 글자는 카드 안 글자(x 34)와 같은 선 (SCRUM-158) */
-  .price-source--page {
-    margin: 16px 0 0;
-    padding: 0 18px;
   }
 }
 @media (min-width: 768px) {
