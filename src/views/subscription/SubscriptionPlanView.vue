@@ -13,8 +13,9 @@ import UiIcon from '@/components/common/UiIcon.vue'
 import { isLoginUnconfirmed } from '@/auth/session'
 import { cardMethod, registerCard } from '@/features/subscription/appSubscription'
 import { windowFailureText } from '@/features/subscription/cardRegistration'
-import { MANAGE_PATH, formatWon, TEST_PAYMENT_NOTICE, isLiveStatus, planRows, termsSummary } from '@/features/subscription/subscriptionContract'
-import { backToMyProfile } from '@/router/profileBack'
+import { MANAGE_PATH, PLUS_PATH, formatWon, TEST_PAYMENT_NOTICE, isLiveStatus, planRows, termsSummary } from '@/features/subscription/subscriptionContract'
+import { loginLocation } from '@/auth/routeGuard'
+import { backToMyProfile, leaveMemberProfile } from '@/router/profileBack'
 import { useAuthStore } from '@/stores/auth'
 import { useSubscriptionStore } from '@/stores/subscription'
 import '@/styles/subscription.css'
@@ -24,7 +25,12 @@ const router = useRouter()
 const auth = useAuthStore()
 const store = useSubscriptionStore()
 
+// SCRUM-153: 요금제는 공개다. 내 구독은 로그인했을 때만 받는다(loadMine이 비로그인이면 요청하지 않는다).
 const load = () => Promise.all([store.loadPlan(), store.loadMine()])
+const signedIn = computed(() => auth.hasAccountSession)
+const loginTo = loginLocation(PLUS_PATH)
+// 비로그인이 프로필로 가면 로그인 화면이 되므로, 직전 화면(없으면 게시판)으로 돌아간다.
+const goBack = () => (signedIn.value ? backToMyProfile(router) : leaveMemberProfile(router, { signedIn: false }))
 onMounted(load)
 // 가드가 기다리다 화면을 통과시킨 뒤에 세션이 확인될 수 있다. 그때 받지 않으면 '불러오는 중'에 머문다.
 watch(
@@ -36,9 +42,9 @@ watch(
 
 const plan = computed(() => store.plan)
 const mine = computed(() => store.mine)
-const loading = computed(() => (!plan.value && !store.planError) || (!mine.value && !store.mineError))
-const unavailable = computed(() => store.planStatus === 'unavailable' || store.mineStatus === 'unavailable')
-const failure = computed(() => store.planError ?? store.mineError)
+const loading = computed(() => (!plan.value && !store.planError) || (signedIn.value && !mine.value && !store.mineError))
+const unavailable = computed(() => store.planStatus === 'unavailable' || (signedIn.value && store.mineStatus === 'unavailable'))
+const failure = computed(() => store.planError ?? (signedIn.value ? store.mineError : null))
 
 const agreed = ref(false)
 const busy = ref(false)
@@ -70,8 +76,8 @@ onBeforeUnmount(() => window.removeEventListener('pageshow', onPageShow))
 
 <template>
   <section class="page sub-page profile-screen" aria-labelledby="page-title">
-    <button type="button" class="sub-back" @click="backToMyProfile(router)"><UiIcon name="back" :size="20" :stroke="2" />프로필</button>
-    <AuthTopBar @back="backToMyProfile(router)">
+    <button type="button" class="sub-back" @click="goBack"><UiIcon name="back" :size="20" :stroke="2" />{{ signedIn ? '프로필' : '뒤로' }}</button>
+    <AuthTopBar @back="goBack">
       <h1 id="page-title" class="page-title post-topbar__title">agrimate 플러스</h1>
     </AuthTopBar>
 
@@ -81,7 +87,7 @@ onBeforeUnmount(() => window.removeEventListener('pageshow', onPageShow))
     <EmptyState v-else-if="unavailable" title="지금은 이용할 수 없습니다" description="구독 기능을 잠시 쓸 수 없습니다." />
     <ApiErrorState v-else-if="failure" :error="failure" @retry="load" />
 
-    <div v-else-if="mine.status === 'PENDING'" class="sub-card sub-card--narrow" role="status" data-testid="sub-pending">
+    <div v-else-if="signedIn && mine?.status === 'PENDING'" class="sub-card sub-card--narrow" role="status" data-testid="sub-pending">
       <p class="sub-badge sub-badge--accent">확인 중</p>
       <h2 class="sub-title">결제를 확인하고 있습니다</h2>
       <p class="sub-desc">확인이 끝나기 전에는 다시 결제하지 않아도 됩니다.</p>
@@ -123,7 +129,11 @@ onBeforeUnmount(() => window.removeEventListener('pageshow', onPageShow))
             </ul>
           </div>
 
-          <div v-if="isLiveStatus(mine.status)" class="sub-card sub-card--start" data-testid="sub-already">
+          <div v-if="!signedIn" class="sub-card sub-card--start" data-testid="sub-login">
+            <p class="sub-desc">구독은 로그인한 뒤에 시작할 수 있습니다.</p>
+            <RouterLink :to="loginTo" class="button button--block sub-card__action">로그인하고 시작하기</RouterLink>
+          </div>
+          <div v-else-if="isLiveStatus(mine?.status)" class="sub-card sub-card--start" data-testid="sub-already">
             <h2 class="sub-head">이미 구독 중입니다</h2>
             <RouterLink :to="MANAGE_PATH" class="button button--block sub-card__action">구독 관리로 가기</RouterLink>
           </div>

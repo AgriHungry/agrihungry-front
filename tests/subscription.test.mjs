@@ -792,7 +792,9 @@ describe('VITE_SUBSCRIPTION 스위치', () => {
         const { default: router } = await vite.ssrLoadModule('/src/router/index.js')
         for (const path of PATHS) assert.equal(router.resolve(path).name !== 'not-found', enabled, path)
         if (!enabled) return
-        for (const path of ['/subscription', '/subscription/manage']) assert.equal(router.resolve(path).meta.requiresAuth, true)
+        assert.equal(router.resolve('/subscription/manage').meta.requiresAuth, true)
+        // SCRUM-153: 요금제 안내는 비로그인으로도 볼 수 있다.
+        assert.notEqual(router.resolve('/subscription').meta.requiresAuth, true)
       }))
   }
 
@@ -980,6 +982,84 @@ describe('VITE_SUBSCRIPTION 스위치', () => {
     assert.match(read('README.md'), /\| `VITE_TOSS_CLIENT_KEY` \|/)
     assert.match(read('.env.example'), /# VITE_SUBSCRIPTION=true/)
     assert.match(read('.env.example'), /# VITE_TOSS_CLIENT_KEY=/)
+  })
+})
+
+describe('비로그인 요금제 화면 (SCRUM-153)', () => {
+  let restore
+  before(() => (restore = stubBrowser()))
+  after(() => restore())
+
+  async function withScreens(run) {
+    const mocks = await startMocks()
+    try {
+      await withVite({ VITE_SUBSCRIPTION: 'true', VITE_API_BASE_URL: mocks.baseUrl }, (vite) => run(vite, mocks))
+    } finally {
+      mocks.close()
+    }
+  }
+
+  it('(가) 비로그인 가드는 /subscription을 통과시키고 /subscription/manage는 로그인으로 보낸다', () =>
+    withScreens(async (vite) => {
+      const { decideRouteAccess } = await vite.ssrLoadModule('/src/auth/routeGuard.js')
+      const { default: router } = await vite.ssrLoadModule('/src/router/index.js')
+      for (const status of ['anonymous', 'initializing']) {
+        assert.deepEqual(decideRouteAccess(router.resolve('/subscription'), { status, notice: null }), { action: 'allow' }, status)
+      }
+      const manage = decideRouteAccess(router.resolve('/subscription/manage'), { status: 'anonymous', notice: null })
+      assert.equal(manage.action, 'redirect')
+      assert.equal(manage.to.query.redirect, '/subscription/manage')
+    }))
+
+  it('(나)(다) 요금제는 보이고 내 구독 요청은 없고, 시작 영역 대신 로그인 단추가 /subscription으로 돌아온다', () =>
+    withScreens(async (vite, mocks) => {
+      globalThis.__subAuth = 'anonymous'
+      mocks.requests.length = 0
+      const { useSubscriptionStore } = await vite.ssrLoadModule('/src/stores/subscription.js')
+      const pinia = createPinia()
+      setActivePinia(pinia)
+      const store = useSubscriptionStore(pinia)
+      await Promise.all([store.loadPlan(), store.loadMine()])
+      const html = await render(vite, '/src/views/subscription/SubscriptionPlanView.vue', { pinia })
+      disposePinia(pinia)
+      for (const text of [TEST_PAYMENT_NOTICE, '월 990원', '이용 조건', '로그인하고 시작하기', 'href="/login?redirect=/subscription"']) assert.ok(html.includes(text), text)
+      assert.doesNotMatch(html, /type="checkbox"|카드 등록하고 구독 시작|이미 구독 중|sub-pending/)
+      assert.deepEqual(mocks.requests.filter((r) => r === 'GET /api/v1/subscription'), [], '내 구독(401) 요청 없음')
+      assert.equal(mocks.requests.filter((r) => r === 'GET /api/v1/subscription/plan').length, 1)
+    }))
+
+  it('화면이 마운트되면 비로그인은 요금제만 받고, 로그인이 확인되면 내 구독을 받는다', () =>
+    withScreens(async (vite, mocks) => {
+      globalThis.__subAuth = 'anonymous'
+      mocks.requests.length = 0
+      const view = await mountScreen(vite, 'SubscriptionPlanView')
+      await settleRequests()
+      assert.deepEqual(mocks.requests, ['GET /api/v1/subscription/plan'])
+      assert.equal(view.screen.loading, false)
+      setSession('authenticated')
+      await until(() => view.screen.mine)
+      assert.equal(mocks.requests.filter((r) => r === 'GET /api/v1/subscription').length, 1)
+      setSession('anonymous')
+      await settleRequests()
+      assert.equal(view.screen.mine, null)
+      assert.deepEqual(view.errors, [])
+      view.unmount()
+    }))
+
+  it('AI 비로그인 카드: 스위치가 켜지면 요금제 보기 링크가 있고, 꺼지면 없다', async () => {
+    const mocks = await startMocks()
+    try {
+      for (const [env, shown] of [[{ VITE_SUBSCRIPTION: 'true' }, true], [{}, false]]) {
+        await withVite({ ...env, VITE_API_BASE_URL: mocks.baseUrl }, async (vite) => {
+          globalThis.__subAuth = 'anonymous'
+          const html = await render(vite, '/src/components/ai/AiChat.vue')
+          assert.equal(html.includes('data-testid="ai-plus-preview"'), shown)
+          assert.ok(html.includes('로그인 하러 가기'))
+        })
+      }
+    } finally {
+      mocks.close()
+    }
   })
 })
 
