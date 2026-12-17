@@ -105,7 +105,7 @@ function goPage(page) {
 const tabTo = (tab) => ({ query: toListQuery({ tab }), state: { keepScroll: true } })
 const wide = useWide()
 // 탭·상태·쪽을 바꿔 다시 불러오는 동안에는 이전 카드를 그대로 둔다(features/ui/heldView.js).
-const { view: shown, held } = useHeldView(
+const { view: shown, held, refreshing } = useHeldView(
   () => ({ status: status.value, data: data.value, error: error.value, tab: view.value.tab }),
   { pending: (v) => isWaiting(v.status), drawable: (v) => hasContent(v.status) },
 )
@@ -165,7 +165,7 @@ const showPager = computed(() => hasContent(shown.value.status) && (shown.value.
       <RouterLink :to="tabTo('all')" class="button button--secondary">전체 챌린지 보기</RouterLink>
     </EmptyState>
     <template v-else>
-      <div class="ch-results held" :class="{ 'is-refreshing': held }" :aria-busy="held">
+      <div class="ch-results held" :class="{ 'is-refreshing': refreshing }" :aria-busy="held">
         <AsyncContent
           :status="shown.status"
           :data="shown.data"
