@@ -3574,10 +3574,17 @@ summary.price-table__head {
   -webkit-line-clamp: 2;
   line-clamp: 2;
 }
-/* 누르는 영역은 줄 높이 밖으로 넓힌다. 말줄임 상자(overflow) 밖에 있어 잘리지 않는다. */
+/* 공통 규칙의 최소 높이(--touch-min)를 걷어 내 링크 상자가 글자 줄 수만큼만 차지하게 한다. */
+.post-preview .post-card__title a {
+  min-height: 0;
+}
+/* 누르는 영역은 줄 높이 밖으로 넓힌다. 제목 높이가 --touch-min보다 작으면 위아래로 같은 만큼 넓혀 --touch-min이 되게 한다. 말줄임 상자(overflow) 밖에 있어 잘리지 않는다. */
 .post-preview .post-card__title a::after {
   position: absolute;
-  inset: -11px 0;
+  top: min(0px, calc((100% - var(--touch-min)) / 2));
+  bottom: min(0px, calc((100% - var(--touch-min)) / 2));
+  right: 0;
+  left: 0;
   content: '';
 }
 .post-preview .post-card__excerpt {
