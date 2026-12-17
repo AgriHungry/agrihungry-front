@@ -516,7 +516,8 @@ watch(
                   <p class="price-source chart-card__count">
                     관측 {{ points.length }}일<template v-if="seriesLatest?.date"> / 기준일 {{ formatDate(seriesLatest.date) }}</template>
                   </p>
-                  <p class="price-source">{{ wording.chartSourceLine(data) }}</p>
+                  <!-- 768px 이상만 카드 안. 모바일은 화면 맨 아래 한 줄(아래쪽 모바일 출처 줄)로 한 번만 둔다 -->
+                  <p v-if="wide" class="price-source chart-card__source">{{ wording.chartSourceLine(data) }}</p>
                 </div>
               </template>
               <template #empty-actions>
@@ -582,6 +583,11 @@ watch(
           @retry="ex.retryPosts"
         />
       </div>
+
+      <!-- 모바일 출처 줄: 관련 글 카드 아래, 하단 탭 위. 가격 기록이 없으면 빈 결과 카드 안 표기를 그대로 둔다 -->
+      <p v-if="!wide && shown.visible && shown.status === 'success'" class="price-source price-source--page">
+        {{ wording.chartSourceLine(shown.data) }}
+      </p>
 
       <ItemSheet
         v-if="sheetOpen"
