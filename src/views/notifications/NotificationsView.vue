@@ -545,4 +545,17 @@ async function openTarget(row) {
     line-height: 20px;
   }
 }
+/* 모바일 위 줄 (SCRUM-158): 글 상세 등 뒤로 가기형 화면과 같은 높이에 둔다. 시안(상태 표시줄 뺀 값): 제목 y 13·높이 22, "모두 읽음" y 14·높이 21,
+ * 오른쪽 끝 370(오른쪽 여백 20px). 눈에 보이는 글자만 옮기고 누르는 영역은 44px 높이를 지킨다. */
+@media (max-width: 767px) {
+  .notifications-page .sub-bar__title {
+    line-height: 1.6;
+  }
+  .notifications-page .notifications-read-all {
+    position: relative;
+    top: -3px;
+    justify-self: end;
+    padding: 0 14px 0 8px;
+  }
+}
 </style>

@@ -15,6 +15,8 @@ const props = defineProps({
   today: { type: String, default: () => todayKst() },
 })
 const view = computed(() => describeActual(props.actual, props.currency))
+// 등록 뒤 새 관측이 없으면 이름표는 늘 "등록할 때와 비교"이고 값 자리에는 "-"를 둔다(두 줄로 꺾이지 않게, SCRUM-158).
+const noNew = computed(() => view.value.status === 'NO_NEW_OBSERVATION')
 const change = computed(() => {
   const view_ = view.value
   if (!view_.change || view_.status === 'UNCHANGED') return null
@@ -40,9 +42,10 @@ const change = computed(() => {
     <div class="watch-actual__line">
       <p class="watch-actual__status" data-testid="actual-status">
         <template v-if="change"><span aria-hidden="true">{{ change.arrow }}</span> {{ change.amount }} <span class="visually-hidden">{{ change.text.slice(change.amount.length).trim() }}</span></template>
+        <template v-else-if="noNew"><span aria-hidden="true">-</span><span class="visually-hidden">{{ view.label.replace('등록 후', '등록한 뒤') }}</span></template>
         <template v-else>{{ view.label }}</template>
       </p>
-      <p v-if="view.change" class="watch-actual__basis">등록할 때와 비교<span v-if="change?.rate" class="visually-hidden">, 변동률 {{ change.rate }}</span></p>
+      <p v-if="view.change || noNew" class="watch-actual__basis">등록할 때와 비교<span v-if="change?.rate" class="visually-hidden">, 변동률 {{ change.rate }}</span></p>
     </div>
     <p v-if="!view.change" class="watch-actual__message">{{ view.message }}</p>
   </section>

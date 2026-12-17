@@ -1067,6 +1067,7 @@
     display: inline-flex;
     gap: 10px;
     min-height: 44px;
+    min-width: 163px; /* 시안 163×44 (SCRUM-158) */
     margin-left: auto;
     padding: 0 24px;
     font-size: 0.9375rem;

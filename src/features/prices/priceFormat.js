@@ -363,6 +363,19 @@ export function formatSourceLine(meta) {
 }
 
 /**
+ * 그래프 아래의 출처 한 줄 (SCRUM-158): "출처: KAMIS 일별 소매가격". 기간(축에 있음)과 단위(제목 줄에 있음)는 뺀다.
+ * 수집 시각은 값이 있을 때만 뒤에 붙이고, 없으면 아무 말도 하지 않는다. 자료가 전혀 없을 때만 "아직 수집된 값 없음".
+ */
+export function formatChartSourceLine(meta) {
+  if (!meta) return ''
+  const parts = [`출처: ${describeSource(meta)}`]
+  const collected = formatCollectedAt(meta.collectedAt)
+  if (collected) parts.push(`수집 ${collected}`)
+  else if (!(meta.baseDate || meta.latest || meta.items?.length || meta.prices?.length)) parts.push('아직 수집된 값 없음')
+  return parts.join(' · ')
+}
+
+/**
  * 가격 화면의 값 이름. 실제(KAMIS)·개발 mock 소스는 이 기본값을 쓰고, 다른 종류의 자료를 보여 주는 소스는
  * source.wording으로 바꾼다 (SCRUM-77).
  */
@@ -375,6 +388,8 @@ export const DEFAULT_PRICE_WORDING = Object.freeze({
   badge: null,
   /** I-2·I-3 응답의 출처 한 줄 */
   sourceLine: formatSourceLine,
+  /** 그래프 아래의 출처 한 줄 (SCRUM-158) */
+  chartSourceLine: formatChartSourceLine,
 })
 
 /** 부호 없는 등락률: "2.4%". 방향은 화살표·글자가 맡는다(수정 시안의 가격 화면). 값이 없으면 빈 문자열 */

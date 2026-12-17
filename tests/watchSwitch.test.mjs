@@ -229,7 +229,7 @@ describe('화면 렌더링 (켜짐)', () => {
         assert.match(html, new RegExp(`data-status="${actual.status}"`))
       }
       assert.equal(new Set(labels).size, 7, labels.join(' | '))
-      assert.ok(labels[3].includes('등록 후 새 관측 없음'))
+      assert.ok(labels[3].includes('등록한 뒤 새 관측 없음')) // 눈에는 "-", 읽히는 이름은 이것 (SCRUM-158)
       assert.ok(labels[2].includes('변동 없음'))
     }))
 

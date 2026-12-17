@@ -22,11 +22,19 @@ export function formatSyntheticSourceLine(meta) {
   return parts.join(' · ')
 }
 
+/** 그래프 아래 한 줄: 단위는 제목 줄에 있으므로 뺀다. */
+export function formatSyntheticChartSourceLine(meta) {
+  if (!meta) return ''
+  const hasValues = Boolean(meta.baseDate || meta.latest || meta.items?.length || meta.prices?.length)
+  return ['출처: 합성 시험 데이터(SYNTHETIC)', '실제 가격 아님', ...(hasValues ? [] : ['합성 값 없음'])].join(' · ')
+}
+
 export const SYNTHETIC_PRICE_WORDING = Object.freeze({
   price: '합성 가격(실제 아님)',
   observed: '합성 값',
   badge: '합성',
   sourceLine: formatSyntheticSourceLine,
+  chartSourceLine: formatSyntheticChartSourceLine,
 })
 
 /** @param {{ client: { get: Function } }} options */
