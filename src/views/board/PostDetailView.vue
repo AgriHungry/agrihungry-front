@@ -9,6 +9,7 @@ import PostPhotoViewer from '@/components/board/PostPhotoViewer.vue'
 import SkeletonBlock from '@/components/common/SkeletonBlock.vue'
 import UiIcon from '@/components/common/UiIcon.vue'
 import { useWide } from '@/composables/useWide'
+import { useRefreshIndicator } from '@/features/ui/heldView'
 import { formatListDate } from '@/features/posts/listDate'
 import FollowButton from '@/components/profile/FollowButton.vue'
 import { loadProfileSource } from '@/features/profile/profileSource'
@@ -58,7 +59,8 @@ const status = ref('idle')
 const post = shallowRef(null)
 const error = shallowRef(null)
 const flash = ref(takePostFlash())
-const refreshing = ref(false)
+const reloading = ref(false)
+const refreshing = useRefreshIndicator(reloading)
 let controller = null
 
 // 좋아요 (P-7·P-8). P-8은 204라 개수는 화면에서 1 줄인다(다음 조회 때 서버 값으로 맞춰짐).
@@ -77,7 +79,7 @@ async function load() {
   controller = new AbortController()
   const { signal } = controller
   // 보이는 글이 있으면(이전·다음 글, 로그인 상태 변화) 그대로 두고 응답이 온 뒤 한 번에 바꾼다. 첫 진입만 불러오는 중이다.
-  if (post.value) refreshing.value = true
+  if (post.value) reloading.value = true
   else status.value = 'loading'
   error.value = null
   try {
@@ -85,10 +87,10 @@ async function load() {
     if (signal.aborted) return
     post.value = result
     status.value = 'success'
-    refreshing.value = false
+    reloading.value = false
   } catch (err) {
     if (signal.aborted || isAbortError(err)) return
-    refreshing.value = false
+    reloading.value = false
     post.value = null
     error.value = err
     status.value = 'error'
@@ -329,7 +331,7 @@ async function onDelete() {
         <SkeletonBlock variant="post-detail" label="글을 불러오는 중입니다…" :count="2" />
       </template>
       <template #default="{ data: p }">
-        <div class="post-columns held" :class="{ 'is-refreshing': refreshing }" :aria-busy="refreshing">
+        <div class="post-columns held" :class="{ 'is-refreshing': refreshing }" :aria-busy="reloading">
           <div class="post-main">
             <article class="list-card post-article">
               <div class="post-article__head">

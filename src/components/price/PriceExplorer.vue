@@ -308,7 +308,7 @@ watch(
           <RegionPicker v-if="regionsReady" :regions="ex.regions.data" :selected="ex.regionCode.value" @select="ex.selectRegion" />
           <SkeletonBlock v-else variant="segment" :count="1" label="지역 목록을 불러오는 중입니다…" />
         </div>
-        <div class="held" :class="{ 'is-refreshing': overview.held.value }">
+        <div class="held" :class="{ 'is-refreshing': overview.refreshing.value }">
           <AsyncContent
             :status="overview.view.value.status"
             :data="overview.view.value.data"
@@ -399,7 +399,7 @@ watch(
         <p v-if="overview.view.value.notice" class="price-note price-note--warn" role="status">{{ overview.view.value.notice }}</p>
         <RegionPicker v-if="regionsReady" :regions="ex.regions.data" :selected="ex.regionCode.value" @select="ex.selectRegion" />
         <SkeletonBlock v-else variant="segment" :count="1" label="지역 목록을 불러오는 중입니다…" />
-        <div v-if="!wide && shown.visible && (shown.status === 'loading' || shown.status === 'success')" class="held" :class="{ 'is-refreshing': chart.held.value }">
+        <div v-if="!wide && shown.visible && (shown.status === 'loading' || shown.status === 'success')" class="held" :class="{ 'is-refreshing': chart.refreshing.value }">
           <SkeletonBlock v-if="shown.status === 'loading'" variant="latest" :count="1" label="요약을 불러오는 중입니다…" />
           <PriceLatestSummary
             v-else
@@ -443,7 +443,7 @@ watch(
         :aria-busy="shown.status === 'loading' || chart.held.value ? 'true' : undefined"
       >
         <h2 id="series-title" class="visually-hidden">{{ chartLabel }}</h2>
-        <div class="held price-series__body" :class="{ 'is-refreshing': chart.held.value }">
+        <div class="held price-series__body" :class="{ 'is-refreshing': chart.refreshing.value }">
           <div class="price-card chart-card" :class="{ 'chart-card--empty': shown.status === 'empty' }">
             <div class="price-card__head">
               <h3 class="price-card__title">가격 흐름</h3>
@@ -543,7 +543,7 @@ watch(
       <div
         v-if="overview.view.value.status === 'success' && overview.view.value.itemId !== null"
         class="held price-related"
-        :class="{ 'is-refreshing': posts.held.value }"
+        :class="{ 'is-refreshing': posts.refreshing.value }"
         :aria-busy="posts.view.value.status === 'loading' || posts.held.value ? 'true' : undefined"
       >
         <PostPreviewCards
