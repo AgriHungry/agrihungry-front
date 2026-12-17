@@ -1,11 +1,11 @@
 <script setup>
-import { nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, ref } from 'vue'
+import RegionSheet from './RegionSheet.vue'
 
 /**
- * 지역 세그먼트 (홈·가격·작물 추가 공통, v5.1 SCRUM-128). I-0 응답의 순서·개수를 그대로 쓴다(코드·이름을 코드에 적지 않는다).
- * 767px 이하는 가로로 넘기고(오른쪽이 잘려 보인다) 768px 이상은 모두 한 줄이다(base.css).
- * 버튼 묶음(fieldset "지역", 선택은 aria-pressed). 좌우 화살표·Home·End로 옮겨 다니고 Enter·Space(버튼 기본 동작)로 고른다:
- * 화살표마다 고르면 지나가는 지역마다 요청이 나가므로 이동과 선택을 나눈다.
+ * 지역 고르기 (홈·가격 공통, v5.1 수정 시안 SCRUM-156 "B안"): 현재 지역 이름과 "지역 바꾸기" 버튼 하나. 누르면 지역 선택 창(RegionSheet)이 열리고,
+ * 고르면 창이 닫히고 그 지역으로 바뀐다(select 이벤트). 지역 목록·순서는 I-0 응답 그대로다(코드·이름을 코드에 적지 않는다).
+ * 닫힌 뒤(고른 경우 포함) 초점은 이 버튼으로 돌아온다. 같은 지역을 다시 고르면 창만 닫는다.
  */
 const props = defineProps({
   regions: { type: Array, required: true },
@@ -13,50 +13,44 @@ const props = defineProps({
 })
 const emit = defineEmits(['select'])
 
-const scroller = ref(null)
-const chips = () => [...(scroller.value?.querySelectorAll?.('.region-chip') ?? [])]
+const open = ref(false)
+const button = ref(null)
+const current = computed(() => props.regions.find((r) => r.regionCode === props.selected) ?? null)
 
-/** 선택한 지역이 가운데 오도록 세그먼트만 옮긴다(scrollIntoView는 화면 전체를 움직일 수 있다). */
-function reveal() {
-  const box = scroller.value
-  const chip = chips().find((el) => el.getAttribute?.('aria-pressed') === 'true')
-  if (!box || !chip) return
-  box.scrollLeft = chip.offsetLeft - (box.clientWidth - chip.offsetWidth) / 2
+async function close() {
+  open.value = false
+  await nextTick()
+  button.value?.focus()
 }
-onMounted(reveal)
-watch(
-  () => [props.selected, props.regions],
-  async () => {
-    await nextTick()
-    reveal()
-  },
-)
-
-function onKeydown(event) {
-  const list = chips()
-  const index = list.indexOf(event.target)
-  if (index < 0) return
-  const next = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: list.length - 1 }[event.key]
-  if (next === undefined) return
-  event.preventDefault()
-  list[Math.min(list.length - 1, Math.max(0, next))]?.focus()
+function pick(regionCode) {
+  if (regionCode !== props.selected) emit('select', regionCode)
+  close()
 }
+/** 바깥(예: 가격 기록 없음 안내의 "다른 지역 눌러보기")에서 창을 연다 */
+function show() {
+  open.value = true
+}
+defineExpose({ show, focus: () => button.value?.focus() })
 </script>
 
 <template>
-  <fieldset class="field field--regions region-group">
-    <legend>지역</legend>
-    <div ref="scroller" class="region-scroll" @keydown="onKeydown">
-      <button
-        v-for="r in props.regions"
-        :key="r.regionCode"
-        type="button"
-        class="region-chip"
-        :aria-pressed="r.regionCode === selected ? 'true' : 'false'"
-        @click="r.regionCode !== selected && emit('select', r.regionCode)"
-      >
-        {{ r.name }}
-      </button>
-    </div>
-  </fieldset>
+  <div class="region-picker">
+    <button
+      ref="button"
+      type="button"
+      class="region-button"
+      aria-haspopup="dialog"
+      :aria-expanded="open ? 'true' : 'false'"
+      @click="show"
+    >
+      <span class="region-button__name"><span class="visually-hidden">선택한 지역: </span>{{ current?.name ?? '지역 선택' }}</span>
+      <span class="region-button__action">
+        지역 바꾸기
+        <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false">
+          <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </span>
+    </button>
+    <RegionSheet v-if="open" :regions="regions" :selected="selected" @select="pick" @close="close" />
+  </div>
 </template>

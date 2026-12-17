@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue'
 import {
   dateToMs,
   daysBetween,
+  describeActualOn,
   formatDate,
   formatPrediction,
   formatPrice,
@@ -13,12 +14,14 @@ import {
   scalePriceY,
   statusLabel,
   summarizePoints,
+  toActualLine,
   toLineSegments,
 } from '@/features/prices/priceFormat'
 import { DATE_LABEL_W, pickDateTicks, TODAY_LABEL_W } from '@/features/prices/chartTicks'
 
 /**
- * 실측 가격 선 차트 (SVG). 값이 없는 날은 회색 띠로 표시하고 선으로 잇지 않는다.
+ * 실측 가격 선 차트 (SVG). 값이 없는 날(응답에 없는 날짜 포함)은 앞뒤 실제 값을 같은 실선으로 잇는다(수정 시안, 사용자 결정 2026-12-17).
+ * 이어진 두 실제 값 사이가 7일을 넘으면 그 구간만 같은 색의 옅은 선이다. 값이 없는 날의 회색 띠는 그대로 두고, 그 날에 올리면 "거래 없음"이라 안내한다.
  * 예측은 값이 있는 날마다 빈 원으로 표시한다. 참고 범위(lowerBound·upperBound)가 있는 점이 둘 이상이면 옅은 초록 면으로,
  * 하나뿐이면 세로 범위 막대로 그린다(v5.1 SCRUM-131 시안). 면은 범위가 있는 점끼리만 잇는다(실측 쪽으로 늘리지 않는다).
  * baseDate가 있으면 기준일까지의 마지막 실측점에서 예측점들을 점선으로 잇는다(예측 흐름 표시이며 사이 날짜의 값은 없다).
@@ -124,7 +127,8 @@ const xTicks = computed(() => {
 })
 
 const toPath = (segment) => segment.map((p, i) => `${i ? 'L' : 'M'}${xFor(p.date).toFixed(1)},${yFor(p.price).toFixed(1)}`).join(' ')
-const actualSegments = computed(() => (domain.value ? toLineSegments(props.points) : []))
+const actualPieces = computed(() => (domain.value ? toActualLine(props.points) : []))
+const hasFaintGap = computed(() => actualPieces.value.some((piece) => piece.faint))
 const predictionSegments = computed(() => (domain.value ? toLineSegments(predictionPoints.value) : []))
 // 예측 흐름: 기준일까지의 마지막 실측점 → 그 뒤의 예측점
 const anchor = computed(() => {
@@ -195,7 +199,8 @@ const summaryText = computed(() => {
   if (s.valuedCount) parts.push(`최저 ${money(s.min)}, 최고 ${money(s.max)}, 최근 ${money(s.last)}`)
   else parts.push('가격이 있는 날이 없습니다')
   const missing = Object.entries(s.statusCounts).map(([k, n]) => `${statusLabel(k)} ${n}일`)
-  if (missing.length) parts.push(`값 없음 ${s.missingCount}일(${missing.join(', ')}), 선으로 잇지 않음`)
+  if (missing.length) parts.push(`값 없음 ${s.missingCount}일(${missing.join(', ')}), 앞뒤 값을 이어서 그림`)
+  if (hasFaintGap.value) parts.push(`값이 7일을 넘게 없는 구간은 옅은 선`)
   parts.push(...predictionSummary.value)
   return `${parts.join('. ')}.`
 })
@@ -204,6 +209,8 @@ const summaryText = computed(() => {
 const hoverDate = ref(null)
 const byDate = computed(() => new Map(props.points.map((p) => [p.date, p])))
 const predByDate = computed(() => new Map(predictionPoints.value.map((p) => [p.date, p])))
+/** 관측 기간(첫 점~마지막 점) 안의 날짜인지: 응답에 없는 날짜도 "거래 없음"으로 안내한다. 기준일 뒤(예측만 있는 날)는 아니다. */
+const inObservedSpan = (date) => props.points.length > 0 && date >= props.points[0].date && date <= props.points.at(-1).date
 function onPointer(event) {
   if (!startDate.value) return
   const rect = event.currentTarget.getBoundingClientRect()
@@ -211,7 +218,7 @@ function onPointer(event) {
   const offset = Math.round((x - PAD.value.left) / dayW.value)
   const clamped = Math.min(spanDays.value, Math.max(0, offset))
   const candidate = new Date(Date.parse(`${startDate.value}T00:00:00Z`) + clamped * 86_400_000).toISOString().slice(0, 10)
-  if (byDate.value.has(candidate) || predByDate.value.has(candidate)) hoverDate.value = candidate
+  if (inObservedSpan(candidate) || predByDate.value.has(candidate)) hoverDate.value = candidate
   else hoverDate.value = nearestPrediction(x)
 }
 /** 드문 예측점은 하루 폭이 좁아 정확히 가리키기 어려우므로 가까운 점을 잡는다. */
@@ -226,7 +233,6 @@ function nearestPrediction(x) {
 }
 const hover = computed(() => {
   if (!hoverDate.value) return null
-  const actual = byDate.value.get(hoverDate.value)
   const predicted = predByDate.value.get(hoverDate.value)
   const x = xFor(hoverDate.value)
   return {
@@ -234,11 +240,8 @@ const hover = computed(() => {
     // 범위까지 적은 툴팁(약 200px)이 카드 밖으로 나가지 않게 양 끝에서 안쪽에 둔다.
     left: `${Math.min(Math.max((x / width.value) * 100, 34), 66)}%`,
     date: hoverDate.value,
-    actual: actual
-      ? isPriceValue(actual.price)
-        ? formatPrice(actual.price, props.currency)
-        : `값 없음 · ${statusLabel(actual.status)}`
-      : null,
+    // 값이 없거나 응답에 없는 날은 값을 지어내지 않고 "거래 없음"이라고만 한다.
+    actual: describeActualOn(props.points, hoverDate.value, props.currency),
     predicted: predicted ? formatPrediction(predicted, props.currency) : null,
   }
 })
@@ -255,6 +258,7 @@ const hover = computed(() => {
         role="img"
         :aria-labelledby="summaryId"
         @pointermove="onPointer"
+        @pointerdown="onPointer"
         @pointerleave="hoverDate = null"
       >
         <g class="price-chart__grid">
@@ -293,9 +297,13 @@ const hover = computed(() => {
         <template v-for="(seg, i) in flow ? [] : predictionSegments" :key="`p${i}`">
           <path v-if="seg.length > 1" class="price-chart__prediction" :d="toPath(seg)" />
         </template>
-        <template v-for="(seg, i) in actualSegments" :key="`a${i}`">
-          <path v-if="seg.length > 1" class="price-chart__line" :d="toPath(seg)" />
-          <circle v-else class="price-chart__dot" :cx="xFor(seg[0].date)" :cy="yFor(seg[0].price)" r="3" />
+        <template v-for="(piece, i) in actualPieces" :key="`a${i}`">
+          <path
+            v-if="piece.points.length > 1"
+            :class="piece.faint ? 'price-chart__line price-chart__line--faint' : 'price-chart__line'"
+            :d="toPath(piece.points)"
+          />
+          <circle v-else class="price-chart__dot" :cx="xFor(piece.points[0].date)" :cy="yFor(piece.points[0].price)" r="3" />
         </template>
         <circle
           v-for="m in predictionMarkers"
@@ -323,6 +331,7 @@ const hover = computed(() => {
       <li v-if="rangeArea"><span class="swatch swatch--area"></span>예측 범위(참고용)</li>
       <li v-if="rangeBars.length"><span class="swatch swatch--range"></span>참고용 범위 (세로 막대)</li>
       <li v-if="missingBands.length"><span class="swatch swatch--missing"></span>값 없음 (휴장·미거래·수집 실패·결측)</li>
+      <li v-if="hasFaintGap"><span class="swatch swatch--faint"></span>7일 넘게 값이 없는 구간</li>
     </ul>
     <figcaption :id="summaryId" class="price-chart__summary visually-hidden">
       {{ summaryText }}<span v-if="predictionValues" class="visually-hidden">{{ predictionValues }}</span>
@@ -358,6 +367,9 @@ const hover = computed(() => {
   stroke-width: 2;
   stroke-linejoin: round;
   stroke-linecap: round;
+}
+.price-chart__line--faint {
+  stroke-opacity: 0.35;
 }
 .price-chart__dot {
   fill: var(--chart-actual);
@@ -453,6 +465,11 @@ const hover = computed(() => {
 .swatch--line {
   border-top: 2px solid var(--chart-actual);
   height: 0;
+}
+.swatch--faint {
+  width: 18px;
+  height: 0;
+  border-top: 2px solid color-mix(in srgb, var(--chart-actual) 35%, transparent);
 }
 .swatch--prediction {
   width: 8px;

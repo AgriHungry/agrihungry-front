@@ -118,6 +118,60 @@ export function toLineSegments(points) {
   return segments
 }
 
+/** 실측 선에서 이 일수를 넘는 빈 구간은 옅게 그린다 (SCRUM-156). */
+export const FAINT_GAP_DAYS = 7
+
+/**
+ * 실측 선 (v5.1 수정, 사용자 결정 2026-12-17): 가격이 없는 날이나 응답에 없는 날짜가 끼어도 앞뒤 실제 값을 같은 실선으로 잇는다.
+ * 이어진 두 실제 값 사이가 FAINT_GAP_DAYS(7일)를 넘으면 그 구간만 옅은 선이다(faint). 값을 지어내지 않으므로 빈 날짜에는 점을 두지 않는다.
+ * 실제 값이 하나뿐이면 그 점 하나(길이 1의 실선 조각)를 돌려준다. 옅은 구간에 이웃한 외톨이 값도 조각 하나(점)다.
+ * @param {{ date: string, price: number|null }[]} points 오름차순
+ * @returns {{ faint: boolean, points: { date: string, price: number }[] }[]}
+ */
+export function toActualLine(points) {
+  const valued = points.filter((p) => p && isPriceValue(p.price)).map((p) => ({ date: p.date, price: p.price }))
+  const pieces = []
+  let run = []
+  for (const point of valued) {
+    const prev = run.at(-1)
+    if (prev && daysBetween(prev.date, point.date) > FAINT_GAP_DAYS) {
+      pieces.push({ faint: false, points: run }, { faint: true, points: [prev, point] })
+      run = []
+    }
+    run.push(point)
+  }
+  if (run.length) pieces.push({ faint: false, points: run })
+  return pieces
+}
+
+/** 값이 없는 날(응답에 없는 날짜 포함)을 가리켰을 때의 안내 */
+export const NO_TRADE_TEXT = '거래 없음'
+
+/**
+ * 차트에서 한 날짜를 가리켰을 때의 실제 가격 글자. 관측 기간(첫 점~마지막 점) 안에서 값이 없거나 응답에 없는 날은 값을 지어내지 않고 "거래 없음"이다.
+ * 기간 밖(예측만 있는 날)은 null: 실제 값에 대해 말하지 않는다.
+ */
+export function describeActualOn(points, date, currency = 'KRW') {
+  if (!points.length || !(date >= points[0].date && date <= points.at(-1).date)) return null
+  const row = points.find((p) => p.date === date)
+  return isPriceValue(row?.price) ? formatPrice(row.price, currency) : NO_TRADE_TEXT
+}
+
+/**
+ * 같은 화면의 품목 목록에서 한 품목의 보조 글자를 정한다 (v5.1 수정: 시안에는 "1kg"처럼 단위만 있다).
+ * 이름이 같은 품목이 또 있으면 구분에 필요한 만큼(종류·등급 중 서로 다른 것)을 단위 앞에 붙인다. 없으면 단위만이다.
+ * @param {{ name: string, kind?: string|null, grade?: string|null, unit?: string|null }} item
+ * @param {{ name: string, kind?: string|null, grade?: string|null }[]} items 같은 화면에 나오는 품목들(자기 자신 포함)
+ * @param {string|null} [unit] 가격 줄처럼 단위를 따로 받은 경우
+ */
+export function itemMeta(item, items, unit = item.unit) {
+  const same = items.filter((other) => other !== item && other.name === item.name)
+  const differs = (key) => same.some((other) => (other[key] ?? null) !== (item[key] ?? null))
+  const kind = item.kind && item.kind !== item.name && differs('kind') ? item.kind : null
+  const grade = item.grade && differs('grade') ? item.grade : null
+  return [kind, grade, unit].filter(Boolean).join(' · ')
+}
+
 /** 축 눈금 간격을 1·2·5·10 × 10^n 으로 맞춘다. */
 export function niceStep(raw) {
   const pow = 10 ** Math.floor(Math.log10(raw || 1))
@@ -193,20 +247,33 @@ export function formatChange(changeAmount, changeRate, currency = 'KRW') {
 }
 
 /**
- * v5.1 등락 문장 (SCRUM-131): "60원 내렸어요"·"120원 올랐어요"·"어제와 같아요"(비교일이 관측일의 전날이 아니면 "이전과 같아요").
- * 화살표는 장식이라 따로 주고(화면이 aria-hidden으로 그린다), 방향은 글자에 담는다.
+ * v5.1 등락 문장 (SCRUM-131, 수정 시안 SCRUM-156): "60원 내렸어요"·"120원 올랐어요"·"어제와 같아요"(비교일이 관측일의 전날이 아니면 "이전과 같아요").
+ * 이 문장(text)은 화면에 보이지 않고 읽히게만 둔다(visually-hidden). 눈에 보이는 것은 shown이다: "▼ 60원"·"▲ 120원"·"-"(같음).
+ * 화살표(arrow)는 장식이라 따로 주고, 방향은 text에 담는다(색과 기호만으로 뜻을 전하지 않는다).
  * @param {number|null} changeAmount
  * @param {{ date?: string|null, comparisonDate?: string|null, currency?: string }} [context] date는 이 값의 관측일
- * @returns {{ direction: 'up'|'down'|'flat'|'none', arrow: string, text: string }}
+ * @returns {{ direction: 'up'|'down'|'flat'|'none', arrow: string, amount: string, shown: string, text: string }}
  */
 export function describeChange(changeAmount, { date, comparisonDate, currency = 'KRW' } = {}) {
-  if (!isPriceValue(changeAmount)) return { direction: 'none', arrow: '', text: '비교 불가' }
+  if (!isPriceValue(changeAmount)) return { direction: 'none', arrow: '', amount: '', shown: '비교 불가', text: '비교 불가' }
   if (changeAmount === 0) {
-    return { direction: 'flat', arrow: '', text: daysBetween(comparisonDate, date) === 1 ? '어제와 같아요' : '이전과 같아요' }
+    return {
+      direction: 'flat',
+      arrow: '',
+      amount: '',
+      shown: '-',
+      text: daysBetween(comparisonDate, date) === 1 ? '어제와 같아요' : '이전과 같아요',
+    }
   }
   const up = changeAmount > 0
   const amount = formatPrice(Math.abs(changeAmount), currency)
-  return { direction: up ? 'up' : 'down', arrow: up ? '▲' : '▼', text: `${amount} ${up ? '올랐어요' : '내렸어요'}` }
+  return {
+    direction: up ? 'up' : 'down',
+    arrow: up ? '▲' : '▼',
+    amount,
+    shown: `${up ? '▲' : '▼'} ${amount}`,
+    text: `${amount} ${up ? '올랐어요' : '내렸어요'}`,
+  }
 }
 
 /** 비교 기준일 문장: 전날이면 "전날(12.10)과 비교", 아니면 "이전(12.01)과 비교". 비교일이 없으면 빈 문자열 */
@@ -309,3 +376,8 @@ export const DEFAULT_PRICE_WORDING = Object.freeze({
   /** I-2·I-3 응답의 출처 한 줄 */
   sourceLine: formatSourceLine,
 })
+
+/** 부호 없는 등락률: "2.4%". 방향은 화살표·글자가 맡는다(수정 시안의 가격 화면). 값이 없으면 빈 문자열 */
+export function formatRateAbs(changeRate) {
+  return isPriceValue(changeRate) ? `${Math.abs(changeRate).toFixed(1)}%` : ''
+}

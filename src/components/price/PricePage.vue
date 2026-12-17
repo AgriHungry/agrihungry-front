@@ -91,12 +91,11 @@ function onSelection({ region, itemId, period }) {
 
 <template>
   <section class="page price-page" :class="`price-page--${variant}`" aria-labelledby="page-title">
-    <!-- 홈 머리(v5.1). 문구는 호출한 화면이 정한다. 합성 시연·미연결에서는 KAMIS 출처를 표시하지 않는다. -->
+    <!-- 홈 머리(v5.1). 문구는 호출한 화면이 정한다. -->
     <HomeHead
       v-if="variant === 'home'"
       :title="title"
       :description="description"
-      :show-source="status === 'ready' && source?.kind !== 'synthetic'"
     >
       <HomeShortcuts v-if="wide" />
     </HomeHead>
