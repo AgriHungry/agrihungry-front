@@ -20,7 +20,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useSubscriptionStore } from '@/stores/subscription'
 import '@/styles/subscription.css'
 
-/** agrimate 플러스 안내와 구독 시작. */
+/** Agrimate 플러스 안내와 구독 시작. */
 const router = useRouter()
 const auth = useAuthStore()
 const store = useSubscriptionStore()
@@ -78,7 +78,7 @@ onBeforeUnmount(() => window.removeEventListener('pageshow', onPageShow))
   <section class="page sub-page profile-screen" aria-labelledby="page-title">
     <button type="button" class="sub-back" @click="goBack"><UiIcon name="back" :size="20" :stroke="2" />{{ signedIn ? '프로필' : '뒤로' }}</button>
     <AuthTopBar @back="goBack">
-      <h1 id="page-title" class="page-title post-topbar__title">agrimate 플러스</h1>
+      <h1 id="page-title" class="page-title post-topbar__title">Agrimate 플러스</h1>
     </AuthTopBar>
 
     <LoadingState v-if="auth.status === 'initializing'" message="로그인 상태를 확인하는 중입니다…" />
@@ -102,7 +102,7 @@ onBeforeUnmount(() => window.removeEventListener('pageshow', onPageShow))
           <p class="sub-price">월 {{ formatWon(plan.amount) }}</p>
           <p class="sub-desc">AI 농사 도우미를 하루에 더 많이 쓸 수 있습니다.</p>
           <table class="sub-compare">
-            <caption class="visually-hidden">무료와 agrimate 플러스 비교</caption>
+            <caption class="visually-hidden">무료와 Agrimate 플러스 비교</caption>
             <thead>
               <tr>
                 <th scope="col"><span class="visually-hidden">항목</span></th>

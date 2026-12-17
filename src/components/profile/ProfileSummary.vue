@@ -3,7 +3,8 @@ import { RouterLink } from 'vue-router'
 import UiIcon from '@/components/common/UiIcon.vue'
 import { toProfileQuery } from '@/features/profile/profileContract'
 
-/** M-1·M-7 공통 요약 카드 (v5.1). 공개 응답에도 있는 필드만 표시한다(본인 전용 값은 slot으로). */
+/** M-1·M-7 공통 요약 카드 (v5.1). 공개 응답에도 있는 필드만 표시한다(본인 전용 값은 slot으로).
+ * 팔로잉·팔로워 수는 숫자만 보이고(SCRUM-155), 링크의 읽히는 이름에 "명"이 남는다. */
 defineProps({
   profile: { type: Object, required: true },
   titleId: { type: String, required: true },
@@ -36,11 +37,11 @@ const tabLink = (tab) => ({ query: toProfileQuery(tab), state: { keepScroll: tru
       </div>
       <div>
         <dt>팔로잉</dt>
-        <dd><RouterLink :to="tabLink('followings')">{{ profile.followingCount }}명</RouterLink></dd>
+        <dd><RouterLink :to="tabLink('followings')" :aria-label="`팔로잉 ${profile.followingCount}명`">{{ profile.followingCount }}</RouterLink></dd>
       </div>
       <div>
         <dt>팔로워</dt>
-        <dd><RouterLink :to="tabLink('followers')">{{ profile.followerCount }}명</RouterLink></dd>
+        <dd><RouterLink :to="tabLink('followers')" :aria-label="`팔로워 ${profile.followerCount}명`">{{ profile.followerCount }}</RouterLink></dd>
       </div>
     </dl>
     <slot />

@@ -181,11 +181,12 @@ describe('공통 틀: 주요 메뉴와 계정 동작', () => {
     assert.match(form[0], /<input[^>]*type="search"[^>]*aria-label="글 검색어"/)
   })
 
-  it('브랜드 링크 이름에 부제가 함께 이어서 읽히도록 같은 링크 안에 있다', async () => {
+  it('브랜드 링크 이름은 서비스명 "Agrimate" 하나이고, 로고(벼 아이콘)는 장식이며 덧붙임 글자가 없다 (SCRUM-155)', async () => {
     await guestSession()
     const brand = header(await renderPath('/')).match(/<a[^>]*class="(?:[^"]* )?brand"[^>]*>(.*?)<\/a>/s)[1]
-    assert.match(brand.replace(/<[^>]+>/g, ''), /^agrimate \S+$/)
-    assert.match(brand, /class="brand-sub"/)
+    assert.equal(brand.replace(/<[^>]+>/g, ''), 'Agrimate')
+    assert.match(brand, /<span class="brand-mark" aria-hidden="true"><\/span>/)
+    assert.doesNotMatch(brand, /brand-sub|들녘/)
   })
 
   it('본문 바로가기·본문 영역·상태 안내가 유지된다', async () => {
@@ -258,13 +259,10 @@ describe('공통 틀 CSS 규칙', () => {
     assert.doesNotMatch(css, /\.field--item/)
   })
 
-  it('틀의 전환은 고정 헤더 바탕뿐이고 움직임 줄이기 설정에서는 쓰지 않는다', () => {
+  it('틀에는 전환·애니메이션이 없다: 홈(초록)과 다른 화면(흰색) 사이에서 헤더 색이 섞여 깜빡이지 않는다 (SCRUM-155)', () => {
     assert.match(css, /@media \(prefers-reduced-motion: reduce\)/)
     const shell = css.slice(css.indexOf('/* header / nav'), css.indexOf('/* main / footer */'))
-    assert.ok(!/animation|@keyframes/.test(shell), '틀 규칙에 애니메이션이 없다')
-    const allowed = /@media \(min-width: 768px\) and \(prefers-reduced-motion: no-preference\) \{\s*\.app-header \{\s*transition:[^;]+;\s*\}\s*\}/
-    assert.match(shell, allowed)
-    assert.ok(!shell.replace(allowed, '').includes('transition'))
+    assert.ok(!/animation|@keyframes|transition/.test(shell), '틀 규칙에 전환·애니메이션이 없다')
   })
 
   it('768px 이상: 72px 고정 헤더, 겹칠 때 바탕, 앵커·초점이 가리지 않는 여백, 현재 위치는 굵기+밑줄 (SCRUM-120·128)', () => {
@@ -273,8 +271,9 @@ describe('공통 틀 CSS 규칙', () => {
     assert.match(wide, /\n  \.app-header \{\s*position: sticky;\s*top: 0;\s*z-index: 15;/)
     assert.match(wide, /\.app-header\.is-scrolled \{[^}]*background: var\(--color-header-veil\);/)
     assert.match(wide, /\.header-inner \{[^}]*border: 0;[^}]*background: none;/)
-    assert.match(wide, /\.main-nav \.nav-link \{[^}]*min-height: 72px;/)
-    assert.match(wide, /\.main-nav \.nav-link\.is-active \{[^}]*font-weight: 800;/)
+    assert.match(wide, /\.header-inner \{[^}]*min-height: 71px;/) // 아래 선 1px을 더해 72px
+    assert.match(wide, /\.main-nav \.nav-link \{[^}]*min-height: 71px;/)
+    assert.match(wide, /\.main-nav \.nav-link\.is-active \{[^}]*font-weight: 700;/)
     assert.match(wide, /\.main-nav \.nav-link\.is-active::after \{[^}]*height: 3px;/)
     assert.match(read('src/App.vue'), /'is-scrolled': scrolled/)
   })

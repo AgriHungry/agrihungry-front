@@ -650,8 +650,9 @@
     grid-column: 1;
   }
   .watch-head__title .page-title {
+    margin-block: -3px; /* 줄 높이 42px(시안), 레이아웃 높이는 그대로 */
     font-size: 1.875rem;
-    line-height: 36px;
+    line-height: 42px;
     text-align: left;
   }
   .watch-lead {

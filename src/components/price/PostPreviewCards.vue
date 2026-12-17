@@ -70,11 +70,7 @@ const hasDetail = (postId) => Number.isSafeInteger(postId) && postId > 0 && post
               </p>
               <p v-if="post.excerpt" class="post-card__excerpt">{{ post.excerpt }}</p>
               <p class="post-card__meta">
-                <span>{{ post.author?.withdrawn ? '탈퇴한 회원' : post.author?.nickname }}</span>
-                <time :datetime="post.createdAt" :title="formatPostDateTime(post.createdAt)">{{ formatListDate(post.createdAt) }}</time>
-                <span v-if="Number.isInteger(post.viewCount)">조회 {{ post.viewCount }}</span>
-                <span>좋아요 {{ post.likeCount ?? 0 }}</span>
-                <span>댓글 {{ post.commentCount ?? 0 }}</span>
+                <span class="post-card__by"><span class="post-card__author">{{ post.author?.withdrawn ? '탈퇴한 회원' : post.author?.nickname }}</span> <time :datetime="post.createdAt" :title="formatPostDateTime(post.createdAt)">{{ formatListDate(post.createdAt) }}</time></span> <span class="post-card__stats"><span v-if="Number.isInteger(post.viewCount)">조회 {{ post.viewCount }}</span> <span>좋아요 {{ post.likeCount ?? 0 }}</span> <span>댓글 {{ post.commentCount ?? 0 }}</span></span>
               </p>
             </li>
           </ul>

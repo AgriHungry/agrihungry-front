@@ -44,11 +44,9 @@ const broken = reactive(new Set()) // 불러오지 못한 사진은 빈 사진 �
           @error="broken.add(post.thumbnailUrl)"
         />
       </template>
+      <!-- 글 정보 줄 (SCRUM-155): 왼쪽 "이름 시간", 넓은 간격(여백), 오른쪽 "조회 · 좋아요 · 댓글". 간격은 글자가 아니라 CSS 여백이다. -->
       <p class="post-card__foot">
-        <span class="post-card__author">{{ post.author.withdrawn ? '탈퇴한 회원' : post.author.nickname }}</span>
-        <time :datetime="post.createdAt" :title="formatPostDateTime(post.createdAt)">{{ formatListDate(post.createdAt) }}</time>
-        <span v-if="post.edited">(수정됨)</span>
-        <span class="post-card__stats">조회 {{ post.viewCount }} · 좋아요 {{ post.likeCount }} · 댓글 {{ post.commentCount }}</span>
+        <span class="post-card__by"><span class="post-card__author">{{ post.author.withdrawn ? '탈퇴한 회원' : post.author.nickname }}</span> <time :datetime="post.createdAt" :title="formatPostDateTime(post.createdAt)">{{ formatListDate(post.createdAt) }}</time><span v-if="post.edited"> (수정됨)</span></span> <span class="post-card__stats">조회 {{ post.viewCount }} 좋아요 {{ post.likeCount }} 댓글 {{ post.commentCount }}</span>
       </p>
     </li>
   </ul>

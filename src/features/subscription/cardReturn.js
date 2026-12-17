@@ -112,7 +112,7 @@ export function cardReturnView({ status, flow, code }) {
   const view = (tone, badge, title, message, action = manage) => ({ tone, badge, title, message, action })
   switch (status) {
     case 'done':
-      return view('primary', '완료', 'agrimate 플러스를 시작했습니다', '오늘부터 AI를 더 많이 쓸 수 있습니다.')
+      return view('primary', '완료', 'Agrimate 플러스를 시작했습니다', '오늘부터 AI를 더 많이 쓸 수 있습니다.')
     case 'changed':
       return view('primary', '완료', '카드를 변경했습니다', '지금 결제되지는 않고, 다음 결제부터 새 카드를 씁니다.')
     case 'pending':
