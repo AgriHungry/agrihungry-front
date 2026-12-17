@@ -58,7 +58,7 @@ const TYPES = ['MENTION', 'COMMENT', 'FOLLOW', 'FOLLOWING_POST']
 function targetOf(type, actor, i) {
   if (type === 'FOLLOW') return { type: 'MEMBER', memberId: actor.memberId }
   if (type === 'FOLLOWING_POST') return { type: 'POST', postId: 300 - i }
-  return { type: 'POST', postId: 101, commentId: 500 + i }
+  return { type: 'POST', postId: 101, commentId: 500 + i, commentDeleted: false }
 }
 
 /**
@@ -105,7 +105,9 @@ export function createNotificationMock(options) {
         actor = WITHDRAWN
         target = { type: 'MEMBER', memberId: null }
       }
+      // 글이 삭제됨(target null) / 글은 살아 있고 댓글만 삭제됨(commentId null, commentDeleted true)
       if (i === 5) target = null
+      if (i === 4) target = { type: 'POST', postId: 101, commentId: null, commentDeleted: true }
       // 같은 시각 두 건(커서 동률 경계)
       const createdMs = base - Math.ceil(i / 2) * 7 * 60_000
       rows.push(make(type, actor, target, createdMs, i % 3 === 2))
@@ -292,7 +294,7 @@ export function createNotificationMock(options) {
       const rows = listOf(owner)
       const latest = rows.reduce((max, row) => Math.max(max, row.createdMs), -Infinity)
       const createdMs = Number.isFinite(latest) ? latest - 1 : now() - 60_000
-      rows.push(make('COMMENT', ACTORS[1], { type: 'POST', postId: 101, commentId: 777 }, createdMs, false))
+      rows.push(make('COMMENT', ACTORS[1], { type: 'POST', postId: 101, commentId: 777, commentDeleted: false }, createdMs, false))
       return true
     }
     if (!TARGETS.has(target)) return false

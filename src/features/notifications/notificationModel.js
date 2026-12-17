@@ -4,11 +4,15 @@ import { ApiError } from '../../api/ApiError.js'
  * 알림 응답 해석과 화면 표시 규칙 (API 명세 v2 §6 N-1~N-4, BE dev 7da2e6e 계약).
  *
  * Notification: { notificationId, type, actor(MemberSummary), target, message, read, createdAt }
- * target: FOLLOW {type:"MEMBER",memberId} / FOLLOWING_POST {type:"POST",postId} / COMMENT·MENTION {type:"POST",postId,commentId}
+ * target: FOLLOW {type:"MEMBER",memberId} / FOLLOWING_POST {type:"POST",postId} / COMMENT·MENTION {type:"POST",postId,commentId,commentDeleted}
+ * - 글·댓글이 모두 살아 있으면 commentId가 있고 commentDeleted가 false다.
+ * - 글이 살아 있고 댓글만 삭제됐으면 commentId가 null, commentDeleted가 true다. 글 상세로 이동해 "삭제된 댓글입니다."를 안내한다.
+ * - 글이 삭제됐으면(COMMENT·MENTION·FOLLOWING_POST) target이 null이다. 이동하지 않고 "삭제된 글입니다."를 안내한다.
+ * - 탈퇴한 회원의 FOLLOW는 {type:"MEMBER",memberId:null}이다. 이동하지 않고 탈퇴한 회원임을 안내한다.
+ * target이 null이거나 ID가 null·형식 밖이면 "대상 없음"으로 보고 이동 링크를 만들지 않는다.
+ * commentDeleted 키가 없는 응답은 false로 본다.
  *
- * 15 D15 가안(확정 아님): 삭제된 게시글·댓글의 target 처리(null/숨김), 탈퇴 actor 표시, 보관 기간.
- * 그래서 target이 null이거나 ID가 null·형식 밖이면 "대상 없음"으로 보고 이동 링크를 만들지 않는다.
- * 현재 BE는 삭제된 대상의 ID를 그대로 내리므로(이동 시 기존 404) 그 판정은 대상 화면의 404 처리에 맡긴다.
+ * 15 D15 가안(확정 아님): 탈퇴 actor 표시, 보관 기간.
  */
 
 export const NOTIFICATION_TYPES = Object.freeze(['FOLLOW', 'FOLLOWING_POST', 'COMMENT', 'MENTION'])
@@ -47,7 +51,7 @@ export function normalizeTarget(raw) {
   if (raw.type === 'POST') {
     if (!isId(raw.postId)) return null
     const commentId = isId(raw.commentId) ? raw.commentId : null
-    return { type: 'POST', postId: raw.postId, commentId }
+    return { type: 'POST', postId: raw.postId, commentId, commentDeleted: raw.commentDeleted === true }
   }
   return null
 }
@@ -118,25 +122,40 @@ export const DEFAULT_TARGET_ROUTES = Object.freeze({
 
 export const LINK_MESSAGES = Object.freeze({
   missing: '삭제되었거나 탈퇴한 회원의 알림이라 내용을 열 수 없어요.',
+  postDeleted: '삭제된 글입니다.',
+  memberWithdrawn: '탈퇴한 회원이라 프로필을 열 수 없어요.',
+  commentDeleted: '삭제된 댓글입니다.',
   unsupported: '이 알림의 상세 화면은 아직 준비 중이에요.',
 })
 
+/** target이 없을 때의 종류별 안내. 알 수 없는 종류는 공통 문구. */
+const MISSING_MESSAGES = {
+  COMMENT: LINK_MESSAGES.postDeleted,
+  MENTION: LINK_MESSAGES.postDeleted,
+  FOLLOWING_POST: LINK_MESSAGES.postDeleted,
+  FOLLOW: LINK_MESSAGES.memberWithdrawn,
+}
+
 /**
  * 알림의 이동 대상을 정한다.
- * @returns {{ status: 'available', to: object } | { status: 'missing' | 'unsupported', message: string }}
- *  - missing: target 없음·ID 없음(탈퇴 회원 FOLLOW 등, D15 가안)
+ * @returns {{ status: 'available', to: object, notice?: string } | { status: 'missing' | 'unsupported', message: string }}
+ *  - available의 notice: 이동은 하되 도착 화면에서 한 번 알릴 문구(댓글만 삭제된 COMMENT·MENTION)
+ *  - missing: target 없음·ID 없음. 문구는 종류별(글 삭제 / 탈퇴한 회원 / 그 밖 공통)
  *  - unsupported: 대상은 있으나 연결할 앱 화면이 없음(ID가 라우트 형식 밖인 경우 포함)
  * 라우트 함수가 문자열 URL이나 형식 밖 값을 돌려주면 연결하지 않는다(앱 안 위치 객체만 허용).
  */
 export function resolveNotificationLink(item, routes = DEFAULT_TARGET_ROUTES) {
   const target = item?.target
-  if (!target) return { status: 'missing', message: LINK_MESSAGES.missing }
+  if (!target) return { status: 'missing', message: MISSING_MESSAGES[item?.type] ?? LINK_MESSAGES.missing }
   const build = target.type === 'POST' ? routes?.post : target.type === 'MEMBER' ? routes?.member : null
   if (typeof build !== 'function') return { status: 'unsupported', message: LINK_MESSAGES.unsupported }
   const to = target.type === 'POST' ? build(target.postId, target.commentId) : build(target.memberId)
   const isInternal =
     to && typeof to === 'object' && (typeof to.name === 'string' || (typeof to.path === 'string' && to.path.startsWith('/') && !to.path.startsWith('//')))
-  return isInternal ? { status: 'available', to } : { status: 'unsupported', message: LINK_MESSAGES.unsupported }
+  if (!isInternal) return { status: 'unsupported', message: LINK_MESSAGES.unsupported }
+  return target.type === 'POST' && target.commentDeleted
+    ? { status: 'available', to, notice: LINK_MESSAGES.commentDeleted }
+    : { status: 'available', to }
 }
 
 const timeFormatter = new Intl.DateTimeFormat('ko-KR', {

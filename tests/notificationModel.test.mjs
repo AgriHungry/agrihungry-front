@@ -28,7 +28,7 @@ describe('normalizeNotification', () => {
   it('명세 예시를 그대로 받는다', () => {
     const item = normalizeNotification(base)
     assert.equal(item.notificationId, 900)
-    assert.deepEqual(item.target, { type: 'POST', postId: 101, commentId: 501 })
+    assert.deepEqual(item.target, { type: 'POST', postId: 101, commentId: 501, commentDeleted: false })
     assert.equal(item.message, base.message)
     assert.equal(item.read, false)
   })
@@ -58,7 +58,18 @@ describe('normalizeNotification', () => {
     assert.equal(normalizeTarget(null), null)
     assert.equal(normalizeTarget({ type: 'POST', postId: null }), null)
     assert.equal(normalizeTarget({ type: 'URL', href: 'https://evil.example' }), null)
-    assert.deepEqual(normalizeTarget({ type: 'POST', postId: 3 }), { type: 'POST', postId: 3, commentId: null })
+    assert.deepEqual(normalizeTarget({ type: 'POST', postId: 3 }), { type: 'POST', postId: 3, commentId: null, commentDeleted: false })
+  })
+  it('commentDeleted는 true일 때만 보존하고, 키 없음(옛 응답)·그 밖의 값은 false', () => {
+    const live = { type: 'POST', postId: 3, commentId: 9, commentDeleted: false }
+    assert.deepEqual(normalizeTarget(live), live)
+    assert.deepEqual(normalizeTarget({ type: 'POST', postId: 3, commentId: null, commentDeleted: true }), {
+      type: 'POST', postId: 3, commentId: null, commentDeleted: true,
+    })
+    for (const odd of ['true', 1, null, undefined]) {
+      assert.equal(normalizeTarget({ type: 'POST', postId: 3, commentId: 9, commentDeleted: odd }).commentDeleted, false, String(odd))
+    }
+    assert.equal(normalizeTarget({ type: 'POST', postId: 3, commentId: 9 }).commentDeleted, false)
   })
 })
 
@@ -120,10 +131,39 @@ describe('이동 대상 (앱 안 라우트만 만든다)', () => {
       assert.match(router.slice(at, at + 200), new RegExp(`name: '${name}'`))
     }
   })
-  it('대상이 없으면(target null·탈퇴 회원) missing 안내', () => {
-    const link = resolveNotificationLink(normalizeNotification({ ...base, target: null }))
-    assert.equal(link.status, 'missing')
-    assert.equal(link.message, LINK_MESSAGES.missing)
+  it('글이 삭제돼 target이 null이면 COMMENT·MENTION·FOLLOWING_POST는 "삭제된 글입니다."', () => {
+    for (const type of ['COMMENT', 'MENTION', 'FOLLOWING_POST']) {
+      assert.deepEqual(linkOf(type, null), { status: 'missing', message: '삭제된 글입니다.' }, type)
+    }
+  })
+  it('탈퇴한 회원의 FOLLOW는 탈퇴 안내, 알 수 없는 종류는 공통 문구', () => {
+    for (const target of [null, { type: 'MEMBER', memberId: null }]) {
+      const link = linkOf('FOLLOW', target)
+      assert.equal(link.status, 'missing')
+      assert.equal(link.message, LINK_MESSAGES.memberWithdrawn)
+      assert.match(link.message, /탈퇴한 회원/)
+    }
+    assert.deepEqual(linkOf('SOMETHING_NEW', null), { status: 'missing', message: LINK_MESSAGES.missing })
+  })
+  it('댓글만 삭제된 COMMENT·MENTION은 글 상세로 이동하고 "삭제된 댓글입니다." 안내를 싣는다', () => {
+    for (const type of ['COMMENT', 'MENTION']) {
+      assert.deepEqual(linkOf(type, { type: 'POST', postId: 101, commentId: null, commentDeleted: true }), {
+        status: 'available',
+        to: { name: 'post-detail', params: { postId: 101 } },
+        notice: '삭제된 댓글입니다.',
+      }, type)
+    }
+  })
+  it('댓글이 살아 있거나 옛 응답(commentDeleted 키 없음)이면 안내 없이 이동한다', () => {
+    for (const target of [
+      { type: 'POST', postId: 101, commentId: 501, commentDeleted: false },
+      { type: 'POST', postId: 101, commentId: 501 },
+      { type: 'POST', postId: 101 },
+    ]) {
+      const link = linkOf('COMMENT', target)
+      assert.equal(link.status, 'available')
+      assert.equal('notice' in link, false)
+    }
   })
   it('연결표는 앱 안 위치만 허용하고 외부 URL·문자열은 거부한다', () => {
     const item = normalizeNotification(base)
