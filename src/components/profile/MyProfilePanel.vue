@@ -161,7 +161,8 @@ function onLogout() {
             <li v-if="profile.hasPassword !== false">
               <RouterLink :to="{ name: 'profile-password' }" class="profile-menu__row">비밀번호 변경<UiIcon name="chev" :size="16" :stroke="2" /></RouterLink>
             </li>
-            <li>
+            <!-- 768px 이상의 시안은 로그아웃을 메뉴 맨 끝 줄(회색 글씨)에 두고, 767px 이하는 화면 맨 아래 글씨 버튼이다(SCRUM-157). 폭마다 하나만 보인다. -->
+            <li class="profile-menu__logout-row">
               <button type="button" class="profile-menu__row profile-logout" :disabled="auth.busy === 'logging-out'" @click="onLogout">
                 {{ auth.busy === 'logging-out' ? '로그아웃 중…' : '로그아웃' }}<UiIcon name="chev" :size="16" :stroke="2" />
               </button>
@@ -181,6 +182,9 @@ function onLogout() {
           @follow-changed="user.refresh"
         />
       </div>
+      <button type="button" class="profile-logout-bottom" :disabled="auth.busy === 'logging-out'" @click="onLogout">
+        {{ auth.busy === 'logging-out' ? '로그아웃 중…' : '로그아웃' }}
+      </button>
     </div>
   </AsyncContent>
   <ConfirmDialog

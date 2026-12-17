@@ -57,7 +57,7 @@ const progressTone = computed(() => {
       </h3>
       <p v-if="c.deleted" class="ch-card__meta">관리자가 삭제해서 상세는 볼 수 없어요. 내 인증 기록은 남아 있어요.</p>
       <template v-else>
-        <p class="ch-card__meta">{{ period }} · 목표 {{ c.goalCount }}회</p>
+        <p class="ch-card__meta">{{ period }}<span class="only-narrow">, </span><span class="only-wide"> · </span>목표 {{ c.goalCount }}회</p>
         <p class="ch-card__people">참여자 {{ c.participantCount }}명</p>
       </template>
     </div>

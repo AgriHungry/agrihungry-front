@@ -28,7 +28,7 @@ const change = computed(() => {
     <dl v-if="view.base || view.latest" class="watch-actual__prices">
       <div>
         <dt>기준가<span class="visually-hidden">(등록할 때)</span></dt>
-        <dd v-if="view.base"><strong>{{ view.base.priceText }}</strong> <small>{{ shortDate(view.base.date, today) }} 관측</small></dd>
+        <dd v-if="view.base"><strong>{{ view.base.priceText }}</strong> <small>{{ shortDate(view.base.date, today) }} 등록</small></dd>
         <dd v-else><span class="watch-actual__none">없음</span></dd>
       </div>
       <div>
@@ -39,10 +39,10 @@ const change = computed(() => {
     </dl>
     <div class="watch-actual__line">
       <p class="watch-actual__status" data-testid="actual-status">
-        <template v-if="change"><span aria-hidden="true">{{ change.arrow }}</span> {{ change.text }}</template>
+        <template v-if="change"><span aria-hidden="true">{{ change.arrow }}</span> {{ change.amount }} <span class="visually-hidden">{{ change.text.slice(change.amount.length).trim() }}</span></template>
         <template v-else>{{ view.label }}</template>
       </p>
-      <p v-if="view.change" class="watch-actual__basis">등록할 때와 비교<template v-if="change?.rate"> · {{ change.rate }}</template></p>
+      <p v-if="view.change" class="watch-actual__basis">등록할 때와 비교<span v-if="change?.rate" class="visually-hidden">, 변동률 {{ change.rate }}</span></p>
     </div>
     <p v-if="!view.change" class="watch-actual__message">{{ view.message }}</p>
   </section>
