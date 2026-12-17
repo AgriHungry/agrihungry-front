@@ -91,7 +91,7 @@ function submitCrop() {
 
     <div v-else-if="entry.status === 'coached'" class="ai-card ai-card--answer">
       <p class="ai-by">
-        <strong>agrimate AI</strong>
+        <strong>Agrimate AI</strong>
         <span class="ai-badge ai-badge--accent">{{ entry.result.priceSupported ? '지원 품목' : 'AI가 만든 일반 정보' }}</span>
       </p>
       <h2 class="ai-card__title ai-card__title--crop">{{ entry.result.crop }} · 출하 준비 점검표</h2>

@@ -229,7 +229,7 @@ onBeforeUnmount(() => window.removeEventListener('pageshow', onPageShow))
             <button v-if="view.actions.recheck" type="button" class="button button--block sub-button--plain" :disabled="busy !== null" @click="recheck">
               {{ busy === 'recheck' ? '확인 중…' : '상태 다시 확인' }}
             </button>
-            <RouterLink v-if="view.actions.restart" :to="PLUS_PATH" class="button button--block">agrimate 플러스 보기</RouterLink>
+            <RouterLink v-if="view.actions.restart" :to="PLUS_PATH" class="button button--block">Agrimate 플러스 보기</RouterLink>
             <div v-if="view.refund" class="sub-refund" data-testid="sub-refund">
               <h3 class="visually-hidden">환불</h3>
               <template v-if="view.refund.available">

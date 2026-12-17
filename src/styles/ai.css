@@ -642,7 +642,7 @@
   }
 }
 
-/* 한도 소진 카드의 agrimate 플러스 안내 (SCRUM-140, 시안 m_entry). 안내가 있는 카드만 왼쪽 정렬이 된다(스위치가 꺼지면 요소가 없다). */
+/* 한도 소진 카드의 Agrimate 플러스 안내 (SCRUM-140, 시안 m_entry). 안내가 있는 카드만 왼쪽 정렬이 된다(스위치가 꺼지면 요소가 없다). */
 .ai-card.ai-state:has(.ai-plus__text) {
   align-items: stretch;
   padding: 18px;

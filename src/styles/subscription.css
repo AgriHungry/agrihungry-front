@@ -1,4 +1,4 @@
-/* agrimate 플러스(구독) 화면 (SCRUM-130, v5.1 구독 시안 SCRUM-140). 색은 base.css 변수만 쓴다.
+/* Agrimate 플러스(구독) 화면 (SCRUM-130, v5.1 구독 시안 SCRUM-140). 색은 base.css 변수만 쓴다.
  * 치수는 시안 값(390px·1440px)이고, 12px보다 작은 글자는 12px로 올렸다. 옅은 글자색은 대비 4.5:1 값(--color-muted)을 쓴다. */
 .sub-page {
   display: grid;

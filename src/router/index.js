@@ -308,7 +308,7 @@ installAuthGuard(router, { session: authSession, hasUnsavedInput, hasPendingResu
 
 router.afterEach((to) => {
   const title = to.meta.title
-  document.title = title ? `${title} | agrimate` : 'agrimate'
+  document.title = title ? `${title} | Agrimate` : 'Agrimate'
 })
 
 export default router

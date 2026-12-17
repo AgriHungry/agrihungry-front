@@ -967,7 +967,7 @@
 /* ---------------------------------------------------------------- 챌린지 768px 이상 (PC 시안 p_ch·p_ch_detail·p_forms) */
 @media (min-width: 768px) {
   .app-main:has(> .ch-listpage) {
-    padding-top: 40px;
+    padding-top: 43px;
     padding-bottom: 80px;
   }
   .ch-listpage {
@@ -980,8 +980,9 @@
     column-gap: 16px;
   }
   .ch-head .page-title {
+    margin-block: -3px; /* 줄 높이 42px(시안), 레이아웃 높이는 그대로 */
     font-size: 1.875rem;
-    line-height: 36px;
+    line-height: 42px;
   }
   .ch-lead {
     display: block;

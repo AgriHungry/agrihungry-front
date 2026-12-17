@@ -42,7 +42,7 @@ import {
 import { mockEnv } from '../src/mocks/mockTransport.js'
 import { readVercelConfig, resolveVercelRequest, spaRewriteMatcher } from '../scripts/vercelSpaRouting.mjs'
 
-/** SCRUM-130: 유료 구독(agrimate 플러스). BE 계약은 docs/subscription/subscription-contract.md 기준이다. */
+/** SCRUM-130: 유료 구독(Agrimate 플러스). BE 계약은 docs/subscription/subscription-contract.md 기준이다. */
 const root = fileURLToPath(new URL('..', import.meta.url))
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
@@ -174,7 +174,7 @@ describe('상태별 화면 모델', () => {
   it('이용 조건 목록은 카드 등록 전에 저장하는 결제 정보를 알린다', () => {
     assert.equal(
       termsSummary(MOCK_PLAN).at(-1),
-      '카드 등록은 토스페이먼츠 창에서 합니다. agrimate는 카드 번호 전체를 저장하지 않고, 카드사와 카드 번호 끝 4자리, 자동 결제용 키(암호화), 결제 내역을 저장합니다.',
+      '카드 등록은 토스페이먼츠 창에서 합니다. Agrimate는 카드 번호 전체를 저장하지 않고, 카드사와 카드 번호 끝 4자리, 자동 결제용 키(암호화), 결제 내역을 저장합니다.',
     )
   })
   it('응답 형식이 계약과 다르면 parse 오류', () => {
@@ -361,7 +361,7 @@ describe('시작 왕복의 복귀', () => {
   const starts = () => mocks.requests.filter((r) => r === 'POST /api/v1/subscription').length
 
   for (const [prefix, status, title] of [
-    ['fake-ok', 'done', 'agrimate 플러스를 시작했습니다'],
+    ['fake-ok', 'done', 'Agrimate 플러스를 시작했습니다'],
     ['fake-pay-unknown', 'pending', '결제를 확인하고 있습니다'],
     ['fake-pay-decline', 'declined', '결제가 거절됐습니다'],
     ['fake-issue-decline', 'declined', '결제가 거절됐습니다'],
@@ -529,10 +529,10 @@ describe('통합 확인에서 나온 문구', () => {
     assert.equal(notice('ready', none()), null)
     assert.equal(notice('ready', sub({ status: 'EXPIRED', tier: 'FREE' })), null)
     for (const status of ['PENDING', 'ACTIVE', 'PAST_DUE', 'REFUNDING']) {
-      assert.match(notice('ready', sub({ status })), /^agrimate 플러스는 탈퇴와 함께 바로 끝나고.*자동으로 환불되지 않습니다.*환불을 요청/, status)
+      assert.match(notice('ready', sub({ status })), /^Agrimate 플러스는 탈퇴와 함께 바로 끝나고.*자동으로 환불되지 않습니다.*환불을 요청/, status)
     }
     for (const mineStatus of ['idle', 'loading', 'error', 'unavailable']) {
-      assert.match(notice(mineStatus, null), /^agrimate 플러스를 구독 중이라면/, mineStatus)
+      assert.match(notice(mineStatus, null), /^Agrimate 플러스를 구독 중이라면/, mineStatus)
     }
   })
 
@@ -613,7 +613,7 @@ describe('해지·환불·결제 내역 (개발 mock)', () => {
 
 describe('AI 안내와 진입점의 조건', () => {
   it('한도 소진 카드의 플러스 안내는 무료 회원에게만', () => {
-    assert.equal(aiPlusOffer(MOCK_PLAN, none()), 'agrimate 플러스는 하루 질문 100회, 사진 30회까지 쓸 수 있어요.')
+    assert.equal(aiPlusOffer(MOCK_PLAN, none()), 'Agrimate 플러스는 하루 질문 100회, 사진 30회까지 쓸 수 있어요.')
     assert.ok(aiPlusOffer(MOCK_PLAN, sub({ status: 'EXPIRED', tier: 'FREE' })))
     for (const mine of [sub(), sub({ status: 'PAST_DUE' }), sub({ status: 'PENDING', tier: 'FREE' }), sub({ status: 'REFUNDING', tier: 'FREE' }), null]) {
       assert.equal(aiPlusOffer(MOCK_PLAN, mine), null, mine?.status ?? '모름')
@@ -627,7 +627,7 @@ describe('AI 안내와 진입점의 조건', () => {
   it('진입점: 꺼짐·요금제 503·확인 전에는 없다', () => {
     for (const planStatus of ['idle', 'loading', 'unavailable', 'error']) assert.equal(subscriptionEntry({ enabled: true, planStatus }), null)
     assert.equal(subscriptionEntry({ enabled: false, planStatus: 'ready', tier: 'PLUS' }), null)
-    assert.deepEqual(subscriptionEntry({ enabled: true, planStatus: 'ready', status: 'NONE', tier: 'FREE' }), { label: 'agrimate 플러스', to: '/subscription', plus: false })
+    assert.deepEqual(subscriptionEntry({ enabled: true, planStatus: 'ready', status: 'NONE', tier: 'FREE' }), { label: 'Agrimate 플러스', to: '/subscription', plus: false })
     assert.deepEqual(subscriptionEntry({ enabled: true, planStatus: 'ready', status: 'ACTIVE', tier: 'PLUS' }), { label: '구독 관리', to: '/subscription/manage', plus: true })
     assert.equal(subscriptionEntry({ enabled: true, planStatus: 'ready', status: 'REFUNDING', tier: 'FREE' }).label, '구독 관리')
   })
@@ -1254,7 +1254,7 @@ describe('v5.1 구독 시안 (SCRUM-140)', () => {
   const cancel = ['구독 해지', 'outline']
   const refund = ['환불 요청', 'danger']
   const recheck = ['상태 다시 확인', 'outline']
-  const restart = ['agrimate 플러스 보기', 'primary']
+  const restart = ['Agrimate 플러스 보기', 'primary']
   for (const [scenario, expected, stacked] of [
     ['active', [card, cancel, refund], false],
     ['period-expired', [card, cancel], false],

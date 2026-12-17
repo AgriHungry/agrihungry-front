@@ -1,4 +1,4 @@
-/* agrimate 디자인 v5.1(SCRUM-128) 공통 값. 컴포넌트 CSS는 색·크기를 직접 쓰지 않고 이 변수만 쓴다.
+/* Agrimate 디자인 v5.1(SCRUM-128) 공통 값. 컴포넌트 CSS는 색·크기를 직접 쓰지 않고 이 변수만 쓴다.
  * 시안의 옅은 글자색 #9aa19d는 흰 바탕에서 대비가 4.5:1에 못 미쳐 글자에 쓰지 않는다(테두리 같은 장식도 아래 값을 쓴다). */
 :root {
   /* 바탕·글자 */
@@ -174,34 +174,19 @@ textarea {
   align-items: center;
   gap: 8px;
   min-height: 44px;
-  font-weight: 800;
-  font-size: 1.25rem;
+  font-weight: 700;
+  font-size: 1.225rem; /* 시안 19.6px */
   color: var(--color-text);
   text-decoration: none;
   white-space: nowrap;
 }
+/* 로고: 벼 아이콘 (SCRUM-155). 투명 배경 그대로이고 틀·바탕이 없다. 장식이므로 마크업에서 aria-hidden이다. */
 .brand-mark {
-  display: inline-flex;
+  display: inline-block;
   flex: none;
-  align-items: center;
-  justify-content: center;
   width: 28px;
   height: 28px;
-  border-radius: 7px;
-  background: var(--color-primary);
-  color: var(--color-primary-contrast);
-  font-size: var(--font-size-small);
-  font-weight: 800;
-}
-.brand-mark::before {
-  content: '들';
-  content: '들' / '';
-}
-.brand-sub {
-  margin-left: 2px;
-  font-size: var(--font-size-small);
-  font-weight: 500;
-  color: var(--color-muted);
+  background: url('../assets/brand/logo-rice.png') center / contain no-repeat;
 }
 .header-title {
   display: none;
@@ -310,6 +295,19 @@ textarea {
   .app-header .brand {
     min-height: 44px;
   }
+  /* 시안의 좌우 여백은 20px(본문 카드는 16px). */
+  .app-header > .container {
+    padding-right: 20px;
+    padding-left: 20px;
+  }
+  /* 돋보기·종: 보이는 아이콘은 24px, 누르는 영역은 38×44px(시안의 아이콘 간격 38px에 맞춰 서로 겹치지 않게 이어 붙인다). */
+  .header-search {
+    min-width: 38px;
+    padding: 0;
+  }
+  .header-bell {
+    padding: 0;
+  }
   .header-search svg {
     width: 24px;
     height: 24px;
@@ -330,6 +328,13 @@ textarea {
   }
   .header-inner:has(.header-bell) .account-nav {
     margin-right: -6px;
+    margin-left: -1px;
+  }
+  .header-bell {
+    min-width: 39px;
+  }
+  .header-bell__dot {
+    right: 6px;
   }
   .app-header .account-menu__button {
     position: relative;
@@ -341,10 +346,7 @@ textarea {
     align-self: center;
     padding: 0;
     background: none;
-  }
-  .header-inner:has(.header-bell) :is(.header-search, .header-bell) {
-    position: relative;
-    left: 2px;
+    color: var(--color-sub);
   }
   .app-header .account-menu__button::before {
     position: absolute;
@@ -367,13 +369,48 @@ textarea {
   .app-header--tab .brand {
     display: none;
   }
+  /* 큰 제목 상단바 (SCRUM-155): 바탕은 화면 바탕과 같고 아래 선이 없다. 제목 28px Bold, 오른쪽에 돋보기 + (테두리형 로그인 | 알림·프로필). */
+  .app-header--tab {
+    border-bottom: 0;
+    background: var(--color-bg);
+  }
+  .app-header--tab .header-inner {
+    padding: 8px 0 0;
+  }
   .app-header--tab .header-title {
     display: block;
     overflow: hidden;
-    font-size: 1.375rem;
-    font-weight: 800;
+    color: var(--color-text);
+    font-size: 1.75rem;
+    font-weight: 700;
+    line-height: 39px;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .app-header--tab .account-nav {
+    margin-left: 5px;
+  }
+  .app-header--tab .account-nav .header-login {
+    position: relative;
+    min-width: 60px;
+    min-height: 30px;
+    height: 30px;
+    padding: 0 12px;
+    border: 1px solid var(--color-primary);
+    border-radius: 15px;
+    background: var(--color-surface);
+    color: var(--color-primary);
+    font-size: 0.8125rem;
+    font-weight: 700;
+  }
+  /* 보이는 단추는 30px이고, 누르는 영역은 위아래·좌우로 넓혀 44px 높이를 지킨다. */
+  .app-header--tab .account-nav .header-login::before {
+    position: absolute;
+    inset: -7px -3px;
+    content: '';
+  }
+  .app-header--tab .header-inner:has(.header-bell) .account-nav {
+    margin-left: -1px;
   }
   .app-header--tab + .container + .app-main :is(.price-page__head, .board-head, .ch-head) > .page-title,
   .app-header--tab + .container + .app-main .profile-page__title {
@@ -392,12 +429,8 @@ textarea {
     border-bottom: 0;
     background: var(--color-primary);
   }
-  .app-header--home :is(.brand, .brand-sub, .header-search, .header-bell) {
+  .app-header--home :is(.brand, .header-search, .header-bell) {
     color: var(--color-primary-contrast);
-  }
-  .app-header--home .brand-mark {
-    background: var(--color-surface);
-    color: var(--color-primary);
   }
   .app-header--home .account-nav .header-login {
     color: var(--color-primary-contrast);
@@ -407,7 +440,10 @@ textarea {
     color: var(--color-primary-contrast);
   }
   .app-header--home .account-menu__button::before {
-    background: var(--color-on-primary-veil);
+    background: rgba(255, 255, 255, 0.18); /* 시안 home_mobile_로그인 */
+  }
+  .app-header--home .header-inner:not(:has(.header-bell)) .account-nav {
+    margin-left: 2px;
   }
   .app-header--home :focus-visible {
     outline-color: var(--color-primary-contrast);
@@ -453,7 +489,7 @@ textarea {
  * 본문 폭은 1200px 이상에서 1200px(좌우 여백 16px씩 포함해 1232px). */
 @media (min-width: 768px) {
   :root {
-    --header-height: 73px; /* 72px + 아래 선 1px */
+    --header-height: 72px; /* 아래 선 1px 포함 */
   }
   /* 앵커 이동·초점 이동의 대상이 고정 헤더에 가리지 않게 한다. */
   html:has(.app-header) {
@@ -469,7 +505,7 @@ textarea {
     background: var(--color-header-veil);
   }
   .header-inner {
-    min-height: 72px;
+    min-height: 71px; /* 아래 선 1px을 더해 72px */
     padding: 0;
     border: 0;
     border-radius: 0;
@@ -484,7 +520,7 @@ textarea {
   }
   .main-nav .nav-link {
     position: relative;
-    min-height: 72px;
+    min-height: 71px;
     padding: 0 8px;
     border-radius: 0;
     font-size: 1rem;
@@ -497,12 +533,12 @@ textarea {
   /* 현재 위치: 초록 굵은 글자 + 아래 막대(색만으로 구분하지 않는다). */
   .main-nav .nav-link.is-active {
     color: var(--color-primary);
-    font-weight: 800;
+    font-weight: 700;
   }
   .main-nav .nav-link.is-active::after {
     position: absolute;
     right: 4px;
-    bottom: 0;
+    bottom: -1px; /* 헤더 아래 선(1px) 위까지 3px */
     left: 4px;
     height: 3px;
     background: var(--color-primary);
@@ -513,17 +549,15 @@ textarea {
     border: 1px solid var(--color-border-strong);
   }
 }
-@media (min-width: 768px) and (prefers-reduced-motion: no-preference) {
-  .app-header {
-    transition:
-      background-color 0.2s ease,
-      border-color 0.2s ease;
-  }
-}
+/* 헤더 바탕은 전환 없이 바로 바뀐다: 홈(초록)과 다른 화면(흰색)을 오갈 때 색이 천천히 섞여 깜빡이지 않게 한다 (SCRUM-155). */
 @media (min-width: 768px) {
   .account-nav .header-login {
     min-width: 84px;
+    min-height: 40px;
     font-size: 0.875rem;
+  }
+  .app-header .account-menu__button {
+    color: var(--color-text);
   }
   .app-header .account-menu__button {
     position: relative;
@@ -558,9 +592,8 @@ textarea {
     margin-right: -2px;
   }
 }
-/* 768~1199px: 한 줄에 넣기 위해 부제(들녘)와 "글 검색" 글자는 숨겨 보이되 읽히게 남긴다. */
+/* 768~1199px: 한 줄에 넣기 위해 "글 검색" 글자는 숨겨 보이되 읽히게 남긴다. */
 @media (min-width: 768px) and (max-width: 1199px) {
-  .brand-sub,
   .header-search__text {
     position: absolute;
     width: 1px;
@@ -583,8 +616,9 @@ textarea {
   .main-nav {
     margin-left: 24px;
   }
+  /* 시안의 메뉴 글자는 실제 글꼴(Pretendard)보다 폭이 약 8% 넓어, 메뉴 위치가 시안과 ±3px 안에 놓이도록 간격을 3px 넓힌다. */
   .main-nav .nav-list {
-    gap: 24px;
+    gap: 27px;
   }
   .app-header a.header-search {
     display: none;
@@ -601,7 +635,7 @@ textarea {
     padding: 0 14px;
     border-radius: var(--radius);
     background: var(--color-bg);
-    color: var(--color-muted);
+    color: var(--color-sub);
   }
   .header-inner:has(.header-bell) .header-search-form {
     margin-right: 8px;
@@ -625,8 +659,9 @@ textarea {
     color: var(--color-text);
     font-size: 0.875rem;
   }
+  /* 시안의 안내 글자색(#9aa19d). 입력칸의 이름은 aria-label이 맡는다. */
   .header-search-form input::placeholder {
-    color: var(--color-muted);
+    color: var(--color-faint);
     opacity: 1;
   }
 }
@@ -636,15 +671,58 @@ textarea {
     flex-wrap: wrap;
     gap: 2px;
   }
-  .app-header .brand {
-    gap: 6px;
-    font-size: 1.125rem;
-  }
   .app-header .account-nav .nav-list {
     gap: 0;
   }
   .app-header .header-search {
     padding: 0;
+  }
+}
+
+/* 768px 이상의 홈 (SCRUM-155, 시안 home_pc): 상단 메뉴 전체가 초록 바탕이다(아래 히어로와 이어진다). */
+@media (min-width: 768px) {
+  .app-header--home,
+  .app-header--home.is-scrolled {
+    border-bottom-color: var(--color-primary);
+    background: var(--color-primary);
+  }
+  .app-header--home :is(.brand, .header-search, .header-bell, .account-menu__button) {
+    color: var(--color-primary-contrast);
+  }
+  .app-header--home .main-nav .nav-link {
+    color: rgba(255, 255, 255, 0.75);
+  }
+  .app-header--home .main-nav .nav-link:hover {
+    color: var(--color-primary-contrast);
+  }
+  .app-header--home .main-nav .nav-link.is-active {
+    color: var(--color-primary-contrast);
+  }
+  .app-header--home .main-nav .nav-link.is-active::after {
+    background: var(--color-primary-contrast);
+  }
+  .app-header--home .header-search {
+    border-color: rgba(255, 255, 255, 0.5);
+  }
+  .app-header--home .header-search-form {
+    background: rgba(255, 255, 255, 0.15);
+    color: rgba(255, 255, 255, 0.8);
+  }
+  .app-header--home .header-search-form input[type='search'] {
+    color: var(--color-primary-contrast);
+  }
+  .app-header--home .header-search-form input::placeholder {
+    color: rgba(255, 255, 255, 0.7);
+  }
+  .app-header--home .account-nav .header-login {
+    background: var(--color-primary-contrast);
+    color: var(--color-primary);
+  }
+  .app-header--home .account-menu__button::before {
+    background: rgba(255, 255, 255, 0.15);
+  }
+  .app-header--home :focus-visible {
+    outline-color: var(--color-primary-contrast);
   }
 }
 
@@ -657,76 +735,81 @@ textarea {
 .app-main--home {
   padding-top: 0;
 }
-/* v5.1 PC 푸터. 767px 이하에는 두지 않는다(하단 탭 아래에 겹쳐 쌓지 않는다). */
+/* PC 하단 (v5.1, SCRUM-155): 흰 바탕 60px. 왼쪽 로고 + 서비스명, 가운데 가격 출처, 오른쪽 이용약관·개인정보처리방침. 767px 이하에는 두지 않는다(하단 탭 아래에 겹쳐 쌓지 않는다). */
 .site-footer {
   display: none;
 }
 @media (min-width: 768px) {
   .site-footer {
     display: block;
-    background: var(--color-primary-dark);
-    color: var(--color-primary-contrast);
-    font-size: var(--font-size-small);
+    background: var(--color-surface);
+    color: var(--color-sub);
+    font-size: 0.8125rem;
   }
   .site-footer__inner {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 12px 16px;
-    padding-top: 34px;
-    padding-bottom: 28px;
-    line-height: 20px;
+    gap: 0 24px;
+    min-height: 60px;
+    padding-top: 0;
+    padding-bottom: 0;
+    line-height: 18px;
   }
   .site-footer p {
     margin: 0;
   }
   .site-footer__brand {
     display: flex;
-    grid-column: 1 / -1;
     align-items: center;
     gap: 8px;
-    font-size: 1.125rem;
-    font-weight: 800;
-    line-height: 26px;
+    color: var(--color-text);
+    font-size: 1.1375rem; /* 시안 18.2px */
+    font-weight: 700;
+    line-height: 23px;
   }
   .site-footer .brand-mark {
     width: 26px;
     height: 26px;
-    background: var(--color-surface);
-    color: var(--color-primary);
   }
+  /* 출처 표시는 시안 하단에 없지만 가격 화면의 출처 안내라 지우지 않고 가운데에 작게 둔다. */
   .site-footer__source {
-    color: rgba(255, 255, 255, 0.6);
+    flex: 1 1 auto;
+    min-width: 0;
+    color: var(--color-sub);
+    font-size: 0.75rem;
   }
   .site-footer__links {
     display: flex;
-    gap: 24px;
-    margin: calc((20px - var(--touch-min)) / 2) 0; /* 누르는 높이는 두고 줄 높이만 20px */
+    gap: 0;
+    margin: 0 0 0 auto;
     padding: 0;
     list-style: none;
   }
-  .site-footer__links li + li {
-    position: relative;
-  }
   .site-footer__links li + li::before {
-    position: absolute;
-    top: calc((var(--touch-min) - 20px) / 2);
-    left: -14px;
-    color: rgba(255, 255, 255, 0.75);
+    color: var(--color-sub);
     content: '·' / '';
+  }
+  .site-footer__links li {
+    display: flex;
+    align-items: center;
   }
   .site-footer__links a {
     display: inline-flex;
     align-items: center;
     min-height: var(--touch-min);
-    color: rgba(255, 255, 255, 0.75);
+    padding: 0 15px;
+    color: var(--color-sub);
     text-decoration: none;
+  }
+  .site-footer__links li:last-child a {
+    padding-right: 0;
   }
   .site-footer__links a:hover {
     text-decoration: underline;
   }
   .site-footer :focus-visible {
-    outline-color: var(--color-primary-contrast);
+    outline-color: var(--color-focus);
   }
 }
 .app-main:focus,
@@ -760,6 +843,52 @@ textarea {
 }
 .page-description {
   margin-top: 0;
+}
+/* 제목 막대 (v5.1 시안, SCRUM-155): 768px 이상의 화면 제목 왼쪽에 초록 세로 막대(폭 4px, 모서리 2px). 제목은 막대 오른쪽 12px.
+ * 화면마다 따로 그리지 않고 이 규칙 하나로 처리한다. 홈·글쓰기·로그인·대화상자처럼 큰 제목이 없는 화면과 767px 이하에는 없다.
+ * 막대 높이는 제목 글자 30px에 28px, 가격 화면 36px에 32px. */
+@media (min-width: 768px) {
+  :is(
+      .price-page__head > .page-title,
+      .board-head > .page-title,
+      .search__title,
+      .ch-head > .page-title,
+      .watch-head__title > .page-title,
+      .profile-page__title,
+      .notifications-page .sub-bar__title,
+      .sub-page > .auth-topbar .post-topbar__title,
+      .sub-page > .page-title,
+      .profile-quiet-topbar .post-topbar__title
+    ) {
+    position: relative;
+    padding-left: 16px;
+  }
+  :is(
+      .price-page__head > .page-title,
+      .board-head > .page-title,
+      .search__title,
+      .ch-head > .page-title,
+      .watch-head__title > .page-title,
+      .profile-page__title,
+      .notifications-page .sub-bar__title,
+      .sub-page > .auth-topbar .post-topbar__title,
+      .sub-page > .page-title,
+      .profile-quiet-topbar .post-topbar__title
+    )::before {
+    position: absolute;
+    top: 50%;
+    left: 0;
+    width: 4px;
+    height: 28px;
+    margin-top: -14px;
+    border-radius: 2px;
+    background: var(--color-primary);
+    content: '';
+  }
+  .price-page .price-page__head > .page-title::before {
+    height: 32px;
+    margin-top: -16px;
+  }
 }
 .notice {
   padding: 8px 12px;
@@ -3458,7 +3587,7 @@ summary.price-table__head {
 .post-card__meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 8px;
+  gap: 0 12px; /* 글 정보 줄 (SCRUM-155): "이름 시간"과 "조회 좋아요 댓글" 사이의 넓은 간격 */
   color: var(--color-muted);
   font-size: var(--font-size-small);
 }
@@ -3599,15 +3728,9 @@ summary.price-table__head {
   line-clamp: 1;
 }
 .post-preview .post-card__meta {
-  gap: 0;
   margin-top: 6px;
   color: var(--color-muted);
   font-size: 0.75rem;
-}
-.post-preview .post-card__meta > * + *::before {
-  padding: 0 4px;
-  content: '·';
-  content: '·' / '';
 }
 @media (max-width: 767px) {
   .post-preview--home .post-card:nth-child(n + 3) {
@@ -3695,12 +3818,12 @@ summary.price-table__head {
 /* 가격 화면 768px 이상: 위 선택 카드 + 두 열(흐름·표 | 요약·예측) */
 @media (min-width: 768px) {
   .price-page--prices {
-    padding-top: 16px;
+    padding-top: 9px;
   }
   .price-page .price-page__head .page-title {
-    margin: 0 0 22px;
-    font-size: 1.875rem;
-    line-height: 42px;
+    margin: 0 0 17px;
+    font-size: 2.25rem; /* 시안 36px (SCRUM-155) */
+    line-height: 50px;
   }
   .price-detail {
     gap: 24px;
@@ -4665,7 +4788,7 @@ summary.price-table__head {
 .board .post-card__foot {
   display: flex;
   flex-wrap: wrap;
-  gap: 0;
+  gap: 0 12px;
   margin-top: 6px;
   color: var(--color-muted);
   font-size: 0.75rem;
@@ -4674,15 +4797,11 @@ summary.price-table__head {
 .search .post-card__foot {
   display: flex;
   flex-wrap: wrap;
-  gap: 0;
+  gap: 0 12px;
   margin-top: 6px;
   color: var(--color-muted);
   font-size: 0.75rem;
   line-height: 17px;
-}
-.post-rows .post-card__foot > * + *::before {
-  content: '\00a0\00b7\00a0';
-  content: '\00a0\00b7\00a0' / '';
 }
 .post-rows .post-card__stats {
   font-size: inherit;
@@ -5946,17 +6065,17 @@ span.post-sibling {
     gap: 24px;
   }
   .app-main:has(> :is(.board, .search)) {
-    padding-top: 40px;
+    padding-top: 45px; /* 시안: 제목 위 112px (SCRUM-155) */
     padding-bottom: 80px;
   }
   .board-head .page-title,
   .search__title {
-    margin-bottom: 0;
+    margin-block: -3px; /* 줄 높이 42px(시안)를 레이아웃 높이 36px 그대로 두고 쓴다 */
     font-size: 1.875rem;
-    line-height: 36px;
+    line-height: 42px;
   }
   .board-head {
-    margin-block: -6px -2px;
+    margin-block: -6px -3px;
   }
   .board .board-write {
     width: 120px;
@@ -7333,6 +7452,7 @@ span.post-sibling {
 .profile-tabs .post-card__foot {
   display: flex;
   flex-wrap: wrap;
+  gap: 0 12px;
   margin: 6px 0 0;
   color: var(--color-muted);
   font-size: 0.75rem;
@@ -7816,9 +7936,6 @@ span.post-sibling {
   /* 내 글 줄에는 작성자가 없다(좋아요 누른 글·회원 글에는 있다). */
   .profile-page--mine .profile-tabs--posts .post-card__author {
     display: none;
-  }
-  .profile-page--mine .profile-tabs--posts .post-card__author + *::before {
-    content: none;
   }
 
   /* 흰 위 줄: 뒤로(꺾쇠) · 제목 */

@@ -633,7 +633,7 @@ describe('목록 (C1)', () => {
     assert.deepEqual(withPhoto.querySelectorAll('span.post-badge').map(squash), ['병해충', '#품목하나'])
     assert.equal(withPhoto.querySelector('.post-card__photo').props.alt, '사진 첨부')
     assert.equal(withPhoto.querySelector('.post-card__photo').props.src, '/x.jpg')
-    assert.equal(squash(withPhoto.querySelector('.post-card__stats')), '조회 34 · 좋아요 5 · 댓글 1')
+    assert.equal(squash(withPhoto.querySelector('.post-card__stats')), '조회 34 좋아요 5 댓글 1')
     assert.deepEqual(bare.querySelectorAll('span.post-badge').map(squash), ['자유'])
     assert.equal(bare.querySelector('.post-card__photo'), null)
   })

@@ -1,5 +1,5 @@
 /**
- * 유료 구독(agrimate 플러스) 계약과 화면 모델 (SCRUM-130, BE docs/subscription/subscription-contract.md).
+ * 유료 구독(Agrimate 플러스) 계약과 화면 모델 (SCRUM-130, BE docs/subscription/subscription-contract.md).
  * 화면과 Node 테스트가 함께 쓰므로 Vue·DOM·별칭(@/) 없이 순수 함수로 둔다. 계약에 없는 필드는 만들지 않는다.
  */
 import { ApiError } from '../../api/ApiError.js'
@@ -154,7 +154,7 @@ export function termsSummary(plan) {
     `매달 ${formatWon(plan.amount)}이 자동으로 결제됩니다.`,
     '해지해도 이미 낸 기간이 끝날 때까지 사용할 수 있습니다.',
     `환불은 결제 후 ${refundPeriod(plan)} 이내이고 플러스 횟수(무료 한도를 넘는 사용)를 쓰지 않았을 때 전액 가능합니다.`,
-    '카드 등록은 토스페이먼츠 창에서 합니다. agrimate는 카드 번호 전체를 저장하지 않고, 카드사와 카드 번호 끝 4자리, 자동 결제용 키(암호화), 결제 내역을 저장합니다.',
+    '카드 등록은 토스페이먼츠 창에서 합니다. Agrimate는 카드 번호 전체를 저장하지 않고, 카드사와 카드 번호 끝 4자리, 자동 결제용 키(암호화), 결제 내역을 저장합니다.',
   ]
 }
 
@@ -198,7 +198,7 @@ export function subscriptionView(sub, plan = null) {
     badge: '무료',
     tone: 'sand',
     title: '구독 중이 아닙니다',
-    description: 'agrimate 플러스를 시작하면 AI를 하루에 더 많이 쓸 수 있습니다.',
+    description: 'Agrimate 플러스를 시작하면 AI를 하루에 더 많이 쓸 수 있습니다.',
     nextPayment: null,
     card: cardLabel(sub.card),
     actions: { cancel: false, resume: false, changeCard: false, restart: false, recheck: false },
@@ -255,7 +255,7 @@ export function subscriptionView(sub, plan = null) {
             kind: 'active',
             badge: '이용 중',
             tone: 'primary',
-            title: 'agrimate 플러스를 이용 중입니다',
+            title: 'Agrimate 플러스를 이용 중입니다',
             description: `이번 이용 기간은 ${until}까지입니다.`,
             nextPayment: nextPayment(),
             refund: refund(),
@@ -317,7 +317,7 @@ export function paymentRows(payments) {
 export function subscriptionEntry({ enabled, planStatus, status = null, tier = null }) {
   if (!enabled || planStatus !== 'ready') return null
   const plus = tier === 'PLUS'
-  return plus || isLiveStatus(status) ? { label: '구독 관리', to: MANAGE_PATH, plus } : { label: 'agrimate 플러스', to: PLUS_PATH, plus }
+  return plus || isLiveStatus(status) ? { label: '구독 관리', to: MANAGE_PATH, plus } : { label: 'Agrimate 플러스', to: PLUS_PATH, plus }
 }
 
 /* ---------- 탈퇴 화면 ---------- */
@@ -331,8 +331,8 @@ const WITHDRAWAL_REFUND = '이미 결제한 금액은 자동으로 환불되지 
  */
 export function withdrawalNotice({ enabled, mineStatus, mine = null }) {
   if (!enabled) return null
-  if (mineStatus !== 'ready' || !mine) return `agrimate 플러스를 구독 중이라면 탈퇴와 함께 바로 끝나고, ${WITHDRAWAL_REFUND}`
-  return isLiveStatus(mine.status) ? `agrimate 플러스는 탈퇴와 함께 바로 끝나고, ${WITHDRAWAL_REFUND}` : null
+  if (mineStatus !== 'ready' || !mine) return `Agrimate 플러스를 구독 중이라면 탈퇴와 함께 바로 끝나고, ${WITHDRAWAL_REFUND}`
+  return isLiveStatus(mine.status) ? `Agrimate 플러스는 탈퇴와 함께 바로 끝나고, ${WITHDRAWAL_REFUND}` : null
 }
 
 /* ---------- AI 화면 ---------- */
@@ -348,5 +348,5 @@ export function aiLoginMessage(plan) {
 /** 한도 소진 카드의 플러스 안내. 무료 회원(구독 없음·종료)에게만. */
 export function aiPlusOffer(plan, mine) {
   if (!plan || !mine || mine.tier !== 'FREE' || isLiveStatus(mine.status)) return null
-  return `agrimate 플러스는 하루 질문 ${plan.plusDailyLimits['price-chat']}회, 사진 ${plan.plusDailyLimits['crop-coaching']}회까지 쓸 수 있어요.`
+  return `Agrimate 플러스는 하루 질문 ${plan.plusDailyLimits['price-chat']}회, 사진 ${plan.plusDailyLimits['crop-coaching']}회까지 쓸 수 있어요.`
 }

@@ -164,7 +164,7 @@ const goBack = () => (window.history.state?.back ? router.back() : router.push('
 
     <p v-if="pastDue" class="ai-note ai-pastdue" role="status" data-testid="ai-past-due">
       <AiIcon name="warning" />
-      <span>agrimate 플러스 결제에 실패했어요. <RouterLink :to="MANAGE_PATH">구독 관리</RouterLink></span>
+      <span>Agrimate 플러스 결제에 실패했어요. <RouterLink :to="MANAGE_PATH">구독 관리</RouterLink></span>
     </p>
 
     <p class="visually-hidden" role="status" aria-live="polite" data-testid="ai-live">{{ state.announcement }}</p>
@@ -175,7 +175,7 @@ const goBack = () => (window.history.state?.back ? router.back() : router.push('
       <AiStateCard v-else-if="!signedIn" state="login" :message="loginMessage">
         <RouterLink :to="loginLocation(route.fullPath)" class="ai-button ai-button--primary">로그인 하러 가기</RouterLink>
         <!-- SCRUM-153: 요금제는 가입 전에도 볼 수 있다. 스위치가 꺼져 있으면(subscription === null) 보이지 않는다. -->
-        <RouterLink v-if="subscription" :to="PLUS_PATH" class="ai-button ai-button--outline" data-testid="ai-plus-preview">agrimate 플러스 보기</RouterLink>
+        <RouterLink v-if="subscription" :to="PLUS_PATH" class="ai-button ai-button--outline" data-testid="ai-plus-preview">Agrimate 플러스 보기</RouterLink>
       </AiStateCard>
 
       <template v-else>
@@ -197,7 +197,7 @@ const goBack = () => (window.history.state?.back ? router.back() : router.push('
               <p class="ai-mine">{{ entry.question }}</p>
               <AiWaiting v-if="entry.status === 'loading'" @cancel="aiChat.cancel()" />
               <article v-else-if="entry.status === 'done'" class="ai-card ai-card--answer" data-testid="ai-answer">
-                <p class="ai-by"><strong>agrimate AI</strong><span class="ai-badge ai-badge--accent">참고용</span></p>
+                <p class="ai-by"><strong>Agrimate AI</strong><span class="ai-badge ai-badge--accent">참고용</span></p>
                 <p class="ai-answer">{{ entry.result.answer }}</p>
                 <AiEvidence :evidence="entry.result.evidence" :links="entry.result.links" />
               </article>

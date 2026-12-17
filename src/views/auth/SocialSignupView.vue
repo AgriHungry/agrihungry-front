@@ -295,7 +295,7 @@ const profileFormError = computed(() => (step.value === 'profile' && error.value
       <!-- 시안 A5의 안내 카드. 콜백은 제공자 이름을 주지 않으므로 "소셜 계정"이라고만 말한다. -->
       <div v-else-if="step === 'profile'" class="auth-welcome" data-testid="social-steps">
         <p class="auth-welcome__title">소셜 계정으로 처음 오셨네요!</p>
-        <p>agrimate에서 쓸 별명을 정하고 약관에 동의해 주세요.</p>
+        <p>Agrimate에서 쓸 별명을 정하고 약관에 동의해 주세요.</p>
       </div>
 
       <p v-if="notice" class="notice" role="status" data-testid="social-notice">{{ notice }}</p>
