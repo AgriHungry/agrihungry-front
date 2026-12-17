@@ -7,6 +7,7 @@ import { loginLocation } from '@/auth/routeGuard'
 import AsyncContent from '@/components/common/AsyncContent.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import LoginUnconfirmedState from '@/components/common/LoginUnconfirmedState.vue'
+import UiIcon from '@/components/common/UiIcon.vue'
 import SkeletonBlock from '@/components/common/SkeletonBlock.vue'
 import ChallengeCard from '@/components/challenges/ChallengeCard.vue'
 import { usePageList } from '@/composables/usePageList'
@@ -22,7 +23,7 @@ import '@/styles/sheet.css'
  * 챌린지 목록 (CH-2·CH-7, v5.1 challenges, SCRUM-133). 탭·상태 필터·페이지는 주소 query가 기준이다
  * (/challenges?tab=mine&status=ONGOING&page=2). 탭 이름의 개수는 각 목록의 totalElements다.
  * 목록은 누구나 보고, 내 챌린지 탭은 로그인한 회원만 쓴다(비로그인은 로그인 안내).
- * "챌린지 등록"은 관리자(M-1 role ADMIN)에게만 보인다.
+ * "챌린지 만들기"(PC, 모바일은 아래쪽 "챌린지 등록")는 관리자(M-1 role ADMIN)에게만 보인다.
  */
 const route = useRoute()
 const router = useRouter()
@@ -127,7 +128,6 @@ const showPager = computed(() => hasContent(shown.value.status) && (shown.value.
     <div class="ch-head">
       <h1 id="page-title" class="page-title">챌린지</h1>
       <p class="ch-lead">기간 안에 하루 한 번 인증하고 목표 횟수를 채워 보세요.</p>
-      <RouterLink v-if="isAdmin && wide" class="button v-button ch-head__new" :to="{ name: 'challenge-new' }">챌린지 등록</RouterLink>
     </div>
 
     <p v-if="flash" class="notice" role="status">{{ flash }}</p>
@@ -136,10 +136,10 @@ const showPager = computed(() => hasContent(shown.value.status) && (shown.value.
     <div class="ch-filter-card">
       <nav class="ch-tabs" aria-label="챌린지 목록 종류">
         <RouterLink class="ch-tab" :class="{ 'is-active': view.tab === 'all' }" :aria-current="view.tab === 'all' ? 'page' : undefined" :to="tabTo('all')">
-          {{ tabLabel('all', counts.all) }}
+          {{ tabLabel('all', null) }}<span v-if="counts.all !== null" class="visually-hidden"> {{ counts.all }}개</span>
         </RouterLink>
         <RouterLink class="ch-tab" :class="{ 'is-active': view.tab === 'mine' }" :aria-current="view.tab === 'mine' ? 'page' : undefined" :to="tabTo('mine')">
-          {{ tabLabel('mine', signedIn ? counts.mine : null) }}
+          {{ tabLabel('mine', null) }}<span v-if="signedIn && counts.mine !== null" class="visually-hidden"> {{ counts.mine }}개</span>
         </RouterLink>
       </nav>
 
@@ -156,6 +156,11 @@ const showPager = computed(() => hasContent(shown.value.status) && (shown.value.
           {{ f.label }}
         </button>
       </div>
+
+      <RouterLink v-if="isAdmin && wide" class="button ch-filter-card__new" :to="{ name: 'challenge-new' }">
+        <UiIcon name="plus" :size="18" :stroke="2" />
+        <span>챌린지 만들기</span>
+      </RouterLink>
     </div>
 
     <SkeletonBlock v-if="sourceState === 'loading' || auth.isInitializing" variant="ch-list" label="챌린지를 준비하는 중이에요…" :count="3" />

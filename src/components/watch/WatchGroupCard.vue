@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import UiIcon from '@/components/common/UiIcon.vue'
-import { shipCountdown, shortDate, summaryChips } from '@/features/watch/watchContract'
+import { shortDate, summaryChips } from '@/features/watch/watchContract'
 
 /**
  * 관찰 그룹 목록의 카드 (SCRUM-119, WG-1 · v5.1 SCRUM-133). 이름, 작물 수, 가장 가까운 출하일, 상태 요약.
@@ -20,8 +20,8 @@ const chips = computed(() => summaryChips(props.group.summary))
     <RouterLink class="watch-group__link" :to="{ name: 'watch-group', params: { groupId: group.groupId } }">
       <span class="watch-group__name">{{ group.name }}</span>
       <span class="watch-group__facts">
-        작물 {{ group.itemCount }}개 ·
-        <template v-if="group.nextShipDate">가까운 출하 {{ shortDate(group.nextShipDate, today) }} ({{ shipCountdown(group.nextShipDate, today) }})</template>
+        작물 {{ group.itemCount }}개<span class="only-wide"> · </span><span class="only-narrow">, </span>
+        <template v-if="group.nextShipDate">가까운 출하 {{ shortDate(group.nextShipDate, today) }}</template>
         <template v-else>남은 출하 예정 없음</template>
       </span>
       <span v-if="chips && chips.length" class="watch-group__summary" data-testid="group-summary">

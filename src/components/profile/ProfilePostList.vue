@@ -62,6 +62,6 @@ const showPager = computed(() => hasContent(view.value.status) && (view.value.da
         </button>
       </template>
     </AsyncContent>
-    <PostPager v-if="showPager && view.data.totalPages > 1" :nav="view.nav" @go="emit('navigate', $event)" />
+    <PostPager v-if="showPager && view.data.totalPages > 1" compact :nav="view.nav" @go="emit('navigate', $event)" />
   </div>
 </template>

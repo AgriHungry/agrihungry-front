@@ -376,9 +376,9 @@ async function onDelete() {
                     </RouterLink>
                     <span class="post-article__date">
                       <time :datetime="p.createdAt" :title="formatPostDateTime(p.createdAt)">{{ formatListDate(p.createdAt) }}</time>
-                      · 조회 {{ p.viewCount }}
+                      <span class="post-article__views">조회 {{ p.viewCount }}</span>
                     </span>
-                    <span v-if="p.edited" class="post-article__date">수정됨 {{ formatPostDateTime(p.updatedAt) }}</span>
+                    <span v-if="p.edited" class="post-article__date post-article__date--edited">수정됨 {{ formatPostDateTime(p.updatedAt) }}</span>
                   </div>
                   <FollowButton
                     v-if="!side && profileApi && canFollow(p)"
