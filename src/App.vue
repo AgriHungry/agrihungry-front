@@ -49,8 +49,10 @@ function navCurrent(item) {
   return [item.to, ...(item.also ?? [])].some((base) => path.startsWith(`${base}/`)) ? 'true' : null
 }
 // v5.1 헤더 (SCRUM-128): 767px 이하에서 홈은 초록 머리, 탭 화면은 화면 제목이 있는 흰 머리다. 그 밖의 화면은 브랜드가 있는 흰 머리다.
-const isHome = computed(() => route.path === '/')
-const tabTitle = computed(() => navItems.find((item) => !item.home && item.to === trimPath(route.path))?.label ?? null)
+// 첫 화면으로 가기 전(matched가 비어 있는 START_LOCATION)에는 주소창의 경로로 판단한다: 홈이 아닌 주소로 열 때 초록 머리가 잠깐 비치거나, 홈을 열 때 흰 머리가 잠깐 비치지 않게 한다 (SCRUM-155).
+const isHome = computed(() => headerPath.value === '/')
+const headerPath = computed(() => trimPath(route.matched.length > 0 || typeof window === 'undefined' ? route.path : window.location.pathname))
+const tabTitle = computed(() => navItems.find((item) => !item.home && item.to === headerPath.value)?.label ?? null)
 // 알림 종의 빨간 점: 프로필 메뉴와 같은 저장소 값을 쓴다(여기서 새로 요청하지 않는다).
 const notifications = useNotificationStore()
 const hasUnread = computed(() => notifications.active && (notifications.unread.count ?? 0) > 0)
@@ -102,7 +104,7 @@ async function onLogout() {
 // preventScroll: 뒤로 가기로 되돌린 스크롤 위치를 포커스가 바꾸지 않는다.
 router.afterEach(async (to, from, failure) => {
   if (failure || from === START_LOCATION || to.path === from.path) return
-  announcement.value = `${to.meta.title ?? 'agrimate'} 화면으로 이동했습니다.`
+  announcement.value = `${to.meta.title ?? 'Agrimate'} 화면으로 이동했습니다.`
   if (to.path === SEARCH_PATH && !to.query?.keyword) return
   await nextTick()
   mainRef.value?.focus({ preventScroll: true })
@@ -126,8 +128,8 @@ router.afterEach(async (to, from, failure) => {
   >
     <div class="container">
       <div class="header-inner">
-        <!-- 브랜드 링크 이름은 "agrimate 들녘"으로 이어서 읽힌다(사이의 공백은 일반 글줄 안의 띄어쓰기). 로고 마크 글자는 CSS 장식이다. -->
-        <RouterLink to="/" class="brand"><span class="brand-mark" aria-hidden="true"></span><span class="brand-text"><span class="brand-name">agrimate</span> <span class="brand-sub">들녘</span></span></RouterLink>
+        <!-- 브랜드 링크 이름은 서비스명 "Agrimate"다. 로고(벼 아이콘)는 장식이라 읽지 않는다(SCRUM-155). -->
+        <RouterLink to="/" class="brand"><span class="brand-mark" aria-hidden="true"></span><span class="brand-name">Agrimate</span></RouterLink>
         <!-- 화면의 제목(h1)은 본문에 있으므로 여기 글자는 읽지 않는다. 767px 이하의 탭 화면에서만 보인다. -->
         <span v-if="tabTitle" class="header-title" aria-hidden="true">{{ tabTitle }}</span>
         <nav class="main-nav" aria-label="주요 메뉴">

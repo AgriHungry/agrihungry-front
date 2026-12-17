@@ -31,7 +31,7 @@ const entry = computed(() =>
 
 <template>
   <template v-if="entry">
-    <p v-if="part === 'badge' && entry.plus" class="sub-badge sub-badge--primary profile-plus-badge">agrimate 플러스 이용 중</p>
+    <p v-if="part === 'badge' && entry.plus" class="sub-badge sub-badge--primary profile-plus-badge">Agrimate 플러스 이용 중</p>
     <li v-else-if="part === 'row'" data-testid="profile-plus">
       <RouterLink :to="entry.to" class="profile-menu__row">{{ entry.label }}<UiIcon name="chev" :size="16" :stroke="2" /></RouterLink>
     </li>

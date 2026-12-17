@@ -13,7 +13,7 @@ export const subscriptionRoutes = () => [
     path: '/subscription',
     name: 'subscription',
     component: () => import('@/views/subscription/SubscriptionPlanView.vue'),
-    meta: { title: 'agrimate 플러스', ...open },
+    meta: { title: 'Agrimate 플러스', ...open },
   },
   {
     path: '/subscription/manage',

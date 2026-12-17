@@ -41,7 +41,7 @@ const PROBLEMS = {
 
 export const MOCK_PLAN = Object.freeze({
   code: 'plus-monthly',
-  name: 'agrimate 플러스',
+  name: 'Agrimate 플러스',
   amount: 990,
   currency: 'KRW',
   interval: 'P1M',
