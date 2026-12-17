@@ -235,7 +235,7 @@ export function describePrediction(prediction, currency = 'KRW') {
     DISABLED: { title: '예측 준비 중', message: '출하일 가격 예측은 아직 제공하지 않아요.' },
     NOT_SUPPORTED: { title: '예측 없음', message: '이 지역·품목은 지금 볼 수 있는 예측이 없어요.' },
     OUT_OF_RANGE: { title: '출하일이 예측 범위 밖', message: `출하 예정일이 최신 예측${base}의 대상 기간 밖이에요.` },
-    NO_DATA: { title: '출하일 예측값 없음', message: `최신 예측${base}에 출하 예정일 값이 없어요. 다른 날짜 값으로 계산하지 않아요.` },
+    NO_DATA: { title: '출하일 예측값 없음', message: `최신 예측${base}에 출하 예정일 값이 없어요.` },
     AVAILABLE: { title: '출하일 예측가', message: '' },
   }
   const view = views[status] ?? { title: '예측 상태를 알 수 없음', message: '예측 정보를 확인할 수 없어요.' }

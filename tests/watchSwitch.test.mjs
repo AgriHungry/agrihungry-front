@@ -249,6 +249,33 @@ describe('화면 렌더링 (켜짐)', () => {
       assert.match(css, /\.watch-prediction \{[^}]*background: var\(--color-bg\)/)
     }))
 
+  it('가까운 날짜 예측(SCRUM-152): 제목을 구분하고 참고용·날짜·기준일을 적는다. 없으면 서버 상태 문구', () =>
+    withVite('true', async (vite) => {
+      const nearest = {
+        title: '가까운 날짜 예측가',
+        priceText: '1,230원',
+        baseDateText: '12.16',
+        message: '출하일 12.24에 가장 가까운 12.23 예측이에요. 실제 시세와 다를 수 있어요.',
+        outOfRange: true,
+        outOfRangeNote: '출하일까지의 예측은 아직 없습니다.',
+      }
+      const prediction = { status: 'NO_DATA', baseDate: '2026-12-16' }
+      const near = await render(vite, '/src/components/watch/WatchPredictionPanel.vue', { props: { prediction, today: '2026-12-17', nearest } })
+      assert.match(near, /class="watch-prediction watch-prediction--nearest"/)
+      assert.match(near, /가까운 날짜 예측가/)
+      assert.doesNotMatch(near, /출하일 가격 예측</, '출하일 당일 예측과 제목이 겹치지 않는다')
+      assert.match(near, /watch-kind--prediction">참고용</)
+      assert.match(near, /<strong>1,230원<\/strong><small>기준일 12\.16<\/small>/)
+      assert.match(near, /출하일 12\.24에 가장 가까운 12\.23 예측이에요/)
+      assert.match(near, /출하일까지의 예측은 아직 없습니다\./)
+      const plain = await render(vite, '/src/components/watch/WatchPredictionPanel.vue', { props: { prediction, today: '2026-12-17', nearest: { ...nearest, outOfRange: false } } })
+      assert.doesNotMatch(plain, /아직 없습니다/)
+      const none = await render(vite, '/src/components/watch/WatchPredictionPanel.vue', { props: { prediction, today: '2026-12-17' } })
+      assert.match(none, /class="watch-prediction" data-status="NO_DATA"/)
+      assert.match(none, /출하일 예측값 없음/)
+      assert.doesNotMatch(none, /가까운 날짜|참고용/)
+    }))
+
   it('그룹 카드: 이름·작물 수·가까운 출하일·요약, summary가 null이면 요약을 숨긴다', () =>
     withVite('true', async (vite) => {
       const group = { groupId: 7, name: '12월 출하 예정', itemCount: 2, nextShipDate: '2026-12-24', summary: { up: 1, down: 0, unchanged: 0, noNewObservation: 1, noBaseline: 0, noPrice: 0 } }

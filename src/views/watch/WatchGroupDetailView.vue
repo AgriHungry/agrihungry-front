@@ -20,6 +20,7 @@ import { useWide } from '@/composables/useWide'
 import { waitForAuthSettled } from '@/features/posts/authReady'
 import { WATCH_LIMITS, describeWatchError, itemTitle, todayKst } from '@/features/watch/watchContract'
 import { loadWatchCatalogSource } from '@/features/watch/watchCatalog'
+import { loadNearestPredictions, needsNearest } from '@/features/watch/watchNearest'
 import { loadWatchSource, setWatchFlash, takeWatchFlash } from '@/features/watch/watchSource'
 import { formatDate } from '@/features/prices/priceFormat'
 import { registerUnsavedInput } from '@/router/unsavedInput'
@@ -61,6 +62,52 @@ const items = computed(() => group.value?.items ?? [])
 const currency = computed(() => group.value?.currency ?? 'KRW')
 const priceOff = computed(() => items.value.length > 0 && items.value.every((i) => i.actual.status === 'UNAVAILABLE'))
 const atItemLimit = computed(() => items.value.length >= WATCH_LIMITS.itemsPerGroup)
+
+// ---------------------------------------------------------------- 가까운 날짜 예측 (SCRUM-152)
+// 예측이 NO_DATA·OUT_OF_RANGE인 항목만 기존 가격 예측 API(I-4)로 받아 가장 가까운 날짜의 값을 참고로 보여 준다.
+// 카드는 먼저 그려지고 예측 상자만 나중에 채워진다. 실패·빈 응답이면 서버 상태 문구 그대로다.
+const nearest = shallowRef({}) // watchItemId → 화면 모델
+const nearestApi = computed(() => source.value?.predictionApi ?? catalogSource.value?.api ?? null)
+const nearestSignature = (i) => [i.shipDate, i.prediction.status, i.prediction.baseDate, i.region.regionCode, i.item.itemId].join('|')
+let nearestController = null
+let nearestRun = 0
+function refreshNearest() {
+  nearestController?.abort()
+  nearestController = null
+  const api = nearestApi.value
+  if (!api || !group.value) {
+    nearest.value = {}
+    return
+  }
+  const current = items.value.filter((i) => needsNearest(i, today.value))
+  // 같은 항목(같은 출하일·상태·기준일)의 이미 받은 값은 그대로 두고, 바뀌었거나 없는 것만 다시 받는다.
+  const kept = {}
+  for (const i of current) {
+    const old = nearest.value[i.watchItemId]
+    if (old && old.signature === nearestSignature(i)) kept[i.watchItemId] = old
+  }
+  nearest.value = kept
+  const pending = current.filter((i) => !kept[i.watchItemId])
+  if (pending.length === 0) return
+  const controller = new AbortController()
+  nearestController = controller
+  const run = ++nearestRun
+  const signatures = new Map(pending.map((i) => [i.watchItemId, nearestSignature(i)]))
+  loadNearestPredictions(pending, {
+    getPredictions: (query) => api.getPredictions(query),
+    today: today.value,
+    currency: currency.value,
+    signal: controller.signal,
+    onResult: (watchItemId, view) => {
+      if (run !== nearestRun || controller.signal.aborted) return
+      nearest.value = { ...nearest.value, [watchItemId]: { ...view, signature: signatures.get(watchItemId) } }
+    },
+  })
+}
+watch(
+  () => [nearestApi.value, today.value, items.value.map(nearestSignature).join(',')],
+  () => refreshNearest(),
+)
 
 const unregisterUnsaved = registerUnsavedInput(() => sheet.value !== null && dirty.value)
 const { asking: leaveAsking, stay, leave } = useLeaveConfirm(() => sheet.value !== null && dirty.value)
@@ -118,6 +165,8 @@ watch(
 onBeforeUnmount(() => {
   requestId += 1
   controller?.abort()
+  nearestRun += 1
+  nearestController?.abort()
   unregisterUnsaved()
 })
 
@@ -285,6 +334,7 @@ const removeMessage = computed(() => {
             :today="today"
             :currency="currency"
             :busy="busy !== null"
+            :nearest="nearest[item.watchItemId] ?? null"
             @menu="open('itemMenu', $event)"
           />
         </ul>
