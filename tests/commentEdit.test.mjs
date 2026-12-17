@@ -493,10 +493,13 @@ describe('댓글 화면 구조 (소스 확인)', () => {
     assert.match(css, /\.post-comments \.post-comment__author \{[^}]*min-height: var\(--touch-min\)/)
   })
 
-  it('언급된 회원은 프로필 링크, 탈퇴한 회원(memberId null)은 글자만', () => {
-    const mentions = comments.slice(comments.indexOf('post-comment__mentions'), comments.indexOf('post-comment__actions'))
-    assert.match(mentions, /<span v-if="m\.memberId === null">@\{\{ m\.nickname \}\}<\/span>/)
-    assert.match(mentions, /<RouterLink v-else :to="\{ name: 'member-profile', params: \{ memberId: m\.memberId \} \}">@\{\{ m\.nickname \}\}<\/RouterLink>/)
+  it('본문 안의 언급은 프로필 링크, 탈퇴한 회원(memberId null)은 글자만, "언급:" 줄은 본문에서 못 찾은 언급만 (SCRUM-148)', () => {
+    const body = comments.slice(comments.indexOf('<p class="post-comment__body">'), comments.indexOf('post-comment__actions'))
+    assert.match(body, /<span v-else-if="part\.memberId === null" class="post-comment__mention">\{\{ part\.text \}\}<\/span>/)
+    assert.match(body, /class="post-comment__mention"\s+:to="\{ name: 'member-profile', params: \{ memberId: part\.memberId \} \}"/)
+    assert.match(body, /v-if="view\.unmatched\.length" class="field-hint post-comment__mentions"/)
+    assert.match(body, /<template v-for="\(m, i\) in view\.unmatched"/)
+    assert.doesNotMatch(comments, /v-html/)
   })
 
   it('새 CSS는 base.css 변수만 쓰고(색 하드코딩 없음), 누르는 버튼은 52px 이상이다', () => {
