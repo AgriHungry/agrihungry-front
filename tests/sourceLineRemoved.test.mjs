@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { after, before, describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
@@ -8,7 +8,7 @@ import * as synthetic from '../src/features/prices/syntheticPriceSource.js'
 import { LIVE_PRICE_NOTICE } from '../src/features/prices/livePriceSource.js'
 
 /**
- * SCRUM-159: 시안(v5.1)에는 홈·가격 화면과 사이트 하단에 가격 출처 줄이 없다. 지운 것과 남긴 것을 확인한다.
+ * SCRUM-159: 시안(v5.1)에는 홈·가격 카드 안에 가격 출처 줄이 없다. 출처 표기는 사이트 하단 한 곳에만 둔다(PC 전 화면, 모바일은 홈·가격). 지운 것과 남긴 것을 확인한다.
  * 위치·여백 값은 시안 tree에서 읽은 값(모바일 홈 카드 아래 19px, PC 그래프 카드 아래 35px, 모바일 가격 화면 24px)이다.
  */
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -17,9 +17,8 @@ const explorer = read('src/components/price/PriceExplorer.vue')
 const css = read('src/styles/base.css')
 
 describe('가격 출처 줄 코드가 없다', () => {
-  it('화면 코드: 홈 카드·그래프 카드·빈 결과·모바일 맨 아래 줄이 모두 없다', () => {
+  it('카드 안 코드: 홈 카드·그래프 카드·빈 결과·모바일 맨 아래 줄이 모두 없다', () => {
     assert.doesNotMatch(explorer, /sourceLine|SourceLine|chart-card__source|price-source--page|home-prices__origin|home-prices__sep|출처:/)
-    assert.doesNotMatch(read('src/components/common/SiteFooter.vue'), /site-footer__source|출처|KAMIS/)
   })
 
   it('문구 함수·값 이름 묶음·CSS가 없다', () => {
@@ -29,11 +28,12 @@ describe('가격 출처 줄 코드가 없다', () => {
     assert.equal(synthetic.formatSyntheticSourceLine, undefined)
     assert.equal(synthetic.formatSyntheticChartSourceLine, undefined)
     assert.equal(synthetic.SYNTHETIC_PRICE_WORDING.sourceLine, undefined)
-    assert.doesNotMatch(css, /site-footer__source|home-prices__origin|home-prices__sep|chart-card__source|price-source--page/)
+    assert.doesNotMatch(css, /home-prices__origin|home-prices__sep|chart-card__source|price-source--page/)
   })
 
-  it('안내 문구는 더 이상 출처가 각 영역에 표시된다고 말하지 않는다', () => {
+  it('안내 문구는 출처가 화면 하단에 있다고 말한다(각 가격 영역이라 하지 않는다)', () => {
     assert.doesNotMatch(LIVE_PRICE_NOTICE, /각 가격 영역/)
+    assert.match(LIVE_PRICE_NOTICE, /화면 하단/)
   })
 
   it('남긴 것: 그래프 카드의 관측 줄, "실제 값이 아님" 안내 띠', () => {
@@ -58,11 +58,11 @@ describe('여백은 시안 값', () => {
   })
 })
 
+const SOURCE_RE = /출처: KAMIS 일별 소매가격 · 단위: 원\(KRW\)/
+
 describe('사이트 하단 렌더링', () => {
   let vite
-  let html
-  before(async () => {
-    vite = await createServer({ root, configFile: `${root}/vite.config.js`, logLevel: 'error', appType: 'custom', server: { middlewareMode: true, hmr: false, ws: false } })
+  const renderAt = async (path) => {
     const [{ default: SiteFooter }, { createSSRApp, h }, { renderToString }, { createRouter, createMemoryHistory }] = await Promise.all([
       vite.ssrLoadModule('/src/components/common/SiteFooter.vue'),
       import('vue'),
@@ -72,23 +72,60 @@ describe('사이트 하단 렌더링', () => {
     const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:p(.*)*', component: { render: () => null } }] })
     const app = createSSRApp({ render: () => h(SiteFooter) })
     app.use(router)
-    await router.push('/')
-    html = await renderToString(app)
+    await router.push(path)
+    return renderToString(app)
+  }
+  before(async () => {
+    vite = await createServer({ root, configFile: `${root}/vite.config.js`, logLevel: 'error', appType: 'custom', server: { middlewareMode: true, hmr: false, ws: false } })
   })
   after(() => vite?.close())
 
-  it('"출처"가 없고 로고·서비스명·약관 링크 두 개만 있다', () => {
-    assert.doesNotMatch(html, /출처|KAMIS|site-footer__source/)
+  it('PC 하단: 로고·서비스명, 출처 줄(한 번), 약관 링크 두 개', async () => {
+    const html = await renderAt('/board')
     assert.match(html, /class="brand-mark"/)
     assert.match(html, /<span class="site-footer__name">Agrimate<\/span>/)
+    assert.match(html, /<p class="site-footer__source">출처: KAMIS 일별 소매가격 · 단위: 원\(KRW\)<\/p>/)
+    assert.equal((html.match(/출처/g) ?? []).length, 1)
     assert.match(html, /<a href="\/legal\/v1\/terms"[^>]*>이용약관<\/a>/)
     assert.match(html, /<a href="\/legal\/v1\/privacy"[^>]*>개인정보처리방침<\/a>/)
   })
 
-  it('약관 링크는 가운데 줄 없이도 오른쪽에 붙는다(auto 여백), 높이 60px, 767px 이하에는 없다', () => {
+  it('모바일 한 줄 표시 표지(site-footer--price)는 홈(/)·가격(/prices)에만 붙는다', async () => {
+    for (const path of ['/', '/prices', '/prices/']) assert.match(await renderAt(path), /class="site-footer site-footer--price"/, path)
+    for (const path of ['/board', '/challenges', '/profile', '/login', '/prices/extra', '/watch-groups']) {
+      const html = await renderAt(path)
+      assert.doesNotMatch(html, /site-footer--price/, path)
+      assert.match(html, SOURCE_RE, `${path}: 문구는 PC용으로 DOM에 한 번(767px 이하에서는 숨김)`)
+    }
+  })
+
+  it('CSS: 767px 이하에서는 기본 숨김, 표지가 있을 때만 출처 한 줄(12px·muted·가운데)이고 로고·링크는 숨긴다', () => {
+    assert.match(css, /\.site-footer \{\s*display: none;\s*\}/)
+    assert.match(css, /@media \(max-width: 767px\) \{\s*\.site-footer--price \{\s*display: block;/)
+    assert.match(css, /\.site-footer--price \.site-footer__brand,\s*\.site-footer--price \.site-footer__links \{\s*display: none;/)
+    assert.match(css, /\.site-footer--price \.site-footer__source \{[^}]*color: var\(--color-muted\);[^}]*font-size: 0\.75rem;[^}]*text-align: center;/)
+    assert.doesNotMatch(css, /\.site-footer--price \{[^}]*background/)
+  })
+
+  it('CSS: PC 하단 높이 60px, 출처 줄은 가운데에 늘어나고 약관 링크는 오른쪽에 붙는다', () => {
     assert.match(css, /\.site-footer__links \{[^}]*margin: 0 0 0 auto;/)
     assert.match(css, /min-height: 60px;/)
-    assert.match(css, /\.site-footer \{\s*display: none;\s*\}/)
+    assert.match(css, /\.site-footer__source \{\s*flex: 1 1 auto;[^}]*font-size: 0\.75rem;/)
+  })
+})
+
+describe('출처 문구는 소스 한 곳', () => {
+  it('src 안에서 "출처: KAMIS" 문구는 SiteFooter.vue에만 있다', () => {
+    const hits = []
+    const walk = (dir) => {
+      for (const e of readdirSync(new URL(`../${dir}/`, import.meta.url), { withFileTypes: true })) {
+        const rel = `${dir}/${e.name}`
+        if (e.isDirectory()) walk(rel)
+        else if (/\.(vue|js|css)$/.test(e.name) && read(rel).includes('출처: KAMIS')) hits.push(rel)
+      }
+    }
+    walk('src')
+    assert.deepEqual(hits, ['src/components/common/SiteFooter.vue'])
   })
 })
 

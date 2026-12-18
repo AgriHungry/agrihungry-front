@@ -287,7 +287,7 @@ watch(
 
 <template>
   <div class="price-explorer" :class="`price-explorer--${variant}`">
-    <!-- v5.1 시안에는 출처 줄도 안내 띠도 없다. 개발 mock·합성 시연의 "실제 값이 아님" 안내만 남긴다. -->
+    <!-- v5.1 시안에는 카드 안 출처 줄도 안내 띠도 없다(출처는 화면 하단, SiteFooter). 개발 mock·합성 시연의 "실제 값이 아님" 안내만 남긴다. -->
     <p v-if="source.kind !== 'live'" class="notice notice--sample" role="note" :data-source-kind="source.kind">
       {{ source.notice }}
     </p>
