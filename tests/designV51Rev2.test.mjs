@@ -260,10 +260,11 @@ describe('품종·등급 표기 (itemMeta)', () => {
 
 describe('홈 머리·지역 선택·파비콘 (소스 확인)', () => {
   const css = read('src/styles/base.css')
-  it('홈 머리 모바일 높이는 334px(시안 378px−상태줄 44px)를 유지하고, 초록 그라데이션 바탕은 사진으로 바뀌었다 (SCRUM-161)', () => {
-    assert.match(css, /\.home-head \{\s*position: relative;\s*height: 270px;/)
-    assert.doesNotMatch(css, /\.home-head::before/)
-    assert.doesNotMatch(css, /var\(--color-primary\) (37|54)%, var\(--color-bg\) 100%\)/)
+  it('홈 머리는 초록 그라데이션이고 높이는 모바일 334px(시안 378px−상태줄 44px)·PC 460px이다', () => {
+    assert.match(css, /\.home-head \{\s*height: 270px;/)
+    assert.match(css, /\.home-head::before \{[^}]*linear-gradient\(180deg, var\(--color-primary\) 0, var\(--color-primary\) 37%, var\(--color-bg\) 100%\)/)
+    assert.match(css, /\.home-head \{\s*height: 460px;/)
+    assert.match(css, /var\(--color-primary\) 54%, var\(--color-bg\) 100%\)/)
   })
   it('홈 머리 글: 제목 "농산물 가격을 한눈에", 부제는 모바일 마침표 없음·PC 마침표 있음, 출처 줄 없음', () => {
     const view = read('src/views/home/HomeView.vue')

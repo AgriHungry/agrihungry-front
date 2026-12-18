@@ -724,32 +724,6 @@ textarea {
   .app-header--home :focus-visible {
     outline-color: var(--color-primary-contrast);
   }
-  /* SCRUM-161: 홈 사진 위에 있는 동안(--hero)은 바탕·아래 선 없이 투명하다. 글자·검색 칸·로그인 버튼은 위의 홈 모양 그대로다.
-   * 스크롤해서 사진을 벗어나면 --hero가 빠지고 위의 초록 홈 헤더로 돌아간다(전환 없이 바로). 다른 경로에는 이 클래스가 붙지 않는다. */
-  .app-header--home.app-header--hero,
-  .app-header--home.app-header--hero.is-scrolled {
-    border-bottom-color: transparent;
-    background: none;
-  }
-  .app-header--hero .brand-mark {
-    filter: drop-shadow(0 1px 6px rgba(5, 26, 15, 0.35));
-  }
-  .app-header--hero .brand-name {
-    text-shadow: 0 1px 6px rgba(5, 26, 15, 0.35);
-  }
-}
-/* 767px 이하의 홈 (SCRUM-161, 문서 5.1·5.3): 상단 영역의 초록 바탕을 없애고 사진을 보인다.
- * 로고·아이콘·글자에 그림자 rgba(5,26,15,.35) y1 blur6. 프로필 버튼은 둥근 바탕이 아니라 안쪽 아이콘·사진에만 그림자를 둔다. 상태 표시줄은 브라우저 영역이라 그리지 않는다. */
-@media (max-width: 767px) {
-  .app-header--home.app-header--hero {
-    background: none;
-  }
-  .app-header--hero :is(.brand-mark, .header-search svg, .header-bell svg, .account-menu__icon, .account-menu__image) {
-    filter: drop-shadow(0 1px 6px rgba(5, 26, 15, 0.35));
-  }
-  .app-header--hero :is(.brand-name, .header-login) {
-    text-shadow: 0 1px 6px rgba(5, 26, 15, 0.35);
-  }
 }
 
 /* main / footer */
@@ -2492,9 +2466,50 @@ sup {
   white-space: nowrap;
 }
 
-/* 홈 머리 규칙은 아래 "홈 사진 머리 (SCRUM-161)" 한 곳에 있다. 아래 가격 카드는 사진 위에 놓인다. */
+/* 홈 머리 (v5.1). 초록 바탕(::before)은 화면 폭 전체이고, 아래 가격 카드가 바탕에 걸쳐 겹친다. */
+.home-head {
+  position: relative;
+  padding: 0 4px 52px;
+  color: var(--color-primary-contrast);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.home-head::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  z-index: -1;
+  width: 100vw;
+  margin-left: -50vw;
+  border-radius: 0 0 20px 20px;
+  background: var(--color-primary);
+  content: '';
+}
+/* 문구의 줄바꿈 위치는 화면이 정한다(제목의 줄바꿈 문자). */
+.home-head .page-title {
+  margin: 0;
+  font-size: 1.375rem;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: pre-line;
+}
+/* 좁으면 설명 한 줄은 읽히게만 남긴다(시안의 모바일 머리에는 없다). */
+.home-head .page-description {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
 .home-head + * {
   position: relative;
+}
+.price-page--home > .home-head + .price-explorer,
+.price-page--home > .home-head + .panel {
+  margin-top: -36px;
 }
 .home-first {
   position: relative;
@@ -2573,6 +2588,120 @@ sup {
   }
   .home-shortcut::after {
     display: none;
+  }
+}
+@media (min-width: 768px) {
+  .home-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 24px;
+    min-height: 400px;
+    padding: 64px 0 112px;
+  }
+  .home-head::before {
+    border-radius: 0;
+  }
+  .home-head__text {
+    flex: 1 1 360px;
+    min-width: 0;
+  }
+  .home-head .page-title {
+    margin-bottom: 16px;
+    font-size: 2rem;
+    line-height: 1.35;
+  }
+  .home-head .page-description {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip: auto;
+    color: var(--color-on-primary-sub);
+    font-size: 1.0625rem;
+    white-space: normal;
+  }
+  .price-page--home > .home-head + .price-explorer,
+  .price-page--home > .home-head + .panel {
+    margin-top: -72px;
+  }
+  .home-head .home-shortcuts {
+    flex: 0 1 360px;
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .home-head .home-shortcut {
+    gap: 16px;
+    min-height: 76px;
+    padding: 15px 16px;
+    border: 1px solid transparent;
+  }
+  .home-head .home-shortcut::after {
+    display: block;
+    width: 20px;
+    height: 20px;
+  }
+  .home-head .home-shortcut__icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+  }
+  .home-head .home-shortcut__icon svg {
+    width: 22px;
+    height: 22px;
+  }
+  .home-head .home-shortcut__text {
+    gap: 4px;
+    font-size: 1.0625rem;
+  }
+  .home-head .home-shortcut__hint {
+    display: block;
+    color: var(--color-sub);
+    font-size: 0.8125rem;
+    font-weight: 400;
+  }
+  .home-head .home-shortcut--ai {
+    border-color: var(--color-on-primary-line);
+    background: var(--color-on-primary-fill);
+    color: var(--color-primary-contrast);
+  }
+  .home-head .home-shortcut--ai .home-shortcut__hint {
+    color: var(--color-on-primary-sub);
+  }
+  .home-head .home-shortcut--ai::after {
+    color: var(--color-primary-contrast);
+  }
+  .home-head .home-shortcut--ai .home-shortcut__icon {
+    background: var(--color-on-primary-veil);
+    color: var(--color-primary-contrast);
+  }
+  .home-head :focus-visible {
+    outline-color: var(--color-primary-contrast);
+  }
+  /* 바로가기가 하나뿐이면(스위치 하나가 꺼짐) 초록 영역의 아래 여백을 줄인다. 카드가 걸치는 겹침은 그대로다. */
+  .home-head:has(.home-shortcuts > li:only-child) {
+    min-height: 340px;
+    padding-bottom: 104px;
+  }
+}
+/* 1024px 이상: 바로가기는 제목만 보인다(시안 높이 76px). 설명은 읽히는 이름에 남긴다 (SCRUM-158). */
+@media (min-width: 1024px) {
+  .home-head .home-shortcut__hint {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+}
+@media (min-width: 1200px) {
+  .home-head .page-title {
+    margin-bottom: 16px;
+    font-size: 2.5rem;
+    line-height: 54px;
   }
 }
 @media (max-width: 767px) {
@@ -8185,206 +8314,73 @@ input:not([type='checkbox']):not([type='radio']),
 }
 
 /* ===== v5.1 수정 시안 2차 (SCRUM-156): 홈·가격 =====
- * 위의 v5.1 규칙 위에 덮어쓴다: 지역 버튼·선택 창, 홈 가격 줄(단위·변동), 가격 요약, 일별 표의 "오늘" 구분선. 홈 머리는 SCRUM-161에서 사진 머리로 바꿨다(아래). */
+ * 위의 v5.1 규칙 위에 덮어쓴다: 홈 머리 그라데이션, 지역 버튼·선택 창, 홈 가격 줄(단위·변동), 가격 요약, 일별 표의 "오늘" 구분선. */
 
-/* ===== 홈 사진 머리 (SCRUM-161, 디자인 문서 home-redesign-summary 4~6장) =====
- * 과수원 사진이 헤더 뒤부터 "오늘의 가격" 카드 뒤까지 깔리고 아래쪽은 화면 바탕색으로 흐려진다. 초록 단색·초록 그라데이션 바탕은 없앴다.
- * 사진은 장식이라 CSS 배경이다(.home-head__photo, aria-hidden). z-index -1로 #app 쌓임 맥락에서 헤더·본문 뒤에 그려진다.
- * 모바일: 머리 높이는 그대로(시안 378px − 상태 표시줄 44px = 334px)이고 가격 카드가 머리 안으로 겹친다. */
+/* 홈 머리: 초록 그라데이션이 가격 카드 뒤에서 바탕색으로 옅어진다. 모바일 머리 높이는 시안 378px(상태 표시줄 44px 제외 334px), PC는 460px. */
 .home-head {
-  position: relative;
   height: 270px; /* 헤더(64px) 아래 ~ 334px */
   margin-top: -8px;
-  padding: 0 4px; /* 좌우 끝 20px(본문 16px + 4px), 시안 오른쪽 끝 x=370 */
-  color: var(--color-primary-contrast);
-  text-align: right;
-  word-break: keep-all;
-  overflow-wrap: anywhere;
+  padding: 0 4px;
 }
-/* 사진의 가로 꽉 채움은 #app 폭(스크롤바 제외) 기준이다. 100vw는 스크롤바 폭만큼 넘쳐 양끝이 잘리고, 그 끝에 놓인 표지가 관찰되지 않는다.
- * 홈에서만 #app을 크기 기준(container)으로 두고 cqi 단위를 쓴다(다른 화면은 그대로). */
-#app:has(.price-page--home) {
-  container-type: inline-size;
-}
-/* 모바일 사진: 시안 상자 390×420(상태 표시줄 포함 0~420). 페이지 맨 위는 시안 y=44이고 머리는 페이지 y=56(헤더 64 − 8)에서 시작하므로 100px 위로 올린다. */
-.home-head__photo {
-  position: absolute;
-  top: -100px;
-  left: 50%;
-  z-index: -1;
-  width: 100cqi;
-  height: 420px;
-  margin-left: -50cqi;
-  background: var(--color-primary-dark) url('../assets/home/home-hero-orchard-mobile.webp') center / cover no-repeat;
-  pointer-events: none;
-  /* 아래쪽 흐림: 사진 요소 자체가 아래로 갈수록 투명해져 뒤의 화면 바탕(--color-bg)이 비친다. 불투명 1(55%) → 0.4(78%) → 0(100%).
-   * 바탕색 덮개를 위에 얹는 방식은 확대·축소로 위치가 소수점이 되면 사진 맨 아래 한 줄이 덮이지 않아 mask로 바꿨다. ::before 덮개도 함께 흐려진다(의도). */
-  -webkit-mask-image: linear-gradient(to bottom, black 55%, rgb(0 0 0 / 0.4) 78%, transparent 100%);
-  mask-image: linear-gradient(to bottom, black 55%, rgb(0 0 0 / 0.4) 78%, transparent 100%);
-}
-.home-head__photo::before {
-  position: absolute;
-  inset: 0;
-  content: '';
-}
-/* 모바일 덮개: 전체 틴트 rgb(11, 31, 21) 8%, 위쪽 덮개 없음 */
-.home-head__photo::before {
-  background: rgba(11, 31, 21, 0.08);
-}
-/* 헤더가 사진을 벗어났는지 보는 표지: 아래쪽 흐림이 시작하는 높이(PC 78%). 768px 이상 헤더만 이 값을 쓴다(features/home/homeHero.js).
- * 가로는 가운데(left: 50%)에 둔다: 양끝은 잘릴 수 있고, 잘린 표지는 교차가 바뀌지 않아 헤더가 투명한 채 남는다. */
-.home-head__sentinel {
-  position: absolute;
-  top: 78%;
-  left: 50%;
-  width: 1px;
-  height: 1px;
-}
-/* 제목·부제목: Gowun Dodum(Regular만 있다). 굵기는 같은 색 테두리로 보강한다(글자 크기의 2.5%). 문구의 줄바꿈 위치는 화면이 정한다. */
-.home-head .page-title,
-.home-head .page-description {
-  font-family: 'Gowun Dodum', 'Pretendard Variable', Pretendard, system-ui, sans-serif;
-  font-weight: 400;
-  text-shadow: 0 1px 8px rgba(5, 26, 15, 0.35);
+.home-head::before {
+  border-radius: 0;
+  background: linear-gradient(180deg, var(--color-primary) 0, var(--color-primary) 37%, var(--color-bg) 100%);
 }
 .home-head .page-title {
-  margin: 0;
   font-size: 2rem;
   line-height: 52px;
-  white-space: pre-line;
-  -webkit-text-stroke: 0.8px currentColor;
 }
 .home-head .page-description {
-  margin: 4px 0 0;
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip: auto;
+  margin-top: 4px;
   color: var(--color-on-primary-sub);
   font-size: 0.9375rem;
   line-height: 21px;
-  -webkit-text-stroke: 0.38px currentColor;
+  white-space: normal;
 }
 .price-page--home > .home-head + .price-explorer,
 .price-page--home > .home-head + .panel {
   margin-top: -173px;
 }
-/* 버튼·스크롤 단서는 768px 이상에만 있다(모바일 시안에는 없고 바로가기 카드가 가격 카드 아래에 있다). */
-.home-head__cue {
-  display: none;
-}
-.home-head :focus-visible {
-  outline-color: var(--color-primary-contrast);
-}
-/* 768px 이상: 사진은 헤더 뒤(0)부터. 시안 1440×900 첫 화면에서 사진 0~1140, 카드 y=1000.
- * 첫 화면 높이(--home-first)는 창 높이를 따르되 560~900px이다: 낮은 노트북 화면에서도 스크롤 단서가 첫 화면 안에 보인다. 900px 이상이면 시안 값 그대로다. */
 @media (min-width: 768px) {
   .home-head {
-    --home-first: clamp(560px, 100vh, 900px);
-    height: calc(var(--home-first) + 100px - var(--header-height)); /* 카드가 첫 화면 + 100px(시안 1000)에서 시작 */
+    height: 460px;
     margin-top: 0;
-    padding: calc(var(--home-first) * 0.33 - var(--header-height)) 0 0; /* 문구 묶음은 첫 화면 세로 가운데보다 조금 위 */
+    padding: 64px 0 0;
   }
-  .home-head__photo {
-    top: calc(-1 * var(--header-height));
-    height: calc(var(--home-first) + 240px); /* 시안 1140 */
-    background-image: url('../assets/home/home-hero-orchard.webp');
-    background-position: 27% center; /* 인물이 왼쪽에 오도록 */
-    /* 아래쪽 흐림(mask, 위 모바일 규칙과 같은 이유): 불투명 1(78%) → 0.4(90%) → 0(100%) */
-    -webkit-mask-image: linear-gradient(to bottom, black 78%, rgb(0 0 0 / 0.4) 90%, transparent 100%);
-    mask-image: linear-gradient(to bottom, black 78%, rgb(0 0 0 / 0.4) 90%, transparent 100%);
+  .home-head::before {
+    background: linear-gradient(180deg, var(--color-primary) 0, var(--color-primary) 54%, var(--color-bg) 100%);
   }
-  /* 위쪽 덮개(헤더 글자 대비) · 오른쪽 덮개(제목 대비) · 전체 틴트 */
-  .home-head__photo::before {
-    background:
-      linear-gradient(to bottom, rgba(0, 0, 0, 0.35) 0%, rgba(0, 0, 0, 0) 18%),
-      linear-gradient(to right, rgba(11, 31, 21, 0) 40%, rgba(11, 31, 21, 0.42) 85%),
-      rgba(0, 0, 0, 0.06);
+  .home-head__text {
+    padding-top: 41px;
   }
-  .home-head .page-title,
-  .home-head .page-description {
-    text-shadow: none;
-  }
-  /* 오른쪽 끝은 본문 오른쪽 끝(1440에서 x=1320). 제목 → 부제목 14, 부제목 → 버튼 32. */
   .home-head .page-title {
-    font-size: 4rem;
-    line-height: 1.3;
-    -webkit-text-stroke-width: 1.6px;
+    margin: 0;
+    font-size: 2.5rem;
+    line-height: 54px;
   }
   .home-head .page-description {
-    margin-top: 14px;
-    color: rgba(255, 255, 255, 0.9);
+    margin-top: 21px;
     font-size: 1.5rem;
-    line-height: 1.4;
-    -webkit-text-stroke-width: 0.6px;
+    line-height: 34px;
   }
   .price-page--home > .home-head + .price-explorer,
   .price-page--home > .home-head + .panel {
-    margin-top: 0;
+    margin-top: -132px;
   }
-  /* 버튼: 알약 고스트(반경 999, 흰색 40% 테두리, 바탕 없음, 여백 왼 24·오 6·위아래 6, 오른쪽 40px 원 안에 화살표). 두 버튼 같은 모양. */
-  .home-head__actions {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 12px;
-    margin: 32px 0 0;
-    padding: 0;
-    list-style: none;
+  .home-head:has(.home-shortcuts > li:only-child) {
+    min-height: 0;
+    padding-bottom: 0;
   }
-  .hero-button {
-    display: inline-flex;
-    align-items: center;
-    gap: 16px;
-    padding: 6px 6px 6px 24px;
-    border: 1px solid rgba(255, 255, 255, 0.4);
-    border-radius: 999px;
-    color: var(--color-primary-contrast);
-    font-size: 1rem;
-    font-weight: 600;
-    text-decoration: none;
-    white-space: nowrap;
-  }
-  .hero-button:hover {
-    background: rgba(255, 255, 255, 0.08);
-  }
-  .hero-button__arrow {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    justify-content: center;
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
-    background: rgba(255, 255, 255, 0.12);
-  }
-  .hero-button__arrow::after {
-    width: 18px;
-    height: 18px;
-    background: currentColor;
-    content: '';
-    -webkit-mask: var(--icon-chevron) center / contain no-repeat;
-    mask: var(--icon-chevron) center / contain no-repeat;
-  }
-  /* 스크롤 단서: 첫 화면 아래쪽 가운데(시안 y≈849). 사과나무 위에서도 읽히게 반투명 어두운 칩을 깐다(문서 9장, 사용자 결정). */
-  .home-head__cue {
-    position: absolute;
-    top: calc(var(--home-first) - var(--header-height) - 64px);
-    left: 50%;
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-    padding: 0 20px;
-    border: 0;
-    border-radius: 999px;
-    background: rgba(11, 31, 21, 0.45);
-    color: var(--color-primary-contrast);
-    font-size: 0.9375rem;
-    font-weight: 500;
-    white-space: nowrap;
-    cursor: pointer;
-    transform: translateX(-50%);
-    -webkit-backdrop-filter: blur(6px);
-    backdrop-filter: blur(6px);
-  }
-  .home-head__cue span {
-    margin-left: 4px;
+}
+@media (min-width: 1200px) {
+  .home-head .page-title {
+    font-size: 4rem;
+    line-height: 54px;
   }
 }
 

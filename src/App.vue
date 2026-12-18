@@ -18,7 +18,6 @@ import { useScrolled } from '@/composables/useScrolled'
 import { createRecentSearches } from '@/features/search/recentSearches'
 import { SEARCH_PATH, parseSearchQuery, toSearchQuery } from '@/features/search/searchRoutes'
 import { env } from '@/config/env'
-import { homeHero } from '@/features/home/homeHero'
 
 const DevFooter = __AGRIHUNGRY_DEV_SERVER__ ? defineAsyncComponent(() => import('@/components/dev/DevFooter.vue')) : null
 // SCRUM-109: AI 도우미 진입 버튼·PC 패널. 스위치가 꺼져 있으면 그리지 않는다.
@@ -53,8 +52,6 @@ function navCurrent(item) {
 // 첫 화면으로 가기 전(matched가 비어 있는 START_LOCATION)에는 주소창의 경로로 판단한다: 홈이 아닌 주소로 열 때 초록 머리가 잠깐 비치거나, 홈을 열 때 흰 머리가 잠깐 비치지 않게 한다 (SCRUM-155).
 const isHome = computed(() => headerPath.value === '/')
 const headerPath = computed(() => trimPath(route.matched.length > 0 || typeof window === 'undefined' ? route.path : window.location.pathname))
-// SCRUM-161: 홈 사진 머리가 그려져 있고 헤더가 그 사진 위에 있을 때만 헤더를 투명하게 한다. 사진을 벗어나면 기존 홈 헤더(초록)로 돌아간다. 다른 경로는 그대로다.
-const onHero = computed(() => isHome.value && homeHero.active && homeHero.over)
 const tabTitle = computed(() => navItems.find((item) => !item.home && item.to === headerPath.value)?.label ?? null)
 // 알림 종의 빨간 점: 프로필 메뉴와 같은 저장소 값을 쓴다(여기서 새로 요청하지 않는다).
 const notifications = useNotificationStore()
@@ -125,7 +122,6 @@ router.afterEach(async (to, from, failure) => {
       'app-header--focused': headerFocused,
       'app-header--bare': headerBare,
       'app-header--home': isHome,
-      'app-header--hero': onHero,
       'app-header--tab': tabTitle,
       'is-scrolled': scrolled,
     }"

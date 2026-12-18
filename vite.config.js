@@ -78,9 +78,8 @@ export default defineConfig(({ command, mode, isPreview }) => {
       __AGRIHUNGRY_DEV_SYNTHETIC_PRICE__: JSON.stringify(devSyntheticPrice),
     },
     build: {
-      // 글꼴 조각(woff2·woff)은 base64로 CSS에 끼워 넣지 않고 별도 파일로 둔다: 필요한 조각만 받는 방식을 지키려는 설정이다. 그 밖의 자산은 기본 규칙.
-      // woff도 뺀다(SCRUM-161): @fontsource/gowun-dodum CSS는 woff2와 함께 woff(예비 형식)도 참조하므로, 작은 woff 조각이 CSS에 인라인되지 않게 한다.
-      assetsInlineLimit: (file) => (/\.woff2?$/.test(file) ? false : undefined),
+      // 글꼴 조각(woff2)은 base64로 CSS에 끼워 넣지 않고 별도 파일로 둔다: 필요한 조각만 받는 방식을 지키려는 설정이다. 그 밖의 자산은 기본 규칙.
+      assetsInlineLimit: (file) => (file.endsWith('.woff2') ? false : undefined),
     },
     resolve: {
       alias: {

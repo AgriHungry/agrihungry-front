@@ -174,9 +174,12 @@ describe('가격 화면 모바일·PC 치수', () => {
 })
 
 describe('PC 홈·프로필·챌린지', () => {
-  it('PC 홈 바로가기 카드는 사진 머리의 알약 버튼으로 바뀌었고(SCRUM-161), 모바일 바로가기 카드의 설명은 그대로다', () => {
-    assert.doesNotMatch(css, /\.home-head \.home-shortcut/)
-    assert.match(read('src/components/price/PricePage.vue'), /<HomeHeroActions v-if="wide" \/>/)
+  it('PC 홈 바로가기: 1024px 이상에서 설명 줄을 화면에서 빼고(읽히게 남김) 카드는 76px', () => {
+    const block = mediaBlock(css, '@media (min-width: 1024px) {\n  .home-head .home-shortcut__hint')
+    const hint = rule(block, '  .home-head .home-shortcut__hint')
+    assert.match(hint, /position: absolute;\s*width: 1px;\s*height: 1px;\s*overflow: hidden;\s*clip: rect\(0, 0, 0, 0\);/)
+    assert.doesNotMatch(hint, /display: none/) // 읽히는 이름에 남는다
+    assert.match(css, /\.home-head \.home-shortcut \{\s*gap: 16px;\s*min-height: 76px;/)
     assert.match(read('src/components/home/HomeShortcuts.vue'), /<span class="home-shortcut__hint">시세를 쉬운 말로 물어보기<\/span>/)
   })
 

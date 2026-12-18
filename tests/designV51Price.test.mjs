@@ -63,8 +63,7 @@ describe('머리와 안내 (v5.1)', () => {
     assert.match(css, /\.home-prices \.latest-list li \{\s*height: 64px;/)
   })
 
-  it('홈 머리 높이는 버튼 수와 상관없다: 바로가기 수에 따른 초록 영역 규칙은 없다 (SCRUM-161 사진 머리)', () => {
-    assert.doesNotMatch(css, /\.home-head:has\(\.home-shortcuts/)
-    assert.doesNotMatch(css, /\.home-head \.home-shortcut/)
+  it('바로가기가 하나뿐이면 초록 영역의 아래 여백을 줄인다', () => {
+    assert.match(css, /\.home-head:has\(\.home-shortcuts > li:only-child\) \{\s*min-height: 0;/)
   })
 })

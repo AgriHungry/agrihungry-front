@@ -4,9 +4,6 @@ import App from './App.vue'
 import router from './router'
 // 웹 글꼴 Pretendard(OFL): 저장소와 함께 배포하며 글자 조각(unicode-range)별로 필요한 것만 받는다. 라이선스: public/licenses/Pretendard-OFL.txt
 import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css'
-// 홈 히어로 제목·부제목 글꼴 Gowun Dodum(OFL, SCRUM-161): 같은 방식으로 저장소와 함께 배포한다. 400.css는 한글 조각마다 unicode-range를 두므로
-// 히어로 글자에 필요한 조각만 받고, 이 글꼴을 쓰는 글자가 없는 화면에서는 아무것도 받지 않는다. 라이선스: public/licenses/GowunDodum-OFL.txt
-import '@fontsource/gowun-dodum/400.css'
 import './styles/base.css'
 
 import { authSession } from './auth/appSession'
