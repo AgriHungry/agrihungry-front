@@ -759,10 +759,6 @@ textarea {
     line-height: 18px;
     text-align: center;
   }
-  /* 출처 줄이 마지막 요소 아래 16px를 맡으므로 본문 아래 여백은 뺀다. 떠 있는 AI 버튼이 남는 상태(104px)는 그대로 둔다. */
-  #app:has(.site-footer--price):not(:has(> .ai-fab)) .app-main:has(.price-page--home, .price-page--prices) {
-    padding-bottom: 0;
-  }
 }
 @media (min-width: 768px) {
   .site-footer {
@@ -8172,6 +8168,12 @@ input:not([type='checkbox']):not([type='radio']),
   /* 가격 화면은 마지막 카드에서 하단 탭까지 24px (시안, SCRUM-159) */
   #app:has(.price-explorer--prices .price-actions .ai-ask) .app-main {
     padding-bottom: 24px;
+  }
+  /* 출처 줄이 마지막 요소 아래 16px를 맡으므로 본문 아래 여백은 뺀다(SCRUM-159). 위 32px·24px 규칙과 104px 규칙보다 나중에 두고 선택자도 더 구체적으로 쓴다.
+   * 뺄 때: AI 버튼 요소가 없거나, 요소는 있어도 위에서 숨긴 상태(AI로 가는 다른 길이 화면에 있음). 버튼이 화면에 남는 상태(불러오는 중·오류·빈 결과)는 104px 그대로다. */
+  #app:has(.site-footer--price):not(:has(> .ai-fab)) .app-main:has(.price-page--home, .price-page--prices),
+  #app:has(.site-footer--price):has(.price-page--home .home-shortcut--ai, .price-explorer--prices .price-actions .ai-ask) .app-main:has(.price-page--home, .price-page--prices) {
+    padding-bottom: 0;
   }
 }
 .ai-ask {

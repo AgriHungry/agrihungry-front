@@ -107,6 +107,18 @@ describe('사이트 하단 렌더링', () => {
     assert.doesNotMatch(css, /\.site-footer--price \{[^}]*background/)
   })
 
+  it('CSS: 본문 아래 여백 0은 AI 버튼 요소가 없을 때와 숨겨진 상태 둘 다에 걸리고, 32px·24px·104px 규칙보다 뒤에 있다', () => {
+    const none = '#app:has(.site-footer--price):not(:has(> .ai-fab)) .app-main:has(.price-page--home, .price-page--prices)'
+    const hidden = '#app:has(.site-footer--price):has(.price-page--home .home-shortcut--ai, .price-explorer--prices .price-actions .ai-ask) .app-main:has(.price-page--home, .price-page--prices)'
+    assert.ok(css.includes(`${none},\n  ${hidden} {\n    padding-bottom: 0;`))
+    const zero = css.indexOf(hidden)
+    for (const rule of ['#app:has(> .ai-fab) .app-main {', '#app:has(.price-explorer--prices .price-actions .ai-ask) .app-main {\n    padding-bottom: 24px;', '.ai-ask) .app-main {\n    padding-bottom: 32px;']) {
+      const at = css.indexOf(rule)
+      assert.ok(at >= 0 && at < zero, rule)
+    }
+    assert.equal(css.split(hidden).length, 2)
+  })
+
   it('CSS: PC 하단 높이 60px, 출처 줄은 가운데에 늘어나고 약관 링크는 오른쪽에 붙는다', () => {
     assert.match(css, /\.site-footer__links \{[^}]*margin: 0 0 0 auto;/)
     assert.match(css, /min-height: 60px;/)
