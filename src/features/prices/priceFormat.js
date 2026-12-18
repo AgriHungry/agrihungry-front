@@ -324,57 +324,6 @@ export function formatShortDate(date) {
   return typeof date === 'string' && DATE_RE.test(date) ? `${date.slice(5, 7)}.${date.slice(8, 10)}` : '—'
 }
 
-/** ISO 시각 → 한국 시간 '2026.11.27 09:10'. 없거나 잘못되면 null */
-export function formatCollectedAt(value) {
-  if (!value) return null
-  const ms = Date.parse(value)
-  if (Number.isNaN(ms)) return null
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Seoul',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).formatToParts(new Date(ms))
-  const get = (type) => parts.find((p) => p.type === type)?.value
-  return `${get('year')}.${get('month')}.${get('day')} ${get('hour')}:${get('minute')}`
-}
-
-/** 출처 표기: source·priceType을 화면 문구로 (v2: KAMIS 일별 소매가) */
-export function describeSource({ source, priceType } = {}) {
-  const kind = priceType === 'RETAIL' ? '일별 소매가격' : priceType ? `${priceType} 가격` : '가격'
-  return `${source || '출처 미상'} ${kind}`
-}
-
-/**
- * I-2·I-3 응답의 출처·통화·수집 시각 한 줄.
- * collectedAt null은 '수집 시각을 모름'일 수 있으므로(값은 있음), 자료가 전혀 없을 때만 '수집된 값 없음'이라 한다.
- */
-export function formatSourceLine(meta) {
-  if (!meta) return ''
-  const parts = [`출처: ${describeSource(meta)}`]
-  parts.push(meta.currency === 'KRW' ? '단위: 원(KRW)' : `통화: ${meta.currency ?? '미상'}`)
-  const collected = formatCollectedAt(meta.collectedAt)
-  const hasValues = Boolean(meta.baseDate || meta.latest || meta.items?.length || meta.prices?.length)
-  parts.push(collected ? `수집 ${collected}` : hasValues ? '수집 시각 정보 없음' : '아직 수집된 값 없음')
-  return parts.join(' · ')
-}
-
-/**
- * 그래프 아래의 출처 한 줄 (SCRUM-158): "출처: KAMIS 일별 소매가격". 기간(축에 있음)과 단위(제목 줄에 있음)는 뺀다.
- * 수집 시각은 값이 있을 때만 뒤에 붙이고, 없으면 아무 말도 하지 않는다. 자료가 전혀 없을 때만 "아직 수집된 값 없음".
- */
-export function formatChartSourceLine(meta) {
-  if (!meta) return ''
-  const parts = [`출처: ${describeSource(meta)}`]
-  const collected = formatCollectedAt(meta.collectedAt)
-  if (collected) parts.push(`수집 ${collected}`)
-  else if (!(meta.baseDate || meta.latest || meta.items?.length || meta.prices?.length)) parts.push('아직 수집된 값 없음')
-  return parts.join(' · ')
-}
-
 /**
  * 가격 화면의 값 이름. 실제(KAMIS)·개발 mock 소스는 이 기본값을 쓰고, 다른 종류의 자료를 보여 주는 소스는
  * source.wording으로 바꾼다 (SCRUM-77).
@@ -386,10 +335,6 @@ export const DEFAULT_PRICE_WORDING = Object.freeze({
   observed: '실제 가격',
   /** 가격 값 옆에 붙이는 표시. 없으면 null */
   badge: null,
-  /** I-2·I-3 응답의 출처 한 줄 */
-  sourceLine: formatSourceLine,
-  /** 그래프 아래의 출처 한 줄 (SCRUM-158) */
-  chartSourceLine: formatChartSourceLine,
 })
 
 /** 부호 없는 등락률: "2.4%". 방향은 화살표·글자가 맡는다(수정 시안의 가격 화면). 값이 없으면 빈 문자열 */

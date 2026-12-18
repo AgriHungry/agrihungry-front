@@ -165,9 +165,10 @@ describe('스위치를 켠 홈 바로가기와 푸터', () => {
     assert.equal((html.match(/class="home-shortcut__icon" aria-hidden="true"/g) ?? []).length, 2)
   })
 
-  it('푸터에는 출처 문구와 가입 문서 경로의 약관 링크가 있다', async () => {
+  it('푸터에는 출처 문구(한 번)와 가입 문서 경로의 약관 링크가 있다', async () => {
     const html = await render('/src/components/common/SiteFooter.vue')
     assert.match(html, /출처: KAMIS 일별 소매가격 · 단위: 원\(KRW\)/)
+    assert.equal((html.match(/출처/g) ?? []).length, 1)
     assert.match(html, /<a href="\/legal\/v1\/terms"[^>]*>이용약관<\/a>/)
     assert.match(html, /<a href="\/legal\/v1\/privacy"[^>]*>개인정보처리방침<\/a>/)
   })

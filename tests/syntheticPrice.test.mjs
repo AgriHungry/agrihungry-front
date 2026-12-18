@@ -13,7 +13,6 @@ import {
 import { createHttpClient } from '../src/api/httpClient.js'
 import { mockEnv } from '../src/mocks/mockTransport.js'
 import { createLivePriceSource } from '../src/features/prices/livePriceSource.js'
-import { formatSourceLine } from '../src/features/prices/priceFormat.js'
 import { createSyntheticPriceSource } from '../src/features/prices/syntheticPriceSource.js'
 import { usePriceExplorer } from '../src/features/prices/usePriceExplorer.js'
 
@@ -220,11 +219,9 @@ describe('합성 소스와 실제 소스의 계약 분리', () => {
 
   it('합성 표기에는 KAMIS 소매가·실측·수집 시각이라는 말이 없다', () => {
     const source = createSyntheticPriceSource({ client: clientFor('SYNTHETIC') })
-    const latest = { ...responses('SYNTHETIC')['/prices/latest'], collectedAt: '2026-11-27T09:10:00+09:00' }
-    const line = source.wording.sourceLine(latest)
-    assert.equal(line, '출처: 합성 시험 데이터(SYNTHETIC) · 실제 가격 아님 · 단위: 원(KRW)')
-    assert.match(source.wording.sourceLine({ ...latest, baseDate: null, items: [] }), /합성 값 없음$/)
-    for (const text of [line, source.wording.price, source.wording.observed, source.wording.badge]) {
+    assert.equal(source.wording.sourceLine, undefined, '출처 줄은 화면에 없다(SCRUM-159)')
+    assert.equal(source.wording.chartSourceLine, undefined)
+    for (const text of [source.wording.price, source.wording.observed, source.wording.badge]) {
       assert.doesNotMatch(text, /KAMIS|소매|실측|수집/)
       assert.match(text, /합성/)
     }
@@ -232,7 +229,6 @@ describe('합성 소스와 실제 소스의 계약 분리', () => {
     assert.match(source.notice, /실제 가격도 KAMIS 자료도 아닙니다/)
     // 실제 소스는 표기를 바꾸지 않는다
     assert.equal(createLivePriceSource({ client: clientFor('KAMIS') }).wording, undefined)
-    assert.match(formatSourceLine(responses('KAMIS')['/prices/latest']), /^출처: KAMIS 일별 소매가격/)
   })
 })
 

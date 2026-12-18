@@ -3,8 +3,6 @@ import { readFileSync } from 'node:fs'
 import { after, before, describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
-import { DEFAULT_PRICE_WORDING, formatChartSourceLine } from '../src/features/prices/priceFormat.js'
-import { SYNTHETIC_PRICE_WORDING } from '../src/features/prices/syntheticPriceSource.js'
 
 /**
  * SCRUM-158: v5.1 수정 시안(2026-12-17) 4차 — 운영 재측정에서 나온 차이. 값은 전부 합성이다.
@@ -32,34 +30,11 @@ const mediaBlock = (source, header, from = 0) => {
   throw new Error('닫히지 않은 블록')
 }
 
-describe('그래프 아래 출처 한 줄 (formatChartSourceLine)', () => {
-  const META = { source: 'KAMIS', priceType: 'RETAIL', currency: 'KRW', baseDate: '2026-12-11', collectedAt: null, prices: [{}] }
-
-  it('수집 시각이 없으면 "출처: KAMIS 일별 소매가격"만 있고 단위·수집 안내는 없다', () => {
-    const line = formatChartSourceLine(META)
-    assert.equal(line, '출처: KAMIS 일별 소매가격')
-    assert.doesNotMatch(line, /단위|원\(KRW\)|수집 시각 정보 없음/)
-  })
-
-  it('수집 시각이 있을 때만 출처 줄 뒤에 붙인다', () => {
-    assert.equal(formatChartSourceLine({ ...META, collectedAt: '2026-12-11T00:10:00Z' }), '출처: KAMIS 일별 소매가격 · 수집 2026.12.11 09:10')
-  })
-
-  it('자료가 전혀 없을 때만 "아직 수집된 값 없음"이고, 응답이 없으면 빈 줄이다', () => {
-    assert.equal(formatChartSourceLine({ ...META, baseDate: null, prices: [] }), '출처: KAMIS 일별 소매가격 · 아직 수집된 값 없음')
-    assert.equal(formatChartSourceLine(null), '')
-  })
-
-  it('값 이름 묶음에 chartSourceLine이 있다: 기본은 위 형식, 합성 시연은 합성임을 밝히고 단위·수집 시각을 두지 않는다', () => {
-    assert.equal(DEFAULT_PRICE_WORDING.chartSourceLine, formatChartSourceLine)
-    const synthetic = SYNTHETIC_PRICE_WORDING.chartSourceLine({ baseDate: '2026-12-11', prices: [{}] })
-    assert.equal(synthetic, '출처: 합성 시험 데이터(SYNTHETIC) · 실제 가격 아님')
-  })
-
-  it('가격 화면은 그래프 아래에 "관측 N일 / 기준일 …"와 출처 한 줄만 둔다(기간·단위 줄 없음)', () => {
+describe('그래프 아래 줄', () => {
+  it('가격 화면은 그래프 아래에 "관측 N일 / 기준일 …"만 둔다(출처·기간·단위 줄 없음, SCRUM-159)', () => {
     const explorer = read('src/components/price/PriceExplorer.vue')
     assert.match(explorer, /관측 \{\{ points\.length \}\}일<template v-if="seriesLatest\?\.date"> \/ 기준일 \{\{ formatDate\(seriesLatest\.date\) \}\}<\/template>/)
-    assert.match(explorer, /<p v-if="wide" class="price-source chart-card__source">\{\{ wording\.chartSourceLine\(data\) \}\}<\/p>/)
+    assert.doesNotMatch(explorer, /chartSourceLine|chart-card__source/)
     assert.doesNotMatch(explorer, /formatDate\(data\.request\.from\)/)
   })
 })

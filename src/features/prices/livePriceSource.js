@@ -2,7 +2,7 @@ import { createPriceApi } from './priceApi.js'
 import { withPriceContract } from './priceContract.js'
 
 export const LIVE_PRICE_NOTICE =
-  'KAMIS 일별 소매가 자료를 표시합니다. 출처·단위·수집 시각은 각 가격 영역에 함께 표시됩니다.'
+  'KAMIS 일별 소매가 자료를 표시합니다. 출처·단위는 화면 하단에 표시됩니다.'
 
 /**
  * 실제 BE 가격·관련 글 API 소스 (SCRUM-47). VITE_PRICE_API=live로 켤 때만 priceSource가 사용한다.
