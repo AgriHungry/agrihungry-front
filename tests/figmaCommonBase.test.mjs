@@ -143,12 +143,12 @@ describe('홈 머리 (v5.1)', () => {
     assert.doesNotMatch(await renderHome(), /home-shortcut|href="\/watch"|href="\/ai"/)
   })
 
-  it('가격 카드가 초록 바탕에 겹치고, 768px 이상은 3열 칸이다', () => {
+  it('가격 카드가 사진 머리에 겹치고(모바일), 768px 이상은 첫 화면 + 100px에서 시작하는 3열 칸이다', () => {
     const css = read('src/styles/base.css')
-    // 수정 시안: 머리 높이는 모바일 334px(시안 378px − 상태 표시줄 44px)·PC 460px이고, 카드는 그 안으로 겹친다.
+    // 모바일 머리 높이는 334px(시안 378px − 상태 표시줄 44px)이고 카드는 그 안으로 겹친다. PC(SCRUM-161)는 시안 y=1000에서 카드가 시작한다.
     assert.match(css, /\.price-page--home > \.home-head \+ \.price-explorer,[^{]*\{\s*margin-top: -173px;/)
-    assert.match(css, /\.price-page--home > \.home-head \+ \.price-explorer,[^{]*\{\s*margin-top: -132px;/)
-    assert.match(css, /\.home-head \{\s*height: 460px;/)
+    assert.match(css, /\.price-page--home > \.home-head \+ \.price-explorer,[^{]*\{\s*margin-top: 0;/)
+    assert.match(css, /height: calc\(var\(--home-first\) \+ 100px - var\(--header-height\)\);/)
     assert.match(css, /\.home-prices \.latest-list \{\s*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/)
     // SCRUM-99: 홈에는 품목 상자가 아예 없다(마크업 확인은 mobilePriceHome.test.mjs).
     assert.doesNotMatch(css, /\.price-explorer--home[^{]*\.field--item/)
