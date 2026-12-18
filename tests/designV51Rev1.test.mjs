@@ -119,9 +119,10 @@ describe('PC 상단 메뉴 (768px 이상)', () => {
     assert.match(css, /--color-faint: #9aa19d;/)
   })
 
-  it('홈은 초록 바탕: 메뉴 흰 글씨(현재 흰 막대·나머지 75%), 검색 칸 흰색 15%, 로그인 버튼 흰 배경·초록 글씨', () => {
+  it('홈 사진 위(--hero): 투명 바탕, 메뉴 흰 글씨(현재 흰 막대·나머지 75%), 검색 칸 흰색 15%, 로그인 버튼 흰 배경·초록 글씨 (SCRUM-161)', () => {
     const home = css.slice(css.indexOf('/* 768px 이상의 홈'), css.indexOf('/* main / footer */'))
-    assert.match(home, /\.app-header--home,\s*\.app-header--home\.is-scrolled \{[^}]*background: var\(--color-primary\);/)
+    assert.doesNotMatch(home, /background: var\(--color-primary\);/) // 초록 홈 헤더 바탕은 없다
+    assert.match(home, /\.app-header--home\.app-header--hero,\s*\.app-header--home\.app-header--hero\.is-scrolled \{[^}]*background: none;/)
     assert.match(home, /\.main-nav \.nav-link \{\s*color: rgba\(255, 255, 255, 0\.75\);/)
     assert.match(home, /\.nav-link\.is-active::after \{\s*background: var\(--color-primary-contrast\);/)
     assert.match(home, /\.header-search-form \{[^}]*background: rgba\(255, 255, 255, 0\.15\);/)

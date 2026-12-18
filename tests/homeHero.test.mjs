@@ -270,13 +270,30 @@ describe('헤더: 홈 사진 위에서만 투명 (CSS)', () => {
   const pc = section('/* 768px 이상의 홈 (SCRUM-155', '/* 767px 이하의 홈 (SCRUM-161')
   const mobile = section('/* 767px 이하의 홈 (SCRUM-161', '/* main / footer */')
 
-  it('768px 이상: 홈 + 사진 위일 때만 바탕·아래 선이 없고, 아니면 기존 초록 홈 헤더다', () => {
+  it('768px 이상: 홈 + 사진 위일 때만 바탕·아래 선이 없다', () => {
     assert.match(pc, /\.app-header--home\.app-header--hero,\s*\.app-header--home\.app-header--hero\.is-scrolled \{\s*border-bottom-color: transparent;\s*background: none;/)
-    assert.match(pc, /\.app-header--home,\s*\.app-header--home\.is-scrolled \{[^}]*background: var\(--color-primary\);/)
     // 투명 바탕은 홈 클래스와 함께일 때만
     for (const m of css.matchAll(/([^{}]*)\{[^}]*background: none;[^}]*\}/g)) {
       if (m[1].includes('app-header--hero')) assert.match(m[1], /\.app-header--home\.app-header--hero/)
     }
+  })
+
+  it('768px 이상: 사진을 벗어난 홈 헤더(--hero 없음)는 다른 화면과 같은 기본 흰 헤더 규칙을 쓴다(사용자 요청 2026-12-18)', () => {
+    // 768px 이상의 홈 규칙은 모두 사진 위(--hero)일 때만 걸린다. 홈만의 초록 바탕·흰 글자 규칙이 남아 있지 않다.
+    const selectors = [...pc.matchAll(/\n  ([^{}\n@/][^{}]*?) \{/g)].map((m) => m[1])
+    assert.ok(selectors.length >= 10)
+    for (const selector of selectors) {
+      // 선택자 목록은 줄마다 하나다(:is(...) 안의 쉼표는 나누지 않는다)
+      for (const part of selector.split(/,\s*\n\s*/)) assert.match(part, /\.app-header--hero/, part)
+    }
+    assert.doesNotMatch(pc, /background: var\(--color-primary\)/)
+    // 그 결과 쓰이는 기본 흰 헤더: 흰 바탕·아래 선, 겹치면 흰 베일, 현재 메뉴는 초록 굵은 글자 + 초록 막대
+    assert.match(css, /\.app-header \{\s*background: var\(--color-surface\);\s*border-bottom: 1px solid var\(--color-border\);/)
+    assert.match(css, /\.app-header\.is-scrolled \{\s*background: var\(--color-header-veil\);/)
+    assert.match(css, /\.main-nav \.nav-link\.is-active \{\s*color: var\(--color-primary\);\s*font-weight: 700;/)
+    assert.match(css, /\.main-nav \.nav-link\.is-active::after \{[^}]*background: var\(--color-primary\);/)
+    // 헤더 클래스: 사진 위 표시는 홈·사진 머리·사진 위 세 조건이 모두 맞을 때만
+    assert.match(read('src/App.vue'), /const onHero = computed\(\(\) => isHome\.value && homeHero\.active && homeHero\.over\)/)
   })
 
   it('767px 이하: 초록 바탕을 없애고 로고·아이콘·글자에 그림자, 프로필은 둥근 바탕이 아니라 안쪽 아이콘에만', () => {
