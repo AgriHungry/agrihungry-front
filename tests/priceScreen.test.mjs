@@ -2,44 +2,10 @@ import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
-import { formatSourceLine } from '../src/features/prices/priceFormat.js'
 
 /**
  * SCRUM-47: 홈·가격 화면 표기와 관련 글 카드 회귀 테스트. 값은 전부 합성이며 실제 KAMIS 측정값이 아니다.
  */
-
-const META = { source: 'KAMIS', priceType: 'RETAIL', currency: 'KRW' }
-
-describe('formatSourceLine: 수집 시각이 null이어도 값이 있으면 "수집된 값 없음"이라 하지 않는다', () => {
-  const prefix = '출처: KAMIS 일별 소매가격 · 단위: 원(KRW) · '
-
-  it('수집 시각이 있으면 한국 시간으로 표시한다', () => {
-    assert.equal(
-      formatSourceLine({ ...META, collectedAt: '2026-11-27T00:10:00Z', baseDate: '2026-11-27', items: [{}] }),
-      `${prefix}수집 2026.11.27 09:10`,
-    )
-  })
-
-  it('collectedAt null + 값 있음(I-2 행, I-3 latest 또는 prices): 수집 시각 정보 없음', () => {
-    for (const body of [
-      { baseDate: '2026-11-27', items: [{}] },
-      { latest: { date: '2026-11-27' }, prices: [] },
-      { latest: null, prices: [{ date: '2026-11-27' }] },
-    ]) {
-      assert.equal(formatSourceLine({ ...META, collectedAt: null, ...body }), `${prefix}수집 시각 정보 없음`)
-    }
-  })
-
-  it('collectedAt null + 자료 없음: 아직 수집된 값 없음', () => {
-    for (const body of [{ baseDate: null, items: [] }, { latest: null, prices: [] }]) {
-      assert.equal(formatSourceLine({ ...META, collectedAt: null, ...body }), `${prefix}아직 수집된 값 없음`)
-    }
-  })
-
-  it('응답이 없으면 빈 문자열', () => {
-    assert.equal(formatSourceLine(null), '')
-  })
-})
 
 describe('PostPreviewCards: 관련 글 카드 2개와 상세 연결', () => {
   const root = fileURLToPath(new URL('..', import.meta.url))

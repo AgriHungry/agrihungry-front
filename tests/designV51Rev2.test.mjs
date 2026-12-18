@@ -278,9 +278,8 @@ describe('홈 머리·지역 선택·파비콘 (소스 확인)', () => {
     assert.match(css, /\.region-sheet \.item-sheet__list \{\s*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/)
     assert.match(css, /\.region-sheet \.item-sheet__list \{\s*grid-template-columns: repeat\(4, minmax\(0, 1fr\)\);/)
   })
-  it('출처(KAMIS) 줄은 홈 가격 카드 아래와 가격 흐름 카드에 남는다', () => {
+  it('출처(KAMIS) 줄은 홈 가격 카드 아래에도 가격 흐름 카드에도 없다(SCRUM-159: 시안에 없음)', () => {
     const explorer = read('src/components/price/PriceExplorer.vue')
-    assert.match(explorer, /class="home-prices__origin">\{\{ wording\.sourceLine\(latest\) \}\}/)
-    assert.match(explorer, /wording\.chartSourceLine\(data\)/) // 그래프 아래는 출처 한 줄 (SCRUM-158)
+    assert.doesNotMatch(explorer, /sourceLine|SourceLine|home-prices__origin|home-prices__sep|chart-card__source|price-source--page/)
   })
 })

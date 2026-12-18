@@ -13,28 +13,10 @@ export const SYNTHETIC_PRICE_SOURCE = 'SYNTHETIC'
 export const SYNTHETIC_PRICE_NOTICE =
   '합성 시험 데이터입니다. 이 화면의 지역·품목 가격과 변동은 지어낸 값이며 실제 가격도 KAMIS 자료도 아닙니다. 로컬 개발 확인에만 쓰세요.'
 
-/** 합성 응답의 출처 한 줄. 수집한 자료가 아니므로 수집 시각은 표시하지 않는다. */
-export function formatSyntheticSourceLine(meta) {
-  if (!meta) return ''
-  const hasValues = Boolean(meta.baseDate || meta.latest || meta.items?.length || meta.prices?.length)
-  const parts = ['출처: 합성 시험 데이터(SYNTHETIC)', '실제 가격 아님', '단위: 원(KRW)']
-  if (!hasValues) parts.push('합성 값 없음')
-  return parts.join(' · ')
-}
-
-/** 그래프 아래 한 줄: 단위는 제목 줄에 있으므로 뺀다. */
-export function formatSyntheticChartSourceLine(meta) {
-  if (!meta) return ''
-  const hasValues = Boolean(meta.baseDate || meta.latest || meta.items?.length || meta.prices?.length)
-  return ['출처: 합성 시험 데이터(SYNTHETIC)', '실제 가격 아님', ...(hasValues ? [] : ['합성 값 없음'])].join(' · ')
-}
-
 export const SYNTHETIC_PRICE_WORDING = Object.freeze({
   price: '합성 가격(실제 아님)',
   observed: '합성 값',
   badge: '합성',
-  sourceLine: formatSyntheticSourceLine,
-  chartSourceLine: formatSyntheticChartSourceLine,
 })
 
 /** @param {{ client: { get: Function } }} options */
