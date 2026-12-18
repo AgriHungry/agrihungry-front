@@ -679,57 +679,52 @@ textarea {
   }
 }
 
-/* 768px 이상의 홈 (SCRUM-155, 시안 home_pc): 상단 메뉴 전체가 초록 바탕이다(아래 히어로와 이어진다). */
+/* 768px 이상의 홈 (SCRUM-155 → SCRUM-161): 사진 위에 있는 동안(--hero)만 바탕·아래 선 없이 투명하고 글자가 흰색이다.
+ * 스크롤해서 사진을 벗어나면 --hero가 빠지고, 홈 전용 규칙이 없으므로 다른 화면과 같은 기본 흰 헤더(바탕·아래 선·글자색·활성 메뉴 막대)가 된다(사용자 요청 2026-12-18).
+ * 바뀌는 순간은 전환 없이 바로다: 틀 규칙에는 전환을 두지 않는다(SCRUM-155). 다른 경로에는 --hero가 붙지 않는다. */
 @media (min-width: 768px) {
-  .app-header--home,
-  .app-header--home.is-scrolled {
-    border-bottom-color: var(--color-primary);
-    background: var(--color-primary);
-  }
-  .app-header--home :is(.brand, .header-search, .header-bell, .account-menu__button) {
-    color: var(--color-primary-contrast);
-  }
-  .app-header--home .main-nav .nav-link {
-    color: rgba(255, 255, 255, 0.75);
-  }
-  .app-header--home .main-nav .nav-link:hover {
-    color: var(--color-primary-contrast);
-  }
-  .app-header--home .main-nav .nav-link.is-active {
-    color: var(--color-primary-contrast);
-  }
-  .app-header--home .main-nav .nav-link.is-active::after {
-    background: var(--color-primary-contrast);
-  }
-  .app-header--home .header-search {
-    border-color: rgba(255, 255, 255, 0.5);
-  }
-  .app-header--home .header-search-form {
-    background: rgba(255, 255, 255, 0.15);
-    color: rgba(255, 255, 255, 0.8);
-  }
-  .app-header--home .header-search-form input[type='search'] {
-    color: var(--color-primary-contrast);
-  }
-  .app-header--home .header-search-form input::placeholder {
-    color: rgba(255, 255, 255, 0.7);
-  }
-  .app-header--home .account-nav .header-login {
-    background: var(--color-primary-contrast);
-    color: var(--color-primary);
-  }
-  .app-header--home .account-menu__button::before {
-    background: rgba(255, 255, 255, 0.15);
-  }
-  .app-header--home :focus-visible {
-    outline-color: var(--color-primary-contrast);
-  }
-  /* SCRUM-161: 홈 사진 위에 있는 동안(--hero)은 바탕·아래 선 없이 투명하다. 글자·검색 칸·로그인 버튼은 위의 홈 모양 그대로다.
-   * 스크롤해서 사진을 벗어나면 --hero가 빠지고 위의 초록 홈 헤더로 돌아간다(전환 없이 바로). 다른 경로에는 이 클래스가 붙지 않는다. */
   .app-header--home.app-header--hero,
   .app-header--home.app-header--hero.is-scrolled {
     border-bottom-color: transparent;
     background: none;
+  }
+  .app-header--home.app-header--hero :is(.brand, .header-search, .header-bell, .account-menu__button) {
+    color: var(--color-primary-contrast);
+  }
+  .app-header--home.app-header--hero .main-nav .nav-link {
+    color: rgba(255, 255, 255, 0.75);
+  }
+  .app-header--home.app-header--hero .main-nav .nav-link:hover {
+    color: var(--color-primary-contrast);
+  }
+  .app-header--home.app-header--hero .main-nav .nav-link.is-active {
+    color: var(--color-primary-contrast);
+  }
+  .app-header--home.app-header--hero .main-nav .nav-link.is-active::after {
+    background: var(--color-primary-contrast);
+  }
+  .app-header--home.app-header--hero .header-search {
+    border-color: rgba(255, 255, 255, 0.5);
+  }
+  .app-header--home.app-header--hero .header-search-form {
+    background: rgba(255, 255, 255, 0.15);
+    color: rgba(255, 255, 255, 0.8);
+  }
+  .app-header--home.app-header--hero .header-search-form input[type='search'] {
+    color: var(--color-primary-contrast);
+  }
+  .app-header--home.app-header--hero .header-search-form input::placeholder {
+    color: rgba(255, 255, 255, 0.7);
+  }
+  .app-header--home.app-header--hero .account-nav .header-login {
+    background: var(--color-primary-contrast);
+    color: var(--color-primary);
+  }
+  .app-header--home.app-header--hero .account-menu__button::before {
+    background: rgba(255, 255, 255, 0.15);
+  }
+  .app-header--home.app-header--hero :focus-visible {
+    outline-color: var(--color-primary-contrast);
   }
   .app-header--hero .brand-mark {
     filter: drop-shadow(0 1px 6px rgba(5, 26, 15, 0.35));
