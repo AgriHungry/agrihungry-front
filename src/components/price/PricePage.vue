@@ -5,6 +5,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import SessionNotice from '@/components/common/SessionNotice.vue'
 import SkeletonBlock from '@/components/common/SkeletonBlock.vue'
 import HomeHead from '@/components/home/HomeHead.vue'
+import HomeHeroActions from '@/components/home/HomeHeroActions.vue'
 import HomeShortcuts from '@/components/home/HomeShortcuts.vue'
 import { useWide } from '@/composables/useWide'
 import { isMockEnabled } from '@/config/env'
@@ -28,7 +29,7 @@ const MockControls =
     ? defineAsyncComponent(() => import('@/views/dev/PriceMockControls.vue'))
     : null
 
-// 홈의 바로가기 자리: 768px 이상은 초록 머리 안, 그보다 좁으면 가격 카드 아래 (v5.1 시안).
+// 홈의 바로가기 자리: 768px 이상은 사진 머리 안의 알약 버튼(SCRUM-161), 그보다 좁으면 가격 카드 아래 (v5.1 시안).
 const wide = useWide()
 const route = useRoute()
 const router = useRouter()
@@ -97,7 +98,8 @@ function onSelection({ region, itemId, period }) {
       :title="title"
       :description="description"
     >
-      <HomeShortcuts v-if="wide" />
+      <!-- 768px 이상: 사진 위 알약 버튼(SCRUM-161). 그보다 좁으면 가격 카드 아래 바로가기 카드다. -->
+      <HomeHeroActions v-if="wide" />
     </HomeHead>
     <div v-else class="price-page__head">
       <h1 id="page-title" class="page-title">{{ title }}</h1>

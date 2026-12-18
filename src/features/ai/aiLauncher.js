@@ -20,6 +20,26 @@ const isWide = () => typeof window !== 'undefined' && window.matchMedia?.(AI_WID
 export function openAi(router, { context = null, regionCode = null } = {}) {
   launcher.context = context
   launcher.regionCode = asRegionCode(context?.regionCode) ?? asRegionCode(regionCode)
-  if (isWide()) launcher.panelOpen = true
-  else router.push(AI_PATH)
+  if (isWide()) {
+    opener = globalThis.document?.activeElement ?? null
+    launcher.panelOpen = true
+  } else router.push(AI_PATH)
+}
+
+// 패널을 연 요소(SCRUM-161). DOM 요소라 반응형 상태(launcher)에 넣지 않는다.
+let opener = null
+
+/**
+ * 패널이 닫힐 때 포커스를 패널을 연 요소로 돌려준다(떠 있는 버튼·홈 히어로 버튼·"이 시세 물어보기" 등).
+ * 연 요소가 문서에 없거나 숨겨졌거나 본문(body)이면 지금까지처럼 fallback(떠 있는 버튼, 없으면 null)에 준다.
+ * @returns {Element | null} 포커스를 준 요소
+ */
+export function returnAiFocus(fallback) {
+  const target = opener
+  opener = null
+  const usable =
+    target && target !== globalThis.document?.body && target.isConnected === true && typeof target.focus === 'function' && target.getClientRects?.().length > 0
+  const next = usable ? target : (fallback ?? null)
+  next?.focus?.()
+  return next
 }
