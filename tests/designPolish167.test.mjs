@@ -46,3 +46,30 @@ describe('B 기간 칸 테두리는 키보드 이동에서만', () => {
     assert.doesNotMatch(css, /\.period-chip:focus-within/)
   })
 })
+
+describe('C 챌린지 목록 세그먼트 슬라이딩', () => {
+  const view = read('src/views/challenges/ChallengesView.vue')
+  const ch = read('src/styles/challenge.css')
+  const wide = ch.slice(ch.lastIndexOf('@media (min-width: 768px) {'))
+
+  it('탭과 상태 필터에 v-seg-slider가 붙고, 선택 클래스는 둘 다 is-active다(슬라이더가 찾는 것)', () => {
+    assert.match(view, /<nav v-seg-slider class="ch-tabs"/)
+    assert.match(view, /v-seg-slider class="ch-filters"/)
+    assert.equal((view.match(/'is-active': view\./g) ?? []).length, 3) // 탭 둘 + 상태 칩
+  })
+
+  it('767px 이하: 탭의 초록 밑줄만 미끄러지고 상태 칩에는 미끄러짐 규칙이 없다', () => {
+    const mobile = ch.slice(0, ch.lastIndexOf('@media (min-width: 768px) {'))
+    assert.match(mobile, /\.ch-tabs\[data-slider\]::after \{[^}]*height: 2px;[^}]*background: var\(--color-primary\);/)
+    assert.match(mobile, /\.ch-tabs\[data-slide\]::after \{\s*transition:\s*transform 0\.2s ease/)
+    assert.match(mobile, /\.ch-tabs\[data-slider\] \.ch-tab\.is-active::after \{\s*display: none;/)
+    assert.doesNotMatch(mobile, /\.ch-filters\[data-slide/)
+  })
+
+  it('768px 이상: 둘 다 알약 표시 하나가 0.2초 ease로 미끄러지고, 칸 자신의 알약은 끈다', () => {
+    assert.match(wide, /\.ch-tabs\[data-slider\]::after,\s*\.ch-filters\[data-slider\]::after \{[^}]*height: calc\(var\(--seg-h\) - 8px\);[^}]*border-radius: 8px;/)
+    assert.match(wide, /\.ch-filters\[data-slide\]::after \{\s*transition:\s*transform 0\.2s ease,\s*width 0\.2s ease,\s*height 0\.2s ease;/)
+    assert.match(wide, /\.ch-tabs\[data-slider\] \.ch-tab\.is-active::before,\s*\.ch-filters\[data-slider\] \.ch-chip\.is-active::before \{\s*background: none;\s*box-shadow: none;/)
+    assert.match(wide, /\.ch-tabs\[data-slider\] \.ch-tab,\s*\.ch-filters\[data-slider\] \.ch-chip \{\s*z-index: 1;/)
+  })
+})

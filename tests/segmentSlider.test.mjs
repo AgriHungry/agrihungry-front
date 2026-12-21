@@ -176,8 +176,10 @@ describe('연결과 CSS', () => {
       assert.match(src, /import \{ vSegSlider \} from '@\/features\/ui\/segmentSlider'/, file)
     }
   })
-  it('챌린지 목록 종류(.ch-tabs)는 모바일이 밑줄 탭이라 포함하지 않는다', () => {
-    assert.ok(!read('src/views/challenges/ChallengesView.vue').includes('v-seg-slider'))
+  it('챌린지 목록 종류(.ch-tabs)·상태(.ch-filters)도 붙인다(SCRUM-167): 모바일 탭은 밑줄, 768px 이상은 알약이 미끄러진다', () => {
+    const view = read('src/views/challenges/ChallengesView.vue')
+    assert.equal((view.match(/v-seg-slider/g) ?? []).length, 2)
+    assert.match(view, /import \{ vSegSlider \} from '@\/features\/ui\/segmentSlider'/)
   })
   it('표시는 data-slider일 때 묶음의 의사 요소가 그리고, data-slide일 때만 0.2초 ease 전환이 있다', () => {
     assert.match(css, /\.seg\[data-slider\]::before \{[^}]*width: var\(--seg-w\);[^}]*transform: translate\(var\(--seg-x\), var\(--seg-y\)\);/)

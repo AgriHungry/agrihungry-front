@@ -100,6 +100,33 @@
   color: var(--color-primary-contrast);
   font-weight: 700;
 }
+/* 선택 표시 미끄러짐 (SCRUM-167, features/ui/segmentSlider.js): 스크립트가 선택된 칸(.is-active)의 자리·크기를 --seg-x/y/w/h로 달고 data-slider를 켜면
+ * 선택 표시를 묶음의 ::after 하나가 그린다. 선택이 바뀔 때만 data-slide가 켜져 0.2초 ease로 움직인다(처음·창 크기 변화·움직임 줄이기는 바로).
+ * 모바일은 탭의 초록 밑줄(2px 막대)만 미끄러지고, 상태 칩은 지금처럼 바로 바뀐다(.ch-filters의 미끄러짐 규칙은 768px 이상에만 있다).
+ * 스크립트가 없거나 재지 못하면(data-slider 없음) 칸 자신의 선택 모양이 그대로 쓰인다. */
+.ch-tabs,
+.ch-filters {
+  position: relative;
+}
+.ch-tabs[data-slider] .ch-tab.is-active::after {
+  display: none;
+}
+.ch-tabs[data-slider]::after {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--seg-w);
+  height: 2px;
+  background: var(--color-primary);
+  pointer-events: none;
+  transform: translate(var(--seg-x), calc(var(--seg-y) + var(--seg-h) - 4px)); /* 칸 아래에서 2px 위, 막대 높이 2px */
+  content: '';
+}
+.ch-tabs[data-slide]::after {
+  transition:
+    transform 0.2s ease,
+    width 0.2s ease;
+}
 .ch-filter-card__new {
   display: none;
 }
@@ -1062,6 +1089,38 @@
     background: var(--color-surface);
     box-shadow: 0 1px 4px var(--color-shadow);
     content: '';
+  }
+  /* 세그먼트: 칸(44px)보다 위아래로 4px씩 좁은 표시를 ::after 하나가 그려 칸 사이를 미끄러진다. 칸은 그 위(z-index 1)에 글자를 둔다. */
+  .ch-tabs[data-slider] .ch-tab,
+  .ch-filters[data-slider] .ch-chip {
+    z-index: 1;
+  }
+  .ch-tabs[data-slider] .ch-tab.is-active::before,
+  .ch-filters[data-slider] .ch-chip.is-active::before {
+    background: none;
+    box-shadow: none;
+  }
+  .ch-tabs[data-slider]::after,
+  .ch-filters[data-slider]::after {
+    position: absolute;
+    z-index: 0;
+    top: 0;
+    left: 0;
+    width: var(--seg-w);
+    height: calc(var(--seg-h) - 8px);
+    border-radius: 8px;
+    background: var(--color-surface);
+    box-shadow: 0 1px 4px var(--color-shadow);
+    pointer-events: none;
+    transform: translate(var(--seg-x), calc(var(--seg-y) + 4px));
+    content: '';
+  }
+  .ch-tabs[data-slide]::after,
+  .ch-filters[data-slide]::after {
+    transition:
+      transform 0.2s ease,
+      width 0.2s ease,
+      height 0.2s ease;
   }
   .ch-filter-card .ch-filter-card__new {
     display: inline-flex;
