@@ -265,10 +265,11 @@ describe('홈 머리·지역 선택·파비콘 (소스 확인)', () => {
     assert.doesNotMatch(css, /\.home-head::before/)
     assert.doesNotMatch(css, /var\(--color-primary\) (37|54)%, var\(--color-bg\) 100%\)/)
   })
-  it('홈 머리 글: 제목 "농산물 가격을 한눈에", 부제는 모바일 마침표 없음·PC 마침표 있음, 출처 줄 없음', () => {
+  it('홈 머리 글: 제목 "농산물 가격을 한눈에", 부제는 모바일·PC 모두 마침표 없음, 출처 줄 없음', () => {
     const view = read('src/views/home/HomeView.vue')
     assert.match(view, /title="농산물 가격을 한눈에"/)
-    assert.match(view, /wide \? '출하 전에 시세부터 확인하세요\.' : '출하 전에 시세부터 확인하세요'/)
+    assert.match(view, /description="출하 전에 시세부터 확인하세요"/)
+    assert.doesNotMatch(view, /useWide|wide \?|확인하세요\./)
     const head = read('src/components/home/HomeHead.vue')
     assert.doesNotMatch(head, /KAMIS|home-head__source|showSource/)
   })

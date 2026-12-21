@@ -16,7 +16,9 @@ export const homeHero = reactive({ active: false, over: true })
 
 /**
  * 관찰 결과 하나로 헤더가 사진 위에 있는지 정한다.
- * 표지가 헤더 아래 보이는 영역에 있거나(교차), 아직 화면 아래쪽에 있으면 사진 위다. 헤더 선 위로 올라가 보이지 않으면 벗어났다.
+ * 표지는 사진 위 끝부터 78% 지점까지의 세로 구간이다(base.css .home-head__sentinel). 그 구간이 헤더 아래 보이는 영역과 겹치면(교차) 사진 위다.
+ * 겹치지 않고 구간 위 끝이 헤더 선 아래에 있으면(사진이 아직 화면 아래) 역시 사진 위, 구간이 헤더 선 위로 올라가 보이지 않으면 벗어났다.
+ * 구간은 스크롤 0에서 이미 교차 상태라, 한 번에 맨 아래·맨 위로 건너뛰어도 교차가 바뀌어 관찰 결과가 온다.
  * @param {{ isIntersecting: boolean, boundingClientRect: { top: number }, rootBounds?: { top: number } | null }} entry
  */
 export function isOverHero(entry) {

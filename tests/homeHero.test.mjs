@@ -54,6 +54,30 @@ describe('헤더가 사진 위에 있는지 (homeHero)', () => {
     assert.doesNotMatch(read('src/features/home/homeHero.js'), /addEventListener\('scroll'/)
   })
 
+  it('낮은 창에서 한 번에 이동해도 표지 구간의 교차가 바뀌어 헤더 상태가 실제 위치와 맞는다(가짜 Observer)', () => {
+    // 표지는 사진 위 끝(0)부터 78% 지점까지의 구간이다. 높이 800 창: 구간은 0~약 810, 헤더 선 72.
+    let cb
+    class FakeObserver {
+      constructor(callback) { cb = callback }
+      observe() {}
+      disconnect() {}
+    }
+    const stop = observeHero({}, FakeObserver)
+    // 스크롤 0: 구간이 헤더 아래 영역과 겹친다 → 교차(처음 관찰 결과)
+    cb([{ isIntersecting: true, boundingClientRect: { top: 0, bottom: 811 }, rootBounds: { top: 72 } }])
+    assert.equal(homeHero.over, true)
+    // 한 번에 맨 아래로(구간 전체가 헤더 선 위): 교차 아님, 구간 위 끝이 선 위 → 벗어남
+    cb([{ isIntersecting: false, boundingClientRect: { top: -1500, bottom: -689 }, rootBounds: { top: 72 } }])
+    assert.equal(homeHero.over, false)
+    // 그 상태에서 한 번에 맨 위로: 다시 교차 → 사진 위
+    cb([{ isIntersecting: true, boundingClientRect: { top: 0, bottom: 811 }, rootBounds: { top: 72 } }])
+    assert.equal(homeHero.over, true)
+    // 사진 위 끝이 헤더 선 아래에 있는 경우(구간이 아직 화면 아래)도 사진 위로 본다
+    cb([{ isIntersecting: false, boundingClientRect: { top: 200, bottom: 1000 }, rootBounds: { top: 72 } }])
+    assert.equal(homeHero.over, true)
+    stop()
+  })
+
   it('IntersectionObserver가 없으면 헤더를 기존 모양으로 둔다(투명한 채 남지 않는다)', () => {
     observeHero({}, undefined)
     assert.equal(homeHero.over, false)
@@ -237,6 +261,15 @@ describe('사진 머리 CSS (문서 4.3·5.2)', () => {
     assert.equal((css.match(/container-type/g) ?? []).length, 1, '다른 화면의 #app은 그대로')
   })
 
+  it('표지는 사진 위 끝부터 78%까지의 세로 구간이다(점이면 낮은 화면에서 한 번에 건너뛸 때 관찰 결과가 오지 않는다)', () => {
+    const sentinel = hero.match(/\.home-head__sentinel \{[^}]*\}/)[0]
+    assert.match(sentinel, /top: 0;/)
+    assert.match(sentinel, /width: 1px;/)
+    assert.match(sentinel, /height: 78%;/)
+    // 표지가 사진 안에서 차지하는 구간의 끝(78%)은 사진 mask가 흐려지기 시작하는 높이(PC 78%)와 같다
+    assert.match(hero, /black 78%, rgb\(0 0 0 \/ 0\.4\) 90%/)
+  })
+
   it('표지는 잘리지 않는 가로 가운데에 있다(양끝 left: 0이면 잘려 교차가 바뀌지 않는다)', () => {
     const sentinel = hero.match(/\.home-head__sentinel \{[^}]*\}/)[0]
     assert.match(sentinel, /left: 50%;/)
@@ -263,6 +296,20 @@ describe('사진 머리 CSS (문서 4.3·5.2)', () => {
   it('알약 고스트 버튼: 반경 999, 흰색 40% 테두리, 여백 왼 24·오 6·위아래 6, 40px 원(흰색 12%)', () => {
     assert.match(hero, /\.hero-button \{[^}]*padding: 6px 6px 6px 24px;\s*border: 1px solid rgba\(255, 255, 255, 0\.4\);\s*border-radius: 999px;/)
     assert.match(hero, /\.hero-button__arrow \{[^}]*width: 40px;\s*height: 40px;\s*border-radius: 50%;\s*background: rgba\(255, 255, 255, 0\.12\);/)
+  })
+})
+
+describe('AI 패널을 연 홈의 사진 (SCRUM-165)', () => {
+  it('패널이 본문을 왼쪽으로 밀어도 사진은 화면 왼쪽 끝부터 폭 그대로 깔려 투명한 헤더 뒤가 비지 않는다(1200px 이상)', () => {
+    const panel = section('/* v5.1: 패널은 헤더 아래에 열리고', '/* v5.1(SCRUM-131)')
+    assert.match(panel, /@media \(min-width: 1200px\) \{/)
+    // 본문 왼쪽 여백과 같은 식이라야 사진 왼쪽 끝이 화면 왼쪽 끝에 닿는다
+    const gap = 'max\\(24px, \\(100vw - var\\(--ai-panel-width\\) - var\\(--container-max\\)\\) \\/ 2\\)'
+    assert.match(panel, new RegExp(`padding-left: ${gap};`))
+    assert.match(panel, new RegExp(`\\.ai-panel-open \\.home-head__photo \\{\\s*left: calc\\(-1 \\* ${gap}\\);\\s*margin-left: 0;\\s*\\}`))
+    // 사진 폭(100cqi)은 건드리지 않는다. 패널·헤더 규칙은 그대로다.
+    assert.doesNotMatch(panel, /home-head__photo \{[^}]*[^-]width:/)
+    assert.match(read('src/styles/ai.css'), /\.ai-panel \{\s*position: fixed;\s*top: var\(--header-height, 73px\);/)
   })
 })
 
@@ -327,7 +374,7 @@ describe('히어로 버튼은 스위치를 따른다 (SSR)', () => {
       ])
       const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:p(.*)*', component: { render: () => null } }] })
       await router.push('/')
-      const props = file.endsWith('HomeHead.vue') ? { title: '농산물 가격을 한눈에', description: '출하 전에 시세부터 확인하세요.' } : {}
+      const props = file.endsWith('HomeHead.vue') ? { title: '농산물 가격을 한눈에', description: '출하 전에 시세부터 확인하세요' } : {}
       return await renderToString(createSSRApp({ render: () => h(Component, props) }).use(router))
     } finally {
       await vite.close()
