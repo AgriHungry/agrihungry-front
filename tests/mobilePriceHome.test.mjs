@@ -554,14 +554,19 @@ describe('가격 기록 없음 (B4)', () => {
 })
 
 describe('관련 글이 없을 때', () => {
-  it('가격 화면은 빈 상태 카드 대신 품목 게시판으로 가는 링크 한 줄만 둔다', async () => {
+  it('가격 화면은 한 카드에 제목·안내·글쓰기 버튼을 두고, 카드 밖 제목 줄과 더보기는 없다 (SCRUM-166)', async () => {
     const view = await mount()
     const preview = view.one('.post-preview')
-    assert.equal(squash(preview), '#품목하나 관련 게시판 글 보러가기 →')
-    assert.equal(preview.querySelector('a').props.href, '/board?itemId=1')
-    assert.ok(preview.querySelector('h2') === null)
+    assert.ok(matches(preview, '.post-preview--write'))
+    assert.ok(matches(preview, '.price-section'))
+    assert.equal(squash(preview), '#품목하나 관련 글아직 글이 없습니다#품목하나 관련 글 쓰러 가기')
+    assert.equal(squash(preview.querySelector('.section-title')), '#품목하나 관련 글')
+    assert.equal(squash(preview.querySelector('.post-empty__text')), '아직 글이 없습니다')
+    assert.ok(preview.querySelector('.price-section__head') === null)
+    assert.equal(preview.querySelectorAll('a').length, 1, '더보기·게시판으로 링크가 없다')
+    const write = preview.querySelector('.post-empty__write')
+    assert.equal(write.props.href, '/board/new?itemId=1')
     assert.ok(preview.querySelector('.state--empty') === null)
-    assert.equal(matches(preview, '.price-section'), false)
   })
 
   it('글이 있으면 카드로 보이고, 응답에 있는 분류·품목·사진·조회만 표시한다', async () => {
@@ -575,7 +580,7 @@ describe('관련 글이 없을 때', () => {
     assert.ok(plain.querySelector('.post-card__top') === null)
     assert.ok(plain.querySelector('img.post-card__photo') === null)
     assert.doesNotMatch(squash(plain), /조회|사진/)
-    assert.ok(view.one('.related-link') === null)
+    assert.ok(view.one('.post-empty') === null)
   })
 })
 

@@ -412,3 +412,21 @@ describe('히어로 버튼은 스위치를 따른다 (SSR)', () => {
     assert.doesNotMatch(html, /<img/)
   })
 })
+
+describe('AI 패널 전환 (SCRUM-166)', () => {
+  const panel = section('/* v5.1: 패널은 헤더 아래에 열리고', '/* v5.1(SCRUM-131)')
+  it('본문·바닥글·홈 사진이 0.2초 ease로 움직이고, 닫힌 상태도 같은 속성(양옆 안쪽 여백)으로 적는다', () => {
+    assert.match(panel, /\.app-main \{\s*width: auto;\s*max-width: none;\s*margin-inline: 0;\s*padding-inline: max\(16px, calc\(\(100% - var\(--container-max\)\) \/ 2 \+ 16px\)\);/)
+    assert.match(panel, /\.app-main,\s*\.app-footer,\s*\.app-main \.home-head__photo \{\s*transition:\s*padding 0\.2s ease,\s*left 0\.2s ease;/)
+  })
+  it('홈 사진의 닫힌 상태 값은 본문 안쪽 여백과 같은 식이다(전환 도중에도 왼쪽 끝에 붙음)', () => {
+    assert.match(panel, /\.app-main \.home-head__photo \{\s*left: calc\(-1 \* max\(16px, calc\(\(100cqi - var\(--container-max\)\) \/ 2 \+ 16px\)\)\);\s*margin-left: 0;/)
+    // 열린 상태 규칙은 닫힌 상태 규칙보다 뒤에 있어 이긴다
+    assert.ok(panel.indexOf('.app-main .home-head__photo {') < panel.indexOf('.ai-panel-open .home-head__photo {'))
+  })
+  it('움직임 줄이기에서는 본문 전환(전역 transition: none)과 패널 등장 모두 없다', () => {
+    assert.match(css, /prefers-reduced-motion: reduce\) \{\s*\*,\s*\*::before,\s*\*::after \{\s*scroll-behavior: auto !important;\s*transition: none !important;/)
+    assert.match(read('src/styles/ai.css'), /animation: ai-panel-in 0\.2s ease;/)
+    assert.match(read('src/styles/ai.css'), /prefers-reduced-motion: reduce\) \{\s*\.ai-panel \{\s*animation: none;/)
+  })
+})

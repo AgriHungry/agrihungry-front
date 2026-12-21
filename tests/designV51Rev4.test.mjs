@@ -155,8 +155,8 @@ describe('가격 화면 모바일·PC 치수', () => {
     assert.doesNotMatch(block, /chart-card__count \{\s*position: relative;\s*top: 2px/)
   })
 
-  it('PC: 제목 아래 첫 카드까지 33px(시안 제목 끝 155 → 카드 188), 다른 화면의 제목 간격은 건드리지 않는다', () => {
-    assert.match(rule(css, '  .price-page .price-page__head .page-title', css.indexOf('/* 가격 화면 768px 이상')), /margin: 0 0 33px;/)
+  it('PC: 제목 아래 첫 카드의 위치는 그대로다(제목 줄 높이 42px + 아래 여백 37px, SCRUM-166), 다른 화면의 제목 간격은 건드리지 않는다', () => {
+    assert.match(rule(css, '  .price-page .price-page__head .page-title', css.indexOf('/* 가격 화면 768px 이상')), /margin: 0 0 37px;/)
     assert.match(rule(css, '.page-title'), /margin: 4px 0 8px;/)
   })
 

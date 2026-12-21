@@ -65,6 +65,8 @@ describe('decideRouteAccess: 상태별 판단 표', () => {
 
   it('원래 주소가 안전하지 않으면 redirect 없이 로그인으로 보낸다', () => {
     assert.deepEqual(loginLocation('//evil.example/x'), { path: '/login' })
+    // SCRUM-166: 품목을 미리 고른 글쓰기 주소는 로그인 뒤 query까지 그대로 돌아온다
+    assert.deepEqual(loginLocation('/board/new?itemId=3'), { path: '/login', query: { redirect: '/board/new?itemId=3' } })
     assert.deepEqual(decideRouteAccess({ fullPath: '/auth/oauth/callback', meta: { requiresAuth: true } }, anon).to, { path: '/login' })
   })
 })
