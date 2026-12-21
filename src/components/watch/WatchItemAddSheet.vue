@@ -160,26 +160,29 @@ async function submit() {
         </div>
         <div class="v-field" role="group" :aria-labelledby="ids.item">
           <span :id="ids.item" class="v-label"><span>품목 <span class="watch-field__req">필수</span></span></span>
-          <div class="watch-pick v-input">
+          <!-- 품목 칸(SCRUM-167): 목록을 받았으면 칸 전체가 버튼 하나다(중첩 버튼 없음). 불러오는 중·빈 목록·오류에서는 지금처럼 글자 칸(+다시 시도)이다. -->
+          <button
+            v-if="items.status === 'success'"
+            ref="pickButton"
+            type="button"
+            class="watch-pick watch-pick--button v-input"
+            aria-haspopup="dialog"
+            data-testid="pick-item"
+            @click="pickerOpen = true"
+          >
+            <span class="watch-pick__name">
+              <span class="visually-hidden">선택한 품목: </span>{{ selectedItem ? itemLabel(selectedItem) : '아직 고르지 않았어요' }}
+            </span>
+            <span class="watch-pick__change">{{ selectedItem ? '바꾸기' : '고르기' }}</span>
+          </button>
+          <div v-else class="watch-pick v-input">
             <p class="watch-pick__name">
               <span class="visually-hidden">선택한 품목: </span>
               <template v-if="items.status === 'loading'">불러오는 중…</template>
               <template v-else-if="items.status === 'error'">품목을 불러오지 못했어요</template>
               <template v-else-if="items.status === 'empty'">이 지역에서 고를 수 있는 품목이 없어요</template>
-              <template v-else>{{ selectedItem ? itemLabel(selectedItem) : '아직 고르지 않았어요' }}</template>
             </p>
-            <button
-              v-if="items.status === 'success'"
-              ref="pickButton"
-              type="button"
-              class="watch-pick__change"
-              aria-haspopup="dialog"
-              data-testid="pick-item"
-              @click="pickerOpen = true"
-            >
-              {{ selectedItem ? '바꾸기' : '고르기' }}
-            </button>
-            <button v-else-if="items.status === 'error'" type="button" class="watch-pick__change" @click="selectRegion(regionCode)">다시 시도</button>
+            <button v-if="items.status === 'error'" type="button" class="watch-pick__change" @click="selectRegion(regionCode)">다시 시도</button>
           </div>
           <p v-if="errors.item" class="field-message field-message--error" role="alert">{{ errors.item }}</p>
         </div>
