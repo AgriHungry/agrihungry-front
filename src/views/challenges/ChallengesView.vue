@@ -185,7 +185,7 @@ const showPager = computed(() => hasContent(shown.value.status) && (shown.value.
           </template>
           <template #default="{ data: page }">
             <ul class="ch-list" :aria-label="shown.tab === 'mine' ? '내 챌린지 목록' : '전체 챌린지 목록'">
-              <ChallengeCard v-for="c in page.content" :key="c.challengeId" :challenge="c" />
+              <ChallengeCard v-for="c in page.content" :key="c.challengeId" :challenge="c" :query="toListQuery(view)" />
             </ul>
           </template>
           <template #empty-actions>

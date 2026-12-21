@@ -31,8 +31,10 @@ import {
   formatMonthDay,
   formatPeriodShort,
   myBadge,
+  parseListQuery,
   progressOf,
   statusBadge,
+  toListQuery,
   todayKst,
   withRounds,
 } from '@/features/challenges/challengeContract'
@@ -50,6 +52,8 @@ const router = useRouter()
 const auth = useAuthStore()
 
 const challengeId = computed(() => Number(route.params.challengeId))
+// 목록에서 들어온 주소의 탭·상태·페이지(목록 query)를 그대로 되돌려 준다 (SCRUM-166)
+const listQuery = computed(() => toListQuery(parseListQuery(route.query)))
 const source = shallowRef(null)
 const loadState = ref('loading') // loading | ready | gone | error
 const loadError = shallowRef(null)
@@ -308,7 +312,7 @@ async function onEditError(error) {
 
 <template>
   <section class="page ch-page ch-detail" aria-label="챌린지 상세" data-page="challenge-detail">
-    <PageBar :to="{ name: 'challenges' }" label="챌린지 목록" history>
+    <PageBar :to="{ name: 'challenges', query: listQuery }" label="챌린지 목록" history list-on-wide>
       <p class="sub-bar__title only-narrow">챌린지</p>
       <button v-if="hasManage" ref="manageButton" type="button" class="sub-bar__action ch-manage" aria-haspopup="dialog" data-testid="manage" @click="managing = true">관리</button>
     </PageBar>

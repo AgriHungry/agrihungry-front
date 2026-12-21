@@ -14,6 +14,8 @@ import ChallengeProgress from './ChallengeProgress.vue'
 const props = defineProps({
   challenge: { type: Object, required: true },
   today: { type: String, default: () => todayKst() },
+  /** 상세 주소에 넘길 목록 query (상세의 "챌린지 목록"이 보던 탭·페이지로 돌아간다) */
+  query: { type: Object, default: () => ({}) },
 })
 const c = computed(() => props.challenge)
 const status = computed(() => statusBadge(c.value))
@@ -52,7 +54,7 @@ const progressTone = computed(() => {
         <span v-if="mine" class="ch-badge" :class="`ch-badge--my-${mine.key}`" data-testid="my-badge">{{ mine.label }}</span>
       </p>
       <h3 class="ch-card__title">
-        <RouterLink v-if="!c.deleted" class="ch-card__link" :to="{ name: 'challenge-detail', params: { challengeId: c.challengeId } }">{{ c.title }}</RouterLink>
+        <RouterLink v-if="!c.deleted" class="ch-card__link" :to="{ name: 'challenge-detail', params: { challengeId: c.challengeId }, query }">{{ c.title }}</RouterLink>
         <template v-else>{{ c.title }}</template>
       </h3>
       <p v-if="c.deleted" class="ch-card__meta">관리자가 삭제해서 상세는 볼 수 없어요. 내 인증 기록은 남아 있어요.</p>
