@@ -2666,9 +2666,6 @@ sup {
 .price-explorer--home .home-prices {
   box-shadow: var(--shadow-float);
 }
-.home-prices__lead {
-  display: none;
-}
 .latest-list {
   display: grid;
   margin: 0;
@@ -2766,7 +2763,7 @@ sup {
     box-shadow: 0 6px 24px rgba(0, 0, 0, 0.08);
   }
   .home-prices .price-section__head {
-    margin-bottom: 4px;
+    margin-bottom: 24px; /* 설명 줄이 없어진 자리(SCRUM-167) */
   }
   .home-prices .section-title {
     font-size: 1.5rem;
@@ -2774,12 +2771,6 @@ sup {
   }
   .home-prices .more-link {
     margin-right: 0;
-    font-size: 0.9375rem;
-  }
-  .home-prices__lead {
-    display: block;
-    margin: 0 0 21px;
-    color: var(--color-sub);
     font-size: 0.9375rem;
   }
   .home-prices .latest-list {
@@ -8617,19 +8608,12 @@ input:not([type='checkbox']):not([type='radio']),
   font-size: 0.8125rem;
   line-height: 18px;
 }
-.home-prices .price-controls {
-  margin: 0 0 16px;
-}
 .price-top > .skeleton-block--segment {
   margin: 0;
 }
 @media (min-width: 768px) {
-  .home-prices .region-picker,
   .price-top > .region-picker {
     width: 280px;
-  }
-  .home-prices .price-controls {
-    margin: 0 0 26px;
   }
   .price-top .region-button {
     height: 48px;
@@ -8669,21 +8653,74 @@ input:not([type='checkbox']):not([type='radio']),
   }
 }
 
-/* 홈 카드 제목 줄: 모바일은 제목 옆에 "12.11 기준, 전날 대비" */
-.price-section__head .home-prices__basis-inline {
-  flex: 1 1 auto;
-  margin-right: auto;
-  margin-left: -2px;
-  color: var(--color-muted);
-  font-size: 0.75rem;
-  line-height: 17px;
+/* 홈 카드 제목 줄 (SCRUM-167): "[지역 이름 ⌄] 오늘의 가격". 지역 버튼은 제목과 같은 크기·굵기의 서비스 초록 글자이고, 보이는 높이는 제목 줄(24px, PC 34px)
+ * 그대로 ::after로 위아래를 넓혀 누르는 영역을 44px로 한다. 테두리는 키보드 초점(:focus-visible)에서만 보인다. 지역 이름이 길면 말줄임으로 "더보기"와 겹치지 않게 한다. */
+.price-section__head .home-prices__title {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
-.price-section__head:has(.home-prices__basis-inline) {
-  justify-content: flex-start;
-  gap: 4px 8px;
+.home-prices__title .region-picker--heading {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
 }
-.price-section__head:has(.home-prices__basis-inline) .more-link {
-  margin-left: auto;
+.region-title {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  height: 24px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--color-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.region-title::after {
+  position: absolute;
+  inset: -10px -4px;
+  content: '';
+}
+.region-title:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.region-title__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.region-title__chevron {
+  flex: none;
+}
+.home-prices__title-text {
+  flex: none;
+  white-space: nowrap;
+}
+@media (min-width: 768px) {
+  .region-title {
+    height: 34px;
+  }
+  .region-title::after {
+    inset: -5px -4px;
+  }
+  .home-prices__title {
+    gap: 8px;
+  }
+  .region-title__chevron {
+    width: 24px;
+    height: 24px;
+  }
 }
 
 /* 홈 가격 줄: 모바일은 "양파 1kg"이 한 줄, 변동은 "▼ 60원"·"-". PC는 회색 칸 안에 이름 위·단위 아래. */
@@ -8719,9 +8756,6 @@ input:not([type='checkbox']):not([type='radio']),
   }
   .home-prices .latest-row__name {
     padding-top: 4px;
-  }
-  .home-prices__lead {
-    margin-bottom: 23px;
   }
   .home-prices__foot {
     margin-top: 30px;

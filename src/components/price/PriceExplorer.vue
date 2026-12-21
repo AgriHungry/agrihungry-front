@@ -12,7 +12,6 @@ import {
   DEFAULT_PRICE_WORDING,
   PRICE_PERIODS,
   describeChange,
-  daysBetween,
   describeComparison,
   findPeriod,
   formatDate,
@@ -145,6 +144,11 @@ const shown = computed(() => chart.view.value)
 const periodLabel = computed(() => findPeriod(shown.value.periodId).label)
 const latestRegionName = computed(() => overview.view.value.regionName)
 const regionName = computed(() => shown.value.regionName)
+/** 홈 제목의 읽히는 이름: "강릉 오늘의 가격". 지역을 아직 모르면 제목 글자만 쓴다. */
+const homeTitleLabel = computed(() => {
+  const name = ex.regions.status === 'success' ? ex.selectedRegion.value?.name : ''
+  return name ? `${name} ${todayTitle}` : undefined
+})
 // 기간 가격 응답이 보여 주는 지역·품목의 것일 때만 그 단위·통화를 쓴다 (다른 품목 응답과 섞이지 않게).
 const currentSeries = computed(() => {
   const d = shown.value.data
@@ -205,15 +209,6 @@ function rowParts(row) {
   const item = catalogItemOf(row)
   return { name: item.name ?? row.item.name, meta: itemMeta(item, rowItems.value, row.unit) }
 }
-/** 카드 제목 옆 기준일 (모바일): "12.11 기준, 전날 대비". 비교일이 전날이 아니면 그 날짜를 적는다. */
-const basisInline = computed(() => {
-  const base = latest.value?.baseDate
-  if (!base) return ''
-  const day = formatShortDate(base)
-  const cmp = commonComparisonDate.value
-  if (!cmp) return `${day} 기준`
-  return `${day} 기준, ${daysBetween(cmp, base) === 1 ? '전날' : formatShortDate(cmp)} 대비`
-})
 /** 값 이름: 시안은 "소매가격"이다. 값 이름을 바꾼 소스(합성 시연)는 그 이름을 그대로 쓴다. */
 const priceWord = props.source.wording ? wording.price : '소매가격'
 /** 일별 표 제목 아래 줄: "양파 1kg, 청주" */
@@ -317,14 +312,12 @@ watch(
         <!-- 로그인 상태 안내는 초록 머리와 카드 사이가 아니라 카드 위쪽 안에 둔다 (SCRUM-131) -->
         <slot name="notice" />
         <div class="price-section__head">
-          <h2 id="latest-title" class="section-title">{{ todayTitle }}</h2>
-          <span v-if="!wide && basisInline" class="home-prices__basis-inline">{{ basisInline }}</span>
+          <!-- SCRUM-167: 지역 선택은 제목 안 "[지역 ⌄]" 버튼이다. 지역 목록을 불러오는 동안은 "오늘의 가격"만 둔다. h2의 이름은 버튼 이름("지역 바꾸기, 현재 …")이 섞이지 않게 따로 준다. -->
+          <h2 id="latest-title" class="section-title home-prices__title" :aria-label="homeTitleLabel">
+            <RegionPicker v-if="regionsReady" heading :regions="ex.regions.data" :selected="ex.regionCode.value" @select="ex.selectRegion" />
+            <span class="home-prices__title-text">{{ todayTitle }}</span>
+          </h2>
           <RouterLink :to="pricesLink" class="more-link">더보기</RouterLink>
-        </div>
-        <p v-if="wide" class="home-prices__lead">해당 지역 별 {{ priceWord }}</p>
-        <div class="price-controls">
-          <RegionPicker v-if="regionsReady" :regions="ex.regions.data" :selected="ex.regionCode.value" @select="ex.selectRegion" />
-          <SkeletonBlock v-else variant="segment" :count="1" label="지역 목록을 불러오는 중입니다…" />
         </div>
         <div class="held" :class="{ 'is-refreshing': overview.refreshing.value }">
           <AsyncContent
@@ -377,8 +370,8 @@ watch(
               >
                 {{ homeExpanded ? '품목 접기' : '품목 더보기' }}
               </button>
-              <!-- 기준일 줄은 PC에서만 카드 아래에 있다(모바일은 제목 옆 home-prices__basis-inline). 출처 줄은 시안에 없다. -->
-              <p v-if="wide && latest?.baseDate" class="price-source home-prices__foot">
+              <!-- 기준일 줄은 PC·모바일 모두 카드 맨 아래에 있다(SCRUM-167). 출처 줄은 시안에 없다. -->
+              <p v-if="latest?.baseDate" class="price-source home-prices__foot">
                 <span class="home-prices__basis"
                   >기준일 {{ formatDate(latest.baseDate) }}<template v-if="comparisonText"> · {{ comparisonText }}</template></span
                 >

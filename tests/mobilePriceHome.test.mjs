@@ -372,7 +372,7 @@ describe('품목 선택 시트 (B3)', () => {
 describe('지역 선택 창 (SCRUM-156, 홈·가격 공통)', () => {
   const open = async (data) => {
     const view = await mount(data)
-    const button = view.one('.region-button')
+    const button = view.one(data?.variant === 'home' ? '.region-title' : '.region-button')
     assert.ok(view.one('dialog') === null, '눌러야 열린다')
     await view.click(button)
     return { view, button, dialog: view.one('dialog.region-sheet') }
@@ -381,7 +381,8 @@ describe('지역 선택 창 (SCRUM-156, 홈·가격 공통)', () => {
   for (const variant of ['home', 'prices']) {
     it(`${variant}: 버튼은 현재 지역과 "지역 바꾸기"이고, 누르면 이름 있는 모달 대화상자가 열려 지금 지역에 초점을 둔다`, async () => {
       const { view, button, dialog } = await open({ variant })
-      assert.match(squash(button), /^선택한 지역: 가시 ?지역 바꾸기$/)
+      if (variant === 'home') assert.equal(button.props['aria-label'], '지역 바꾸기, 현재 가시')
+      else assert.match(squash(button), /^선택한 지역: 가시 ?지역 바꾸기$/)
       assert.equal(button.props['aria-haspopup'], 'dialog')
       assert.equal(dialog.open, true, 'showModal')
       assert.equal(dialog.props['aria-modal'], 'true')
@@ -649,17 +650,20 @@ describe('홈 본문 (B1)', () => {
   it('오늘의 가격 카드(지역 버튼·품목 줄·기준일)와 게시판 최근 글만 있고 차트·표·품목 상자가 없다', async () => {
     const view = await mount({ variant: 'home', posts: [POST] })
     const card = view.one('.home-prices')
-    assert.equal(squash(card.querySelector('h2')), '오늘의 가격')
-    assert.ok(card.querySelector('.region-button'))
-    assert.equal(card.querySelector('.region-chip'), null, '가로 지역 칸은 없다')
-    assert.equal(squash(card.querySelector('.home-prices__basis-inline')), '11.27 기준, 11.25 대비')
+    const title = card.querySelector('h2')
+    assert.equal(squash(title.querySelector('.home-prices__title-text')), '오늘의 가격')
+    assert.equal(title.props['aria-label'], '가시 오늘의 가격', '제목의 이름에 버튼 이름이 섞이지 않는다')
+    assert.ok(title.querySelector('button.region-title'), '지역 선택은 제목 안 버튼이다')
+    for (const gone of ['.region-button', '.region-chip', '.home-prices__lead', '.home-prices__basis-inline', '.price-controls']) {
+      assert.equal(card.querySelector(gone), null, `${gone}: 테두리 상자·설명 줄·제목 옆 기준일은 없다`)
+    }
+    assert.doesNotMatch(squash(card), /지역 바꾸기(?!, 현재)/)
     const links = card.querySelectorAll('a')
     assert.equal(squash(links[0]), '더보기')
     const rows = card.querySelectorAll('a.latest-row')
     assert.deepEqual(rows.map((a) => a.props.href), ['/prices?region=A&item=1', '/prices?region=A&item=2'])
     assert.match(squash(rows[0]), /품목하나 · 1kg ?2,490원 ?▼ 60원 ?60원 내렸어요/)
-    assert.equal(card.querySelector('.price-source'), null, '모바일 카드 아래에는 기준일·출처 줄이 없다(SCRUM-159)')
-    assert.match(squash(card.querySelector('.home-prices__basis-inline')), /^11\.27 기준, 11\.25 대비$/)
+    assert.equal(squash(card.querySelector('p.home-prices__foot')), '기준일 2026.11.27 · 이전(11.25)과 비교', '기준일은 카드 맨 아래(PC와 같은 문구)')
     assert.doesNotMatch(squash(card), /출처/)
 
     const preview = view.one('.post-preview')
@@ -709,7 +713,7 @@ function gatedSource() {
 }
 /** 지역 버튼을 눌러 선택 창을 열고 그 지역을 고른다(창은 닫히고 초점은 버튼으로 돌아온다). */
 const pickRegion = async (view, name) => {
-  await view.click(view.one('.region-button'))
+  await view.click(view.one('.region-title') ?? view.one('.region-button'))
   const option = view.one('dialog.region-sheet').querySelectorAll('button.item-option').find((n) => squash(n).startsWith(name))
   await view.click(option)
 }
@@ -731,26 +735,26 @@ describe('다시 불러올 때 이전 내용 유지 (SCRUM-128)', () => {
     const row = card.querySelector('a.latest-row')
     const next = gated.hold('latest', 'B')
     await pickRegion(view, '나시')
-    assert.equal(squash(view.one('.region-button__name')), '선택한 지역: 나시', '선택 표시는 누른 즉시')
+    assert.equal(view.one('.region-title').props['aria-label'], '지역 바꾸기, 현재 나시', '선택 표시는 누른 즉시')
     assert.ok(card.querySelector('.latest-list') === list && card.querySelector('a.latest-row') === row, '이전 내용의 DOM이 그대로')
     assert.match(squash(row), /1,000원/)
-    assert.match(squash(card.querySelector('.home-prices__basis-inline')), /^11\.27 기준/, '기준일은 내용과 함께 바뀐다')
+    assert.match(squash(card.querySelector('.home-prices__foot')), /^기준일 2026\.11\.27/, '기준일은 내용과 함께 바뀐다')
     assert.equal(card.props['aria-busy'], 'true')
     assert.equal(card.querySelector('.is-refreshing'), null, '표시는 0.3초 뒤에 뜬다(SCRUM-150)')
     await new Promise((resolve) => setTimeout(resolve, 350))
     assert.ok(card.querySelector('.is-refreshing'))
     assert.equal(card.querySelector('.skeleton-block'), null, '다시 불러올 때는 스켈레톤으로 바꾸지 않는다')
-    assert.ok(view.focused() === view.one('.region-button'), '초점은 지역 버튼으로 돌아온다')
+    assert.ok(view.focused() === view.one('.region-title'), '초점은 지역 버튼으로 돌아온다')
 
     await next.release()
     assert.ok(card.querySelector('.latest-list') === list, '목록 요소는 다시 만들지 않는다')
     assert.match(squash(card.querySelector('a.latest-row')), /2,000원/)
-    assert.match(squash(card.querySelector('.home-prices__basis-inline')), /^11\.26 기준/)
+    assert.match(squash(card.querySelector('.home-prices__foot')), /^기준일 2026\.11\.26/)
     assert.equal(card.props['aria-busy'], undefined, 'aria-busy는 표시와 묶이지 않고 바로 꺼진다')
     assert.ok(card.querySelector('.is-refreshing'), '뜬 표시는 최소 0.3초 유지한다(내용은 이미 바뀜)')
     await new Promise((resolve) => setTimeout(resolve, 350))
     assert.equal(card.querySelector('.is-refreshing'), null)
-    assert.ok(view.focused() === view.one('.region-button'))
+    assert.ok(view.focused() === view.one('.region-title'))
   })
 
   it('다시 불러오기가 실패하면 이전 지역 내용을 남기지 않고 오류와 "다시 시도"를 보인다', async () => {

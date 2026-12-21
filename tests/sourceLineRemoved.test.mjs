@@ -39,13 +39,13 @@ describe('가격 출처 줄 코드가 없다', () => {
   it('남긴 것: 그래프 카드의 관측 줄, "실제 값이 아님" 안내 띠', () => {
     assert.match(explorer, /class="price-source chart-card__count"/)
     assert.match(explorer, /class="notice notice--sample"/)
-    assert.match(explorer, /home-prices__basis-inline/)
+    assert.doesNotMatch(explorer, /home-prices__basis-inline|home-prices__lead/, '제목 옆 기준일·설명 줄은 없다(SCRUM-167)')
   })
 })
 
 describe('홈 가격 카드의 기준일 줄', () => {
-  it('PC(wide)에서만 그리고 출처 문구·구분점이 붙지 않는다(모바일은 빈 문단도 없다)', () => {
-    assert.match(explorer, /<p v-if="wide && latest\?\.baseDate" class="price-source home-prices__foot">\s*<span class="home-prices__basis"\s*>기준일 \{\{ formatDate\(latest\.baseDate\) \}\}<template v-if="comparisonText"> · \{\{ comparisonText \}\}<\/template><\/span\s*>\s*<\/p>/)
+  it('PC·모바일 모두 카드 맨 아래에 같은 꼴로 그리고 출처 문구·구분점이 붙지 않는다(SCRUM-167)', () => {
+    assert.match(explorer, /<p v-if="latest\?\.baseDate" class="price-source home-prices__foot">\s*<span class="home-prices__basis"\s*>기준일 \{\{ formatDate\(latest\.baseDate\) \}\}<template v-if="comparisonText"> · \{\{ comparisonText \}\}<\/template><\/span\s*>\s*<\/p>/)
   })
 })
 
