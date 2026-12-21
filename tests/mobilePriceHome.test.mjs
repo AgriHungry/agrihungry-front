@@ -42,7 +42,7 @@ function element(tag) {
     get isConnected() {
       let at = node
       while (at.parent) at = at.parent
-      return at.tag === 'root'
+      return at.tag === 'root' || at.tag === 'body'
     },
     focus: () => (globalThis.document.activeElement = node),
     contains: (other) => findAll(node, (n) => n === other).length > 0,
@@ -75,6 +75,7 @@ const nodeOps = {
     el.children = []
     el.text = text
   },
+  querySelector: (selector) => (selector === 'body' ? globalThis.document.body : null),
   parentNode: (node) => node.parent,
   nextSibling: (node) => node.parent?.children[node.parent.children.indexOf(node) + 1] ?? null,
 }
@@ -233,8 +234,9 @@ async function mount({ variant = 'prices', custom = null, wide = false, ...data 
   await settle()
   assert.deepEqual(errors, [])
 
-  const all = (selector) => host.querySelectorAll(selector)
-  const one = (selector) => host.querySelector(selector)
+  // body로 옮겨 그리는 창(Teleport)도 화면의 일부로 찾는다
+  const all = (selector) => [...host.querySelectorAll(selector), ...body.querySelectorAll(selector)]
+  const one = (selector) => host.querySelector(selector) ?? body.querySelector(selector)
   const event = (target, extra = {}) => {
     const e = { target, currentTarget: target, defaultPrevented: false, preventDefault() { e.defaultPrevented = true }, stopPropagation() {}, ...extra }
     return e
@@ -382,6 +384,7 @@ describe('지역 선택 창 (SCRUM-156, 홈·가격 공통)', () => {
     it(`${variant}: 버튼은 현재 지역과 "지역 바꾸기"이고, 누르면 이름 있는 모달 대화상자가 열려 지금 지역에 초점을 둔다`, async () => {
       const { view, button, dialog } = await open({ variant })
       if (variant === 'home') assert.equal(button.props['aria-label'], '지역 바꾸기, 현재 가시')
+      if (variant === 'home') assert.equal(view.one('h2.home-prices__title').querySelectorAll('dialog').length, 0, '창은 제목(h2) 안에 그려지지 않는다')
       else assert.match(squash(button), /^선택한 지역: 가시 ?지역 바꾸기$/)
       assert.equal(button.props['aria-haspopup'], 'dialog')
       assert.equal(dialog.open, true, 'showModal')

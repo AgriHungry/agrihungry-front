@@ -52,7 +52,10 @@ defineExpose({ show, focus: () => button.value?.focus() })
         <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
       </svg>
     </button>
-    <RegionSheet v-if="open" :regions="regions" :selected="selected" @select="pick" @close="close" />
+    <!-- 제목(h2) 안에 대화상자를 두면 제목의 글자 속성이 창 안으로 상속되고 제목의 일부로 읽힌다. body로 옮겨 그린다(서버 렌더링에서는 창이 닫혀 있어 그릴 것이 없다). -->
+    <Teleport to="body">
+      <RegionSheet v-if="open" :regions="regions" :selected="selected" @select="pick" @close="close" />
+    </Teleport>
   </span>
   <div v-else class="region-picker">
     <button

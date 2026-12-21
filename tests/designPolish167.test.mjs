@@ -21,6 +21,13 @@ describe('A 홈 지역 선택은 제목 안 버튼', () => {
     assert.match(picker, /<div v-else class="region-picker">[\s\S]*class="region-button"/)
   })
 
+  it('heading 모드의 지역 선택 창은 body로 옮겨 그려 제목(h2) 안에 들어가지 않는다', () => {
+    const heading = picker.match(/<span v-if="heading"[\s\S]*?<\/span>\n  <div v-else/)[0]
+    assert.match(heading, /<Teleport to="body">\s*<RegionSheet v-if="open"[^>]*\/>\s*<\/Teleport>/)
+    assert.equal(heading.replace(/<Teleport[\s\S]*?<\/Teleport>/, '').includes('<RegionSheet'), false)
+    assert.doesNotMatch(picker.split('<div v-else')[1], /Teleport/) // 가격 화면은 그대로
+  })
+
   it('버튼 이름은 "지역 바꾸기, 현재 …", aria-haspopup 유지', () => {
     assert.match(picker, /:aria-label="`지역 바꾸기, 현재 \$\{current\?\.name \?\? '지역 선택'\}`"/)
     assert.match(picker, /class="region-title"\s+aria-haspopup="dialog"/)
