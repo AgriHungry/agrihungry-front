@@ -252,9 +252,10 @@ describe('글 정보 줄', () => {
     assert.match(text(foot), /^농부김씨 .+ 조회 34 좋아요 5 댓글 3$/)
   })
 
-  it('수정된 글은 시간 뒤에 "(수정됨)"이 붙는다', async () => {
+  it('수정된 글도 목록 줄에는 "수정됨"을 붙이지 않는다(상세·댓글에서만 보인다)', async () => {
     const foot = (await renderPostRows([post({ edited: true })])).match(/<p class="post-card__foot">([\s\S]*?)<\/p>/)[1]
-    assert.match(text(foot), /\(수정됨\) 조회 34/)
+    assert.ok(!foot.includes('수정됨'))
+    assert.match(text(foot), /^농부김씨 .+ 조회 34 좋아요 5 댓글 3$/)
   })
 
   it('홈·가격 관련 글 줄도 같은 모양이고, 조회 수가 없으면 조회를 뺀다', async () => {
