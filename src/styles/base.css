@@ -8872,19 +8872,65 @@ input:not([type='checkbox']):not([type='radio']),
   }
 }
 @media (min-width: 768px) and (max-width: 1199px) {
+  /* SCRUM-168: 768~1199px도 한 줄이다(품목 · 지역 · 버튼 묶음). 두 상자는 폭을 고정하지 않고 남는 폭을 나눠 쓰며(품목이 조금 더 넓다) 버튼 묶음은 지금 크기로 오른쪽 끝이다.
+   * 버튼이 없거나 지역 목록이 늦어도 칸은 그대로라 두 상자 폭이 흔들리지 않는다. 안내 문구·요약은 둘째 줄부터 전체 폭이다. */
   .price-top {
-    grid-template-columns: minmax(0, 360px) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) auto;
+  }
+  .price-top:not(:has(.price-actions > *)) {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
   }
   .price-top > .price-actions {
-    grid-column: 1 / -1;
-    grid-row: auto;
-    align-self: auto;
+    grid-column: 3;
+    grid-row: 1;
+    align-self: center;
     justify-content: flex-end;
-    min-height: 48px;
-    margin-top: 16px;
+    min-height: 0;
+    margin-top: 0;
+  }
+  .price-top > .price-actions:empty {
+    display: none;
   }
   .price-top > .region-picker {
+    width: auto;
     max-width: 100%;
+  }
+  /* 품목 이름은 길면 말줄임, 단위 줄도 한 줄이라 상자 높이가 늘지 않는다. */
+  .item-row__meta {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* 상자가 좁아 이름과 함께 들어가지 않으면 "품목 바꾸기"·"지역 바꾸기" 글자만 눈에서 숨기고(스크린리더 이름은 그대로) 화살표는 남긴다. 기준은 화면이 아니라 상자 폭이다. */
+  .price-top > .item-row,
+  .price-top > .region-picker {
+    container-type: inline-size;
+  }
+  .price-top > .item-row {
+    container-name: price-item-box;
+  }
+  .price-top > .region-picker {
+    container-name: price-region-box;
+  }
+  @container price-item-box (max-width: 219px) {
+    .item-row__action-text {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+  @container price-region-box (max-width: 199px) {
+    .region-button__action-text {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
   }
 }
 

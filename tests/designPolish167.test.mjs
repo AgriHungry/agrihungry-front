@@ -128,11 +128,23 @@ describe('E 가격 화면 위쪽 버튼 줄바꿈', () => {
   it('768px 이상 두 버튼은 줄바꿈하지 않는다', () => {
     assert.match(tail, /@media \(min-width: 768px\) \{\s*\.price-actions \.watch-entry__button,\s*\.price-actions \.ai-ask \{\s*white-space: nowrap;/)
   })
-  it('768~1199px에서만 버튼 묶음이 둘째 줄 전체 폭에서 오른쪽 정렬이고 품목·지역 칸은 두 칸 격자다', () => {
-    const range = tail.match(/@media \(min-width: 768px\) and \(max-width: 1199px\) \{[\s\S]*?\n\}/)[0]
-    assert.match(range, /\.price-top \{\s*grid-template-columns: minmax\(0, 360px\) minmax\(0, 1fr\);/)
-    assert.match(range, /\.price-top > \.price-actions \{[^}]*grid-column: 1 \/ -1;[^}]*grid-row: auto;[^}]*justify-content: flex-end;/)
-    assert.match(range, /min-height: 48px;/)
+  it('768~1199px에서도 한 줄이다: 품목·지역은 남는 폭을 나누고(품목이 더 넓다) 버튼 묶음은 셋째 칸 오른쪽 끝이다 (SCRUM-168)', () => {
+    const range = tail.match(/@media \(min-width: 768px\) and \(max-width: 1199px\) \{[\s\S]*?\n\}\n/)[0]
+    assert.match(range, /\.price-top \{\s*grid-template-columns: minmax\(0, 1\.25fr\) minmax\(0, 1fr\) auto;/)
+    assert.match(range, /\.price-top:not\(:has\(\.price-actions > \*\)\) \{\s*grid-template-columns: minmax\(0, 1\.25fr\) minmax\(0, 1fr\);/)
+    assert.match(range, /\.price-top > \.price-actions \{[^}]*grid-column: 3;[^}]*grid-row: 1;[^}]*justify-content: flex-end;/)
+    assert.doesNotMatch(range, /grid-column: 1 \/ -1/)
+    assert.doesNotMatch(range, /\d+px\) minmax/)
+  })
+  it('상자가 좁으면 "품목 바꾸기"·"지역 바꾸기" 글자만 상자 폭 기준(컨테이너 쿼리)으로 숨기고 화살표는 남긴다', () => {
+    const range = tail.match(/@media \(min-width: 768px\) and \(max-width: 1199px\) \{[\s\S]*?\n\}\n/)[0]
+    assert.match(range, /@container price-item-box \(max-width: \d+px\) \{\s*\.item-row__action-text \{[^}]*clip-path: inset\(50%\)/)
+    assert.match(range, /@container price-region-box \(max-width: \d+px\) \{\s*\.region-button__action-text \{[^}]*clip-path: inset\(50%\)/)
+    assert.match(range, /\.item-row__meta \{[^}]*text-overflow: ellipsis;/)
+    const explorer = readFileSync(new URL('../src/components/price/PriceExplorer.vue', import.meta.url), 'utf8')
+    const picker = readFileSync(new URL('../src/components/price/RegionPicker.vue', import.meta.url), 'utf8')
+    assert.match(explorer, /<span class="item-row__action-text">품목 바꾸기<\/span>/)
+    assert.match(picker, /<span class="region-button__action-text">지역 바꾸기<\/span>/)
   })
   it('1200px 이상의 세 칸 격자(360·280·1fr)와 767px 이하는 건드리지 않는다', () => {
     assert.match(css, /\.price-top \{\s*grid-template-columns: minmax\(0, 360px\) minmax\(0, 280px\) minmax\(0, 1fr\);/)

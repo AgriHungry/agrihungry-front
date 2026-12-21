@@ -68,7 +68,7 @@ defineExpose({ show, focus: () => button.value?.focus() })
     >
       <span class="region-button__name"><span class="visually-hidden">선택한 지역: </span>{{ current?.name ?? '지역 선택' }}</span>
       <span class="region-button__action">
-        지역 바꾸기
+        <span class="region-button__action-text">지역 바꾸기</span>
         <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false">
           <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
