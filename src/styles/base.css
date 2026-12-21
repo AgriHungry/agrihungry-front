@@ -8847,6 +8847,32 @@ input:not([type='checkbox']):not([type='radio']),
   }
 }
 
+/* 가격 화면 위쪽 버튼 (SCRUM-167): 768px 이상에서는 두 버튼 글자가 줄바꿈되지 않는다(칸 폭 180px·164px에 한 줄로 들어간다). 767px 이하는 두 칸이 반반이라 좁으면 칸 안에서 줄바꿈한다.
+ * 768~1199px는 품목·지역 칸 옆에 버튼 칸 폭이 남지 않으므로(0~192px) 버튼 묶음을 둘째 줄로 내려 오른쪽에 맞춘다. 1200px 이상은 한 줄 그대로다.
+ * 버튼이 늦게 오거나 없어도 둘째 줄 자리(48px)는 잡아 아래 카드가 밀리지 않고, 하나만 있어도 오른쪽 끝에 놓인다. */
+@media (min-width: 768px) {
+  .price-actions .watch-entry__button,
+  .price-actions .ai-ask {
+    white-space: nowrap;
+  }
+}
+@media (min-width: 768px) and (max-width: 1199px) {
+  .price-top {
+    grid-template-columns: minmax(0, 360px) minmax(0, 1fr);
+  }
+  .price-top > .price-actions {
+    grid-column: 1 / -1;
+    grid-row: auto;
+    align-self: auto;
+    justify-content: flex-end;
+    min-height: 48px;
+    margin-top: 16px;
+  }
+  .price-top > .region-picker {
+    max-width: 100%;
+  }
+}
+
 /* 예측 가격·일별 표의 참고용 표식 (시안 11px) */
 .prediction-card__tag,
 .price-table__tag {

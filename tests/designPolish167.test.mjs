@@ -115,3 +115,20 @@ describe('D openDatePicker', async () => {
     assert.equal(called, 0)
   })
 })
+
+describe('E 가격 화면 위쪽 버튼 줄바꿈', () => {
+  const tail = css.slice(css.indexOf('/* 가격 화면 위쪽 버튼 (SCRUM-167)'))
+  it('768px 이상 두 버튼은 줄바꿈하지 않는다', () => {
+    assert.match(tail, /@media \(min-width: 768px\) \{\s*\.price-actions \.watch-entry__button,\s*\.price-actions \.ai-ask \{\s*white-space: nowrap;/)
+  })
+  it('768~1199px에서만 버튼 묶음이 둘째 줄 전체 폭에서 오른쪽 정렬이고 품목·지역 칸은 두 칸 격자다', () => {
+    const range = tail.match(/@media \(min-width: 768px\) and \(max-width: 1199px\) \{[\s\S]*?\n\}/)[0]
+    assert.match(range, /\.price-top \{\s*grid-template-columns: minmax\(0, 360px\) minmax\(0, 1fr\);/)
+    assert.match(range, /\.price-top > \.price-actions \{[^}]*grid-column: 1 \/ -1;[^}]*grid-row: auto;[^}]*justify-content: flex-end;/)
+    assert.match(range, /min-height: 48px;/)
+  })
+  it('1200px 이상의 세 칸 격자(360·280·1fr)와 767px 이하는 건드리지 않는다', () => {
+    assert.match(css, /\.price-top \{\s*grid-template-columns: minmax\(0, 360px\) minmax\(0, 280px\) minmax\(0, 1fr\);/)
+    assert.doesNotMatch(tail, /max-width: 767px/)
+  })
+})
