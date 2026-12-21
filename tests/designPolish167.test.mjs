@@ -128,11 +128,23 @@ describe('E 가격 화면 위쪽 버튼 줄바꿈', () => {
   it('768px 이상 두 버튼은 줄바꿈하지 않는다', () => {
     assert.match(tail, /@media \(min-width: 768px\) \{\s*\.price-actions \.watch-entry__button,\s*\.price-actions \.ai-ask \{\s*white-space: nowrap;/)
   })
-  it('768~1199px에서만 버튼 묶음이 둘째 줄 전체 폭에서 오른쪽 정렬이고 품목·지역 칸은 두 칸 격자다', () => {
-    const range = tail.match(/@media \(min-width: 768px\) and \(max-width: 1199px\) \{[\s\S]*?\n\}/)[0]
-    assert.match(range, /\.price-top \{\s*grid-template-columns: minmax\(0, 360px\) minmax\(0, 1fr\);/)
-    assert.match(range, /\.price-top > \.price-actions \{[^}]*grid-column: 1 \/ -1;[^}]*grid-row: auto;[^}]*justify-content: flex-end;/)
-    assert.match(range, /min-height: 48px;/)
+  it('768~1199px에서도 한 줄이다: 품목·지역은 남는 폭을 나누고(품목이 더 넓다) 버튼 묶음은 셋째 칸 오른쪽 끝이다 (SCRUM-168)', () => {
+    const range = tail.match(/@media \(min-width: 768px\) and \(max-width: 1199px\) \{[\s\S]*?\n\}\n/)[0]
+    assert.match(range, /\.price-top \{\s*grid-template-columns: minmax\(0, 1\.25fr\) minmax\(0, 1fr\) auto;/)
+    assert.match(range, /\.price-top:not\(:has\(\.price-actions > \*\)\) \{\s*grid-template-columns: minmax\(0, 1\.25fr\) minmax\(0, 1fr\);/)
+    assert.match(range, /\.price-top > \.price-actions \{[^}]*grid-column: 3;[^}]*grid-row: 1;[^}]*justify-content: flex-end;/)
+    assert.doesNotMatch(range, /grid-column: 1 \/ -1/)
+    assert.doesNotMatch(range, /\d+px\) minmax/)
+  })
+  it('상자가 좁으면 "품목 바꾸기"·"지역 바꾸기" 글자만 상자 폭 기준(컨테이너 쿼리)으로 숨기고 화살표는 남긴다', () => {
+    const range = tail.match(/@media \(min-width: 768px\) and \(max-width: 1199px\) \{[\s\S]*?\n\}\n/)[0]
+    assert.match(range, /@container price-item-box \(max-width: \d+px\) \{\s*\.item-row__action-text \{[^}]*clip-path: inset\(50%\)/)
+    assert.match(range, /@container price-region-box \(max-width: \d+px\) \{\s*\.region-button__action-text \{[^}]*clip-path: inset\(50%\)/)
+    assert.match(range, /\.item-row__meta \{[^}]*text-overflow: ellipsis;/)
+    const explorer = readFileSync(new URL('../src/components/price/PriceExplorer.vue', import.meta.url), 'utf8')
+    const picker = readFileSync(new URL('../src/components/price/RegionPicker.vue', import.meta.url), 'utf8')
+    assert.match(explorer, /<span class="item-row__action-text">품목 바꾸기<\/span>/)
+    assert.match(picker, /<span class="region-button__action-text">지역 바꾸기<\/span>/)
   })
   it('1200px 이상의 세 칸 격자(360·280·1fr)와 767px 이하는 건드리지 않는다', () => {
     assert.match(css, /\.price-top \{\s*grid-template-columns: minmax\(0, 360px\) minmax\(0, 280px\) minmax\(0, 1fr\);/)
@@ -167,5 +179,16 @@ describe('G 가격 화면 관련 글은 홈 최근 글과 같은 구조', () => 
   it('글 카드는 768~1199px 1열, 1200px 이상 2열(1개면 왼쪽 열)이고 767px 이하 규칙은 건드리지 않는다', () => {
     assert.match(css, /\.post-preview \.post-cards \{\s*grid-template-columns: minmax\(0, 1fr\);\s*gap: 24px;\s*\}\s*\}\s*@media \(min-width: 1200px\) \{\s*\.post-preview \.post-cards \{\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/)
     assert.match(css, /\.post-preview \.post-cards \{\s*grid-template-columns: minmax\(0, 1fr\);\s*gap: 0;\s*\}/) // 모바일 기본
+  })
+})
+
+describe('SCRUM-168 C 모달 창을 열어도 뒤 화면이 옆으로 밀리지 않는다', () => {
+  it('html에 스크롤바 자리를 항상 잡고, 창이 열린 동안 그 자리에 창의 어두운 배경 색을 깐다', () => {
+    assert.match(css, /\nhtml \{\s*scrollbar-gutter: stable;\s*\}/)
+    assert.match(css, /html:has\(dialog:modal\) \{\s*background-image: linear-gradient\(var\(--color-scrim\), var\(--color-scrim\)\);/)
+    assert.match(css, /html:has\(\.lightbox:modal\) \{\s*background-image: linear-gradient\(var\(--color-viewer\), var\(--color-viewer\)\);/)
+  })
+  it('뒤 화면 스크롤 잠금(overflow hidden)은 그대로다', () => {
+    assert.match(read('src/composables/useModalDialog.js'), /root\.style\.overflow = 'hidden'/)
   })
 })
