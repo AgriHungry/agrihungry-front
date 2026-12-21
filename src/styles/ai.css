@@ -562,6 +562,18 @@
   border-left: 1px solid var(--color-border);
   background: var(--color-surface);
   box-shadow: 0 0 24px var(--color-scrim);
+  animation: ai-panel-in 0.2s ease; /* 본문이 비키는 전환(base.css)과 같은 시간·곡선. 닫을 때는 바로 사라진다 (SCRUM-166) */
+}
+@keyframes ai-panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ai-panel {
+    animation: none;
+  }
 }
 .ai-chat--panel {
   min-height: 100%;

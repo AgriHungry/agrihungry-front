@@ -8119,6 +8119,28 @@ input:not([type='checkbox']):not([type='radio']),
 /* v5.1: 패널은 헤더 아래에 열리고 헤더는 그대로다. 본문·바닥글만 패널 폭만큼 비키며 양옆 24px를 둔다
    (1440px에서 본문 972px: 가격 표가 눌리지 않는 폭). */
 @media (min-width: 1200px) {
+  /* SCRUM-166: 패널을 열고 닫을 때 본문이 0.2초 ease로 비킨다. 폭·가운데 정렬(auto)은 전환되지 않으므로, 패널이 닫힌 상태도 같은 속성(양옆 안쪽 여백)으로 적는다.
+   * 닫힌 상태의 값은 기존 가운데 정렬(.container: 최대 폭 + 양옆 16px)과 같다. 백분율은 #app 폭(스크롤바 제외) 기준이다.
+   * 움직임 줄이기는 파일 아래의 전역 규칙(transition: none)이 처리한다. */
+  .app-main {
+    width: auto;
+    max-width: none;
+    margin-inline: 0;
+    padding-inline: max(16px, calc((100% - var(--container-max)) / 2 + 16px));
+  }
+  .app-main,
+  .app-footer,
+  .app-main .home-head__photo {
+    transition:
+      padding 0.2s ease,
+      left 0.2s ease;
+  }
+  /* 홈 사진도 같은 값으로 적는다(왼쪽 끝 = 본문 왼쪽 안쪽 여백만큼 당김). 본문 여백과 같은 시간·곡선으로 움직여 전환 도중에도 화면 왼쪽 끝에 붙어 있다.
+   * cqi는 #app 폭이다(홈은 #app이 크기 기준). 폭(100cqi)은 건드리지 않는다. 사진 기본 규칙이 파일 뒤에 있어 선택자를 한 단계 더 구체적으로 쓴다. */
+  .app-main .home-head__photo {
+    left: calc(-1 * max(16px, calc((100cqi - var(--container-max)) / 2 + 16px)));
+    margin-left: 0;
+  }
   .ai-panel-open .app-main,
   .ai-panel-open .app-footer {
     width: auto;
