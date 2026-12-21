@@ -572,9 +572,9 @@ watch(
           :more-label="wide ? '게시판으로' : '더보기'"
           :state="posts.view.value"
           :link-detail="linkPostDetail"
-          :empty-link="{
-            to: { path: '/board', query: { itemId: posts.view.value.itemId } },
-            label: `#${posts.view.value.itemName} 관련 게시판 글 보러가기 →`,
+          :write-link="{
+            to: { path: '/board/new', query: { itemId: String(posts.view.value.itemId) } },
+            label: `#${posts.view.value.itemName} 관련 글 쓰러 가기`,
           }"
           @retry="ex.retryPosts"
         />

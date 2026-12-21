@@ -24,6 +24,7 @@ import {
   buildPatchBody,
   codePointLength,
   normalizeNewlines,
+  parseListQuery,
   pickListQuery,
   validatePostForm,
 } from '@/features/posts/postContract'
@@ -86,11 +87,13 @@ const contentCount = computed(() => codePointLength(normalizeNewlines(form.conte
 const attachments = shallowRef(null)
 let saved = false
 let unmounted = false
+// 주소 `?itemId=`로 미리 고른 품목 (가격 화면의 "관련 글 쓰러 가기"). 목록에 없는 값이면 고르지 않는다.
+let presetItemId = null
 
 // SCRUM-90: 입력이 남아 있는 동안 세션이 끝나도 라우터가 로그인 화면으로 옮기지 않게 알린다(입력을 말없이 버리지 않음).
 // 저장이 끝난 뒤에만 "입력 없음"이다. 저장 중(제출 직후 만료가 드러나는 순간)에도 입력은 지킨다 (규칙: features/posts/draftInput.js).
 function hasUnsavedInput() {
-  return hasUnsavedPostInput({ saved, isEdit: isEdit.value, original: original.value, form, attachments: attachments.value })
+  return hasUnsavedPostInput({ saved, isEdit: isEdit.value, original: original.value, form, attachments: attachments.value, presetItemId })
 }
 const unregisterUnsavedInput = registerUnsavedInput(hasUnsavedInput)
 // 세션 종료 보호와 같은 규칙으로 묻는다: 가드가 옮기지 않는 입력이 곧 떠나기 전에 확인할 입력이다.
@@ -120,8 +123,17 @@ onMounted(async () => {
   )
   if (isEdit.value && !anonymous.value && !(await loadOriginal())) return
   await itemsPromise
+  if (!isEdit.value) presetItem()
   phase.value = 'ready'
 })
+
+/** 새 글: 주소의 itemId가 품목 목록에 있으면 그 품목을 미리 고른다. 사용자가 이미 고른 품목이 있으면 건드리지 않는다. */
+function presetItem() {
+  const wanted = parseListQuery(route.query).itemId
+  if (wanted === null || form.itemId !== null || !items.value.some((i) => i.itemId === wanted)) return
+  presetItemId = wanted
+  form.itemId = wanted
+}
 
 /** 수정 대상(P-2)을 불러와 폼을 채운다. 실패하면 오류 화면. */
 async function loadOriginal() {

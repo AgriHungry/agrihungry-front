@@ -3428,6 +3428,9 @@ summary.price-table__head {
 .post-preview.price-section {
   padding-bottom: 8px;
 }
+.post-preview.post-preview--write {
+  padding-bottom: 18px;
+}
 .post-preview .price-section__head {
   margin-bottom: 20px;
 }
@@ -3544,16 +3547,29 @@ summary.price-table__head {
 .post-preview .post-cards + .price-note {
   margin: 8px 0;
 }
-.related-link {
+/* 관련 글이 없을 때 (SCRUM-166): 한 카드 안에 제목, 안내 글, 글쓰기 버튼 */
+.post-empty .section-title {
+  margin: 0 0 18px;
+  font-size: 1.0625rem;
+  line-height: 24px;
+}
+.post-empty__text {
+  margin: 0 0 18px;
+  color: var(--color-sub);
+  font-size: 0.8125rem;
+  line-height: 18px;
+  text-align: center;
+}
+.post-empty__write {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: var(--touch-min);
-  padding: 8px 14px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  background: var(--color-warn-bg);
-  color: var(--color-warn-text);
+  height: 48px;
+  padding: 0 16px;
+  border-radius: 12px;
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+  font-size: 0.9375rem;
   font-weight: 700;
   text-align: center;
   text-decoration: none;
@@ -3575,6 +3591,29 @@ summary.price-table__head {
   .post-preview .price-section__head a {
     margin-right: 0;
     font-size: 0.9375rem;
+  }
+  /* 관련 글 없음: 구역 전체 폭의 흰 카드 하나, 제목은 카드 안 왼쪽 위 */
+  .post-preview.post-preview--write {
+    padding: 32px 36px 36px;
+    border-radius: 20px;
+    background: var(--color-surface);
+  }
+  .post-empty .section-title,
+  .price-explorer .post-empty .section-title {
+    margin: 0 0 24px;
+    font-size: 1.25rem;
+    line-height: 28px;
+  }
+  .post-empty__text {
+    margin-bottom: 24px;
+    font-size: 0.9375rem;
+    line-height: 22px;
+  }
+  .post-empty__write {
+    height: 52px;
+    max-width: 532px;
+    margin: 0 auto;
+    font-size: 1rem;
   }
   .post-preview .post-cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));

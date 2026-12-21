@@ -140,6 +140,8 @@ describe('배선 (소스 확인: 실제 동작은 routeGuardReview.test.mjs가 �
     assert.match(source, /registerUnsavedInput\(hasUnsavedInput\)/)
     assert.match(source, /onBeforeUnmount\(\(\) => \{\s*\n\s*unmounted = true\s*\n\s*unregisterUnsavedInput\(\)/)
     assert.match(source, /hasUnsavedPostInput\(\{ saved,/)
+    assert.match(source, /presetItemId \}\)/)
+    assert.match(source, /parseListQuery\(route\.query\)\.itemId/)
   })
   it('가입·비밀번호 변경·탈퇴 화면이 입력·결과 처리 중임을 등록하고 떠날 때 해제한다', () => {
     assert.match(read('views/auth/SignupView.vue'), /registerUnsavedInput\(/)
