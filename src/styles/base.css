@@ -64,6 +64,19 @@
   background: var(--color-bg);
 }
 
+/* 스크롤바 자리를 항상 잡아 둔다 (SCRUM-168). 모달 창이 뒤 화면 스크롤을 잠가 스크롤바가 사라져도 화면 폭이 변하지 않아 뒤 화면과 고정 위치 요소가 옆으로 밀리지 않는다.
+ * 스크롤바가 화면 위에 겹쳐 뜨는 환경(모바일)에서는 자리가 생기지 않는다. */
+html {
+  scrollbar-gutter: stable;
+}
+/* 창이 열린 동안 그 자리는 창의 어두운 배경(::backdrop)이 닿지 않으므로 같은 색을 html 바탕에 깔아 빈 띠로 보이지 않게 한다. */
+html:has(dialog:modal) {
+  background-image: linear-gradient(var(--color-scrim), var(--color-scrim));
+}
+html:has(.lightbox:modal) {
+  background-image: linear-gradient(var(--color-viewer), var(--color-viewer));
+}
+
 *,
 *::before,
 *::after {

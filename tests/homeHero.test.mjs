@@ -259,7 +259,7 @@ describe('사진 머리 CSS (문서 4.3·5.2)', () => {
     assert.doesNotMatch(photo, /100vw|50vw/)
     assert.match(photo, /left: 50%;[^}]*width: 100cqi;[^}]*margin-left: -50cqi;/)
     assert.match(hero, /#app:has\(\.price-page--home\) \{\s*container-type: inline-size;\s*\}/)
-    assert.equal((css.match(/container-type/g) ?? []).length, 1, '다른 화면의 #app은 그대로')
+    assert.equal((css.match(/#app[^{}]*\{\s*container-type/g) ?? []).length, 1, '다른 화면의 #app은 그대로')
   })
 
   it('표지는 사진 위 끝부터 78%까지의 세로 구간이다(점이면 낮은 화면에서 한 번에 건너뛸 때 관찰 결과가 오지 않는다)', () => {

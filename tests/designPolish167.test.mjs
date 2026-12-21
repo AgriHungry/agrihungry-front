@@ -181,3 +181,14 @@ describe('G 가격 화면 관련 글은 홈 최근 글과 같은 구조', () => 
     assert.match(css, /\.post-preview \.post-cards \{\s*grid-template-columns: minmax\(0, 1fr\);\s*gap: 0;\s*\}/) // 모바일 기본
   })
 })
+
+describe('SCRUM-168 C 모달 창을 열어도 뒤 화면이 옆으로 밀리지 않는다', () => {
+  it('html에 스크롤바 자리를 항상 잡고, 창이 열린 동안 그 자리에 창의 어두운 배경 색을 깐다', () => {
+    assert.match(css, /\nhtml \{\s*scrollbar-gutter: stable;\s*\}/)
+    assert.match(css, /html:has\(dialog:modal\) \{\s*background-image: linear-gradient\(var\(--color-scrim\), var\(--color-scrim\)\);/)
+    assert.match(css, /html:has\(\.lightbox:modal\) \{\s*background-image: linear-gradient\(var\(--color-viewer\), var\(--color-viewer\)\);/)
+  })
+  it('뒤 화면 스크롤 잠금(overflow hidden)은 그대로다', () => {
+    assert.match(read('src/composables/useModalDialog.js'), /root\.style\.overflow = 'hidden'/)
+  })
+})
