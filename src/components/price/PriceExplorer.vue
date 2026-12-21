@@ -37,6 +37,7 @@ import PriceLatestSummary from './PriceLatestSummary.vue'
 import PriceChart from './PriceChart.vue'
 import PriceTable from './PriceTable.vue'
 import RegionPicker from './RegionPicker.vue'
+import { vSegSlider } from '@/features/ui/segmentSlider'
 
 /**
  * B1 홈·B2 가격 공통 가격 영역 (시안 v2 모바일 배치, SCRUM-99).
@@ -473,7 +474,7 @@ watch(
                 단위: 원/{{ unit }}<template v-if="wide && points.length"> · 관측 {{ points.length }}일</template>
               </span>
             </div>
-            <fieldset class="period-group">
+            <fieldset v-seg-slider class="period-group">
               <legend class="visually-hidden">조회 기간</legend>
               <label v-for="p in PRICE_PERIODS" :key="p.id" class="chip period-chip" :class="{ 'is-active': p.id === ex.period.value }">
                 <input

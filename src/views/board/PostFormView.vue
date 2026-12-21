@@ -29,6 +29,7 @@ import {
   validatePostForm,
 } from '@/features/posts/postContract'
 import { loadPostSource, setPostFlash } from '@/features/posts/postSource'
+import { vSegSlider } from '@/features/ui/segmentSlider'
 
 /**
  * C 게시글 작성(P-4)·수정(P-5). 로그인 필수. 수정은 본인 글(isMine)만 폼을 연다. 최종 판단은 서버(401·403·404).
@@ -326,7 +327,7 @@ async function onSubmit() {
         <div class="post-form__pickers">
           <fieldset class="field choice-field" aria-describedby="post-category-msg">
             <legend>분류 선택 (필수)</legend>
-            <div class="seg">
+            <div v-seg-slider class="seg">
               <label
                 v-for="(c, index) in POST_CATEGORIES"
                 :key="c"

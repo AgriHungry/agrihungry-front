@@ -4,6 +4,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { TAB_LABELS, parseProfileQuery, toProfileQuery } from '@/features/profile/profileContract'
 import MemberRelationList from './MemberRelationList.vue'
 import ProfilePostList from './ProfilePostList.vue'
+import { vSegSlider } from '@/features/ui/segmentSlider'
 
 /**
  * 프로필의 목록 카드 (주소 query: ?tab=followers, ?page=2). 탭 목록은 부모가 정한다(좋아요한 글은 본인 화면만).
@@ -75,7 +76,7 @@ function goPage(page) {
     :aria-label="labels[view.tab]"
   >
     <nav aria-label="프로필 목록">
-      <ul class="seg" :class="{ 'seg--three': shown.length === 3 }">
+      <ul v-seg-slider class="seg" :class="{ 'seg--three': shown.length === 3 }">
         <li v-for="tab in shown" :key="tab">
           <RouterLink
             class="seg__item"

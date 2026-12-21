@@ -17,6 +17,7 @@ import {
   toListQuery,
 } from '@/features/posts/postContract'
 import { loadPostSource, takePostFlash } from '@/features/posts/postSource'
+import { vSegSlider } from '@/features/ui/segmentSlider'
 
 /**
  * C 게시판 목록 (P-1). 필터·정렬·페이지는 주소 query가 기준이다 (/board?category=PEST&itemId=1&sort=..&page=2).
@@ -123,7 +124,7 @@ const showPager = computed(
 
     <template v-else>
       <div class="list-card board-filter">
-        <div class="seg board-categories" role="group" aria-label="카테고리">
+        <div v-seg-slider class="seg board-categories" role="group" aria-label="카테고리">
           <button
             type="button"
             class="seg__item"
