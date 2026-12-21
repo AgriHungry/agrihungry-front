@@ -3658,10 +3658,19 @@ summary.price-table__head {
     margin: 0 auto;
     font-size: 1rem;
   }
+  /* 글 카드 열 (SCRUM-167): 사진 있는 카드는 사진 옆 여백(124px)을 빼고도 "이름 날짜"와 "조회 좋아요 댓글"이 한 줄에 들어가야 한다.
+     2열이면 카드 안쪽이 그 폭에 못 미치는 768~1199px는 1열, 1200px 이상(카드 약 520px)은 2열이다. */
   .post-preview .post-cards {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
     gap: 24px;
   }
+}
+@media (min-width: 1200px) {
+  .post-preview .post-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 768px) {
   .post-preview .post-card,
   .post-preview .post-card + .post-card {
     min-height: 164px;
@@ -8774,41 +8783,42 @@ input:not([type='checkbox']):not([type='radio']),
   color: var(--color-sub);
 }
 
-/* 홈 최근 글(PC): 흰 카드 안에 제목과 회색 칸 2×2 */
+/* 홈 최근 글·가격 화면 관련 글(PC, SCRUM-167): 본문 전체 폭의 흰 카드 안에 제목과 "게시판으로"/"더보기" 링크, 그 아래 옅은 회색 글 카드.
+ * 글이 없을 때의 카드(.post-preview--write)와 같은 폭·모서리·안쪽 여백이다. 글 카드 열 수는 위 .post-cards 규칙(768~1199px 1열, 1200px 이상 2열)을 따른다. */
 @media (min-width: 768px) {
-  .price-explorer--home .post-preview.price-section {
+  .price-explorer .post-preview.price-section {
     padding: 32px 36px 36px;
     border-radius: 20px;
     background: var(--color-surface);
   }
-  .price-explorer--home .post-preview .price-section__head {
+  .price-explorer .post-preview .price-section__head {
     margin-bottom: 20px;
   }
-  .price-explorer--home .post-preview .post-card,
-  .price-explorer--home .post-preview .post-card + .post-card {
+  .price-explorer .post-preview .post-card,
+  .price-explorer .post-preview .post-card + .post-card {
     background: var(--color-bg);
     border-radius: 12px;
   }
-  .price-explorer--home .post-preview .post-cards {
+  .price-explorer .post-preview .post-cards {
     gap: 24px;
   }
 }
-/* 홈 최근 글 2×2 (SCRUM-158): 카드는 늘 164px, 줄 사이 24px. 제목·줄 정보가 길어도 줄바꿈으로 카드가 커지지 않게 한 줄로 줄인다(시안). */
+/* 홈 최근 글 2×2 (SCRUM-158, 가격 화면 관련 글도 같다): 카드는 늘 164px, 줄 사이 24px. 제목·줄 정보가 길어도 줄바꿈으로 카드가 커지지 않게 한 줄로 줄인다(시안). */
 @media (min-width: 1024px) {
-  .price-explorer--home .post-preview .post-cards {
+  .price-explorer .post-preview .post-cards {
     grid-auto-rows: 164px;
   }
-  .price-explorer--home .post-preview .post-card,
-  .price-explorer--home .post-preview .post-card + .post-card {
+  .price-explorer .post-preview .post-card,
+  .price-explorer .post-preview .post-card + .post-card {
     height: 164px;
     min-height: 0;
   }
-  .price-explorer--home .post-preview .post-card__title a,
-  .price-explorer--home .post-preview .post-card__title:not(:has(> a)) {
+  .price-explorer .post-preview .post-card__title a,
+  .price-explorer .post-preview .post-card__title:not(:has(> a)) {
     -webkit-line-clamp: 1;
     line-clamp: 1;
   }
-  .price-explorer--home .post-preview .post-card__meta {
+  .price-explorer .post-preview .post-card__meta {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

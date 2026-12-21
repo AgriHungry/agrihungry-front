@@ -146,3 +146,19 @@ describe('F 글 정보 줄 닉네임', () => {
     }
   })
 })
+
+describe('G 가격 화면 관련 글은 홈 최근 글과 같은 구조', () => {
+  const pc = css.slice(css.indexOf('/* 홈 최근 글·가격 화면 관련 글(PC, SCRUM-167)'))
+  it('홈 전용(.price-explorer--home) 선택자가 아니라 .price-explorer 공통이다', () => {
+    assert.doesNotMatch(pc.slice(0, pc.indexOf('/* 가격 화면: 품목 선택 버튼은')), /price-explorer--home/)
+    assert.match(pc, /\.price-explorer \.post-preview\.price-section \{\s*padding: 32px 36px 36px;\s*border-radius: 20px;\s*background: var\(--color-surface\);/)
+    assert.match(pc, /\.price-explorer \.post-preview \.post-card,\s*\.price-explorer \.post-preview \.post-card \+ \.post-card \{\s*background: var\(--color-bg\);/)
+  })
+  it('흰 카드의 안쪽 여백·모서리는 글이 없을 때의 카드와 같다', () => {
+    assert.match(css, /\.post-preview\.post-preview--write \{\s*padding: 32px 36px 36px;\s*border-radius: 20px;/)
+  })
+  it('글 카드는 768~1199px 1열, 1200px 이상 2열(1개면 왼쪽 열)이고 767px 이하 규칙은 건드리지 않는다', () => {
+    assert.match(css, /\.post-preview \.post-cards \{\s*grid-template-columns: minmax\(0, 1fr\);\s*gap: 24px;\s*\}\s*\}\s*@media \(min-width: 1200px\) \{\s*\.post-preview \.post-cards \{\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/)
+    assert.match(css, /\.post-preview \.post-cards \{\s*grid-template-columns: minmax\(0, 1fr\);\s*gap: 0;\s*\}/) // 모바일 기본
+  })
+})

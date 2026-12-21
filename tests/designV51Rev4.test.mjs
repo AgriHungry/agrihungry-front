@@ -180,12 +180,12 @@ describe('PC 홈·프로필·챌린지', () => {
     assert.match(read('src/components/home/HomeShortcuts.vue'), /<span class="home-shortcut__hint">시세를 쉬운 말로 물어보기<\/span>/)
   })
 
-  it('홈 최근 글 2×2: 1024px 이상에서 카드 164px 고정, 줄 사이 24px, 제목·줄 정보는 한 줄', () => {
-    const block = mediaBlock(css, '@media (min-width: 1024px) {\n  .price-explorer--home .post-preview .post-cards')
-    assert.match(rule(block, '  .price-explorer--home .post-preview .post-cards'), /grid-auto-rows: 164px;/)
+  it('홈 최근 글·가격 관련 글 카드: 1024px 이상에서 카드 164px 고정, 줄 사이 24px, 제목·줄 정보는 한 줄', () => {
+    const block = mediaBlock(css, '@media (min-width: 1024px) {\n  .price-explorer .post-preview .post-cards')
+    assert.match(rule(block, '  .price-explorer .post-preview .post-cards'), /grid-auto-rows: 164px;/)
     assert.match(block, /height: 164px;\s*min-height: 0;/)
     assert.match(block, /-webkit-line-clamp: 1;/)
-    assert.match(css, /\.price-explorer--home \.post-preview \.post-cards \{\s*gap: 24px;/)
+    assert.match(css, /\.price-explorer \.post-preview \.post-cards \{\s*gap: 24px;/)
   })
 
   it('프로필 요약(PC): 숫자 25px · 이름표 18px · 사이 3px (시안 y 360 → 388)', () => {
