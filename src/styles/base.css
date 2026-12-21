@@ -887,7 +887,7 @@ textarea {
 }
 /* 제목 막대 (v5.1 시안, SCRUM-155): 768px 이상의 화면 제목 왼쪽에 초록 세로 막대(폭 4px, 모서리 2px). 제목은 막대 오른쪽 12px.
  * 화면마다 따로 그리지 않고 이 규칙 하나로 처리한다. 홈·글쓰기·로그인·대화상자처럼 큰 제목이 없는 화면과 767px 이하에는 없다.
- * 막대 높이는 제목 글자 30px에 28px, 가격 화면 36px에 32px. */
+ * 막대 높이는 제목 글자 30px에 28px (가격·게시판·챌린지 공통). */
 @media (min-width: 768px) {
   :is(
       .price-page__head > .page-title,
@@ -925,10 +925,6 @@ textarea {
     border-radius: 2px;
     background: var(--color-primary);
     content: '';
-  }
-  .price-page .price-page__head > .page-title::before {
-    height: 32px;
-    margin-top: -16px;
   }
 }
 .notice {
@@ -3629,9 +3625,9 @@ summary.price-table__head {
     padding-top: 9px;
   }
   .price-page .price-page__head .page-title {
-    margin: 0 0 33px; /* 제목 아래 첫 카드까지 시안 33px (SCRUM-158) */
-    font-size: 2.25rem; /* 시안 36px (SCRUM-155) */
-    line-height: 50px;
+    margin: 0 0 37px; /* 게시판·챌린지와 같은 30px·줄 높이 42px (SCRUM-166). 아래 첫 카드의 위치는 그대로 둔다 */
+    font-size: 1.875rem;
+    line-height: 42px;
   }
   .price-detail {
     gap: 24px;

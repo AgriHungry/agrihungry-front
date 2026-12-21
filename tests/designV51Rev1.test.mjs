@@ -161,7 +161,7 @@ describe('PC 제목 막대 (공통 규칙 하나)', () => {
     assert.match(block, /^\/\* 제목 막대[\s\S]*?\*\/\n@media \(min-width: 768px\) \{/)
     assert.match(block, /padding-left: 16px;/)
     assert.match(block, /width: 4px;\s*height: 28px;[^}]*border-radius: 2px;\s*background: var\(--color-primary\);/)
-    assert.match(block, /\.price-page \.price-page__head > \.page-title::before \{\s*height: 32px;/)
+    assert.doesNotMatch(block, /\.price-page \.price-page__head > \.page-title::before/) // 가격도 28px 공통 (SCRUM-166)
   })
 
   it('대상 화면의 제목이 모두 한 규칙에 들어 있고, 홈·글쓰기·로그인 제목은 없다', () => {
@@ -171,8 +171,8 @@ describe('PC 제목 막대 (공통 규칙 하나)', () => {
     assert.doesNotMatch(block, /home-head|post-form|sub-bar__title(?!\n)[^,]*post-form|auth-page/)
   })
 
-  it('PC 화면 제목은 가격 제목 36px, 가격 지역 이름은 작물 이름과 같은 크기다 (SCRUM-166)', () => {
-    assert.match(css, /\.price-page \.price-page__head \.page-title \{[^}]*font-size: 2\.25rem;/)
+  it('PC 화면 제목은 가격·게시판·검색 모두 30px이고, 가격 지역 이름은 작물 이름과 같은 크기다 (SCRUM-166)', () => {
+    assert.match(css, /\.price-page \.price-page__head \.page-title \{[^}]*font-size: 1\.875rem;\s*line-height: 42px;/)
     assert.match(css, /\.price-explorer--prices \.region-button__name \{\s*font-size: 1rem;/)
     assert.match(css, /@media \(min-width: 768px\) \{\n  \.price-explorer--prices \.region-button__name \{\s*font-size: 1\.0625rem;/)
     assert.ok(css.lastIndexOf('.price-explorer--prices .region-button__name {\n    font-size: 1.0625rem') > css.indexOf('.price-explorer--prices .region-button__name {\n  font-size: 1rem'))
