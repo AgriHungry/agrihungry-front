@@ -3475,8 +3475,23 @@ summary.price-table__head {
   padding-top: 12px;
   border-top: 1px solid var(--color-border);
 }
-.post-preview .post-card:has(.post-card__photo) :is(.post-card__title, .post-card__excerpt, .post-card__badges, .post-card__meta) {
+.post-preview .post-card:has(.post-card__photo) :is(.post-card__title, .post-card__excerpt, .post-card__badges) {
   padding-right: 86px;
+}
+/* 767px 이하: 정보 줄은 늘 사진 아래에서 시작하고 카드 전체 폭을 쓴다(사진 72px + 간격 6px + 정보 줄 18px; 둘째 카드는 위 여백 12px 더). */
+@media (max-width: 767px) {
+  .post-preview .post-card:has(.post-card__photo) {
+    display: flex;
+    flex-direction: column;
+    min-height: 96px;
+  }
+  .post-preview .post-card + .post-card:has(.post-card__photo) {
+    min-height: 108px;
+  }
+  .post-preview .post-card:has(.post-card__photo) .post-card__meta {
+    margin-top: auto;
+    padding-top: 6px;
+  }
 }
 .post-preview .post-card__badges {
   display: flex;
@@ -3566,6 +3581,9 @@ summary.price-table__head {
   margin-top: 6px;
   color: var(--color-muted);
   font-size: 0.75rem;
+}
+.post-preview .post-card__stats {
+  font-size: inherit; /* 이름·시간과 같은 크기·색 (기본 규칙의 0.875rem이 더 크게 보이던 것) */
 }
 @media (max-width: 767px) {
   .post-preview--home .post-card:nth-child(n + 3) {
@@ -4702,8 +4720,18 @@ summary.price-table__head {
 .post-rows .post-card__stats {
   font-size: inherit;
 }
-.post-rows .has-photo .post-card__foot {
-  margin-right: 86px;
+/* 글 정보 줄 (SCRUM-166 후속): 767px 이하에서 사진(72px)이 있는 줄은 정보 줄이 늘 사진 아래에서 시작하고 줄 전체 폭을 쓴다.
+   줄 높이는 사진 72 + 간격 6 + 정보 줄 17 + 아래 여백 6. 768px 이상은 아래 미디어 쿼리의 사진 옆 여백(120px)을 그대로 쓴다. */
+@media (max-width: 767px) {
+  .post-rows .has-photo {
+    display: flex;
+    flex-direction: column;
+    min-height: 101px;
+  }
+  .post-rows .has-photo .post-card__foot {
+    margin: auto 0 0;
+    padding-top: 6px;
+  }
 }
 
 /* 카테고리·품목 배지 (목록과 상세 공통) */

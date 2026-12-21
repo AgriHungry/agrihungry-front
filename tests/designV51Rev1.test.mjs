@@ -272,7 +272,15 @@ describe('글 정보 줄', () => {
     assert.match(css, /\.profile-tabs \.post-card__foot \{[^}]*gap: 0 12px;/)
     assert.match(css, /\.post-card__by \{[^}]*gap: 0 8px;/)
     assert.match(css, /\.post-card__stats \{[^}]*margin-left: auto;[^}]*gap: 0 12px;/)
-    assert.match(css, /\.post-rows \.has-photo \.post-card__foot \{\s*margin-right: 86px;/)
+    // 767px 이하: 사진 있는 줄의 정보 줄은 사진 아래에서 시작하고 전체 폭(오른쪽 여백 없음), 768px 이상은 사진 옆 120px
+    assert.match(css, /@media \(max-width: 767px\) \{\s*\.post-rows \.has-photo \{[^}]*flex-direction: column;[^}]*min-height: 101px;[^}]*\}\s*\.post-rows \.has-photo \.post-card__foot \{\s*margin: auto 0 0;\s*padding-top: 6px;/)
+    assert.doesNotMatch(css, /\.post-rows \.has-photo \.post-card__foot \{\s*margin-right: 86px;/)
+    assert.match(css, /\.post-rows \.has-photo \.post-card__foot \{\s*margin-right: 120px;/)
+    assert.match(css, /\.profile-tabs \.post-rows \.has-photo \.post-card__foot \{\s*margin-right: 120px;/)
+    // 홈·가격 미리보기: 모바일은 정보 줄에 사진 여백을 두지 않고 사진 아래로 내리며, 조회·좋아요·댓글 글자는 이름·시간과 같다
+    assert.match(css, /\.post-preview \.post-card:has\(\.post-card__photo\) :is\(\.post-card__title, \.post-card__excerpt, \.post-card__badges\) \{\s*padding-right: 86px;/)
+    assert.match(css, /\.post-preview \.post-card:has\(\.post-card__photo\) \.post-card__meta \{\s*margin-top: auto;\s*padding-top: 6px;/)
+    assert.match(css, /\.post-preview \.post-card__stats \{\s*font-size: inherit;/)
     assert.doesNotMatch(css, /post-card__foot > \* \+ \*::before/)
     assert.doesNotMatch(css, /post-card__meta > \* \+ \*::before/)
     assert.match(css, /\.profile-page--mine \.profile-tabs--posts \.post-card__author \{\s*display: none;/)
