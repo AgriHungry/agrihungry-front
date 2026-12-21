@@ -270,7 +270,7 @@ describe('글 정보 줄', () => {
     assert.match(css, /\.post-card__meta \{[^}]*gap: 0 12px;/)
     assert.match(css, /\.board \.post-card__foot \{[^}]*gap: 0 12px;/)
     assert.match(css, /\.profile-tabs \.post-card__foot \{[^}]*gap: 0 12px;/)
-    assert.match(css, /\.post-card__by \{[^}]*gap: 0 8px;/)
+    assert.match(css, /\.post-card__by \{[^}]*gap: 0 12px;/)
     assert.match(css, /\.post-card__stats \{[^}]*margin-left: auto;[^}]*gap: 0 12px;/)
     // 767px 이하: 사진 있는 줄의 정보 줄은 사진 아래에서 시작하고 전체 폭(오른쪽 여백 없음), 768px 이상은 사진 옆 120px
     assert.match(css, /@media \(max-width: 767px\) \{\s*\.post-rows \.has-photo \{[^}]*flex-direction: column;[^}]*min-height: 101px;[^}]*\}\s*\.post-rows \.has-photo \.post-card__foot \{\s*margin: auto 0 0;\s*padding-top: 6px;/)

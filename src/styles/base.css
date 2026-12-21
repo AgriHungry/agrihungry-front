@@ -3419,12 +3419,17 @@ summary.price-table__head {
   color: var(--color-muted);
   font-size: var(--font-size-small);
 }
-/* 글 정보 줄 (SCRUM-166): 이름·시간은 왼쪽(8px), 조회·좋아요·댓글은 오른쪽 끝(서로 12px). 줄바꿈되어도 오른쪽 정렬이 유지된다. */
+/* 글 정보 줄 (SCRUM-166, SCRUM-167): 이름·시간은 왼쪽(12px), 조회·좋아요·댓글은 오른쪽 끝(서로 12px). 줄바꿈되어도 오른쪽 정렬이 유지된다.
+ * 닉네임만 한 단계 진하다: 날짜·조회 등은 --color-muted(#5f6964)이고, --color-sub(#6b7570)는 그보다 옅어서 쓰지 않고 --color-text-sub(#3a423e)에 굵기 500을 쓴다. */
 .post-card__by {
   display: inline-flex;
   flex-wrap: wrap;
   min-width: 0;
-  gap: 0 8px;
+  gap: 0 12px;
+}
+.post-card__author {
+  color: var(--color-text-sub);
+  font-weight: 500;
 }
 .post-card__stats {
   display: inline-flex;

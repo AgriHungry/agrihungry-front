@@ -132,3 +132,17 @@ describe('E 가격 화면 위쪽 버튼 줄바꿈', () => {
     assert.doesNotMatch(tail, /max-width: 767px/)
   })
 })
+
+describe('F 글 정보 줄 닉네임', () => {
+  it('닉네임과 날짜 사이 12px, 닉네임만 더 진한 색·굵기 500(날짜·조회 등은 muted 그대로)', () => {
+    assert.match(css, /\.post-card__by \{[^}]*gap: 0 12px;/)
+    assert.match(css, /\.post-card__author \{\s*color: var\(--color-text-sub\);\s*font-weight: 500;\s*\}/)
+    assert.match(css, /\.post-card__meta \{[^}]*color: var\(--color-muted\);/)
+    assert.match(css, /\.post-card__stats \{[^}]*color: var\(--color-muted\);/)
+  })
+  it('글 목록(PostRows)과 미리보기(PostPreviewCards) 모두 닉네임이 .post-card__author로 감싸져 있다', () => {
+    for (const file of ['src/components/board/PostRows.vue', 'src/components/price/PostPreviewCards.vue']) {
+      assert.match(read(file), /<span class="post-card__by"><span class="post-card__author">/, file)
+    }
+  })
+})
