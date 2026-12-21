@@ -241,7 +241,7 @@ describe('글 정보 줄', () => {
     const html = await renderPostRows([post()])
     const foot = html.match(/<p class="post-card__foot">([\s\S]*?)<\/p>/)[1]
     assert.match(foot, /^<span class="post-card__by"><span class="post-card__author">농부김씨<\/span> <time/)
-    assert.match(foot, /<span class="post-card__stats">조회 34 좋아요 5 댓글 3<\/span>$/)
+    assert.match(foot, /<span class="post-card__stats"><span>조회 34<\/span> <span>좋아요 5<\/span> <span>댓글 3<\/span><\/span>$/)
     // 낭독기·텍스트 추출에서 시간과 조회가 붙지 않도록 두 묶음 사이에 실제 공백이 있다(화면에서는 flex 안이라 보이지 않는다).
     assert.match(foot, /<\/span> <span class="post-card__stats">/)
     assert.ok(!foot.includes('·'))
@@ -266,6 +266,9 @@ describe('글 정보 줄', () => {
     assert.match(css, /\.post-card__meta \{[^}]*gap: 0 12px;/)
     assert.match(css, /\.board \.post-card__foot \{[^}]*gap: 0 12px;/)
     assert.match(css, /\.profile-tabs \.post-card__foot \{[^}]*gap: 0 12px;/)
+    assert.match(css, /\.post-card__by \{[^}]*gap: 0 8px;/)
+    assert.match(css, /\.post-card__stats \{[^}]*margin-left: auto;[^}]*gap: 0 12px;/)
+    assert.match(css, /\.post-rows \.has-photo \.post-card__foot \{\s*margin-right: 86px;/)
     assert.doesNotMatch(css, /post-card__foot > \* \+ \*::before/)
     assert.doesNotMatch(css, /post-card__meta > \* \+ \*::before/)
     assert.match(css, /\.profile-page--mine \.profile-tabs--posts \.post-card__author \{\s*display: none;/)

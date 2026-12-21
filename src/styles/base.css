@@ -3403,6 +3403,21 @@ summary.price-table__head {
   color: var(--color-muted);
   font-size: var(--font-size-small);
 }
+/* 글 정보 줄 (SCRUM-166): 이름·시간은 왼쪽(8px), 조회·좋아요·댓글은 오른쪽 끝(서로 12px). 줄바꿈되어도 오른쪽 정렬이 유지된다. */
+.post-card__by {
+  display: inline-flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 0 8px;
+}
+.post-card__stats {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  min-width: 0;
+  margin-left: auto;
+  gap: 0 12px;
+}
 @media (min-width: 768px) {
   .post-cards {
     gap: 14px;
@@ -3433,7 +3448,7 @@ summary.price-table__head {
   padding-top: 12px;
   border-top: 1px solid var(--color-border);
 }
-.post-preview .post-card:has(.post-card__photo) :is(.post-card__title, .post-card__excerpt, .post-card__badges) {
+.post-preview .post-card:has(.post-card__photo) :is(.post-card__title, .post-card__excerpt, .post-card__badges, .post-card__meta) {
   padding-right: 86px;
 }
 .post-preview .post-card__badges {
@@ -4591,6 +4606,9 @@ summary.price-table__head {
 }
 .post-rows .post-card__stats {
   font-size: inherit;
+}
+.post-rows .has-photo .post-card__foot {
+  margin-right: 86px;
 }
 
 /* 카테고리·품목 배지 (목록과 상세 공통) */
@@ -5962,6 +5980,9 @@ span.post-sibling {
     line-height: 16px;
   }
   .post-rows .has-photo :is(.post-card__badges, .post-card__title, .post-card__excerpt) {
+    margin-right: 120px;
+  }
+  .post-rows .has-photo .post-card__foot {
     margin-right: 120px;
   }
   .post-rows .post-card .post-card__photo {
@@ -7759,6 +7780,9 @@ span.post-sibling {
     line-height: 18px;
   }
   .profile-tabs .post-rows .has-photo :is(.post-card__badges, .post-card__title, .post-card__excerpt) {
+    margin-right: 120px;
+  }
+  .profile-tabs .post-rows .has-photo .post-card__foot {
     margin-right: 120px;
   }
   .profile-tabs .post-card__photo {
