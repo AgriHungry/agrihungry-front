@@ -238,8 +238,9 @@ describe('사진 머리 CSS (문서 4.3·5.2)', () => {
     assert.match(hero, /height: calc\(var\(--home-first\) \+ 240px\); \/\* 시안 1140 \*\//)
   })
 
-  it('모바일 덮개: 틴트 8%, 위쪽 덮개 없음, 아래쪽은 사진 mask 불투명 1(55%)→0.4(78%)→0(100%)', () => {
-    assert.match(hero, /\.home-head__photo::before \{\s*background: rgba\(11, 31, 21, 0\.08\);/)
+  it('모바일 덮개: 틴트 8% 위에 위쪽 덮개(0.34 → 42% 0.26 → 66% 0), 아래쪽은 사진 mask 불투명 1(55%)→0.4(78%)→0(100%)', () => {
+    assert.match(hero, /\.home-head__photo::before \{\s*background:\s*linear-gradient\(to bottom, rgba\(11, 31, 21, 0\.34\) 0%, rgba\(11, 31, 21, 0\.26\) 42%, rgba\(11, 31, 21, 0\) 66%\),\s*rgba\(11, 31, 21, 0\.08\);/)
+    assert.match(hero, /\.home-head \.page-title,\s*\.home-head \.page-description \{[^}]*text-shadow: 0 1px 8px rgba\(5, 26, 15, 0\.35\);/)
     const mobileMask = 'linear-gradient\\(to bottom, black 55%, rgb\\(0 0 0 \\/ 0\\.4\\) 78%, transparent 100%\\);'
     assert.match(hero, new RegExp(`-webkit-mask-image: ${mobileMask}\\s*mask-image: ${mobileMask}`))
     assert.match(hero, /height: 420px;/)
