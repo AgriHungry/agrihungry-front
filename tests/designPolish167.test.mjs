@@ -73,3 +73,45 @@ describe('C 챌린지 목록 세그먼트 슬라이딩', () => {
     assert.match(wide, /\.ch-tabs\[data-slider\] \.ch-tab,\s*\.ch-filters\[data-slider\] \.ch-chip \{\s*z-index: 1;/)
   })
 })
+
+describe('D 출하 지켜보기 작물 추가 창', () => {
+  const add = read('src/components/watch/WatchItemAddSheet.vue')
+  const fields = read('src/components/watch/WatchShipFields.vue')
+  const watchCss = read('src/styles/watch.css')
+
+  it('품목 칸은 목록을 받았을 때만 칸 전체가 버튼 하나이고(data-testid 그대로, 중첩 버튼 없음) 다른 상태는 지금 그대로다', () => {
+    const button = add.match(/<button\s+v-if="items\.status === 'success'"[\s\S]*?<\/button>/)[0]
+    assert.match(button, /class="watch-pick watch-pick--button v-input"/)
+    assert.match(button, /aria-haspopup="dialog"/)
+    assert.match(button, /data-testid="pick-item"/)
+    assert.match(button, /@click="pickerOpen = true"/)
+    assert.equal((button.match(/<button/g) ?? []).length, 1, '중첩 버튼 금지')
+    assert.match(button, /<span class="watch-pick__change">\{\{ selectedItem \? '바꾸기' : '고르기' \}\}<\/span>/)
+    assert.match(add, /<div v-else class="watch-pick v-input">[\s\S]*불러오는 중…[\s\S]*품목을 불러오지 못했어요[\s\S]*고를 수 있는 품목이 없어요[\s\S]*다시 시도/)
+    assert.match(watchCss, /\.watch-pick--button \{[^}]*width: 100%;[^}]*cursor: pointer;/)
+  })
+
+  it('출하 예정일 칸은 눌렀을 때 달력을 열고 v-model·min·max·aria·직접 입력은 그대로다', () => {
+    assert.match(fields, /ref="shipInput"[\s\S]*v-model="shipDate"[\s\S]*type="date"[\s\S]*:min="bounds\.min"[\s\S]*:max="bounds\.max"[\s\S]*aria-describedby[\s\S]*@click="openCalendar"/)
+    assert.match(fields, /openDatePicker\(shipInput\.value, props\.disabled\)/)
+  })
+})
+
+describe('D openDatePicker', async () => {
+  const { openDatePicker } = await import('../src/features/watch/openDatePicker.js')
+
+  it('showPicker가 있으면 부르고, 없으면 오류 없이 넘어간다', () => {
+    let called = 0
+    assert.equal(openDatePicker({ showPicker: () => called++ }), true)
+    assert.equal(called, 1)
+    assert.equal(openDatePicker({}), false)
+    assert.equal(openDatePicker(null), false)
+  })
+
+  it('예외는 삼키고, disabled일 때는 열지 않는다', () => {
+    assert.equal(openDatePicker({ showPicker: () => { throw new Error('NotAllowedError') } }), false)
+    let called = 0
+    assert.equal(openDatePicker({ showPicker: () => called++ }, true), false)
+    assert.equal(called, 0)
+  })
+})
