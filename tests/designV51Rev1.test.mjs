@@ -171,8 +171,12 @@ describe('PC 제목 막대 (공통 규칙 하나)', () => {
     assert.doesNotMatch(block, /home-head|post-form|sub-bar__title(?!\n)[^,]*post-form|auth-page/)
   })
 
-  it('가격 제목은 36px, 나머지 PC 제목은 30px이다', () => {
+  it('PC 화면 제목은 가격 제목 36px, 가격 지역 이름은 작물 이름과 같은 크기다 (SCRUM-166)', () => {
     assert.match(css, /\.price-page \.price-page__head \.page-title \{[^}]*font-size: 2\.25rem;/)
+    assert.match(css, /\.price-explorer--prices \.region-button__name \{\s*font-size: 1rem;/)
+    assert.match(css, /@media \(min-width: 768px\) \{\n  \.price-explorer--prices \.region-button__name \{\s*font-size: 1\.0625rem;/)
+    assert.ok(css.lastIndexOf('.price-explorer--prices .region-button__name {\n    font-size: 1.0625rem') > css.indexOf('.price-explorer--prices .region-button__name {\n  font-size: 1rem'))
+    assert.doesNotMatch(css, /\.home-prices[^{]*\.region-button__name/)
     assert.match(css, /\.board-head \.page-title,\s*\.search__title \{[^}]*font-size: 1\.875rem;/)
   })
 })

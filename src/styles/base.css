@@ -8452,6 +8452,17 @@ input:not([type='checkbox']):not([type='radio']),
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* 가격 화면의 지역 이름은 작물 이름(.item-row__title)과 같은 크기다 (SCRUM-166). 홈의 지역 버튼은 그대로 둔다. */
+.price-explorer--prices .region-button__name {
+  font-size: 1rem;
+  line-height: 21px;
+}
+@media (min-width: 768px) {
+  .price-explorer--prices .region-button__name {
+    font-size: 1.0625rem;
+    line-height: 24px;
+  }
+}
 .region-button__action {
   display: inline-flex;
   flex: none;
