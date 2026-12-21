@@ -39,3 +39,10 @@ describe('A 홈 지역 선택은 제목 안 버튼', () => {
     assert.match(css, /\.home-prices__title-text \{\s*flex: none;\s*white-space: nowrap;/)
   })
 })
+
+describe('B 기간 칸 테두리는 키보드 이동에서만', () => {
+  it('.period-chip은 안의 입력에 :focus-visible일 때만 테두리를 그린다', () => {
+    assert.match(css, /\.period-chip:has\(input:focus-visible\) \{\s*outline: 3px solid var\(--color-focus\);/)
+    assert.doesNotMatch(css, /\.period-chip:focus-within/)
+  })
+})

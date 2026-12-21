@@ -3052,7 +3052,8 @@ button.item-row {
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
   content: '';
 }
-.period-chip:focus-within {
+/* 키보드로 이동했을 때만 테두리를 보인다(SCRUM-167): 마우스·터치로 누른 칸에는 없다. */
+.period-chip:has(input:focus-visible) {
   outline: 3px solid var(--color-focus);
   outline-offset: -3px;
 }
