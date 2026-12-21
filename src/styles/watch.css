@@ -420,6 +420,20 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* 칸 전체가 버튼일 때(SCRUM-167): 어디를 눌러도 열린다. "바꾸기"는 글자만 남는다. */
+.watch-pick--button {
+  width: 100%;
+  min-height: 48px;
+  padding-right: 3px;
+  text-align: left;
+  cursor: pointer;
+}
+.watch-pick--button .watch-pick__change {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  cursor: inherit;
+}
 .watch-pick__change {
   flex: none;
   min-width: 44px;

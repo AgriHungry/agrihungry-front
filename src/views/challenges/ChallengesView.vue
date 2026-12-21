@@ -13,6 +13,7 @@ import ChallengeCard from '@/components/challenges/ChallengeCard.vue'
 import { usePageList } from '@/composables/usePageList'
 import { useWide } from '@/composables/useWide'
 import { hasContent, isWaiting, useHeldView } from '@/features/ui/heldView'
+import { vSegSlider } from '@/features/ui/segmentSlider'
 import { waitForAuthSettled } from '@/features/posts/authReady'
 import { LIST_SIZE, STATUS_FILTERS, parseListQuery, tabLabel, toListQuery } from '@/features/challenges/challengeContract'
 import { loadChallengeSource, takeChallengeFlash } from '@/features/challenges/challengeSource'
@@ -134,7 +135,7 @@ const showPager = computed(() => hasContent(shown.value.status) && (shown.value.
     <p v-if="source?.notice" class="notice notice--sample">{{ source.notice }}</p>
 
     <div class="ch-filter-card">
-      <nav class="ch-tabs" aria-label="챌린지 목록 종류">
+      <nav v-seg-slider class="ch-tabs" aria-label="챌린지 목록 종류">
         <RouterLink class="ch-tab" :class="{ 'is-active': view.tab === 'all' }" :aria-current="view.tab === 'all' ? 'page' : undefined" :to="tabTo('all')">
           {{ tabLabel('all', null) }}<span v-if="counts.all !== null" class="visually-hidden"> {{ counts.all }}개</span>
         </RouterLink>
@@ -143,7 +144,7 @@ const showPager = computed(() => hasContent(shown.value.status) && (shown.value.
         </RouterLink>
       </nav>
 
-      <div v-if="view.tab === 'all'" class="ch-filters" role="group" aria-label="상태로 걸러 보기">
+      <div v-if="view.tab === 'all'" v-seg-slider class="ch-filters" role="group" aria-label="상태로 걸러 보기">
         <button
           v-for="f in STATUS_FILTERS"
           :key="f.value"
