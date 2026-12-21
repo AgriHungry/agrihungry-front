@@ -19,6 +19,7 @@ import AiPlusOffer from './AiPlusOffer.vue'
 import AiStateCard from './AiStateCard.vue'
 import AiWaiting from './AiWaiting.vue'
 import '@/styles/ai.css'
+import { vSegSlider } from '@/features/ui/segmentSlider'
 
 /** AI 농사 도우미 화면 (시안 AI-M2~M8). variant 'page'는 /ai 화면, 'panel'은 PC 오른쪽 패널. */
 const props = defineProps({ variant: { type: String, default: 'page' } })
@@ -146,7 +147,7 @@ const goBack = () => (window.history.state?.back ? router.back() : router.push('
         </button>
       </header>
       <div v-if="signedIn" class="ai-modes">
-        <div class="seg" role="group" aria-label="도우미 기능">
+        <div v-seg-slider class="seg" role="group" aria-label="도우미 기능">
           <button
             v-for="m in MODES"
             :key="m.id"

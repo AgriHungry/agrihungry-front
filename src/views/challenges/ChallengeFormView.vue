@@ -146,7 +146,7 @@ const describedBy = (name) => (errors.value[name] ? `ch-form-${name}-error` : un
 
 <template>
   <section class="page ch-page ch-form" aria-labelledby="ch-form-title" data-page="challenge-new">
-    <PageBar :to="{ name: 'challenges' }" label="챌린지 목록" history>
+    <PageBar :to="{ name: 'challenges' }" label="챌린지 목록" history list-on-wide>
       <h1 id="ch-form-title" class="page-title sub-bar__title">챌린지 등록</h1>
       <span v-if="isAdmin" class="ch-badge ch-badge--admin">관리자</span>
     </PageBar>

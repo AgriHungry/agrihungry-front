@@ -887,7 +887,7 @@ textarea {
 }
 /* 제목 막대 (v5.1 시안, SCRUM-155): 768px 이상의 화면 제목 왼쪽에 초록 세로 막대(폭 4px, 모서리 2px). 제목은 막대 오른쪽 12px.
  * 화면마다 따로 그리지 않고 이 규칙 하나로 처리한다. 홈·글쓰기·로그인·대화상자처럼 큰 제목이 없는 화면과 767px 이하에는 없다.
- * 막대 높이는 제목 글자 30px에 28px, 가격 화면 36px에 32px. */
+ * 막대 높이는 제목 글자 30px에 28px (가격·게시판·챌린지 공통). */
 @media (min-width: 768px) {
   :is(
       .price-page__head > .page-title,
@@ -925,10 +925,6 @@ textarea {
     border-radius: 2px;
     background: var(--color-primary);
     content: '';
-  }
-  .price-page .price-page__head > .page-title::before {
-    height: 32px;
-    margin-top: -16px;
   }
 }
 .notice {
@@ -3069,6 +3065,34 @@ button.item-row {
   outline: 3px solid var(--color-focus);
   outline-offset: -3px;
 }
+/* 기간 선택 표시 미끄러짐 (SCRUM-166, .seg와 같은 방식): 칸(44px)보다 위아래로 --seg-pad-y만큼 좁은 표시를 ::after 하나가 그린다. 칸은 그 위(z-index 1)에 글자를 둔다. */
+.period-group[data-slider] .period-chip {
+  z-index: 1;
+}
+.period-group[data-slider] .period-chip.is-active::before {
+  background: none;
+  box-shadow: none;
+}
+.period-group[data-slider]::after {
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  left: 0;
+  width: var(--seg-w);
+  height: calc(var(--seg-h) - 2 * var(--seg-pad-y, 6px));
+  border-radius: 8px;
+  background: var(--color-surface);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+  pointer-events: none;
+  transform: translate(var(--seg-x), calc(var(--seg-y) + var(--seg-pad-y, 6px)));
+  content: '';
+}
+.period-group[data-slide]::after {
+  transition:
+    transform 0.2s ease,
+    width 0.2s ease,
+    height 0.2s ease;
+}
 /* 좁은 폭: 좌우 여백을 줄여 "3개월"·"6개월"이 두 줄로 꺾이지 않게 한다. */
 @media (max-width: 767px) {
   .period-chip {
@@ -3403,6 +3427,21 @@ summary.price-table__head {
   color: var(--color-muted);
   font-size: var(--font-size-small);
 }
+/* 글 정보 줄 (SCRUM-166): 이름·시간은 왼쪽(8px), 조회·좋아요·댓글은 오른쪽 끝(서로 12px). 줄바꿈되어도 오른쪽 정렬이 유지된다. */
+.post-card__by {
+  display: inline-flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 0 8px;
+}
+.post-card__stats {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  min-width: 0;
+  margin-left: auto;
+  gap: 0 12px;
+}
 @media (min-width: 768px) {
   .post-cards {
     gap: 14px;
@@ -3416,6 +3455,9 @@ summary.price-table__head {
 }
 .post-preview.price-section {
   padding-bottom: 8px;
+}
+.post-preview.post-preview--write {
+  padding-bottom: 18px;
 }
 .post-preview .price-section__head {
   margin-bottom: 20px;
@@ -3433,7 +3475,7 @@ summary.price-table__head {
   padding-top: 12px;
   border-top: 1px solid var(--color-border);
 }
-.post-preview .post-card:has(.post-card__photo) :is(.post-card__title, .post-card__excerpt, .post-card__badges) {
+.post-preview .post-card:has(.post-card__photo) :is(.post-card__title, .post-card__excerpt, .post-card__badges, .post-card__meta) {
   padding-right: 86px;
 }
 .post-preview .post-card__badges {
@@ -3533,16 +3575,29 @@ summary.price-table__head {
 .post-preview .post-cards + .price-note {
   margin: 8px 0;
 }
-.related-link {
+/* 관련 글이 없을 때 (SCRUM-166): 한 카드 안에 제목, 안내 글, 글쓰기 버튼 */
+.post-empty .section-title {
+  margin: 0 0 18px;
+  font-size: 1.0625rem;
+  line-height: 24px;
+}
+.post-empty__text {
+  margin: 0 0 18px;
+  color: var(--color-sub);
+  font-size: 0.8125rem;
+  line-height: 18px;
+  text-align: center;
+}
+.post-empty__write {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: var(--touch-min);
-  padding: 8px 14px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  background: var(--color-warn-bg);
-  color: var(--color-warn-text);
+  height: 48px;
+  padding: 0 16px;
+  border-radius: 12px;
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+  font-size: 0.9375rem;
   font-weight: 700;
   text-align: center;
   text-decoration: none;
@@ -3564,6 +3619,29 @@ summary.price-table__head {
   .post-preview .price-section__head a {
     margin-right: 0;
     font-size: 0.9375rem;
+  }
+  /* 관련 글 없음: 구역 전체 폭의 흰 카드 하나, 제목은 카드 안 왼쪽 위 */
+  .post-preview.post-preview--write {
+    padding: 32px 36px 36px;
+    border-radius: 20px;
+    background: var(--color-surface);
+  }
+  .post-empty .section-title,
+  .price-explorer .post-empty .section-title {
+    margin: 0 0 24px;
+    font-size: 1.25rem;
+    line-height: 28px;
+  }
+  .post-empty__text {
+    margin-bottom: 24px;
+    font-size: 0.9375rem;
+    line-height: 22px;
+  }
+  .post-empty__write {
+    height: 52px;
+    max-width: 532px;
+    margin: 0 auto;
+    font-size: 1rem;
   }
   .post-preview .post-cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3614,9 +3692,9 @@ summary.price-table__head {
     padding-top: 9px;
   }
   .price-page .price-page__head .page-title {
-    margin: 0 0 33px; /* 제목 아래 첫 카드까지 시안 33px (SCRUM-158) */
-    font-size: 2.25rem; /* 시안 36px (SCRUM-155) */
-    line-height: 50px;
+    margin: 0 0 37px; /* 게시판·챌린지와 같은 30px·줄 높이 42px (SCRUM-166). 아래 첫 카드의 위치는 그대로 둔다 */
+    font-size: 1.875rem;
+    line-height: 42px;
   }
   .price-detail {
     gap: 24px;
@@ -3718,6 +3796,9 @@ summary.price-table__head {
   }
   .price-detail .chart-card .period-chip.is-active::before {
     inset: 4px 0;
+  }
+  .chart-card .period-group {
+    --seg-pad-y: 4px;
   }
   .chart-card__count {
     display: none;
@@ -4398,6 +4479,35 @@ summary.price-table__head {
   outline: 3px solid var(--color-focus);
   outline-offset: 2px;
 }
+/* 선택 표시 미끄러짐 (SCRUM-166, features/ui/segmentSlider.js): 스크립트가 선택된 칸의 자리·크기를 --seg-x/y/w/h로 달고 data-slider를 켜면,
+ * 선택 바탕은 칸이 아니라 묶음의 ::before 하나가 그린다. 선택이 바뀔 때만 data-slide가 켜져 0.2초 ease로 움직인다(처음·창 크기 변화는 바로).
+ * 스크립트가 없거나 재지 못하면 위의 칸 자신의 선택 바탕이 그대로 쓰인다. 움직임 줄이기는 파일 아래 전역 규칙(transition: none)이 처리한다. */
+.seg {
+  position: relative;
+}
+.seg[data-slider]::before {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--seg-w);
+  height: var(--seg-h);
+  border-radius: 8px;
+  background: var(--color-surface);
+  box-shadow: 0 1px 4px var(--color-shadow);
+  pointer-events: none;
+  transform: translate(var(--seg-x), var(--seg-y));
+  content: '';
+}
+.seg[data-slider] .seg__item.is-active {
+  background: none;
+  box-shadow: none;
+}
+.seg[data-slide]::before {
+  transition:
+    transform 0.2s ease,
+    width 0.2s ease,
+    height 0.2s ease;
+}
 .pick {
   position: relative;
   display: block;
@@ -4591,6 +4701,9 @@ summary.price-table__head {
 }
 .post-rows .post-card__stats {
   font-size: inherit;
+}
+.post-rows .has-photo .post-card__foot {
+  margin-right: 86px;
 }
 
 /* 카테고리·품목 배지 (목록과 상세 공통) */
@@ -5962,6 +6075,9 @@ span.post-sibling {
     line-height: 16px;
   }
   .post-rows .has-photo :is(.post-card__badges, .post-card__title, .post-card__excerpt) {
+    margin-right: 120px;
+  }
+  .post-rows .has-photo .post-card__foot {
     margin-right: 120px;
   }
   .post-rows .post-card .post-card__photo {
@@ -7761,6 +7877,9 @@ span.post-sibling {
   .profile-tabs .post-rows .has-photo :is(.post-card__badges, .post-card__title, .post-card__excerpt) {
     margin-right: 120px;
   }
+  .profile-tabs .post-rows .has-photo .post-card__foot {
+    margin-right: 120px;
+  }
   .profile-tabs .post-card__photo {
     top: 4px;
     width: 96px;
@@ -8060,6 +8179,28 @@ input:not([type='checkbox']):not([type='radio']),
 /* v5.1: 패널은 헤더 아래에 열리고 헤더는 그대로다. 본문·바닥글만 패널 폭만큼 비키며 양옆 24px를 둔다
    (1440px에서 본문 972px: 가격 표가 눌리지 않는 폭). */
 @media (min-width: 1200px) {
+  /* SCRUM-166: 패널을 열고 닫을 때 본문이 0.2초 ease로 비킨다. 폭·가운데 정렬(auto)은 전환되지 않으므로, 패널이 닫힌 상태도 같은 속성(양옆 안쪽 여백)으로 적는다.
+   * 닫힌 상태의 값은 기존 가운데 정렬(.container: 최대 폭 + 양옆 16px)과 같다. 백분율은 #app 폭(스크롤바 제외) 기준이다.
+   * 움직임 줄이기는 파일 아래의 전역 규칙(transition: none)이 처리한다. */
+  .app-main {
+    width: auto;
+    max-width: none;
+    margin-inline: 0;
+    padding-inline: max(16px, calc((100% - var(--container-max)) / 2 + 16px));
+  }
+  .app-main,
+  .app-footer,
+  .app-main .home-head__photo {
+    transition:
+      padding 0.2s ease,
+      left 0.2s ease;
+  }
+  /* 홈 사진도 같은 값으로 적는다(왼쪽 끝 = 본문 왼쪽 안쪽 여백만큼 당김). 본문 여백과 같은 시간·곡선으로 움직여 전환 도중에도 화면 왼쪽 끝에 붙어 있다.
+   * cqi는 #app 폭이다(홈은 #app이 크기 기준). 폭(100cqi)은 건드리지 않는다. 사진 기본 규칙이 파일 뒤에 있어 선택자를 한 단계 더 구체적으로 쓴다. */
+  .app-main .home-head__photo {
+    left: calc(-1 * max(16px, calc((100cqi - var(--container-max)) / 2 + 16px)));
+    margin-left: 0;
+  }
   .ai-panel-open .app-main,
   .ai-panel-open .app-footer {
     width: auto;
@@ -8427,6 +8568,17 @@ input:not([type='checkbox']):not([type='radio']),
   line-height: 20px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* 가격 화면의 지역 이름은 작물 이름(.item-row__title)과 같은 크기다 (SCRUM-166). 홈의 지역 버튼은 그대로 둔다. */
+.price-explorer--prices .region-button__name {
+  font-size: 1rem;
+  line-height: 21px;
+}
+@media (min-width: 768px) {
+  .price-explorer--prices .region-button__name {
+    font-size: 1.0625rem;
+    line-height: 24px;
+  }
 }
 .region-button__action {
   display: inline-flex;

@@ -84,6 +84,16 @@ async function onProtected(target, options) {
 }
 const postForm = (extra = {}) => ({ saved: false, isEdit: false, original: null, form: { title: '쓰던 글', content: '', category: '', itemId: null }, attachments: null, ...extra })
 
+describe('SCRUM-166: 주소로 미리 고른 품목', () => {
+  const empty = { title: '', content: '', category: '' }
+  it('미리 고른 품목 그대로면 입력이 아니고, 다른 품목을 고르거나 다른 입력이 있으면 입력이다', () => {
+    assert.equal(hasUnsavedPostInput(postForm({ form: { ...empty, itemId: 3 }, presetItemId: 3 })), false)
+    assert.equal(hasUnsavedPostInput(postForm({ form: { ...empty, itemId: 4 }, presetItemId: 3 })), true)
+    assert.equal(hasUnsavedPostInput(postForm({ form: { ...empty, itemId: 3, title: 'a' }, presetItemId: 3 })), true)
+    assert.equal(hasUnsavedPostInput(postForm({ form: { ...empty, itemId: 3 } })), true, '미리 고른 값이 없으면 기존 규칙')
+  })
+})
+
 describe('지적 1: 글 등록(제출) 중 세션이 끝나도 쓴 글을 지킨다', () => {
   it('제출 중 입력은 "입력 있음"이다. 저장이 끝난 뒤(saved)만 "입력 없음"', () => {
     assert.equal(hasUnsavedPostInput(postForm()), true)

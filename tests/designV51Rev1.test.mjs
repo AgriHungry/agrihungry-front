@@ -161,7 +161,7 @@ describe('PC 제목 막대 (공통 규칙 하나)', () => {
     assert.match(block, /^\/\* 제목 막대[\s\S]*?\*\/\n@media \(min-width: 768px\) \{/)
     assert.match(block, /padding-left: 16px;/)
     assert.match(block, /width: 4px;\s*height: 28px;[^}]*border-radius: 2px;\s*background: var\(--color-primary\);/)
-    assert.match(block, /\.price-page \.price-page__head > \.page-title::before \{\s*height: 32px;/)
+    assert.doesNotMatch(block, /\.price-page \.price-page__head > \.page-title::before/) // 가격도 28px 공통 (SCRUM-166)
   })
 
   it('대상 화면의 제목이 모두 한 규칙에 들어 있고, 홈·글쓰기·로그인 제목은 없다', () => {
@@ -171,8 +171,12 @@ describe('PC 제목 막대 (공통 규칙 하나)', () => {
     assert.doesNotMatch(block, /home-head|post-form|sub-bar__title(?!\n)[^,]*post-form|auth-page/)
   })
 
-  it('가격 제목은 36px, 나머지 PC 제목은 30px이다', () => {
-    assert.match(css, /\.price-page \.price-page__head \.page-title \{[^}]*font-size: 2\.25rem;/)
+  it('PC 화면 제목은 가격·게시판·검색 모두 30px이고, 가격 지역 이름은 작물 이름과 같은 크기다 (SCRUM-166)', () => {
+    assert.match(css, /\.price-page \.price-page__head \.page-title \{[^}]*font-size: 1\.875rem;\s*line-height: 42px;/)
+    assert.match(css, /\.price-explorer--prices \.region-button__name \{\s*font-size: 1rem;/)
+    assert.match(css, /@media \(min-width: 768px\) \{\n  \.price-explorer--prices \.region-button__name \{\s*font-size: 1\.0625rem;/)
+    assert.ok(css.lastIndexOf('.price-explorer--prices .region-button__name {\n    font-size: 1.0625rem') > css.indexOf('.price-explorer--prices .region-button__name {\n  font-size: 1rem'))
+    assert.doesNotMatch(css, /\.home-prices[^{]*\.region-button__name/)
     assert.match(css, /\.board-head \.page-title,\s*\.search__title \{[^}]*font-size: 1\.875rem;/)
   })
 })
@@ -241,7 +245,7 @@ describe('글 정보 줄', () => {
     const html = await renderPostRows([post()])
     const foot = html.match(/<p class="post-card__foot">([\s\S]*?)<\/p>/)[1]
     assert.match(foot, /^<span class="post-card__by"><span class="post-card__author">농부김씨<\/span> <time/)
-    assert.match(foot, /<span class="post-card__stats">조회 34 좋아요 5 댓글 3<\/span>$/)
+    assert.match(foot, /<span class="post-card__stats"><span>조회 34<\/span> <span>좋아요 5<\/span> <span>댓글 3<\/span><\/span>$/)
     // 낭독기·텍스트 추출에서 시간과 조회가 붙지 않도록 두 묶음 사이에 실제 공백이 있다(화면에서는 flex 안이라 보이지 않는다).
     assert.match(foot, /<\/span> <span class="post-card__stats">/)
     assert.ok(!foot.includes('·'))
@@ -266,6 +270,9 @@ describe('글 정보 줄', () => {
     assert.match(css, /\.post-card__meta \{[^}]*gap: 0 12px;/)
     assert.match(css, /\.board \.post-card__foot \{[^}]*gap: 0 12px;/)
     assert.match(css, /\.profile-tabs \.post-card__foot \{[^}]*gap: 0 12px;/)
+    assert.match(css, /\.post-card__by \{[^}]*gap: 0 8px;/)
+    assert.match(css, /\.post-card__stats \{[^}]*margin-left: auto;[^}]*gap: 0 12px;/)
+    assert.match(css, /\.post-rows \.has-photo \.post-card__foot \{\s*margin-right: 86px;/)
     assert.doesNotMatch(css, /post-card__foot > \* \+ \*::before/)
     assert.doesNotMatch(css, /post-card__meta > \* \+ \*::before/)
     assert.match(css, /\.profile-page--mine \.profile-tabs--posts \.post-card__author \{\s*display: none;/)

@@ -11,7 +11,7 @@ import { CATEGORY_LABELS, formatPostDateTime } from '@/features/posts/postContra
  * linkDetail(실제 API 소스)이면 제목을 상세 화면(SCRUM-31)에 연결한다.
  * 가격 개발 mock의 표본 글은 게시판 mock에 없는 postId라 연결하지 않는다.
  * 분류·품목 태그, 사진 첨부, 조회 수는 응답에 있을 때만 보인다 (SCRUM-99).
- * emptyLink를 주면 글이 없을 때 빈 상태 카드 대신 그 링크 한 줄만 둔다.
+ * writeLink를 주면 글이 없을 때 제목·"아직 글이 없습니다"·글쓰기 버튼을 한 카드에 둔다(SCRUM-166). 이때는 카드 밖 제목 줄과 더보기 링크를 그리지 않는다.
  */
 const props = defineProps({
   /** 'home'이면 홈의 최근 글 모양(v5.1)이다 */
@@ -22,9 +22,9 @@ const props = defineProps({
   linkDetail: { type: Boolean, default: false },
   moreLabel: { type: String, default: '게시판으로 이동' },
   /** { to, label } */
-  emptyLink: { type: Object, default: null },
+  writeLink: { type: Object, default: null },
 })
-const linkOnly = computed(() => props.state.status === 'empty' && props.emptyLink !== null)
+const writeOnly = computed(() => props.state.status === 'empty' && props.writeLink !== null)
 const categoryLabel = (category) => (Object.hasOwn(CATEGORY_LABELS, category) ? CATEGORY_LABELS[category] : null)
 const emit = defineEmits(['retry'])
 
@@ -33,14 +33,14 @@ const hasDetail = (postId) => Number.isSafeInteger(postId) && postId > 0 && post
 </script>
 
 <template>
-  <section class="post-preview" :class="[linkOnly ? 'post-preview--link' : 'price-section', { 'post-preview--home': layout === 'home' }]" :aria-label="title">
-    <div v-if="!linkOnly" class="price-section__head">
+  <section class="post-preview" :class="['price-section', { 'post-preview--write': writeOnly, 'post-preview--home': layout === 'home' }]" :aria-label="title">
+    <div v-if="!writeOnly" class="price-section__head">
       <h2 class="section-title">{{ title }}</h2>
       <RouterLink to="/board">{{ moreLabel }}</RouterLink>
     </div>
-    <!-- 링크 한 줄만 둘 때도 같은 영역을 써서 "다시 시도" 뒤의 초점 복구가 유지되게 한다. -->
+    <!-- 글쓰기 안내만 둘 때도 같은 영역을 써서 "다시 시도" 뒤의 초점 복구가 유지되게 한다. -->
     <AsyncContent
-      :status="linkOnly ? 'success' : state.status"
+      :status="writeOnly ? 'success' : state.status"
       :data="state.data"
       :error="state.error"
       :empty-title="emptyTitle"
@@ -51,7 +51,11 @@ const hasDetail = (postId) => Number.isSafeInteger(postId) && postId > 0 && post
         <SkeletonBlock variant="posts" :count="2" label="글을 불러오는 중입니다…" />
       </template>
       <template #default="{ data: posts }">
-        <RouterLink v-if="linkOnly" :to="emptyLink.to" class="related-link">{{ emptyLink.label }}</RouterLink>
+        <div v-if="writeOnly" class="post-empty">
+          <h2 class="section-title">{{ title }}</h2>
+          <p class="post-empty__text">{{ emptyTitle }}</p>
+          <RouterLink :to="writeLink.to" class="post-empty__write">{{ writeLink.label }}</RouterLink>
+        </div>
         <template v-else>
           <ul class="post-cards">
             <li v-for="post in posts" :key="post.postId" class="post-card">
