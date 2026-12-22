@@ -243,7 +243,9 @@ describe('화면 렌더링 (켜짐)', () => {
       assert.match(ok, /출하일 가격 예측/)
       assert.match(ok, /watch-kind--prediction">참고용</)
       assert.match(ok, /<strong>2,205원<\/strong><small>기준일 12\.09<\/small>/)
-      assert.match(ok, /12\.24 출하일의 예측값/)
+      // SCRUM-169: 두 문장은 각각 한 줄(블록)이고, 사이에 공백이 있어 이어서 읽힌다
+      assert.match(ok, /<span class="watch-prediction__sentence">12\.24 출하일의 예측값이에요\.<\/span> <span class="watch-prediction__sentence">실제 시세와 다를 수 있어요\.<\/span>/)
+      assert.match(read('src/styles/watch.css'), /\.watch-prediction__sentence \{\s*display: block;/)
       for (const status of ['DISABLED', 'NOT_SUPPORTED', 'OUT_OF_RANGE', 'NO_DATA']) {
         const html = await render(vite, '/src/components/watch/WatchPredictionPanel.vue', { props: { prediction: { status, baseDate: status.startsWith('NO_D') || status === 'OUT_OF_RANGE' ? '2026-12-09' : null } } })
         assert.doesNotMatch(html, /prediction-price|참고용/, status)
@@ -269,7 +271,9 @@ describe('화면 렌더링 (켜짐)', () => {
       assert.doesNotMatch(near, /출하일 가격 예측</, '출하일 당일 예측과 제목이 겹치지 않는다')
       assert.match(near, /watch-kind--prediction">참고용</)
       assert.match(near, /<strong>1,230원<\/strong><small>기준일 12\.16<\/small>/)
-      assert.match(near, /출하일 12\.24에 가장 가까운 12\.23 예측이에요/)
+      const sentences = [...near.matchAll(/<span class="watch-prediction__sentence">([^<]*)<\/span>/g)].map((m) => m[1])
+      assert.deepEqual(sentences, ['출하일 12.24에 가장 가까운 12.23 예측이에요.', '실제 시세와 다를 수 있어요.'])
+      assert.match(near.replace(/<[^>]*>/g, ''), /예측이에요\. 실제 시세와/, '문장 사이의 공백')
       assert.match(near, /출하일까지의 예측은 아직 없습니다\./)
       const plain = await render(vite, '/src/components/watch/WatchPredictionPanel.vue', { props: { prediction, today: '2026-12-17', nearest: { ...nearest, outOfRange: false } } })
       assert.doesNotMatch(plain, /아직 없습니다/)

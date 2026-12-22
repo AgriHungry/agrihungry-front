@@ -41,10 +41,6 @@ watch(
 )
 
 const revision = ref(0)
-function onSaved(next) {
-  user.replace(next)
-  revision.value += 1 // 목록의 작성자 표시를 다시 받는다
-}
 function onImageChanged() {
   revision.value += 1
   user.refresh()
@@ -60,40 +56,44 @@ const notifications = useNotificationStore()
 const unreadBadge = computed(() => (notifications.active ? badgeText(notifications.unread.count ?? 0) : null))
 const shipmentWatch = env.shipmentWatch
 
-// 프로필 수정은 같은 화면 안의 상태다(라우트 없음). 열린 동안 CSS가 나머지 내용을 숨겨 시안의 수정 화면이 된다
-// (767px 이하는 헤더·하단 탭 대신 위 줄, 768px 이상은 가운데 카드).
-const manage = ref(null)
-const manageSummary = ref(null)
-const editTitle = ref(null)
-const cardTitle = ref(null)
+// 프로필 수정은 요약 카드가 그 자리에서 바뀌는 상태다(SCRUM-169, 라우트 없음). 수정 부품은 열려 있는 동안에만 있으므로
+// 닫으면 저장하지 않은 입력과 올리지 않은 사진 선택이 함께 버려진다.
+const editing = ref(false)
+const editButton = ref(null)
 const editForm = ref(null)
 const photo = ref(null)
-const editing = ref(false)
-const isNarrow = () => globalThis.matchMedia?.('(max-width: 767px)').matches === true
-async function onManageToggle(event) {
-  const open = event.target.open
-  if (open === editing.value) return
-  editing.value = open
-  // 누른 버튼(summary)이 화면에서 사라지므로 초점을 수정 화면 제목으로, 닫으면 다시 버튼으로 옮긴다.
+const savedMessage = ref('') // 저장 안내는 수정 상태가 닫힌 뒤에도 남는다(읽어 주기용)
+async function openEditor() {
+  savedMessage.value = ''
+  editing.value = true
   await nextTick()
-  if (open) globalThis.window?.scrollTo?.(0, 0)
-  const title = isNarrow() ? editTitle.value : cardTitle.value
-  ;(open ? title : manageSummary.value)?.focus()
+  editForm.value?.focus()
 }
-function closeManage() {
-  // 접기만 한다: 입력은 폼에 그대로 남는다.
-  if (manage.value) manage.value.open = false
+async function closeEditor() {
+  editing.value = false
+  await nextTick()
+  editButton.value?.focus()
 }
+// next가 없으면 사진만 저장한 것이다(사진의 반영은 onImageChanged가 이미 했다).
+function onSaved(next) {
+  if (next) {
+    user.replace(next)
+    revision.value += 1 // 목록의 작성자 표시를 다시 받는다
+  }
+  savedMessage.value = '내 정보를 저장했습니다.'
+  return closeEditor()
+}
+// 다른 계정으로 바뀌면 수정 상태를 이어 가지 않는다.
+watch(
+  () => profile.value?.memberId,
+  () => (editing.value = false),
+)
 
 // 저장하지 않은 별명·소개, 올리지 않은 사진을 두고 다른 화면으로 가면 확인을 받는다.
 // 세션이 끝난 경우에는 이 화면의 입력을 지킬 수 없으므로(패널이 내려간다) 묻지 않는다.
 const unsaved = computed(() => Boolean(editForm.value?.changed || photo.value?.picked))
 const { asking: leaveAsking, stay, leave } = useLeaveConfirm(() => auth.status === 'authenticated' && unsaved.value)
 
-// 시안 D1 맨 아래의 로그아웃. 헤더의 로그아웃과 같은 동작이고, 성공하면 라우터 가드가 로그인 화면으로 옮긴다.
-function onLogout() {
-  return auth.logout().catch(() => null)
-}
 </script>
 
 <template>
@@ -107,7 +107,27 @@ function onLogout() {
         <h2 class="page-title post-topbar__title">{{ profile.nickname }}</h2>
       </AuthTopBar>
       <div class="profile-side">
-        <ProfileSummary :profile="profile" title-id="profile-title">
+        <section v-if="editing" class="profile-editor" aria-labelledby="profile-editor-title">
+          <h2 id="profile-editor-title" class="visually-hidden">프로필 수정</h2>
+          <ProfileImageSection ref="photo" :locked="Boolean(editForm?.busy)" @changed="onImageChanged" />
+          <!-- 사진을 올리거나 지우는 동안에는 닫지 않는다(닫으면 결과를 화면에 반영하지 못한다). -->
+          <ProfileEditForm
+            ref="editForm"
+            :api="api"
+            :profile="profile"
+            :locked="Boolean(photo?.busy)"
+            :photo-picked="Boolean(photo?.picked)"
+            :upload-photo="() => photo.upload()"
+            @saved="onSaved"
+            @cancel="closeEditor"
+          />
+        </section>
+        <ProfileSummary v-else :profile="profile" title-id="profile-title">
+          <template #action>
+            <button ref="editButton" type="button" class="profile-edit-button" @click="openEditor">
+              <UiIcon name="pen" :size="14" :stroke="2" />수정
+            </button>
+          </template>
           <template v-if="ProfileSubscription" #badge>
             <component :is="ProfileSubscription" part="badge" />
           </template>
@@ -116,28 +136,7 @@ function onLogout() {
             <p class="profile-head__meta">{{ profile.email }}</p>
           </template>
         </ProfileSummary>
-        <!-- 시안 D4: "프로필 수정"을 누르면 사진·별명·소개 수정이 열린다. 접어 두어도 안의 화면은 그대로 만들어져 요청 흐름은 같다. -->
-        <details ref="manage" class="profile-manage" @toggle="onManageToggle">
-          <summary ref="manageSummary">프로필 수정</summary>
-          <div class="profile-manage__body">
-            <AuthTopBar class="profile-edit-topbar" @back="closeManage">
-              <h1 ref="editTitle" class="page-title post-topbar__title" tabindex="-1">프로필 수정</h1>
-            </AuthTopBar>
-            <div class="profile-edit-card">
-              <div class="profile-edit-card__head">
-                <h2 ref="cardTitle" class="profile-edit-card__title" tabindex="-1">프로필 수정</h2>
-                <button type="button" class="profile-edit-card__close" @click="closeManage">
-                  <UiIcon name="close" :stroke="2" /><span class="visually-hidden">수정 닫기</span>
-                </button>
-              </div>
-              <ProfileImageSection ref="photo" @changed="onImageChanged" />
-              <ProfileEditForm ref="editForm" :api="api" :profile="profile" @saved="onSaved" />
-            </div>
-            <!-- 시안 D4: 수정 화면 맨 아래의 눈에 띄지 않는 작은 링크. 비밀번호가 없는 계정에는 이 화면에서 못 한다는 안내가 나온다. -->
-            <RouterLink :to="{ name: 'profile-withdrawal' }" class="profile-withdrawal-link">회원 탈퇴 안내 보기</RouterLink>
-          </div>
-        </details>
-        <p v-if="unsaved && !editing" class="profile-unsaved" role="status">저장하지 않은 수정 내용이 있습니다.</p>
+        <p class="visually-hidden" role="status">{{ savedMessage }}</p>
         <ApiErrorState v-if="refreshError" :error="refreshError" @retry="user.refresh" />
         <nav class="profile-menu" aria-label="계정 메뉴">
           <ul>
@@ -161,14 +160,11 @@ function onLogout() {
             <li v-if="profile.hasPassword !== false">
               <RouterLink :to="{ name: 'profile-password' }" class="profile-menu__row">비밀번호 변경<UiIcon name="chev" :size="16" :stroke="2" /></RouterLink>
             </li>
-            <!-- 768px 이상의 시안은 로그아웃을 메뉴 맨 끝 줄(회색 글씨)에 두고, 767px 이하는 화면 맨 아래 글씨 버튼이다(SCRUM-157). 폭마다 하나만 보인다. -->
-            <li class="profile-menu__logout-row">
-              <button type="button" class="profile-menu__row profile-logout" :disabled="auth.busy === 'logging-out'" @click="onLogout">
-                {{ auth.busy === 'logging-out' ? '로그아웃 중…' : '로그아웃' }}<UiIcon name="chev" :size="16" :stroke="2" />
-              </button>
-            </li>
           </ul>
         </nav>
+        <!-- SCRUM-169: 로그아웃은 헤더의 계정 메뉴에 있다. 그 자리에는 회원 탈퇴 안내로 가는 작은 링크를 둔다(폭마다 하나만 보인다).
+             비밀번호가 없는 계정에는 이동한 화면에서 못 한다는 안내가 나온다. -->
+        <RouterLink :to="{ name: 'profile-withdrawal' }" class="profile-withdrawal-link profile-withdrawal-link--side">회원 탈퇴 안내 보기</RouterLink>
       </div>
       <div class="profile-main">
         <ProfileTabPanel
@@ -182,9 +178,7 @@ function onLogout() {
           @follow-changed="user.refresh"
         />
       </div>
-      <button type="button" class="profile-logout-bottom" :disabled="auth.busy === 'logging-out'" @click="onLogout">
-        {{ auth.busy === 'logging-out' ? '로그아웃 중…' : '로그아웃' }}
-      </button>
+      <RouterLink :to="{ name: 'profile-withdrawal' }" class="profile-withdrawal-link profile-withdrawal-link--bottom">회원 탈퇴 안내 보기</RouterLink>
     </div>
   </AsyncContent>
   <ConfirmDialog

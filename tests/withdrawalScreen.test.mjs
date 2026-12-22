@@ -179,10 +179,10 @@ describe('폼 구조 (WithdrawalPanel)', () => {
 describe('배선 (소스 확인)', () => {
   const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 
-  it('프로필 화면 수정 영역에서 탈퇴 화면으로 가는 링크가 있고 비밀번호 변경 링크와 달리 강조하지 않는다', () => {
+  it('프로필 화면에서 탈퇴 화면으로 가는 링크가 있고 비밀번호 변경 링크와 달리 강조하지 않는다', () => {
     const panel = read('src/components/profile/MyProfilePanel.vue')
     assert.match(panel, /name: 'profile-withdrawal'/)
-    assert.match(panel, /class="profile-withdrawal-link"/)
+    assert.match(panel, /class="profile-withdrawal-link profile-withdrawal-link--(side|bottom)"/)
   })
   it('화면은 hasPassword로 폼을 가르고, 완료 규칙(createWithdrawalCompletion, 실행 테스트는 withdrawalReview.test.mjs)에 세션을 꽂아 홈으로 보낸다', () => {
     const view = read('src/views/profile/WithdrawalView.vue')
