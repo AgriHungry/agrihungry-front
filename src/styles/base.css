@@ -7030,7 +7030,7 @@ span.post-sibling {
   }
 }
 
-/* 프로필 수정: 카드가 그 자리에서 바뀐다. [사진][별명] / 사진 버튼·안내 / 자기소개 / [취소][저장] */
+/* 프로필 수정: 카드가 그 자리에서 바뀐다. [사진·사진 버튼][별명] / 안내·확인 / 자기소개 / [취소][저장] */
 .profile-editor {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -7054,7 +7054,7 @@ span.post-sibling {
   justify-items: center;
   gap: 10px;
   min-width: 72px;
-  padding-bottom: 5px; /* "사진 바꾸기"의 누르는 영역이 아래 버튼과 덜 겹치게 */
+  padding-bottom: 5px; /* "사진 바꾸기"의 누르는 영역이 아래 버튼과 겹치지 않게 */
 }
 .profile-edit__nickname {
   grid-column: 2;
@@ -7124,12 +7124,16 @@ span.post-sibling {
 }
 .profile-photo__pick input {
   position: absolute;
-  inset: -13px -8px;
+  inset: -19px -8px auto; /* 아래로는 7px만: 바로 아래 "사진 지우기"와 겹치지 않게 */
   width: calc(100% + 16px);
   height: 44px;
   margin: 0;
   opacity: 0;
   cursor: pointer;
+}
+/* 공통 누르기 최소 높이(input)가 44px를 키우면 "사진 지우기"를 덮는다. */
+.profile-photo .profile-photo__pick input[type='file'] {
+  min-height: 0;
 }
 .profile-photo__link {
   color: var(--color-primary);
@@ -7167,13 +7171,14 @@ span.post-sibling {
 }
 .profile-photo__remove {
   min-width: 44px;
-  min-height: 44px;
-  padding: 0 8px;
+  min-height: 32px;
+  padding: 0; /* 좌우 여백을 두면 사진 칸이 넓어져 별명 칸이 좁아진다 */
   border: 0;
   background: none;
   color: var(--color-error);
   font-size: 0.8125rem;
-  font-weight: 500;
+  font-weight: 400; /* "사진 바꾸기"(500)보다 덜 눈에 띄게 */
+  white-space: nowrap;
   cursor: pointer;
 }
 .profile-editor .form .field {

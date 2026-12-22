@@ -521,9 +521,9 @@ describe('프로필 수정의 "저장" 하나로 고른 사진까지 (SCRUM-169)
     return { promise, open }
   }
   /** 요청 순서를 calls에 남긴다. replace·updateMe를 주면 그 동작으로 바꾼다(성공 값은 여기서 만든다). */
-  async function editing({ replace, updateMe } = {}) {
+  async function editing({ replace, updateMe, photoUrl = null, remove } = {}) {
     const calls = []
-    let saved = { ...ME }
+    let saved = { ...ME, profileImageUrl: photoUrl }
     const view = await mount('MyProfilePanel', {
       props: () => ({ api: globalThis.__profile.api }),
       api: {
@@ -540,6 +540,11 @@ describe('프로필 수정의 "저장" 하나로 고른 사진까지 (SCRUM-169)
           await replace?.()
           saved = { ...saved, profileImageUrl: NEW_URL }
           return { profileImageUrl: NEW_URL }
+        },
+        remove: async () => {
+          calls.push(['remove'])
+          await remove?.()
+          saved = { ...saved, profileImageUrl: null }
         },
       },
     })
@@ -571,6 +576,41 @@ describe('프로필 수정의 "저장" 하나로 고른 사진까지 (SCRUM-169)
     assert.equal(view.button('저장').props.disabled, true)
     assert.equal(avatarSrc(view), undefined)
     assert.deepEqual(view.calls, [])
+  })
+
+  it('"사진 지우기"는 사진 칸의 "사진 바꾸기" 아래에 있고, 확인은 아래 전체 폭 자리에 보인다', async () => {
+    const view = await editing({ photoUrl: NEW_URL })
+    const area = () => view.one('.profile-photo__pickarea')
+    const actions = () => view.one('.profile-photo__actions')
+    const remove = () => view.button('사진 지우기')
+    assert.equal(remove().parent, area())
+    assert.match(squash(area()), /사진 바꾸기 ?사진 지우기/)
+    assert.equal(actions(), null, '고른 사진도 확인도 없으면 아래 줄이 없다')
+
+    await view.click(remove())
+    assert.equal(remove(), null)
+    assert.equal(actions().parent.props.class, 'profile-photo__extra')
+    assert.match(squash(actions()), /^프로필 이미지를 삭제할까요\? ?삭제 ?취소$/)
+
+    await view.click(view.button('취소', actions()))
+    assert.equal(actions(), null)
+    assert.equal(remove().parent, area())
+
+    await view.pick()
+    assert.equal(remove().parent, area())
+    assert.equal(view.button('선택 취소').parent, actions())
+    await view.click(view.button('선택 취소'))
+
+    await view.click(remove())
+    await view.click(view.button('삭제'))
+    assert.deepEqual(view.calls, [['remove']])
+    assert.equal(remove(), null)
+    assert.equal(actions(), null)
+
+    const css = read('src/styles/base.css')
+    assert.match(css, /\.profile-photo__remove \{[^}]*min-height: 32px;[^}]*padding: 0;/)
+    assert.match(css, /\.profile-photo__pick input \{[^}]*inset: -19px -8px auto;[^}]*height: 44px;/)
+    assert.match(css, /\.profile-photo \.profile-photo__pick input\[type='file'\] \{\s*min-height: 0;/)
   })
 
   it('사진만 저장: M-3만 보내고 닫히며 카드에 새 사진, 저장 안내', async () => {
