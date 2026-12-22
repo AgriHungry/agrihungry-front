@@ -183,8 +183,11 @@ describe('연결과 CSS', () => {
   })
   it('표시는 data-slider일 때 묶음의 의사 요소가 그리고, data-slide일 때만 0.2초 ease 전환이 있다', () => {
     assert.match(css, /\.seg\[data-slider\]::before \{[^}]*width: var\(--seg-w\);[^}]*transform: translate\(var\(--seg-x\), var\(--seg-y\)\);/)
-    assert.match(css, /\.seg\[data-slide\]::before \{\s*transition:\s*transform 0\.2s ease,\s*width 0\.2s ease,\s*height 0\.2s ease;/)
-    assert.match(css, /\.period-group\[data-slide\]::after \{\s*transition:\s*transform 0\.2s ease/)
+    const move = 'var\\(--motion-move-duration\\) var\\(--motion-move-ease\\)'
+    for (const sel of ['\\.seg\\[data-slide\\]::before', '\\.period-group\\[data-slide\\]::after']) {
+      assert.match(css, new RegExp(`${sel} \\{\\s*transition:\\s*transform ${move},\\s*width ${move},\\s*height ${move};`))
+    }
+    assert.match(css, /--motion-move-duration: 0\.2s;\s*--motion-move-ease: ease;/)
     assert.doesNotMatch(css, /\.seg \{[^}]*transition/)
   })
   it('스크립트가 켜지기 전·재지 못할 때는 칸 자신의 선택 바탕이 그대로다', () => {
