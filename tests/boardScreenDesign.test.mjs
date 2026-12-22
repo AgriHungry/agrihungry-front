@@ -29,7 +29,7 @@ describe('게시판 글 카드', () => {
   it('프로필 글 목록과 공유하는 클래스는 게시판 안으로 한정해 덧씌운다', () => {
     for (const sel of ['.post-card__title::after', '.post-card:hover', '.post-card__foot', '.post-card__photo']) {
       const rule = block.split('\n').find((line) => line.includes(sel) && line.includes('{'))
-      assert.ok(rule?.startsWith('.board '), sel)
+      assert.ok(rule?.trimStart().startsWith('.board '), sel) // 호버 규칙은 @media (hover: hover) 안이라 들여쓴다
     }
   })
 })
