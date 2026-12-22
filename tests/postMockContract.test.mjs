@@ -42,24 +42,24 @@ const rejects = (promise, status, code) =>
   assert.rejects(promise, (e) => e.name === 'ApiError' && e.status === status && e.code === code)
 
 describe('P-1 목록', () => {
-  it('page 1부터, 기본 size 20, 작성일·ID 내림차순(동률은 ID 내림차순), PostSummary 필드만', async () => {
+  it('page 1부터, 클라이언트 기본 size 10, 작성일·ID 내림차순(동률은 ID 내림차순), PostSummary 필드만', async () => {
     const { guest } = setup()
     const page = await list(guest)
-    assert.deepEqual([page.page, page.size, page.totalElements, page.totalPages], [1, 20, 24, 2])
-    assert.equal(page.content.length, 20)
+    assert.deepEqual([page.page, page.size, page.totalElements, page.totalPages], [1, 10, 24, 3])
+    assert.equal(page.content.length, 10)
     assert.deepEqual(Object.keys(page.content[0]).sort(), SUMMARY_KEYS)
-    const ids = page.content.map((p) => p.postId)
+    const ids = (await list(guest, {}, 100)).content.map((p) => p.postId)
     assert.deepEqual(ids.slice(0, 3), [24, 23, 22])
     // 11과 12는 같은 시각 → ID 내림차순
     assert.ok(ids.indexOf(12) < ids.indexOf(11))
     assert.match(page.content[0].createdAt, /\+09:00$/)
-    assert.equal((await list(guest, { page: '2' })).content.length, 4)
+    assert.equal((await list(guest, { page: '3' })).content.length, 4)
   })
 
   it('범위 밖 page는 200 + 빈 content(합계 유지), page 0·size 101은 400 INVALID_INPUT', async () => {
     const { guest, server } = setup()
     const empty = await list(guest, { page: '99' })
-    assert.deepEqual([empty.content.length, empty.totalElements, empty.totalPages], [0, 24, 2])
+    assert.deepEqual([empty.content.length, empty.totalElements, empty.totalPages], [0, 24, 3])
     const res = await server.fetch('/api/v1/posts?page=0&size=101')
     const body = await res.json()
     assert.equal(res.status, 400)

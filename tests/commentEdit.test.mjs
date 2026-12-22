@@ -490,7 +490,7 @@ describe('댓글 화면 구조 (소스 확인)', () => {
     assert.match(comments, /:to="\{ name: 'member-profile', params: \{ memberId: c\.author\.memberId \} \}"/)
     assert.doesNotMatch(comments, /class="avatar/)
     assert.match(css, /\.post-comments a\.post-comment__author \{/)
-    assert.match(css, /\.post-comments \.post-comment__author \{[^}]*min-height: var\(--touch-min\)/)
+    assert.match(css, /\.post-comments \.post-comment__author \{[^}]*padding-block: 13px 3px;\s*margin-block: -13px -3px/)
   })
 
   it('본문 안의 언급은 프로필 링크, 탈퇴한 회원(memberId null)은 글자만, "언급:" 줄은 본문에서 못 찾은 언급만 (SCRUM-148)', () => {
