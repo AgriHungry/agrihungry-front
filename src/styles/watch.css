@@ -368,6 +368,10 @@
   font-size: 0.75rem;
   line-height: 17px;
 }
+/* SCRUM-169: 안내는 한 문장이 한 줄이다(읽기는 한 문단으로 이어진다). */
+.watch-prediction__sentence {
+  display: block;
+}
 .watch-prediction__message strong {
   color: var(--color-text);
   font-weight: 700;
@@ -914,7 +918,7 @@
   }
 }
 @media (min-width: 1200px) {
-  /* 넓은 카드에서는 예측값의 안내 문장을 이름 줄 오른쪽에 두어 시안의 상자 높이(72)를 지킨다. */
+  /* 넓은 카드에서는 예측값의 안내(두 문장, 두 줄)를 이름 줄 오른쪽에 둔다. */
   .watch-prediction:has(> .watch-prediction__value) {
     grid-template-columns: auto minmax(0, 1fr);
     grid-template-areas:

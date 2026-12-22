@@ -17,6 +17,8 @@ const props = defineProps({
 const view = computed(() => describePrediction(props.prediction, props.currency))
 const base = computed(() => shortDate(props.prediction.baseDate, props.today))
 const target = computed(() => shortDate(props.prediction.targetDate, props.today))
+// SCRUM-169: 안내는 문장마다 줄을 바꾼다. 문구는 그대로 두고 마침표 뒤의 공백에서만 나눈다(날짜의 점 뒤에는 공백이 없다).
+const nearestSentences = computed(() => props.nearest?.message.split(/(?<=\.)\s+/) ?? [])
 </script>
 
 <template>
@@ -29,7 +31,9 @@ const target = computed(() => shortDate(props.prediction.targetDate, props.today
       <strong>{{ nearest.priceText }}</strong>
       <small>기준일 {{ nearest.baseDateText }}</small>
     </p>
-    <p class="watch-prediction__message" data-testid="nearest-message">{{ nearest.message }}</p>
+    <p class="watch-prediction__message" data-testid="nearest-message">
+      <template v-for="(sentence, index) in nearestSentences" :key="index">{{ index ? ' ' : '' }}<span class="watch-prediction__sentence">{{ sentence }}</span></template>
+    </p>
     <p v-if="nearest.outOfRange" class="watch-prediction__message" data-testid="nearest-out-of-range">{{ nearest.outOfRangeNote }}</p>
   </section>
   <section v-else class="watch-prediction" :data-status="view.status" aria-label="출하일 가격 예측">
@@ -42,7 +46,9 @@ const target = computed(() => shortDate(props.prediction.targetDate, props.today
         <strong>{{ view.priceText }}</strong>
         <small>기준일 {{ base }}</small>
       </p>
-      <p class="watch-prediction__message">{{ target }} 출하일의 예측값이에요. 실제 시세와 다를 수 있어요.</p>
+      <p class="watch-prediction__message">
+        <span class="watch-prediction__sentence">{{ target }} 출하일의 예측값이에요.</span> <span class="watch-prediction__sentence">실제 시세와 다를 수 있어요.</span>
+      </p>
     </template>
     <p v-else class="watch-prediction__message"><strong>{{ view.title }}</strong> · {{ view.message }}</p>
   </section>
