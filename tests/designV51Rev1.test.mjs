@@ -130,7 +130,8 @@ describe('PC 상단 메뉴 (768px 이상)', () => {
   })
 
   it('헤더 바탕에는 전환이 없다(홈↔다른 화면에서 색이 섞여 깜빡이지 않는다)', () => {
-    const shell = css.slice(css.indexOf('/* header / nav'), css.indexOf('/* main / footer */'))
+    // 메뉴 밑줄의 미끄러짐·흐려짐(SCRUM-172)만 예외다: 목록의 ::after라 바탕색은 전환하지 않는다.
+    const shell = css.slice(css.indexOf('/* header / nav'), css.indexOf('/* main / footer */')).replace(/\.main-nav \.nav-list\[data-(?:slider|slide)\]::after \{[^}]*\}/g, '')
     assert.doesNotMatch(shell, /transition/)
   })
 

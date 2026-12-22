@@ -262,7 +262,8 @@ describe('공통 틀 CSS 규칙', () => {
 
   it('틀에는 전환·애니메이션이 없다: 홈(초록)과 다른 화면(흰색) 사이에서 헤더 색이 섞여 깜빡이지 않는다 (SCRUM-155)', () => {
     assert.match(css, /@media \(prefers-reduced-motion: reduce\)/)
-    const shell = css.slice(css.indexOf('/* header / nav'), css.indexOf('/* main / footer */'))
+    // 메뉴 밑줄의 미끄러짐·흐려짐(SCRUM-172)만 예외다: 목록의 ::after라 바탕색은 전환하지 않는다.
+    const shell = css.slice(css.indexOf('/* header / nav'), css.indexOf('/* main / footer */')).replace(/\.main-nav \.nav-list\[data-(?:slider|slide)\]::after \{[^}]*\}/g, '')
     assert.ok(!/animation|@keyframes|transition/.test(shell), '틀 규칙에 전환·애니메이션이 없다')
   })
 
