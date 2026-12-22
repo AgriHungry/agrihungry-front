@@ -142,6 +142,7 @@ describe('목록 필터 query', () => {
       keyword: null,
       sort: null,
     })
+    assert.equal(toApiQuery(parseListQuery({})).size, 10, '글 목록 한 쪽 10개(SCRUM-170, 게시판·검색 공통)')
     assert.equal(toApiQuery(parseListQuery({ sort: 'likeCount,desc' })).sort, 'likeCount,desc')
   })
 })

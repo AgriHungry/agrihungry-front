@@ -102,4 +102,39 @@ describe('댓글 화면 연결', () => {
     assert.match(rule, /a\.post-comment__mention:hover,\s*\.post-comment a\.post-comment__mention:focus-visible \{\s*text-decoration: underline/)
     assert.doesNotMatch(block, /#[0-9a-fA-F]{3,8}\b|rgba?\(/)
   })
+
+  // 언급·닉네임·수정하기의 영역은 줄 사이 간격을 나눠 쓴다. 값이 바뀌면 겹치지 않는지 다시 계산한다(SCRUM-170).
+  it('누르는 영역: 닉네임·언급·수정하기가 각각 32px이고 서로 겹치지 않는다', () => {
+    const text = css.replace(/\r\n/g, '\n')
+    const block = (selector) => {
+      const at = text.indexOf(`\n${selector} {`)
+      assert.ok(at >= 0, selector)
+      return text.slice(at, text.indexOf('\n}', at))
+    }
+    const px = (selector, pattern) => block(selector).match(pattern).slice(1).map(Number)
+
+    const [up, down] = px('.post-comments .post-comment__author', /padding-block: (\d+)px (\d+)px/)
+    const [bodyGap] = px('.post-comment .post-comment__body', /margin-top: (\d+)px/)
+    const [actionGap] = px('.post-comment__actions', /margin-top: (\d+)px/)
+    const [actionUp, , actionDown] = px('.post-comment__action::after', /inset: -(\d+)px -(\d+)px -(\d+)px/)
+    const [mention] = px('.post-comment a.post-comment__mention::after,\n.post-comment__mentions a::after', /height: (\d+)px/)
+    const [lineGap] = px('.post-comment .post-comment__mentions', /margin-top: (\d+)px/)
+    const [line] = px('.post-comment .post-comment__mentions', /line-height: (\d+)px/)
+    const [metaLine] = px('.post-comment .post-comment__meta', /line-height: (\d+)px/)
+    const [actionLine] = px('.post-comment__actions .post-comment__action', /line-height: (\d+)px/)
+    const [padding] = px('.post-comment', /padding-bottom: (\d+)px/)
+    const [between] = px('.post-comment-list', /gap: (\d+)px/)
+    const BODY_LINE = 14 * 1.4
+    const overBody = (mention - BODY_LINE) / 2
+    const overLine = (mention - line) / 2
+
+    assert.ok(up + metaLine + down >= 32, '닉네임 높이')
+    assert.ok(actionUp + actionLine + actionDown >= 32, '수정하기 높이')
+    assert.ok(mention >= 32, '언급 높이')
+    assert.ok(down + overBody <= bodyGap, '닉네임과 본문 언급')
+    assert.ok(overBody + actionUp <= actionGap, '본문 언급과 수정하기')
+    assert.ok(overLine + actionUp <= actionGap, '"언급:" 줄과 수정하기')
+    assert.ok(overBody + overLine <= lineGap, '본문 언급과 "언급:" 줄')
+    assert.ok(actionDown + up <= padding + 1 + between, '위 댓글의 수정하기와 아래 닉네임')
+  })
 })

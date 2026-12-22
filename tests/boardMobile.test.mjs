@@ -1181,3 +1181,15 @@ describe('검색 화면', () => {
     assert.ok(first)
   })
 })
+
+describe('게시판: 글쓰기 버튼과 쪽 이동 (SCRUM-170)', () => {
+  it('767px 이하의 게시판에만 버튼 위 끝보다 8px 위에서 목록이 끝나는 아래 여백을 둔다', () => {
+    const narrow = rules('max-width: 767px')
+    const [, pad] = narrow.match(/\n  \.board \{\s*padding-bottom: (\d+)px;\s*\}/)
+    const [, lift] = narrow.match(/\.board \.board-write \{[^}]*bottom: calc\(var\(--tabbar-height\) \+ env\(safe-area-inset-bottom, 0px\) \+ (\d+)px\)/)
+    const [, height] = narrow.match(/\.board \.board-write \{[^}]*min-height: (\d+)px/)
+    const [, main] = narrow.match(/\.app-main:has\(> :is\(\.board, [^{]*\{\s*padding-bottom: (\d+)px/)
+    assert.ok(Number(pad) + Number(main) >= Number(lift) + Number(height) + 8)
+    assert.doesNotMatch(rules('min-width: 768px'), /\n  \.board \{[^}]*padding-bottom/)
+  })
+})

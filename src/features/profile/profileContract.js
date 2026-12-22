@@ -15,7 +15,7 @@ import { validateNickname } from '../../auth/signup.js'
 import { codePointLength, normalizeNewlines } from '../posts/postContract.js'
 
 export const BIO_MAX = 255
-export const PROFILE_POSTS_SIZE = 20
+export const PROFILE_POSTS_SIZE = 10
 export const RELATION_SIZE = 20
 
 export const TAB_LABELS = Object.freeze({

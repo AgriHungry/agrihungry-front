@@ -79,14 +79,14 @@ describe('실제 BE 모드 요청', () => {
     assert.equal(source.notice, null)
   })
 
-  it('P-1: 기본은 page=1&size=20만, 필터는 category·itemId·keyword·sort 이름 그대로 (공개 API라 Authorization 없음)', async () => {
+  it('P-1: 기본은 page=1&size=10만, 필터는 category·itemId·keyword·sort 이름 그대로 (공개 API라 Authorization 없음)', async () => {
     const { source, requests } = setup(() => json(200, page([summary(5)])))
     const result = await source.api.list({ filters: parseListQuery({}) })
     assert.equal(result.content[0].postId, 5)
     assert.deepEqual(requests[0], {
       method: 'GET',
       path: '/api/v1/posts',
-      params: { page: '1', size: '20' },
+      params: { page: '1', size: '10' },
       authorization: null,
       contentType: null,
       body: undefined,
@@ -96,7 +96,7 @@ describe('실제 BE 모드 요청', () => {
     })
     assert.deepEqual(requests[1].params, {
       page: '2',
-      size: '20',
+      size: '10',
       category: 'PEST',
       itemId: '3',
       keyword: '진딧물 방제',
