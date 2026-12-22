@@ -387,7 +387,7 @@ describe('내 프로필 (D1)', () => {
     const text = squash(view.host)
     let at = -1
     // PC에서는 왼쪽(요약·메뉴)과 오른쪽(글)이 나란하고, 모바일에서는 이 순서로 쌓인다.
-    for (const needle of ['프로필', '합성농부', '작성 글', '받은 좋아요', '팔로잉', '4', '팔로워', '5', '프로필 수정', '알림', '공개 프로필 보기', '비밀번호 변경', '회원 탈퇴 안내 보기', '내가 쓴 글', '좋아요 누른 글']) {
+    for (const needle of ['프로필', '합성농부', '수정', '작성 글', '받은 좋아요', '팔로잉', '4', '팔로워', '5', '알림', '공개 프로필 보기', '비밀번호 변경', '회원 탈퇴 안내 보기', '내가 쓴 글', '좋아요 누른 글']) {
       const next = text.indexOf(needle, at + 1)
       assert.ok(next > at, needle)
       at = next
@@ -398,29 +398,83 @@ describe('내 프로필 (D1)', () => {
     assert.ok(view.all('a').filter((a) => squash(a) === '회원 탈퇴 안내 보기').every((a) => a.props.href === '/profile/withdrawal'))
   })
 
-  it('수정 상태는 나머지 내용을 숨긴다. 767px 이하에서는 헤더·하단 탭 대신 위 줄, 768px 이상에서는 480px 카드다', () => {
-    const css = mobileRules()
-    assert.match(css, /#app:has\(\.profile-manage\[open\]\) > \.app-header \{\s*display: none;/)
-    const base = readFileSync(new URL('../src/styles/base.css', import.meta.url), 'utf8')
-    assert.match(base, /\.profile-page--mine:has\(\.profile-manage\[open\]\) \.profile-side > :not\(\.profile-manage\),\s*\.profile-page--mine:has\(\.profile-manage\[open\]\) > :not\(\.profile-side\) \{\s*display: none;/)
-    assert.match(base, /\.profile-page--mine:has\(\.profile-manage\[open\]\) \{\s*width: min\(480px, 100%\);/)
+  const startEdit = (view) => view.click(view.button('수정'))
+
+  it('"수정"을 누르면 카드가 그 자리에서 수정 상태가 된다: 별명에 초점, 요약 내용은 숨고 나머지는 남는다', async () => {
+    const view = await myProfile()
+    assert.equal(view.one('form'), null)
+    await startEdit(view)
+    const editor = view.one('.profile-editor')
+    assert.equal(squash(editor.querySelector('h2')), '프로필 수정')
+    assert.equal(globalThis.document.activeElement.props.id, 'profile-nickname')
+    assert.equal(view.one('.profile-summary'), null)
+    assert.equal(view.button('수정'), null)
+    assert.doesNotMatch(squash(editor), /가입일|synthetic@example|받은 좋아요/)
+    assert.match(squash(editor), /사진 바꾸기.*별명 \(닉네임\).*자기소개.*취소.*저장/)
+    assert.match(squash(editor), /255자 이하/)
+    assert.ok(view.one('.profile-menu') && view.one('.profile-tabs'), '메뉴와 글 목록은 그대로')
+    assert.equal(view.button('사진 지우기'), null, '사진이 없으면 지우기가 없다')
+    assert.equal(view.button('이 이미지로 바꾸기'), null)
+    const css = read('src/styles/base.css')
+    assert.doesNotMatch(css, /profile-manage|profile-edit-card|profile-edit-topbar|profile-unsaved/)
+    assert.match(css, /\.profile-editor \.form \.field textarea\.input \{\s*height: 88px;/)
+    assert.match(css, /\.profile-edit__actions \{[^}]*grid-template-columns: minmax\(0, 1fr\) minmax\(0, 2fr\);/)
   })
 
-  it('저장은 카드 안 버튼 하나이고 바뀐 것이 있을 때만 켜진다. 열면 제목에, "← 뒤로"로 닫으면 버튼에 초점', async () => {
+  it('"취소"는 확인 없이 입력을 버리고 닫으며 "수정"에 초점이 돌아간다', async () => {
     const view = await myProfile()
-    const details = view.one('details')
-    await view.fire(details, 'onToggle', { target: { open: true } })
-    const bar = view.one('.profile-edit-topbar')
-    assert.equal(globalThis.document.activeElement, bar.querySelector('h1'))
-    const save = view.button('저장', details)
-    assert.equal(save.props.disabled, true)
+    await startEdit(view)
+    assert.equal(view.button('저장').props.disabled, true)
     await view.type('profile-nickname', '새농부')
-    assert.equal(save.props.disabled, false)
-    await view.click(bar.querySelector('button'))
-    assert.equal(details.open, false)
-    await view.fire(details, 'onToggle', { target: { open: false } })
-    assert.equal(globalThis.document.activeElement, view.one('summary'))
-    assert.ok(squash(view.host).includes('저장하지 않은 수정 내용이 있습니다.'))
+    assert.equal(view.button('저장').props.disabled, false)
+    await view.click(view.button('취소'))
+    assert.equal(view.one('form'), null)
+    assert.equal(view.dialog(), null)
+    assert.equal(globalThis.document.activeElement, view.button('수정'))
+    assert.deepEqual(view.updates, [])
+    assert.doesNotMatch(squash(view.host), /저장하지 않은 수정 내용/)
+    assert.equal(unloadAsks(), false)
+    await view.go('/profile/password')
+    assert.equal(view.dialog(), null)
+    await view.go('/profile')
+    await startEdit(view)
+    assert.equal(view.button('저장').props.disabled, true, '다시 열면 저장된 값')
+  })
+
+  it('저장에 성공하면 닫히고 카드가 새 값을 보이며, 안내를 읽어 주고 "수정"에 초점', async () => {
+    const view = await myProfile()
+    await startEdit(view)
+    await view.type('profile-nickname', '새농부')
+    await view.fire(view.one('form'), 'onSubmit')
+    assert.deepEqual(view.updates, [{ nickname: '새농부' }])
+    assert.equal(view.one('form'), null)
+    assert.equal(squash(view.one('.profile-summary').querySelector('h2')), '새농부')
+    assert.ok(view.all('p').some((p) => p.props.role === 'status' && squash(p) === '내 정보를 저장했습니다.'))
+    assert.equal(globalThis.document.activeElement, view.button('수정'))
+  })
+
+  it('저장 오류: 수정 상태와 입력이 남고 그 칸에 안내와 초점', async () => {
+    const { ApiError } = await vite.ssrLoadModule('/src/api/ApiError.js')
+    const view = await mount('MyProfilePanel', {
+      props: () => ({ api: globalThis.__profile.api }),
+      api: { updateMe: async () => { throw new ApiError({ kind: 'http', status: 409, code: 'NICKNAME_DUPLICATED' }) } },
+    })
+    await startEdit(view)
+    await view.type('profile-nickname', '새농부')
+    await view.fire(view.one('form'), 'onSubmit')
+    assert.match(squash(view.one('.profile-editor')), /이미 사용 중인 닉네임입니다\./)
+    assert.equal(globalThis.document.activeElement.props.id, 'profile-nickname')
+    assert.equal(view.button('저장').props.disabled, false)
+  })
+
+  it('공개 프로필에는 내가 볼 때를 포함해 "수정" 버튼이 없다', async () => {
+    for (const isMe of [false, true]) {
+      const getMember = async () => ({ ...ME, joinedAt: '2026-11-20', isMe, isFollowing: false })
+      const view = await mount('MemberProfileView', { url: '/members/100', api: { getMember } })
+      assert.ok(view.one('.profile-summary'))
+      assert.equal(view.button('수정'), null)
+      assert.equal(view.one('.profile-edit-button'), null)
+    }
   })
 
   it('글 쪽을 넘기는 동안에는 이전 줄이 그대로 있고, 뼈대로 바꾸지 않는다', async () => {
@@ -475,6 +529,7 @@ describe('프로필 수정의 이탈 확인 (D4)', () => {
 
   it('바뀐 입력이 있으면 한 번 묻는다: "계속 수정"은 머물고, "나가기"는 가려던 곳으로 간다', async () => {
     const view = await myProfile()
+    await view.click(view.button('수정'))
     await view.type('profile-bio', '바꾼 소개')
     await view.go('/profile/withdrawal')
     assert.equal(view.all('dialog').length, 1)
@@ -489,6 +544,7 @@ describe('프로필 수정의 이탈 확인 (D4)', () => {
 
   it('같은 화면의 탭 이동은 묻지 않고, 저장한 뒤에는 묻지 않는다', async () => {
     const view = await myProfile()
+    await view.click(view.button('수정'))
     await view.type('profile-bio', '바꾼 소개')
     await view.go('/profile?tab=liked')
     assert.equal(view.dialog(), null)
@@ -501,6 +557,7 @@ describe('프로필 수정의 이탈 확인 (D4)', () => {
 
   it('세션이 끝난 뒤의 이동(로그인 화면)은 막지 않는다', async () => {
     const view = await myProfile()
+    await view.click(view.button('수정'))
     await view.type('profile-bio', '바꾼 소개')
     globalThis.__profile.auth = 'anonymous'
     const { emit } = await vite.ssrLoadModule('\0stub:appSession')
@@ -513,12 +570,14 @@ describe('프로필 수정의 이탈 확인 (D4)', () => {
   it('새로고침·탭 닫기(SCRUM-105): 바뀐 입력이 있을 때만 막고, 저장·"나가기"·세션 종료 뒤에는 막지 않는다', async () => {
     const saved = await myProfile()
     assert.equal(unloadAsks(), false)
+    await saved.click(saved.button('수정'))
     await saved.type('profile-bio', '바꾼 소개')
     assert.equal(unloadAsks(), true)
     await saved.fire(saved.one('form'), 'onSubmit')
     assert.equal(unloadAsks(), false, '저장 뒤')
 
     const left = await myProfile()
+    await left.click(left.button('수정'))
     await left.type('profile-bio', '바꾼 소개')
     await left.go('/profile/withdrawal')
     await left.click(left.button('나가기', left.dialog()))
@@ -526,6 +585,7 @@ describe('프로필 수정의 이탈 확인 (D4)', () => {
     assert.equal(unloadAsks(), false, '"나가기"로 떠난 뒤')
 
     const ended = await myProfile()
+    await ended.click(ended.button('수정'))
     await ended.type('profile-bio', '바꾼 소개')
     globalThis.__profile.auth = 'anonymous'
     const { emit } = await vite.ssrLoadModule('\0stub:appSession')

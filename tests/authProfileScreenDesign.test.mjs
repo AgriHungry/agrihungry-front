@@ -56,8 +56,8 @@ describe('동작 계약은 그대로', () => {
     assert.equal((change.match(/autocomplete: 'new-password'/g) ?? []).length, 2)
   })
 
-  it('프로필 수정·사진 영역은 접어 두어도 같은 컴포넌트가 그대로 만들어진다', () => {
+  it('프로필 수정·사진 영역은 수정 상태에서만 만들어진다 (닫으면 입력과 사진 선택이 버려진다)', () => {
     const panel = read('src/components/profile/MyProfilePanel.vue')
-    assert.match(panel, /<details ref="manage" class="profile-manage"[^>]*>[\s\S]*<ProfileImageSection[\s\S]*<ProfileEditForm[\s\S]*<\/details>/)
+    assert.match(panel, /<section v-if="editing" class="profile-editor"[^>]*>[\s\S]*<ProfileImageSection[\s\S]*<ProfileEditForm[\s\S]*<\/section>\s*<ProfileSummary v-else/)
   })
 })

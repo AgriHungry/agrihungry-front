@@ -7,18 +7,18 @@ import { BIO_MAX, buildProfilePatch, validateProfilePatch } from '@/features/pro
 
 /**
  * M-2 내 정보(닉네임·자기소개) 수정. 실패해도 입력은 그대로 둔다.
- * changed는 이탈 확인이 읽는다.
+ * changed는 이탈 확인이 읽는다. 저장에 성공하면 saved, "취소"는 cancel을 알린다(닫기는 부모가 한다).
  */
 const props = defineProps({
   api: { type: Object, required: true },
   profile: { type: Object, required: true },
+  locked: { type: Boolean, default: false }, // 사진 요청이 진행 중
 })
-const emit = defineEmits(['saved'])
+const emit = defineEmits(['saved', 'cancel'])
 
 const form = reactive({ nickname: props.profile.nickname, bio: props.profile.bio ?? '' })
 const errors = ref({})
 const apiError = shallowRef(null)
-const message = ref('')
 const busy = ref(false)
 
 // 저장된 값이 바뀐 칸만 맞춘다 (통계만 다시 받은 때에는 입력 중인 값을 지우지 않음).
@@ -38,9 +38,9 @@ watch(
 const bioLength = computed(() => codePointLength(normalizeNewlines(form.bio)))
 const changed = computed(() => Object.keys(buildProfilePatch(props.profile, form)).length > 0)
 
-defineExpose({ changed, busy })
-
 const formRef = ref(null)
+const nicknameInput = ref(null)
+defineExpose({ changed, busy, focus: () => nicknameInput.value?.focus() })
 /** 아래 "저장"으로 보냈을 때 오류가 화면 밖에 남지 않게 첫 오류 칸으로 초점을 옮긴다. */
 async function focusFirstError() {
   await nextTick()
@@ -48,8 +48,7 @@ async function focusFirstError() {
 }
 
 async function onSubmit() {
-  if (busy.value || !changed.value) return
-  message.value = ''
+  if (busy.value || props.locked || !changed.value) return
   apiError.value = null
   const body = buildProfilePatch(props.profile, form)
   errors.value = validateProfilePatch(body)
@@ -57,7 +56,6 @@ async function onSubmit() {
   busy.value = true
   try {
     emit('saved', await props.api.updateMe(body))
-    message.value = '내 정보를 저장했습니다.'
   } catch (err) {
     const fields = isApiError(err) && err.code === 'INVALID_INPUT' ? err.errors.filter((e) => e.field in form) : []
     if (isApiError(err) && err.code === 'NICKNAME_DUPLICATED') {
@@ -76,42 +74,40 @@ async function onSubmit() {
 </script>
 
 <template>
-  <section class="panel profile-edit" aria-labelledby="profile-edit-title">
-    <h2 id="profile-edit-title" class="section-title">내 정보 수정</h2>
-    <form id="profile-edit-form" ref="formRef" class="form" novalidate @submit.prevent="onSubmit">
-      <div class="field">
-        <label for="profile-nickname">별명 (닉네임)</label>
-        <input
-          id="profile-nickname"
-          v-model="form.nickname"
-          class="input"
-          autocomplete="nickname"
-          :readonly="busy"
-          :aria-invalid="errors.nickname ? 'true' : undefined"
-          aria-describedby="profile-nickname-hint profile-nickname-msg"
-        />
-        <p id="profile-nickname-hint" class="field-hint">한글·영문·숫자 2~12자</p>
-        <p id="profile-nickname-msg" class="field-message field-message--error" role="status">{{ errors.nickname }}</p>
-      </div>
-      <div class="field">
-        <label for="profile-bio">자기소개</label>
-        <textarea
-          id="profile-bio"
-          v-model="form.bio"
-          class="input post-textarea"
-          rows="3"
-          :readonly="busy"
-          :aria-invalid="errors.bio ? 'true' : undefined"
-          aria-describedby="profile-bio-hint profile-bio-msg"
-        ></textarea>
-        <p id="profile-bio-hint" class="field-hint">{{ BIO_MAX }}자 이하. 비우면 지워집니다. ({{ bioLength }}자)</p>
-        <p id="profile-bio-msg" class="field-message field-message--error" role="status">{{ errors.bio }}</p>
-      </div>
-      <div class="profile-edit__actions">
-        <button type="submit" class="button" :disabled="!changed || busy">{{ busy ? '저장 중…' : '저장' }}</button>
-      </div>
-      <p v-if="message" class="field-hint" role="status">{{ message }}</p>
-      <ApiErrorState v-if="apiError" :error="apiError" :retryable="false" />
-    </form>
-  </section>
+  <form id="profile-edit-form" ref="formRef" class="profile-edit form" novalidate @submit.prevent="onSubmit">
+    <div class="field profile-edit__nickname">
+      <label for="profile-nickname">별명 (닉네임)</label>
+      <input
+        id="profile-nickname"
+        ref="nicknameInput"
+        v-model="form.nickname"
+        class="input"
+        autocomplete="nickname"
+        :readonly="busy"
+        :aria-invalid="errors.nickname ? 'true' : undefined"
+        aria-describedby="profile-nickname-hint profile-nickname-msg"
+      />
+      <p id="profile-nickname-hint" class="field-hint">한글·영문·숫자 2~12자</p>
+      <p id="profile-nickname-msg" class="field-message field-message--error" role="status">{{ errors.nickname }}</p>
+    </div>
+    <div class="field profile-edit__bio">
+      <label for="profile-bio">자기소개</label>
+      <textarea
+        id="profile-bio"
+        v-model="form.bio"
+        class="input post-textarea"
+        rows="3"
+        :readonly="busy"
+        :aria-invalid="errors.bio ? 'true' : undefined"
+        aria-describedby="profile-bio-hint profile-bio-msg"
+      ></textarea>
+      <p id="profile-bio-hint" class="field-hint">{{ BIO_MAX }}자 이하. 비우면 지워집니다. ({{ bioLength }}자)</p>
+      <p id="profile-bio-msg" class="field-message field-message--error" role="status">{{ errors.bio }}</p>
+    </div>
+    <div class="profile-edit__actions">
+      <button type="button" class="button button--secondary" :disabled="busy || locked" @click="emit('cancel')">취소</button>
+      <button type="submit" class="button" :disabled="!changed || busy || locked">{{ busy ? '저장 중…' : '저장' }}</button>
+    </div>
+    <ApiErrorState v-if="apiError" :error="apiError" :retryable="false" />
+  </form>
 </template>

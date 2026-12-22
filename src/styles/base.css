@@ -6981,89 +6981,119 @@ span.post-sibling {
   opacity: 1;
 }
 
-/* 내 프로필: "프로필 수정"은 요약 카드의 마지막 버튼으로 보인다(카드와 이어 붙인다). */
-.profile-page--mine .profile-summary {
-  padding-bottom: 9px;
-  border-radius: var(--radius-card) var(--radius-card) 0 0;
-}
-.profile-manage {
-  margin-top: -16px;
-  border-radius: 0 0 var(--radius-card) var(--radius-card);
-  background: var(--color-surface);
-}
-.profile-manage > summary {
-  position: relative;
+/* 내 프로필 요약 카드의 "수정" (SCRUM-169): 별명 오른쪽의 작은 테두리 버튼. 보이는 높이 30px, 누르는 영역 44px.
+ * 내 별명은 자르지 않고 줄을 바꾸며, 버튼은 줄지 않는다. */
+.profile-head__title {
   display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.profile-head__title .page-title {
+  flex: 1;
+  min-width: 0;
+}
+.profile-page--mine .profile-head {
+  height: auto;
+  min-height: 64px;
+}
+.profile-page--mine .profile-head__text .page-title {
+  white-space: normal;
+}
+.profile-edit-button {
+  position: relative;
+  display: inline-flex;
+  flex: none;
   align-items: center;
-  justify-content: center;
-  height: 36px;
+  gap: 4px;
+  height: 30px;
   min-height: 0;
-  margin: 0 18px;
+  margin-top: -3px;
+  padding: 0 10px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
-  font-size: 0.875rem;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.8125rem;
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
-  list-style: none;
 }
-.profile-manage > summary::-webkit-details-marker {
-  display: none;
-}
-.profile-manage > summary::after {
+.profile-edit-button::after {
   position: absolute;
-  inset: -4px 0;
+  inset: -8px -1px;
   content: '';
 }
-.profile-manage:not([open]) {
-  padding-bottom: 10px;
+@media (max-width: 359px) {
+  .profile-edit-button svg {
+    display: none;
+  }
 }
 
-/* 프로필 수정 (D4): 흰 카드 하나에 사진·별명·소개·저장, 아래에 작은 탈퇴 링크 */
-.profile-manage[open] {
-  margin-top: 0;
-  background: none;
-}
-.profile-manage[open] > summary {
-  display: none;
-}
-.profile-page--mine:has(.profile-manage[open]) .profile-side > :not(.profile-manage),
-.profile-page--mine:has(.profile-manage[open]) > :not(.profile-side) {
-  display: none;
-}
-.profile-manage__body {
+/* 프로필 수정: 카드가 그 자리에서 바뀐다. [사진][별명] / 사진 버튼·안내 / 자기소개 / [취소][저장] */
+.profile-editor {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 20px;
-  line-height: 1.4;
-}
-.profile-edit-card {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: start;
+  column-gap: 14px;
+  min-width: 0;
   padding: 18px;
   border-radius: var(--radius-card);
   background: var(--color-surface);
+  line-height: 1.4;
 }
-.profile-edit-card .panel {
-  padding: 0;
-  background: none;
+.profile-photo,
+.profile-editor .profile-edit {
+  display: contents;
 }
-.profile-edit-card .panel h2 {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-}
-.profile-edit-card__head {
-  display: none;
-}
-.profile-photo__body {
+.profile-photo__pickarea {
   display: grid;
+  grid-column: 1;
+  grid-row: 1;
+  align-content: start;
   justify-items: center;
   gap: 10px;
-  margin-bottom: 16px;
+  min-width: 72px;
+  padding-bottom: 5px; /* "사진 바꾸기"의 누르는 영역이 아래 버튼과 덜 겹치게 */
 }
-.profile-photo p {
+.profile-edit__nickname {
+  grid-column: 2;
+  grid-row: 1;
+}
+.profile-photo__extra {
+  display: flex;
+  flex-direction: column;
+  grid-column: 1 / -1;
+  grid-row: 2;
+  align-items: center;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.profile-photo__extra > * {
+  margin: 8px 0 0;
+}
+.profile-photo__extra > :empty {
   margin: 0;
+}
+.profile-photo__extra > .visually-hidden {
+  margin: -1px;
+}
+.profile-edit__bio {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  margin-top: 14px;
+}
+.profile-edit__actions {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-row: 4;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 8px;
+  margin-top: 16px;
+}
+.profile-editor .profile-edit > .api-error {
+  grid-column: 1 / -1;
+  grid-row: 5;
 }
 .profile-photo__current {
   position: relative;
@@ -7083,10 +7113,7 @@ span.post-sibling {
   color: var(--color-surface);
   pointer-events: none;
 }
-.profile-photo__body > .field {
-  justify-items: center;
-}
-.profile-photo__body .field-message:empty {
+.profile-photo__extra .field-message:empty {
   display: block;
   height: 0;
   overflow: hidden;
@@ -7109,6 +7136,7 @@ span.post-sibling {
   font-size: 0.8125rem;
   font-weight: 500;
   line-height: 18px;
+  white-space: nowrap;
   pointer-events: none;
 }
 .profile-photo__pick input:focus-visible + label {
@@ -7132,9 +7160,6 @@ span.post-sibling {
   gap: 8px;
   font-size: 0.875rem;
 }
-.profile-photo__actions:not(:has(*)) {
-  display: none;
-}
 .profile-photo__actions .button {
   min-height: 44px;
   padding: 0 14px;
@@ -7143,7 +7168,6 @@ span.post-sibling {
 .profile-photo__remove {
   min-width: 44px;
   min-height: 44px;
-  margin-block: -12px;
   padding: 0 8px;
   border: 0;
   background: none;
@@ -7152,55 +7176,53 @@ span.post-sibling {
   font-weight: 500;
   cursor: pointer;
 }
-.profile-edit-card .form {
-  gap: 16px;
-}
-.profile-edit-card .form .field {
+.profile-editor .form .field {
   grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   gap: 0;
+  min-width: 0;
 }
-.profile-edit-card .form .field label {
+.profile-editor .form .field label {
   font-size: 0.8125rem;
   font-weight: 500;
   line-height: 18px;
 }
-.profile-edit-card .form .field .input {
-  min-height: 48px;
-  margin-top: 8px;
-  padding: 12px 13px;
+.profile-editor .form .field .input {
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 10px 12px;
   border-color: var(--color-border);
   background: var(--color-surface);
   color: var(--color-text);
   font-size: 0.9375rem;
   line-height: 22px;
 }
-.profile-edit-card .form .field .input[aria-invalid='true'] {
+.profile-editor .form .field .input[aria-invalid='true'] {
   border-color: var(--color-error);
 }
-.profile-edit-card .form .field textarea.input {
-  height: 96px;
+.profile-editor .form .field textarea.input {
+  height: 88px;
+  min-height: 88px;
 }
-.profile-edit-card .field-hint {
+.profile-editor .field-hint {
   margin-top: 6px;
   color: var(--color-sub);
   font-size: 0.75rem;
   line-height: 17px;
 }
-.profile-edit-card .field-message--error {
+.profile-editor .field-message--error {
   font-weight: 700;
 }
-.profile-edit-card .field-message:empty {
+.profile-editor .field-message:empty {
   height: 0;
 }
 .profile-edit__actions .button {
   width: 100%;
-  height: 48px;
+  min-width: 0;
+  height: 44px;
+  min-height: 44px;
   padding: 0;
   font-size: 0.875rem;
-}
-.profile-edit__actions + .field-hint,
-.profile-edit__actions + .field-hint + * {
-  margin-top: -6px;
 }
 /* 프로필 → D6: 회원 탈퇴 안내로 가는 작은 링크. 누르는 영역은 44px */
 .profile-withdrawal-link {
@@ -7215,13 +7237,6 @@ span.post-sibling {
   font-size: 0.8125rem;
   text-decoration: none;
 }
-.profile-unsaved {
-  margin: 0;
-  color: var(--color-warn-text);
-  font-weight: 700;
-  text-align: center;
-}
-
 /* 계정 메뉴: 흰 카드 안의 줄 */
 .profile-menu {
   padding: 4px 18px;
@@ -7680,7 +7695,6 @@ span.post-sibling {
   .profile-page.profile-screen {
     gap: 22px;
   }
-  .profile-edit-topbar,
   .profile-relations-topbar {
     display: none;
   }
@@ -7702,14 +7716,20 @@ span.post-sibling {
     padding: 36px;
     border-radius: 20px;
   }
-  .profile-summary,
-  .profile-page--mine .profile-summary {
+  .profile-summary {
     padding: 32px 32px 30px;
+    border-radius: 20px;
+  }
+  .profile-editor {
+    padding: 32px;
     border-radius: 20px;
   }
   .profile-head {
     gap: 16px;
     height: 72px;
+  }
+  .profile-page--mine .profile-head {
+    min-height: 72px;
   }
   .profile-summary .avatar {
     width: 72px;
@@ -7762,95 +7782,12 @@ span.post-sibling {
   .profile-summary .profile-links a::after {
     inset: 0;
   }
-  .profile-page--mine .profile-summary {
-    padding-bottom: 26px;
-    border-radius: 20px 20px 0 0;
-  }
-  .profile-page--mine .profile-manage:not([open]) {
-    margin-top: -24px;
-    padding-bottom: 30px;
-    border-radius: 0 0 20px 20px;
-  }
-  .profile-manage > summary {
-    height: 44px;
-    margin: 0 32px;
-    font-size: 0.9375rem;
-  }
   .profile-menu {
     padding: 8px 32px;
     border-radius: 20px;
   }
   .profile-menu__row > :last-child {
     margin-right: -2px;
-  }
-
-  /* 프로필 수정: 가운데 480px 카드 */
-  .profile-page--mine:has(.profile-manage[open]) {
-    width: min(480px, 100%);
-    margin-inline: auto;
-    padding-top: 20px;
-  }
-  .profile-page--mine:has(.profile-manage[open]) .profile-side {
-    grid-column: 1 / -1;
-  }
-  .profile-edit-card {
-    padding: 32px 36px 36px;
-    border-radius: 20px;
-  }
-  .profile-edit-card__head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 22px;
-  }
-  .profile-edit-card__title {
-    margin: 0;
-    font-size: 1.5rem;
-    line-height: 34px;
-  }
-  .profile-edit-card__close {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 44px;
-    height: 44px;
-    min-height: 44px;
-    margin: -5px -10px -5px 0;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--color-text);
-    cursor: pointer;
-  }
-  .profile-photo__body {
-    margin-bottom: 22px;
-  }
-  .profile-photo__current .avatar {
-    width: 72px;
-    height: 72px;
-  }
-  .profile-photo__badge {
-    display: none;
-  }
-  .profile-edit-card .form {
-    gap: 18px;
-  }
-  .profile-edit-card .form .field label {
-    font-size: 0.875rem;
-    line-height: 20px;
-  }
-  .profile-edit-card .form .field .input {
-    padding-inline: 15px;
-  }
-  .profile-edit-card .form .field textarea.input {
-    height: 110px;
-  }
-  .profile-edit-card .field-hint {
-    font-size: 0.8125rem;
-    line-height: 18px;
-  }
-  .profile-edit__actions .button {
-    font-size: 0.9375rem;
   }
 
   .profile-tabs {
@@ -7964,8 +7901,7 @@ span.post-sibling {
   /* 흰 위 줄: 뒤로(꺾쇠) · 제목 */
   .profile-screen .post-topbar.auth-topbar,
   .auth-screen .post-topbar.auth-topbar,
-  .profile-relations-topbar.post-topbar,
-  .profile-edit-topbar.post-topbar {
+  .profile-relations-topbar.post-topbar {
     grid-template-columns: 44px minmax(0, 1fr) 44px;
     gap: 0;
     height: 56px;
@@ -7974,8 +7910,7 @@ span.post-sibling {
   }
   .profile-screen .auth-topbar .auth-back,
   .auth-screen .auth-topbar .auth-back,
-  .profile-relations-topbar .auth-back,
-  .profile-edit-topbar .auth-back {
+  .profile-relations-topbar .auth-back {
     position: relative;
     width: 44px;
     height: 44px;
@@ -7987,8 +7922,7 @@ span.post-sibling {
   }
   .profile-screen .auth-topbar .auth-back::before,
   .auth-screen .auth-topbar .auth-back::before,
-  .profile-relations-topbar .auth-back::before,
-  .profile-edit-topbar .auth-back::before {
+  .profile-relations-topbar .auth-back::before {
     position: absolute;
     top: 10px;
     left: 10px;
@@ -8001,8 +7935,7 @@ span.post-sibling {
   }
   .profile-screen .auth-topbar .post-topbar__title,
   .auth-screen .auth-topbar .post-topbar__title,
-  .profile-relations-topbar .post-topbar__title,
-  .profile-edit-topbar .post-topbar__title {
+  .profile-relations-topbar .post-topbar__title {
     font-size: 1rem;
   }
 
@@ -8024,17 +7957,6 @@ span.post-sibling {
   }
   #app:has(.profile-page--relations) > .app-header .header-inner > :not(.main-nav) {
     display: none;
-  }
-
-  /* D4 프로필 수정: 열린 동안 위 줄이 헤더·하단 탭을 대신한다. */
-  #app:has(.profile-manage[open]) > .app-header {
-    display: none;
-  }
-  #app:has(.profile-manage[open]) {
-    padding-bottom: env(safe-area-inset-bottom, 0px);
-  }
-  .profile-manage__body > .auth-topbar {
-    margin: -16px -16px -4px;
   }
 }
 
