@@ -123,7 +123,7 @@ const showPager = computed(
       </RouterLink>
     </div>
 
-    <p v-if="flash" class="notice" role="status">{{ flash }}</p>
+    <p v-if="flash" class="notice notice--result" role="status">{{ flash }}</p>
 
     <EmptyState
       v-if="sourceState === 'unavailable'"

@@ -125,7 +125,7 @@ async function onSubmit() {
       <RouterLink :to="{ name: 'login' }" class="button">로그인으로 이동</RouterLink>
     </EmptyState>
     <div v-else class="auth-card">
-      <p v-if="message" class="notice" role="status" data-testid="password-done">{{ message }}</p>
+      <p v-if="message" class="notice notice--result" role="status" data-testid="password-done">{{ message }}</p>
       <form class="form" novalidate :aria-busy="submitting" @submit.prevent="onSubmit">
         <div v-for="field in FIELDS" :key="field.name" class="field">
           <label :for="field.id">{{ field.label }}</label>

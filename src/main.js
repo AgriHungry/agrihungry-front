@@ -10,6 +10,7 @@ import '@fontsource/gowun-dodum/400.css'
 import './styles/base.css'
 import './styles/motion-press.css'
 import './styles/motion-dialog.css'
+import './styles/motion-feedback.css'
 
 import { authSession } from './auth/appSession'
 import { browserSessionStorage, startAppSession } from './auth/socialLogin'
