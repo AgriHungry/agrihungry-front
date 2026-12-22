@@ -112,7 +112,7 @@ function onCreated(detail) {
       새 그룹 만들기
     </button>
 
-    <p v-if="flash" class="notice" role="status">{{ flash }}</p>
+    <p v-if="flash" class="notice notice--result" role="status">{{ flash }}</p>
     <p v-if="source?.notice" class="notice notice--sample">{{ source.notice }}</p>
 
     <SkeletonBlock v-if="auth.isInitializing || (state === 'loading' && !auth.loginUnconfirmed)" variant="watch-groups" label="관찰 그룹을 불러오는 중이에요…" :count="3" />

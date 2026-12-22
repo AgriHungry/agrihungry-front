@@ -131,7 +131,7 @@ const showPager = computed(() => hasContent(shown.value.status) && (shown.value.
       <p class="ch-lead">기간 안에 하루 한 번 인증하고 목표 횟수를 채워 보세요.</p>
     </div>
 
-    <p v-if="flash" class="notice" role="status">{{ flash }}</p>
+    <p v-if="flash" class="notice notice--result" role="status">{{ flash }}</p>
     <p v-if="source?.notice" class="notice notice--sample">{{ source.notice }}</p>
 
     <div class="ch-filter-card">

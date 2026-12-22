@@ -1,0 +1,36 @@
+/*
+ * 시트·확인 창 등장 (SCRUM-173). 열릴 때만 움직이고 닫힘은 바로 사라진다. dialog[open]의 키프레임이라 지원하지 않는 브라우저에서는 바로 나타난다.
+ * 키프레임은 시작 값(from)만 적고 채움(fill)을 쓰지 않으므로, 끝난 뒤의 자리·크기는 각 화면 CSS의 값 그대로다.
+ * 767px 이하의 아래 시트는 아래에서 올라오고, 가운데 창(확인 창·768px 이상의 시트·사진 크게 보기)은 흐려지며 나타난다.
+ * 열자마자 글 입력 칸에 초점이 가는 시트(.form-sheet--fade)는 화면 키보드가 함께 올라와 튀지 않게 흐려짐만 쓴다.
+ * 움직임 줄이기에서는 아무것도 붙지 않아 바로 나타난다.
+ */
+:root {
+  --motion-sheet-duration: 0.28s;
+  --motion-sheet-ease: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes dialog-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(.form-sheet, .item-sheet, .confirm-dialog, .lightbox)[open] {
+    animation: dialog-fade var(--motion-fade-duration) var(--motion-fade-ease);
+  }
+  :is(.form-sheet, .item-sheet, .confirm-dialog, .lightbox)::backdrop {
+    animation: dialog-fade var(--motion-fade-duration) var(--motion-fade-ease);
+  }
+  @media (max-width: 767px) {
+    :is(.form-sheet:not(.form-sheet--fade), .item-sheet)[open] {
+      animation: sheet-up var(--motion-sheet-duration) var(--motion-sheet-ease);
+    }
+  }
+}

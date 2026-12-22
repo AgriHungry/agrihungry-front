@@ -186,7 +186,7 @@ function restart() {
       <LoadingState v-else-if="step === 'verifying'" :message="SOCIAL_TEXT.verifying" />
       <template v-else>
         <h2 v-if="title" ref="headingRef" class="withdrawal-notes__title" tabindex="-1" data-testid="reauth-title">{{ title }}</h2>
-        <p v-if="notice && step === 'code'" class="notice" role="status" data-testid="reauth-notice">{{ notice }}</p>
+        <p v-if="notice && step === 'code'" class="notice notice--result" role="status" data-testid="reauth-notice">{{ notice }}</p>
         <p class="visually-hidden" role="status">{{ resendAnnouncement }}</p>
         <p v-if="error" id="reauth-error" ref="errorRef" class="form-error" role="alert" tabindex="-1" data-testid="reauth-error">
           {{ error.message }}

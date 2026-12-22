@@ -71,10 +71,22 @@ const likes = createLikeController({
 })
 const isAuthenticated = computed(() => auth.status === 'authenticated')
 
+// 눌러서 켜졌을 때만 하트가 반응한다(SCRUM-173). 처음 그리기·다시 조회·남이 누른 수의 변화는 여기를 거치지 않는다.
+const popped = ref(false)
+async function onLike() {
+  const before = post.value
+  if (!before || likes.state.pending) return
+  const loadOfClick = controller
+  popped.value = false
+  await likes.toggle(source.value.api)
+  if (loadOfClick === controller) popped.value = !before.isLiked && post.value?.isLiked === true
+}
+
 async function load() {
   if (!source.value) return
   countController?.abort() // 이전 글의 댓글 수 재조회 응답은 새로 읽는 글에 반영하지 않는다
   likes.reset() // 이전 화면에서 보낸 좋아요의 늦은 응답은 새로 읽는 화면에 반영하지 않는다
+  popped.value = false
   controller?.abort()
   controller = new AbortController()
   const { signal } = controller
@@ -310,7 +322,7 @@ async function onDelete() {
         <UiIcon name="more" :stroke="2.4" /><span class="visually-hidden">{{ manageLabel }}</span>
       </button>
     </div>
-    <p v-if="flash" class="notice" role="status">{{ flash }}</p>
+    <p v-if="flash" class="notice notice--result" role="status">{{ flash }}</p>
 
     <EmptyState
       v-if="unavailable"
@@ -406,9 +418,11 @@ async function onDelete() {
                   v-if="isAuthenticated"
                   type="button"
                   class="post-reaction post-like"
+                  :class="{ 'is-popping': popped }"
                   :aria-pressed="p.isLiked ? 'true' : 'false'"
                   :disabled="likes.state.pending"
-                  @click="likes.toggle(source.api)"
+                  @click="onLike"
+                  @animationend="popped = false"
                 >
                   <UiIcon name="heart" :size="20" />좋아요 {{ p.likeCount }}
                 </button>

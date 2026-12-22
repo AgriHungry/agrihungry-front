@@ -314,7 +314,7 @@ const removeMessage = computed(() => {
     <template v-else-if="group">
       <p class="watch-lead">작물 {{ items.length }}개<span class="only-wide"> · 소매 시세(KAMIS) 기준, 원 단위</span><span class="only-narrow visually-hidden">, 소매 시세(KAMIS) 기준, 원 단위</span><span class="visually-hidden">. 등록할 때의 시세를 기준가로 비교해요.</span></p>
 
-      <p v-if="notice" class="notice" role="status">{{ notice }}</p>
+      <p v-if="notice" class="notice notice--result" role="status">{{ notice }}</p>
       <div v-if="failure" ref="failureRef" class="form-error watch-failure" role="alert" tabindex="-1">
         <strong>{{ failure.title }}</strong> {{ failure.message }}
         <RouterLink v-if="failure.auth" :to="loginLocation(route.fullPath)">로그인하러 가기</RouterLink>

@@ -127,7 +127,7 @@ const subtitle = computed(() => [formatDayLabel(props.checkin.date), props.chall
 </script>
 
 <template>
-  <FormSheet :title="`${round}회차 인증`" :subtitle="subtitle" :busy="saving || deleting" @close="onClose">
+  <FormSheet :title="`${round}회차 인증`" :subtitle="subtitle" :busy="saving || deleting" fade @close="onClose">
     <div class="ch-edit" data-testid="checkin-edit">
       <div v-if="failure" class="form-error" role="alert" tabindex="-1">
         <strong>{{ failure.title }}</strong> {{ failure.message }}

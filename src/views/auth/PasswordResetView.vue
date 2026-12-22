@@ -258,7 +258,7 @@ function onBack() {
       </p>
 
       <!-- 단계가 바뀔 때 읽히는 안내. 시간은 매초가 아니라 정해진 때만 바뀐다. -->
-      <p v-if="notice" class="notice" role="status" data-testid="reset-notice">{{ notice }}</p>
+      <p v-if="notice" class="notice notice--result" role="status" data-testid="reset-notice">{{ notice }}</p>
       <p class="visually-hidden" role="status" data-testid="reset-time-announcement">{{ timeAnnouncement }}</p>
       <p class="visually-hidden" role="status" data-testid="reset-resend-announcement">{{ resendAnnouncement }}</p>
 

@@ -1,0 +1,29 @@
+/*
+ * 좋아요·결과 알림 반응 (SCRUM-173). 움직임 줄이기에서는 아무것도 붙지 않는다.
+ * - 좋아요: 눌러서 켜졌을 때만(.is-popping, PostDetailView) 하트가 작아졌다 제자리로 돌아온다. 버튼 크기·글자는 그대로다.
+ * - 알림: 동작의 결과를 알리는 안내(.notice--result)가 새로 나타날 때 흐려지며 나타난다. 늘 보이는 안내문과 오류 화면에는 붙이지 않는다.
+ */
+:root {
+  --motion-pop-duration: 0.16s;
+  --motion-pop-ease: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@keyframes like-pop {
+  from {
+    transform: scale(0.85);
+  }
+}
+@keyframes notice-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .post-like.is-popping .ui-icon {
+    animation: like-pop var(--motion-pop-duration) var(--motion-pop-ease);
+  }
+  .notice--result {
+    animation: notice-in var(--motion-fade-duration) var(--motion-fade-ease);
+  }
+}
