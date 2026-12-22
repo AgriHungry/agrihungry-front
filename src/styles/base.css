@@ -6760,10 +6760,27 @@ span.post-sibling {
     border-radius: 24px;
     box-shadow: 0 4px 12px var(--color-shadow-strong);
   }
-  /* 끝까지 내려도 쪽 이동과 마지막 글이 글쓰기 버튼에 가리지 않게 한다(SCRUM-170). 버튼 위 끝은 하단 탭에서 88px(40 + 48),
-     본문 아래 여백은 24px이므로 72px을 더하면 목록 카드와 버튼 사이가 8px이다. */
-  .board {
-    padding-bottom: 72px;
+  /* 쪽 이동 줄이 버튼 자리까지 올라오면 버튼은 그 위 8px에서 함께 올라간다(SCRUM-171, composables/useWriteButtonStop.js).
+     게시판 위에서 쪽 이동 줄 8px 위까지를 버튼의 자리(높이 --write-stop)로 잡고 그 안에서 sticky로 띄운다. */
+  .board--write-stop {
+    position: relative;
+  }
+  .board--write-stop .board-head {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    height: var(--write-stop);
+    pointer-events: none;
+  }
+  .board--write-stop .board-write {
+    position: sticky;
+    right: auto;
+    align-self: flex-end;
+    pointer-events: auto;
   }
 
   /* 검색 입력 줄 */
@@ -8088,9 +8105,13 @@ input:not([type='checkbox']):not([type='radio']),
 :root {
   --ai-panel-width: 420px;
 }
+/* 본문과 하단 줄 사이에 놓고 sticky로 띄운다(SCRUM-171): 평소에는 화면 아래 24px, 하단 줄이 올라오면 그 위 16px에서 함께 올라간다.
+ * 위 여백(-64px = 높이 48 + 아래 16)으로 흐름에서 차지하는 높이를 없앤다. 스크롤 이벤트를 쓰지 않는다. */
 .ai-fab {
-  position: fixed;
-  right: max(16px, calc((100vw - var(--container-max)) / 2));
+  position: sticky;
+  align-self: flex-end;
+  flex: none;
+  margin: -64px max(16px, calc((100vw - var(--container-max)) / 2)) 16px 0;
   bottom: 24px;
   z-index: 9;
   display: inline-flex;

@@ -16,6 +16,7 @@ import {
   summarizePoints,
   toActualLine,
   toLineSegments,
+  FAINT_GAP_DAYS,
 } from '@/features/prices/priceFormat'
 import { DATE_LABEL_W, pickDateTicks, TODAY_LABEL_W } from '@/features/prices/chartTicks'
 
@@ -25,6 +26,7 @@ import { DATE_LABEL_W, pickDateTicks, TODAY_LABEL_W } from '@/features/prices/ch
  * 예측은 값이 있는 날마다 빈 원으로 표시한다. 참고 범위(lowerBound·upperBound)가 있는 점이 둘 이상이면 옅은 초록 면으로,
  * 하나뿐이면 세로 범위 막대로 그린다(v5.1 SCRUM-131 시안). 면은 범위가 있는 점끼리만 잇는다(실측 쪽으로 늘리지 않는다).
  * baseDate가 있으면 기준일까지의 마지막 실측점에서 예측점들을 점선으로 잇는다(예측 흐름 표시이며 사이 날짜의 값은 없다).
+ * 그 점이 오늘보다 앞이면 오늘(또는 그보다 앞선 첫 예측일)까지는 마지막 값 그대로 수평 실선이고, 점선은 거기서 시작한다(SCRUM-171).
  * today가 그래프 범위 안이면 "오늘" 세로 점선을 둔다.
  * baseDate가 없거나 이을 실측점이 없으면 날짜가 하루씩 이어지는 점만 점선으로 잇는다.
  * 같은 값은 아래 요약 문장과 PriceTable(표)로도 제공한다.
@@ -128,18 +130,32 @@ const xTicks = computed(() => {
 
 const toPath = (segment) => segment.map((p, i) => `${i ? 'L' : 'M'}${xFor(p.date).toFixed(1)},${yFor(p.price).toFixed(1)}`).join(' ')
 const actualPieces = computed(() => (domain.value ? toActualLine(props.points) : []))
-const hasFaintGap = computed(() => actualPieces.value.some((piece) => piece.faint))
 const predictionSegments = computed(() => (domain.value ? toLineSegments(predictionPoints.value) : []))
 // 예측 흐름: 기준일까지의 마지막 실측점 → 그 뒤의 예측점
 const anchor = computed(() => {
   if (!props.baseDate || !predictionPoints.value.length) return null
   return props.points.filter((p) => isPriceValue(p.price) && p.date <= props.baseDate).at(-1) ?? null
 })
+// 마지막 실측값을 오늘까지 수평 실선으로 잇는다(SCRUM-171). 오늘까지의 예측점이 있으면 그 첫 날짜에서 멈춘다.
+// 새 값이 있는 것이 아니므로 점·도움말·표는 두지 않는다. 마지막 실측점 뒤에 다른 실측값이 있으면(기준일이 오래된 예측) 덮어 그리지 않는다.
+const carry = computed(() => {
+  const from = anchor.value
+  if (!from || !domain.value || !todayInRange.value || from.date >= props.today) return null
+  if (props.points.some((p) => isPriceValue(p.price) && p.date > from.date)) return null
+  const first = predictionPoints.value.find((p) => p.date > from.date)
+  const date = first && first.date < props.today ? first.date : props.today
+  return {
+    faint: daysBetween(from.date, date) > FAINT_GAP_DAYS,
+    points: [from, { date, price: from.price }],
+  }
+})
+// 점선은 수평 실선이 있으면 그 끝에서, 없으면 마지막 실측점에서 시작한다.
 const flow = computed(() => {
   if (!anchor.value || !domain.value) return null
   const ahead = predictionPoints.value.filter((p) => p.date > anchor.value.date)
-  return ahead.length ? [anchor.value, ...ahead] : null
+  return ahead.length ? [carry.value?.points[1] ?? anchor.value, ...ahead] : null
 })
+const hasFaintGap = computed(() => actualPieces.value.some((piece) => piece.faint) || carry.value?.faint === true)
 // 범위 막대 너비: 가까운 두 점(1일·1주 뒤)의 막대가 되도록 겹치지 않게 하루 폭에 맞춘다.
 const barW = computed(() => Math.min(8, Math.max(3, dayW.value * 4)))
 // 범위가 있는 점이 둘 이상이면 면(상한을 따라 갔다가 하한을 따라 돌아온다), 하나면 막대
@@ -177,7 +193,8 @@ const predictionSummary = computed(() => {
   const list = predictionPoints.value
   if (!list.length) return []
   const dates = list.map((p) => p.date).sort()
-  const line = flow.value ? '마지막 실측값에서 점선으로 연결' : '날짜가 이어지는 구간만 점선'
+  const held = carry.value ? `마지막 실측값을 ${formatShortDate(carry.value.points[1].date)}까지 실선으로 이은 뒤` : '마지막 실측값에서'
+  const line = flow.value ? `${held} 점선으로 연결` : '날짜가 이어지는 구간만 점선'
   const parts = [`예측 ${list.length}건(대상일 ${formatDate(dates[0])}~${formatDate(dates.at(-1))})은 빈 원, ${line}`]
   if (rangePoints.value.length) parts.push(`${rangeArea.value ? '옅은 초록 면' : '세로 막대'}은 참고용 범위`)
   const overlap = list.filter((p) => byDate.value.has(p.date)).length
@@ -305,6 +322,11 @@ const hover = computed(() => {
           />
           <circle v-else class="price-chart__dot" :cx="xFor(piece.points[0].date)" :cy="yFor(piece.points[0].price)" r="3" />
         </template>
+        <path
+          v-if="carry"
+          :class="['price-chart__line price-chart__line--carry', { 'price-chart__line--faint': carry.faint }]"
+          :d="toPath(carry.points)"
+        />
         <circle
           v-for="m in predictionMarkers"
           :key="`pm${m.date}`"
