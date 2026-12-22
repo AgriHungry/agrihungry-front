@@ -5609,12 +5609,13 @@ a.post-article__author::after {
   line-height: 16px;
   white-space: normal;
 }
-/* 작성자 이름: 프로필 링크(탈퇴한 회원은 글자만). 보이는 높이는 한 줄이고 누르는 영역(52px)은 위아래 여백을 겹쳐 둔다. */
+/* 댓글 누르는 영역 (SCRUM-170): 닉네임·언급·수정하기·삭제가 서로 겹치지 않게 각각 32px로 나눈다. 보이는 높이는 한 줄이고 나머지는 줄 사이로 넓힌다.
+ * 닉네임은 위 13px·아래 3px, 언급은 글자 가운데에서 위아래 16px, 수정하기·삭제는 위 4px·아래 13px. 위 댓글의 수정하기와 아래 닉네임은 26px(여백 12 + 선 1 + 간격 13)을 반씩 쓴다. */
 .post-comments .post-comment__author {
   display: inline-flex;
   align-items: center;
-  min-height: var(--touch-min);
-  margin-block: -18px;
+  padding-block: 13px 3px;
+  margin-block: -13px -3px;
   color: var(--color-text);
   font-size: 0.8125rem;
   font-weight: 800;
@@ -5628,9 +5629,28 @@ a.post-article__author::after {
   text-decoration: underline;
 }
 .post-comment .post-comment__body {
-  margin-top: 6px;
+  margin-top: 10px;
   font-size: 0.875rem;
   line-height: 1.4;
+}
+/* "언급:" 줄: 위의 본문 언급·아래 수정하기의 누르는 영역과 겹치지 않는 간격을 둔다 */
+.post-comment .post-comment__mentions {
+  margin-top: 11px;
+  line-height: 24px;
+}
+.post-comment a.post-comment__mention,
+.post-comment__mentions a {
+  position: relative;
+}
+.post-comment a.post-comment__mention::after,
+.post-comment__mentions a::after {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  left: 0;
+  height: 32px;
+  transform: translateY(-50%);
+  content: '';
 }
 .post-comment__mentions a {
   color: var(--color-primary);
@@ -5652,7 +5672,7 @@ a.post-article__author::after {
   display: flex;
   flex-wrap: wrap;
   gap: 16px;
-  margin-top: 6px;
+  margin-top: 12px;
 }
 .post-comment__actions .post-comment__action {
   position: relative;
@@ -5668,7 +5688,7 @@ a.post-article__author::after {
 }
 .post-comment__action::after {
   position: absolute;
-  inset: -12px -8px;
+  inset: -4px -8px -13px;
   content: '';
 }
 .post-comment__action:disabled {
@@ -6739,6 +6759,11 @@ span.post-sibling {
     padding: 0;
     border-radius: 24px;
     box-shadow: 0 4px 12px var(--color-shadow-strong);
+  }
+  /* 끝까지 내려도 쪽 이동과 마지막 글이 글쓰기 버튼에 가리지 않게 한다(SCRUM-170). 버튼 위 끝은 하단 탭에서 88px(40 + 48),
+     본문 아래 여백은 24px이므로 72px을 더하면 목록 카드와 버튼 사이가 8px이다. */
+  .board {
+    padding-bottom: 72px;
   }
 
   /* 검색 입력 줄 */
