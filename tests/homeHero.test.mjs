@@ -4,7 +4,7 @@ import { afterEach, describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
 import { launcher, openAi, returnAiFocus } from '../src/features/ai/aiLauncher.js'
-import { HERO_HEADER_HEIGHT, hidesAiFab, homeHero, isOverHero, observeHero, scrollToPrices } from '../src/features/home/homeHero.js'
+import { HERO_HEADER_HEIGHT, hidesAiFab, homeHero, isOverHero, observeHero, observeHeroAsk, scrollToPrices } from '../src/features/home/homeHero.js'
 
 /**
  * SCRUM-161: 홈 사진 머리. 헤더는 홈 사진 위에서만 투명하고, 버튼은 스위치를 따르며, 스크롤 단서는 오늘의 가격 카드로 간다.
@@ -93,26 +93,62 @@ describe('헤더가 사진 위에 있는지 (homeHero)', () => {
   })
 })
 
-describe('떠 있는 AI 도우미 버튼 (사용자 결정 2026-12-18)', () => {
-  const onPhoto = { active: true, over: true }
-
-  it('768px 이상 홈에서 헤더가 사진 위에 있는 동안만 숨긴다', () => {
-    assert.equal(hidesAiFab({ routeName: 'home', wide: true, hero: onPhoto }), true)
-  })
-
-  it('사진을 벗어나거나, 홈 머리가 없거나, 다른 경로·767px 이하이면 숨기지 않는다', () => {
-    assert.equal(hidesAiFab({ routeName: 'home', wide: true, hero: { active: true, over: false } }), false) // 사진 벗어남
-    assert.equal(hidesAiFab({ routeName: 'home', wide: true, hero: { active: false, over: true } }), false) // 홈 머리 그리기 전
-    assert.equal(hidesAiFab({ routeName: 'prices', wide: true, hero: onPhoto }), false) // 다른 경로
-    assert.equal(hidesAiFab({ routeName: 'home', wide: false, hero: onPhoto }), false) // 모바일은 기존 CSS 규칙 그대로
+describe('떠 있는 AI 도우미 버튼 (사용자 결정 2026-12-22)', () => {
+  it('768px 이상 홈에서 사진 위 AI 도우미 버튼이 보이는 동안만 숨긴다', () => {
+    assert.equal(hidesAiFab({ routeName: 'home', wide: true, hero: { askVisible: true } }), true)
+    assert.equal(hidesAiFab({ routeName: 'home', wide: true, hero: { askVisible: false } }), false) // 버튼이 화면 밖
+    assert.equal(hidesAiFab({ routeName: 'prices', wide: true, hero: { askVisible: true } }), false) // 다른 경로
+    assert.equal(hidesAiFab({ routeName: 'home', wide: false, hero: { askVisible: true } }), false) // 모바일은 기존 CSS 규칙 그대로
   })
 
   it('기본값은 공용 상태(homeHero)를 읽는다', () => {
-    homeHero.active = true
-    homeHero.over = true
+    homeHero.askVisible = true
     assert.equal(hidesAiFab({ routeName: 'home', wide: true }), true)
-    homeHero.over = false
+    homeHero.askVisible = false
     assert.equal(hidesAiFab({ routeName: 'home', wide: true }), false)
+  })
+
+  it('버튼을 헤더 아래 영역에서 지켜보고, 관찰을 멈추면 보이지 않는 것으로 돌린다', () => {
+    let seen
+    class Observer {
+      constructor(callback, options) {
+        seen = { callback, options }
+      }
+      observe(target) {
+        seen.target = target
+      }
+      disconnect() {
+        seen.disconnected = true
+      }
+    }
+    const button = {}
+    const stop = observeHeroAsk(button, Observer)
+    assert.equal(seen.target, button)
+    assert.equal(seen.options.rootMargin, `-${HERO_HEADER_HEIGHT + 1}px 0px -1px 0px`)
+    seen.callback([{ isIntersecting: true }])
+    assert.equal(homeHero.askVisible, true)
+    seen.callback([{ isIntersecting: true }, { isIntersecting: false }])
+    assert.equal(homeHero.askVisible, false)
+    seen.callback([{ isIntersecting: true }])
+    stop()
+    assert.equal(seen.disconnected, true)
+    assert.equal(homeHero.askVisible, false)
+  })
+
+  it('버튼이 없거나 IntersectionObserver가 없으면 숨기지 않는다', () => {
+    homeHero.askVisible = true
+    observeHeroAsk({}, undefined)
+    assert.equal(homeHero.askVisible, false)
+    homeHero.askVisible = true
+    observeHeroAsk(null, class {})
+    assert.equal(homeHero.askVisible, false)
+  })
+
+  it('히어로 AI 버튼이 자기 자신을 지켜보게 한다', () => {
+    const actions = read('src/components/home/HomeHeroActions.vue')
+    assert.match(actions, /<a ref="ask" :href="AI_PATH" class="hero-button hero-button--ai"/)
+    assert.match(actions, /onMounted\(\(\) => \(stop = observeHeroAsk\(ask\.value\)\)\)/)
+    assert.match(actions, /onBeforeMount\(\(\) => \(homeHero\.askVisible = aiOn\)\)/)
   })
 
   it('AiEntry는 v-if 조건에 넣어 포커스 순서에서도 빠지고, 패널·경로 조건은 그대로다', () => {

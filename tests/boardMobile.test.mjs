@@ -4,6 +4,7 @@ import { after, afterEach, before, describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { createPinia, disposePinia } from 'pinia'
 import { createServer } from 'vite'
+import { writeButtonStop } from '../src/composables/useWriteButtonStop.js'
 
 /**
  * SCRUM-100: 게시판의 시안 v2 모바일 배치(C1~C5). 값은 전부 합성이다.
@@ -1182,14 +1183,34 @@ describe('검색 화면', () => {
   })
 })
 
-describe('게시판: 글쓰기 버튼과 쪽 이동 (SCRUM-170)', () => {
-  it('767px 이하의 게시판에만 버튼 위 끝보다 8px 위에서 목록이 끝나는 아래 여백을 둔다', () => {
+describe('게시판: 글쓰기 버튼은 쪽 이동 줄 위에서 멈춘다 (SCRUM-171)', () => {
+  // 높이 736, 버튼 bottom 109·높이 48 → 평소 자리의 위 끝은 579
+  const measured = { boardTop: -900, pagerTop: 593, pagerBottom: 629, scrollY: 900, viewportHeight: 736, buttonBottom: 109, buttonHeight: 48 }
+
+  it('쪽 이동 줄이 버튼 자리 아래에서 올라오면 자리의 끝은 쪽 이동 줄 8px 위다', () => {
+    assert.equal(writeButtonStop(measured), 593 + 900 - 8)
+    // 스크롤 위치가 달라도 게시판 안의 같은 자리다
+    assert.equal(writeButtonStop({ ...measured, boardTop: 0, pagerTop: 1493, pagerBottom: 1529, scrollY: 0 }), 1485)
+  })
+
+  it('처음부터 버튼 자리 위에 있는 짧은 목록과, bottom을 모르는 화면(768px 이상)은 평소 자리다', () => {
+    const short = { ...measured, boardTop: 80, pagerTop: 300, pagerBottom: 336, scrollY: 0 }
+    assert.equal(writeButtonStop(short), null)
+    assert.equal(writeButtonStop({ ...measured, buttonBottom: NaN }), null)
+  })
+
+  it('CSS: 아래 여백을 걷어내고, 자리 안에서 sticky로 띄운다(767px 이하만)', () => {
     const narrow = rules('max-width: 767px')
-    const [, pad] = narrow.match(/\n  \.board \{\s*padding-bottom: (\d+)px;\s*\}/)
-    const [, lift] = narrow.match(/\.board \.board-write \{[^}]*bottom: calc\(var\(--tabbar-height\) \+ env\(safe-area-inset-bottom, 0px\) \+ (\d+)px\)/)
-    const [, height] = narrow.match(/\.board \.board-write \{[^}]*min-height: (\d+)px/)
-    const [, main] = narrow.match(/\.app-main:has\(> :is\(\.board, [^{]*\{\s*padding-bottom: (\d+)px/)
-    assert.ok(Number(pad) + Number(main) >= Number(lift) + Number(height) + 8)
-    assert.doesNotMatch(rules('min-width: 768px'), /\n  \.board \{[^}]*padding-bottom/)
+    assert.doesNotMatch(narrow, /\n  \.board \{[^}]*padding-bottom/)
+    assert.match(narrow, /\.board--write-stop \.board-head \{[^}]*position: absolute;[^}]*justify-content: flex-end;[^}]*height: var\(--write-stop\);[^}]*pointer-events: none;/)
+    assert.match(narrow, /\.board--write-stop \.board-write \{[^}]*position: sticky;[^}]*pointer-events: auto;/)
+    assert.doesNotMatch(rules('min-width: 768px'), /board--write-stop/)
+  })
+
+  it('화면: 쪽 이동 줄이 없으면 버튼은 평소 자리이고, 버튼은 제목 바로 뒤 그대로다', () => {
+    const view = read('src/views/board/BoardView.vue')
+    assert.match(view, /:class="\{ 'board--write-stop': writeStop !== null \}"/)
+    assert.match(read('src/composables/useWriteButtonStop.js'), /if \(!pager\?\.getBoundingClientRect[^{]*\{\s*stop\.value = null/)
+    assert.ok(view.indexOf('class="button board-write"') < view.indexOf('<PostPager'))
   })
 })

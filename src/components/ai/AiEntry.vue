@@ -26,7 +26,7 @@ onBeforeUnmount(() => {
   document.documentElement.classList.remove('ai-panel-open')
 })
 
-// SCRUM-161: 768px 이상 홈 히어로가 보이는 동안은 히어로의 "AI 도우미" 버튼과 겹치므로 그리지 않는다(v-if라 포커스 순서에서도 빠진다).
+// SCRUM-171: 768px 이상 홈에서 히어로의 "AI 도우미" 버튼이 보이는 동안은 히어로의 "AI 도우미" 버튼과 겹치므로 그리지 않는다(v-if라 포커스 순서에서도 빠진다).
 const heroWide = useWide()
 const showButton = computed(
   () => (route.name === 'home' || route.name === 'prices') && !(wide.value && launcher.panelOpen) && !hidesAiFab({ routeName: route.name, wide: heroWide.value }),

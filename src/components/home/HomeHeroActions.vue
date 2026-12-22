@@ -1,7 +1,9 @@
 <script setup>
+import { onBeforeMount, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { env } from '@/config/env'
 import { AI_PATH, openAi } from '@/features/ai/aiLauncher'
+import { homeHero, observeHeroAsk } from '@/features/home/homeHero'
 
 /**
  * 홈 히어로 버튼 (SCRUM-161, 768px 이상): 출하 지켜보기 · AI 도우미. 알약 고스트 모양.
@@ -15,6 +17,16 @@ function onAsk(event) {
   event.preventDefault()
   openAi(router)
 }
+
+// 떠 있는 버튼은 이 버튼이 보이는 동안 숨는다(SCRUM-171). 처음 그릴 때는 보인다고 두어 잠깐 비치지 않게 한다.
+const ask = ref(null)
+let stop = () => {}
+onBeforeMount(() => (homeHero.askVisible = aiOn))
+onMounted(() => (stop = observeHeroAsk(ask.value)))
+onBeforeUnmount(() => {
+  stop()
+  homeHero.askVisible = false
+})
 </script>
 
 <template>
@@ -25,7 +37,7 @@ function onAsk(event) {
       </RouterLink>
     </li>
     <li v-if="aiOn">
-      <a :href="AI_PATH" class="hero-button hero-button--ai" @click="onAsk">
+      <a ref="ask" :href="AI_PATH" class="hero-button hero-button--ai" @click="onAsk">
         AI 도우미<span class="hero-button__arrow" aria-hidden="true"></span>
       </a>
     </li>
