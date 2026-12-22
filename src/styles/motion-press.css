@@ -1,0 +1,96 @@
+/*
+ * 누름 반응 (SCRUM-173). 누를 수 있는 것은 누르는 순간 알린다. 방식은 두 가지뿐이다.
+ * - 작은 조작 요소(버튼·탭·칩·아이콘 버튼): 살짝 눌린다(transform: scale). 움직임 줄이기에서는 옅어지기만 한다.
+ * - 화면 폭을 거의 다 쓰는 줄·카드: 크기를 바꾸지 않고 눌린 바탕색을 칠한다.
+ * 전환(transition)은 :active 안에만 둔다. 떼면 바로 돌아오므로, 누른 뒤 칸의 크기를 재는 선택 표시(segmentSlider)가 줄어든 크기를 재지 않는다.
+ * 입력 칸과 문장 속 링크는 대상이 아니다. 누를 수 없는 것(disabled·aria-disabled)은 반응하지 않는다.
+ */
+:root {
+  --motion-press-duration: 0.12s;
+  --motion-press-ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --motion-press-scale: 0.97;
+  --motion-press-scale-wide: 0.98; /* 폭이 넓은 버튼: 많이 줄이면 가장자리를 누른 손가락이 버튼 밖이 된다 */
+  --motion-press-opacity: 0.7; /* 움직임 줄이기 */
+  --color-press: var(--color-seg);
+}
+
+/* 눌림을 직접 그리므로 브라우저의 기본 눌림 표시는 끈다(두 번 번쩍이지 않게). 아래 두 목록과 줄 안의 링크·버튼만이다. */
+:is(
+  .button, .ai-fab, .ai-button, .ai-ask, .ai-head__button, .main-nav .nav-link, .account-nav .nav-link, .header-search, .header-bell,
+  .account-menu__button, .seg__item, .period-chip, .chip, .ch-chip, .ch-tab, .icon-button, .post-reaction, .post-pager__button,
+  .post-pager__number, .post-comment__action, .item-sheet__close, .form-sheet__close, .post-sheet__close, .lightbox__close,
+  .lightbox__nav, .post-photos__nav button, .post-photos__open, .search-bar__back, .search-bar__clear, .recent__clear, .recent__word,
+  .recent__remove, .auth-back, .board-back a, .board-back button, .sub-back, .sub-bar__action, .password-toggle, .auth-textbutton,
+  .region-title, .region-button, .home-more, .price-more, .more-link, .home-head__cue, .hero-button, .watch-head__manage,
+  .watch-item__menu, .watch-pick--button, .watch-pick__change, .watch-entry__button, .v-photo-add, .post-images__add,
+  .post-images__remove, .post-images__move button, .post-empty__write, .notification-read, .profile-edit-button,
+  .profile-photo__remove, .profile-photo__pick label, .ch-record__edit, .ch-photo__zoom, .ch-edit__delete, .ch-home__all,
+  .latest-row, .home-shortcut, .item-row, .post-card a, .ch-card__link, .watch-group__link, .post-sheet__option, .item-option,
+  .profile-menu__row, .account-menu__item, .notification-open, .post-sibling, .ai-example, .ai-candidate, .watch-choice__option,
+  .price-table__head, .mention-options button
+) {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ---------------------------------------------------------------- 작은 조작 요소 */
+@media (prefers-reduced-motion: no-preference) {
+  :is(
+    .button, .ai-fab, .ai-button, .ai-ask, .ai-head__button, .main-nav .nav-link, .account-nav .nav-link, .header-search, .header-bell,
+    .account-menu__button, .seg__item, .period-chip, .chip, .ch-chip, .ch-tab, .icon-button, button.post-reaction, a.post-reaction,
+    .post-pager__button, .post-pager__number, .post-comment__action, .item-sheet__close, .form-sheet__close, .post-sheet__close,
+    .lightbox__close, .lightbox__nav, .post-photos__nav button, .post-photos__open, .search-bar__back, .search-bar__clear,
+    .recent__clear, .recent__word, .recent__remove, .auth-back, .board-back a, .board-back button, .sub-back, .sub-bar__action,
+    .password-toggle, .auth-textbutton, .region-title, .region-button, .home-more, .price-more, .more-link, .hero-button,
+    .watch-head__manage, .watch-item__menu, .watch-pick--button, .watch-pick__change, .watch-entry__button, .v-photo-add,
+    .post-images__add, .post-images__remove, .post-images__move button, .post-empty__write, .notification-read, .profile-edit-button,
+    .profile-photo__remove, .profile-photo__pick label, .ch-record__edit, .ch-photo__zoom, .ch-edit__delete, .ch-home__all
+  ):active:not(:disabled, [aria-disabled='true'], :has(:disabled)) {
+    transform: scale(var(--motion-press-scale));
+    transition:
+      transform var(--motion-press-duration) var(--motion-press-ease),
+      opacity var(--motion-fade-duration) var(--motion-fade-ease);
+  }
+  /* 화면 폭을 거의 다 쓰는 버튼 */
+  :is(.button--block, .v-button--block, .v-actions > .button, .home-more):active:not(:disabled, [aria-disabled='true']) {
+    transform: scale(var(--motion-press-scale-wide));
+  }
+  /* 가운데 정렬을 transform으로 하는 버튼은 그 값을 함께 적는다 */
+  .home-head__cue:active {
+    transform: translateX(-50%) scale(var(--motion-press-scale));
+    transition: transform var(--motion-press-duration) var(--motion-press-ease);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(
+    .button, .ai-fab, .ai-button, .ai-ask, .ai-head__button, .main-nav .nav-link, .account-nav .nav-link, .header-search, .header-bell,
+    .account-menu__button, .seg__item, .period-chip, .chip, .ch-chip, .ch-tab, .icon-button, button.post-reaction, a.post-reaction,
+    .post-pager__button, .post-pager__number, .post-comment__action, .item-sheet__close, .form-sheet__close, .post-sheet__close,
+    .lightbox__close, .lightbox__nav, .post-photos__nav button, .post-photos__open, .search-bar__back, .search-bar__clear,
+    .recent__clear, .recent__word, .recent__remove, .auth-back, .board-back a, .board-back button, .sub-back, .sub-bar__action,
+    .password-toggle, .auth-textbutton, .region-title, .region-button, .home-more, .price-more, .more-link, .home-head__cue,
+    .hero-button, .watch-head__manage, .watch-item__menu, .watch-pick--button, .watch-pick__change, .watch-entry__button, .v-photo-add,
+    .post-images__add, .post-images__remove, .post-images__move button, .post-empty__write, .notification-read, .profile-edit-button,
+    .profile-photo__remove, .profile-photo__pick label, .ch-record__edit, .ch-photo__zoom, .ch-edit__delete, .ch-home__all
+  ):active:not(:disabled, [aria-disabled='true'], :has(:disabled)) {
+    opacity: var(--motion-press-opacity);
+  }
+}
+
+/* ---------------------------------------------------------------- 넓은 줄·카드: 바탕색만. 움직이지 않으므로 움직임 줄이기와 무관하다. */
+:is(
+  .home-shortcut, button.item-row:not([aria-disabled='true']), .watch-group__link, .post-sheet__option, .item-option,
+  .account-menu__item:not(:disabled), .post-sibling:not([aria-disabled='true']), .ai-example:not(:disabled), .ai-candidate:not(:disabled),
+  .watch-choice__option:not(.is-disabled), .mention-options button
+):active,
+.ch-card--linked:has(.ch-card__link:active),
+.notification-item:has(.notification-open:active) {
+  background-color: var(--color-press);
+}
+/* 좌우 안쪽 여백이 없는 줄: 바탕을 6px 넓혀 칠한다(그림자라 배치는 바뀌지 않는다). */
+.latest-row:active,
+.post-card:has(a:active),
+.profile-menu__row:active,
+summary.price-table__head:active {
+  background-color: var(--color-press);
+  box-shadow: 0 0 0 6px var(--color-press);
+}

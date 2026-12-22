@@ -8,6 +8,7 @@ import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css'
 // 히어로 글자에 필요한 조각만 받고, 이 글꼴을 쓰는 글자가 없는 화면에서는 아무것도 받지 않는다. 라이선스: public/licenses/GowunDodum-OFL.txt
 import '@fontsource/gowun-dodum/400.css'
 import './styles/base.css'
+import './styles/motion-press.css'
 
 import { authSession } from './auth/appSession'
 import { browserSessionStorage, startAppSession } from './auth/socialLogin'
@@ -20,6 +21,9 @@ const app = createApp(App).use(pinia).use(router)
 // 저장소 사이의 연결(세션이 끝나면 내 정보를 비움)은 마운트 전에, 한 곳에서 맺는다.
 connectStores(pinia)
 app.mount('#app')
+
+// iOS Safari는 터치 듣기가 하나도 없으면 :active(누름 반응, styles/motion-press.css)를 켜지 않는다 (SCRUM-173). 아무 일도 하지 않고 스크롤을 막지 않는다.
+document.addEventListener('touchstart', () => {}, { passive: true })
 
 // 첫 로딩: 공통 재발급 함수로 refresh 쿠키의 세션을 복원한다 (쿠키가 없으면 비로그인).
 // 소셜 로그인 콜백 주소로 들어온 경우는 콜백 화면이 시작한다 (SCRUM-28).
