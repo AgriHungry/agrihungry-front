@@ -51,7 +51,7 @@
       opacity var(--motion-fade-duration) var(--motion-fade-ease);
   }
   /* 화면 폭을 거의 다 쓰는 버튼 */
-  :is(.button--block, .v-button--block, .v-actions > .button, .home-more):active:not(:disabled, [aria-disabled='true']) {
+  :is(.button--block, .v-button--block, .v-actions > .button, .home-more, .watch-new-bottom, .watch-add, .ch-new-bottom, .ch-form__submit):active:not(:disabled, [aria-disabled='true']) {
     transform: scale(var(--motion-press-scale-wide));
   }
   /* 가운데 정렬을 transform으로 하는 버튼은 그 값을 함께 적는다 */
@@ -86,9 +86,9 @@
 .notification-item:has(.notification-open:active) {
   background-color: var(--color-press);
 }
-/* 좌우 안쪽 여백이 없는 줄: 바탕을 6px 넓혀 칠한다(그림자라 배치는 바뀌지 않는다). */
-.latest-row:active,
-.post-card:has(a:active),
+/* 좌우 안쪽 여백이 없는 줄: 바탕을 6px 넓혀 칠한다(그림자라 배치는 바뀌지 않는다). 화면 CSS의 바탕색보다 세게 고른다. */
+.latest-list .latest-row:active,
+.post-card.post-card:has(a:active),
 .profile-menu__row:active,
 summary.price-table__head:active {
   background-color: var(--color-press);
