@@ -7202,7 +7202,7 @@ span.post-sibling {
 .profile-edit__actions + .field-hint + * {
   margin-top: -6px;
 }
-/* D4 → D6: 회원 탈퇴 안내로 가는 작은 링크. 누르는 영역은 44px */
+/* 프로필 → D6: 회원 탈퇴 안내로 가는 작은 링크. 누르는 영역은 44px */
 .profile-withdrawal-link {
   display: flex;
   align-items: center;
@@ -7277,39 +7277,16 @@ span.post-sibling {
 .profile-menu__badge + :last-child {
   margin-left: 0;
 }
-.profile-logout {
-  color: var(--color-sub);
-}
-/* 767px 이하: 로그아웃은 메뉴 밖, 화면 맨 아래의 회색 글씨 버튼(SCRUM-157). 글자 14px, 누르는 영역은 44px 이상. */
-.profile-menu .profile-menu__logout-row {
-  display: none;
-}
-.profile-logout-bottom {
-  display: block;
-  min-width: 96px;
-  min-height: 44px;
-  margin: -10px auto 0; /* 시안: 내 글 카드 아래 20px에 글자(14px) */
-  padding: 0 24px;
-  border: 0;
-  background: none;
-  color: var(--color-sub);
-  font: inherit;
-  font-size: 0.875rem;
-  font-weight: 500;
-  cursor: pointer;
-}
-.profile-logout-bottom:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-.profile-page--relations > .profile-logout-bottom {
+/* 767px 이하는 화면 맨 아래, 768px 이상은 계정 메뉴 카드 바로 아래(SCRUM-169). 팔로워·팔로잉 화면(767px 이하)에는 목록만 남긴다. */
+.profile-withdrawal-link--side,
+.profile-page--relations > .profile-withdrawal-link--bottom {
   display: none;
 }
 @media (min-width: 768px) {
-  .profile-menu .profile-menu__logout-row {
-    display: block;
+  .profile-withdrawal-link--side {
+    display: flex;
   }
-  .profile-logout-bottom {
+  .profile-withdrawal-link--bottom {
     display: none;
   }
 }

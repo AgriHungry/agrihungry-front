@@ -217,27 +217,23 @@ describe('알림: 모바일 제목 옆 읽지 않은 수', () => {
   })
 })
 
-describe('프로필: 로그아웃 위치', () => {
+describe('프로필: 탈퇴 안내 링크 위치 (SCRUM-169)', () => {
   const panel = read('src/components/profile/MyProfilePanel.vue')
 
-  it('767px 이하는 화면 맨 아래의 회색 글씨 버튼이고, 메뉴 목록의 줄은 숨는다', () => {
-    const main = panel.indexOf('<div class="profile-main">')
-    const bottom = panel.indexOf('class="profile-logout-bottom"')
-    assert.ok(main > 0 && bottom > main, '아래 버튼은 내 글 카드(profile-main) 뒤에 있어야 한다')
-    assert.match(css, /\.profile-menu \.profile-menu__logout-row \{\s*display: none;/)
-    const bottomRule = rule(css, '.profile-logout-bottom')
-    assert.match(bottomRule, /color: var\(--color-sub\)/)
-    assert.match(bottomRule, /min-height: 44px/)
-    assert.match(bottomRule, /background: none/)
+  it('로그아웃은 프로필 화면에 없고(헤더 계정 메뉴에 있다), 그 자리에 탈퇴 안내 링크가 있다', () => {
+    assert.doesNotMatch(panel, /로그아웃<|onLogout|auth\.logout|profile-logout/)
+    assert.doesNotMatch(css, /profile-logout|profile-menu__logout/)
+    assert.match(panel, /<\/nav>[\s\S]*?profile-withdrawal-link--side[\s\S]*?<\/div>\s*<div class="profile-main">/)
+    assert.ok(panel.indexOf('profile-withdrawal-link--bottom') > panel.indexOf('<div class="profile-main">'), '아래 링크는 내 글 카드 뒤')
+    assert.match(read('src/App.vue'), /<AccountMenu @logout="onLogout" \/>/)
   })
 
-  it('768px 이상은 시안대로 메뉴 맨 끝 줄이고 아래 버튼은 숨는다', () => {
-    const wide = css.slice(css.indexOf('.profile-logout-bottom:disabled'))
-    assert.match(wide, /@media \(min-width: 768px\) \{\s*\.profile-menu \.profile-menu__logout-row \{\s*display: block;\s*\}\s*\.profile-logout-bottom \{\s*display: none;/)
+  it('767px 이하는 화면 맨 아래(팔로워·팔로잉 화면에서는 숨김), 768px 이상은 메뉴 카드 아래 하나만 보인다', () => {
+    assert.match(css, /\.profile-withdrawal-link--side,\s*\.profile-page--relations > \.profile-withdrawal-link--bottom \{\s*display: none;/)
+    assert.match(css, /@media \(min-width: 768px\) \{\s*\.profile-withdrawal-link--side \{\s*display: flex;\s*\}\s*\.profile-withdrawal-link--bottom \{\s*display: none;/)
   })
 
-  it('두 버튼 모두 같은 로그아웃 동작이고 메뉴에는 실제 기능 항목이 남아 있다', () => {
-    assert.equal((panel.match(/@click="onLogout"/g) ?? []).length, 2)
+  it('계정 메뉴에는 실제 기능 항목이 남아 있다', () => {
     for (const label of ['출하 지켜보기', '알림', '공개 프로필 보기', '비밀번호 변경']) assert.ok(panel.includes(label), label)
     assert.match(panel, /<component :is="ProfileSubscription" v-if="ProfileSubscription" part="row" \/>/)
   })

@@ -90,10 +90,6 @@ function closeManage() {
 const unsaved = computed(() => Boolean(editForm.value?.changed || photo.value?.picked))
 const { asking: leaveAsking, stay, leave } = useLeaveConfirm(() => auth.status === 'authenticated' && unsaved.value)
 
-// 시안 D1 맨 아래의 로그아웃. 헤더의 로그아웃과 같은 동작이고, 성공하면 라우터 가드가 로그인 화면으로 옮긴다.
-function onLogout() {
-  return auth.logout().catch(() => null)
-}
 </script>
 
 <template>
@@ -133,8 +129,6 @@ function onLogout() {
               <ProfileImageSection ref="photo" @changed="onImageChanged" />
               <ProfileEditForm ref="editForm" :api="api" :profile="profile" @saved="onSaved" />
             </div>
-            <!-- 시안 D4: 수정 화면 맨 아래의 눈에 띄지 않는 작은 링크. 비밀번호가 없는 계정에는 이 화면에서 못 한다는 안내가 나온다. -->
-            <RouterLink :to="{ name: 'profile-withdrawal' }" class="profile-withdrawal-link">회원 탈퇴 안내 보기</RouterLink>
           </div>
         </details>
         <p v-if="unsaved && !editing" class="profile-unsaved" role="status">저장하지 않은 수정 내용이 있습니다.</p>
@@ -161,14 +155,11 @@ function onLogout() {
             <li v-if="profile.hasPassword !== false">
               <RouterLink :to="{ name: 'profile-password' }" class="profile-menu__row">비밀번호 변경<UiIcon name="chev" :size="16" :stroke="2" /></RouterLink>
             </li>
-            <!-- 768px 이상의 시안은 로그아웃을 메뉴 맨 끝 줄(회색 글씨)에 두고, 767px 이하는 화면 맨 아래 글씨 버튼이다(SCRUM-157). 폭마다 하나만 보인다. -->
-            <li class="profile-menu__logout-row">
-              <button type="button" class="profile-menu__row profile-logout" :disabled="auth.busy === 'logging-out'" @click="onLogout">
-                {{ auth.busy === 'logging-out' ? '로그아웃 중…' : '로그아웃' }}<UiIcon name="chev" :size="16" :stroke="2" />
-              </button>
-            </li>
           </ul>
         </nav>
+        <!-- SCRUM-169: 로그아웃은 헤더의 계정 메뉴에 있다. 그 자리에는 회원 탈퇴 안내로 가는 작은 링크를 둔다(폭마다 하나만 보인다).
+             비밀번호가 없는 계정에는 이동한 화면에서 못 한다는 안내가 나온다. -->
+        <RouterLink :to="{ name: 'profile-withdrawal' }" class="profile-withdrawal-link profile-withdrawal-link--side">회원 탈퇴 안내 보기</RouterLink>
       </div>
       <div class="profile-main">
         <ProfileTabPanel
@@ -182,9 +173,7 @@ function onLogout() {
           @follow-changed="user.refresh"
         />
       </div>
-      <button type="button" class="profile-logout-bottom" :disabled="auth.busy === 'logging-out'" @click="onLogout">
-        {{ auth.busy === 'logging-out' ? '로그아웃 중…' : '로그아웃' }}
-      </button>
+      <RouterLink :to="{ name: 'profile-withdrawal' }" class="profile-withdrawal-link profile-withdrawal-link--bottom">회원 탈퇴 안내 보기</RouterLink>
     </div>
   </AsyncContent>
   <ConfirmDialog

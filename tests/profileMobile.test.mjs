@@ -22,10 +22,6 @@ const STUBS = {
     export const authSession = {
       getState: () => ({ status: globalThis.__profile.auth, busy: null, notice: null }),
       subscribe: (fn) => (listeners.add(fn), () => listeners.delete(fn)),
-      logout: async () => {
-        globalThis.__profile.logouts += 1
-        return { ok: true }
-      },
     }
     export const emit = () => listeners.forEach((fn) => fn(authSession.getState()))
   `,
@@ -217,7 +213,6 @@ async function mount(name, { url = '/profile', props, api = {}, narrow = true } 
   const updates = []
   globalThis.__profile = {
     auth: 'authenticated',
-    logouts: 0,
     api: {
       getMe: async () => ({ ...ME }),
       updateMe: async (patch) => (updates.push(patch), { ...ME, ...patch }),
@@ -392,15 +387,15 @@ describe('내 프로필 (D1)', () => {
     const text = squash(view.host)
     let at = -1
     // PC에서는 왼쪽(요약·메뉴)과 오른쪽(글)이 나란하고, 모바일에서는 이 순서로 쌓인다.
-    for (const needle of ['프로필', '합성농부', '작성 글', '받은 좋아요', '팔로잉', '4', '팔로워', '5', '프로필 수정', '알림', '공개 프로필 보기', '비밀번호 변경', '로그아웃', '내가 쓴 글', '좋아요 누른 글']) {
+    for (const needle of ['프로필', '합성농부', '작성 글', '받은 좋아요', '팔로잉', '4', '팔로워', '5', '프로필 수정', '알림', '공개 프로필 보기', '비밀번호 변경', '회원 탈퇴 안내 보기', '내가 쓴 글', '좋아요 누른 글']) {
       const next = text.indexOf(needle, at + 1)
       assert.ok(next > at, needle)
       at = next
     }
     assert.equal(view.all('dt').length, 4)
     assert.doesNotMatch(text, /출하 지켜보기/, '지켜보기 스위치가 꺼져 있으면 메뉴에 그 줄이 없다')
-    await view.click(view.button('로그아웃'))
-    assert.equal(globalThis.__profile.logouts, 1)
+    assert.equal(view.button('로그아웃'), null, '로그아웃은 헤더의 계정 메뉴에만 있다')
+    assert.ok(view.all('a').filter((a) => squash(a) === '회원 탈퇴 안내 보기').every((a) => a.props.href === '/profile/withdrawal'))
   })
 
   it('수정 상태는 나머지 내용을 숨긴다. 767px 이하에서는 헤더·하단 탭 대신 위 줄, 768px 이상에서는 480px 카드다', () => {
