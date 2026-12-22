@@ -8,6 +8,7 @@ import EmptyState from '@/components/common/EmptyState.vue'
 import SkeletonBlock from '@/components/common/SkeletonBlock.vue'
 import UiIcon from '@/components/common/UiIcon.vue'
 import { useListResults } from '@/composables/useListResults'
+import { useWriteButtonStop } from '@/composables/useWriteButtonStop'
 import {
   CATEGORY_LABELS,
   POST_CATEGORIES,
@@ -80,6 +81,10 @@ watch(held, (waiting) => {
   globalThis.window?.scrollTo?.(0, 0)
 })
 
+// 767px 이하: 글쓰기 버튼이 쪽 이동 줄 위에서 멈춘다(SCRUM-171).
+const board = ref(null)
+const writeStop = useWriteButtonStop(board)
+
 // v-model(select)은 옵션이 늦게 채워져도 선택값을 다시 맞춘다 (품목 목록은 I-1 응답 뒤에 생김).
 const itemFilter = computed({ get: () => filters.value.itemId, set: (itemId) => go({ itemId }) })
 const sortFilter = computed({ get: () => filters.value.sort, set: (sort) => go({ sort }) })
@@ -103,7 +108,13 @@ const showPager = computed(
 </script>
 
 <template>
-  <section class="board" aria-labelledby="board-title">
+  <section
+    ref="board"
+    class="board"
+    :class="{ 'board--write-stop': writeStop !== null }"
+    :style="writeStop === null ? undefined : { '--write-stop': `${writeStop}px` }"
+    aria-labelledby="board-title"
+  >
     <div class="board-head">
       <h1 id="board-title" class="page-title">게시판</h1>
       <RouterLink v-if="sourceState !== 'unavailable'" class="button board-write" :to="{ name: 'post-new', query: listQuery }">

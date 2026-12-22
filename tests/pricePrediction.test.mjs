@@ -585,6 +585,68 @@ describe('예측 차트·표·상태 영역 렌더링', () => {
     assert.match(html, /마지막 실측값에서 점선으로 연결/)
   })
 
+  describe('오늘까지의 실선 (SCRUM-171)', () => {
+    const paths = (html, cls) =>
+      [...html.matchAll(new RegExp(`class="${cls}" d="([^"]*)"`, 'g'))].map((m) => [...m[1].matchAll(/[ML]([\d.]+),([\d.]+)/g)].map((p) => [p[1], p[2]]))
+    const solidEnd = (html) => paths(html, 'price-chart__line').at(-1).at(-1)
+    const carried = (html) => paths(html, 'price-chart__line price-chart__line--carry')
+    const faintCarried = (html) => paths(html, 'price-chart__line price-chart__line--carry price-chart__line--faint')
+    const dashed = (html) => paths(html, 'price-chart__prediction')
+    const todayX = (html) => html.match(/class="price-chart__ahead"[^>]*><line x1="([\d.]+)"/)[1]
+    const later = ahead.slice(2) // 12.12, 12.26
+    // actual의 마지막 값은 11.28이라 기준일을 그날로 둔다
+    const draw = (props) => chart({ predictions: later, baseDate: BASE, ...props })
+
+    for (const [name, today] of [['며칠 앞', '2026-12-04'], ['바로 전날', '2026-11-29'], ['딱 7일', '2026-12-05']]) {
+      it(`마지막 실측이 오늘보다 ${name}: 같은 높이의 실선이 오늘까지 가고 점선은 거기서 시작한다`, async () => {
+        const html = await draw({ today })
+        const [[from, to]] = carried(html)
+        assert.deepEqual(from, solidEnd(html))
+        assert.equal(to[0], Number(todayX(html)).toFixed(1))
+        assert.equal(to[1], from[1], '수평')
+        assert.equal(faintCarried(html).length, 0)
+        assert.deepEqual(dashed(html)[0][0], to)
+        assert.equal(dashed(html)[0].length, 3)
+        assert.match(html, /까지 실선으로 이은 뒤 점선으로 연결/)
+        assert.equal(markers(html).length, 2, '실선으로 이은 날에 점을 더하지 않는다')
+      })
+    }
+
+    it('7일을 넘으면 옅은 실선이고 범례·요약도 옅은 구간을 알린다', async () => {
+      const html = await draw({ today: '2026-12-06' })
+      const [[from, to]] = faintCarried(html)
+      assert.equal(to[1], from[1])
+      assert.equal(carried(html).length, 0)
+      assert.match(html, /swatch--faint/)
+      assert.match(html, /값이 7일을 넘게 없는 구간은 옅은 선/)
+    })
+
+    it('오늘이 마지막 실측일이거나, 범위 밖이거나, 없으면 지금처럼 실측점에서 점선이 나간다', async () => {
+      for (const today of ['2026-11-28', '2027-03-01', '2026-11-01', null]) {
+        const html = await draw({ today })
+        assert.doesNotMatch(html, /price-chart__line--carry/, String(today))
+        assert.deepEqual(dashed(html)[0][0], solidEnd(html))
+        assert.match(html, /마지막 실측값에서 점선으로 연결/)
+      }
+    })
+
+    it('오늘 이전의 예측점이 있으면 실선은 첫 예측일에서 멈추고 점선이 거기서 시작한다', async () => {
+      const html = await draw({ predictions: ahead.slice(1), today: '2026-12-10' }) // 첫 예측 12.05
+      const [[from, to]] = carried(html)
+      const [start, first] = dashed(html)[0]
+      assert.equal(to[0], markers(html)[0][0].toFixed(1))
+      assert.equal(to[1], from[1])
+      assert.deepEqual(start, to)
+      assert.equal(first[0], to[0])
+      assert.notEqual(first[1], to[1])
+    })
+
+    it('기준일 뒤에도 실측값이 있으면 실측 위에 덮어 그리지 않는다', async () => {
+      const html = await draw({ baseDate: '2026-11-27', today: '2026-12-04' })
+      assert.doesNotMatch(html, /price-chart__line--carry/)
+    })
+  })
+
   it('범위가 없는 예측은 점과 점선만 있고, 한쪽만 있는 범위는 없는 것과 같게 그린다', async () => {
     const bare = ahead.map(({ date, price }) => ({ date, price }))
     const plain = await chart({ predictions: bare, baseDate: BASE })

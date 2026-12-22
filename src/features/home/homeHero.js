@@ -11,8 +11,9 @@ export const HERO_HEADER_HEIGHT = 72
 /**
  * active: 홈 머리가 화면에 있다(다른 경로·홈 머리가 그려지기 전에는 false라 헤더가 기존 모양이다).
  * over: 헤더가 사진 위에 있다. 처음에는 맨 위에서 시작한다고 보고 true, 관찰 결과가 오면 바뀐다.
+ * askVisible: 사진 위 "AI 도우미" 버튼이 화면에 보인다(HomeHeroActions가 켜고 끈다). 버튼이 없으면 false다.
  */
-export const homeHero = reactive({ active: false, over: true })
+export const homeHero = reactive({ active: false, over: true, askVisible: false })
 
 /**
  * 관찰 결과 하나로 헤더가 사진 위에 있는지 정한다.
@@ -48,13 +49,37 @@ export function observeHero(sentinel, Observer = globalThis.IntersectionObserver
 }
 
 /**
- * 떠 있는 AI 도우미 버튼을 숨기는지 (사용자 결정 2026-12-18): 768px 이상 홈에서 헤더가 사진 위에 있는 동안(히어로가 보이는 동안)만.
- * 히어로의 "AI 도우미" 버튼과 겹치기 때문이다. 두 버튼은 같은 스위치(env.aiChat)를 따르므로 스위치가 꺼지면 둘 다 없다.
- * 사진을 벗어나거나 다른 경로·767px 이하에서는 원래 규칙 그대로다.
- * @param {{ routeName: unknown, wide: boolean, hero?: { active: boolean, over: boolean } }} state
+ * 사진 위 "AI 도우미" 버튼이 고정 헤더 아래 화면에 1px이라도 보이는지 지켜본다(SCRUM-171).
+ * 위 여백을 헤더 높이보다 1px 크게 잡아, 헤더 선에 닿기만 한 상태는 보이지 않는 것으로 친다.
+ * IntersectionObserver가 없으면 보이지 않는 것으로 둔다: 떠 있는 버튼이 늘 있게.
+ * @returns {() => void} 관찰을 멈추는 함수
+ */
+export function observeHeroAsk(button, Observer = globalThis.IntersectionObserver) {
+  if (!button || typeof Observer !== 'function') {
+    homeHero.askVisible = false
+    return () => {}
+  }
+  const observer = new Observer(
+    (entries) => {
+      const last = entries[entries.length - 1]
+      if (last) homeHero.askVisible = last.isIntersecting
+    },
+    { rootMargin: `-${HERO_HEADER_HEIGHT + 1}px 0px -1px 0px` },
+  )
+  observer.observe(button)
+  return () => {
+    observer.disconnect()
+    homeHero.askVisible = false
+  }
+}
+
+/**
+ * 떠 있는 AI 도우미 버튼을 숨기는지 (사용자 결정 2026-12-22, 12-18 결정을 바꿈): 768px 이상 홈에서 사진 위 "AI 도우미" 버튼이 보이는 동안만.
+ * 두 버튼은 같은 스위치(env.aiChat)를 따르므로 스위치가 꺼지면 둘 다 없다. 다른 경로·767px 이하에서는 원래 규칙 그대로다.
+ * @param {{ routeName: unknown, wide: boolean, hero?: { askVisible: boolean } }} state
  */
 export function hidesAiFab({ routeName, wide, hero = homeHero }) {
-  return routeName === 'home' && wide === true && hero.active === true && hero.over === true
+  return routeName === 'home' && wide === true && hero.askVisible === true
 }
 
 /**
