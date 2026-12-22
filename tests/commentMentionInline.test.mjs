@@ -99,7 +99,8 @@ describe('댓글 화면 연결', () => {
     const block = rule.slice(0, rule.indexOf('}'))
     assert.match(block, /color: var\(--color-primary\)/)
     assert.match(block, /text-decoration: none/)
-    assert.match(rule, /a\.post-comment__mention:hover,\s*\.post-comment a\.post-comment__mention:focus-visible \{\s*text-decoration: underline/)
+    assert.match(rule, /@media \(hover: hover\) \{\s*\.post-comment a\.post-comment__mention:hover \{\s*text-decoration: underline/)
+    assert.match(rule, /\}\s*\.post-comment a\.post-comment__mention:focus-visible \{\s*text-decoration: underline/)
     assert.doesNotMatch(block, /#[0-9a-fA-F]{3,8}\b|rgba?\(/)
   })
 

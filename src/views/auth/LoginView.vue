@@ -94,7 +94,7 @@ async function onSubmit() {
     <div class="auth-card">
       <p class="auth-card__title only-narrow" aria-hidden="true">로그인</p>
 
-      <p v-if="flash" class="notice auth-flash" role="status">{{ flash }}</p>
+      <p v-if="flash" class="notice auth-flash notice--result" role="status">{{ flash }}</p>
       <p v-if="redirectTarget && auth.status !== 'authenticated'" class="notice" role="status" data-testid="login-required-notice">
         로그인 후 이용할 수 있습니다. 로그인하면 보시던 화면으로 돌아갑니다.
       </p>

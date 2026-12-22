@@ -545,8 +545,10 @@ textarea {
     font-weight: 500;
     color: var(--color-text-sub);
   }
-  .main-nav .nav-link:hover {
-    color: var(--color-primary);
+  @media (hover: hover) {
+    .main-nav .nav-link:hover {
+      color: var(--color-primary);
+    }
   }
   /* 현재 위치: 초록 굵은 글자 + 아래 막대(색만으로 구분하지 않는다). */
   .main-nav .nav-link.is-active {
@@ -742,8 +744,10 @@ textarea {
   .app-header--home.app-header--hero .main-nav .nav-link {
     color: rgba(255, 255, 255, 0.75);
   }
-  .app-header--home.app-header--hero .main-nav .nav-link:hover {
-    color: var(--color-primary-contrast);
+  @media (hover: hover) {
+    .app-header--home.app-header--hero .main-nav .nav-link:hover {
+      color: var(--color-primary-contrast);
+    }
   }
   .app-header--home.app-header--hero .main-nav .nav-link.is-active {
     color: var(--color-primary-contrast);
@@ -897,8 +901,10 @@ textarea {
   .site-footer__links li:last-child a {
     padding-right: 0;
   }
-  .site-footer__links a:hover {
-    text-decoration: underline;
+  @media (hover: hover) {
+    .site-footer__links a:hover {
+      text-decoration: underline;
+    }
   }
   .site-footer :focus-visible {
     outline-color: var(--color-focus);
@@ -2745,8 +2751,10 @@ sup {
   color: var(--color-text);
   text-decoration: none;
 }
-.latest-row:hover .latest-row__title {
-  text-decoration: underline;
+@media (hover: hover) {
+  .latest-row:hover .latest-row__title {
+    text-decoration: underline;
+  }
 }
 .latest-row__name {
   grid-area: name;
@@ -4351,7 +4359,11 @@ summary.price-table__head {
   color: var(--color-text);
   cursor: pointer;
 }
-.account-menu__button:hover,
+@media (hover: hover) {
+  .account-menu__button:hover {
+    background: var(--color-primary-tint);
+  }
+}
 .account-menu__button[aria-expanded='true'] {
   background: var(--color-primary-tint);
 }
@@ -4414,8 +4426,10 @@ summary.price-table__head {
   text-decoration: none;
   cursor: pointer;
 }
-.account-menu__item:hover {
-  background: var(--color-primary-tint);
+@media (hover: hover) {
+  .account-menu__item:hover {
+    background: var(--color-primary-tint);
+  }
 }
 .account-menu__item:disabled {
   color: var(--color-muted);
@@ -4708,11 +4722,15 @@ summary.price-table__head {
     outline: none;
   }
 }
-.board .post-card:hover .post-card__title {
-  text-decoration: underline;
+@media (hover: hover) {
+  .board .post-card:hover .post-card__title {
+    text-decoration: underline;
+  }
 }
-.search .post-card:hover .post-card__title {
-  text-decoration: underline;
+@media (hover: hover) {
+  .search .post-card:hover .post-card__title {
+    text-decoration: underline;
+  }
 }
 .post-rows .post-card .post-card__excerpt {
   margin-top: 2px;
@@ -5663,8 +5681,10 @@ a.post-article__author::after {
   position: relative;
   text-decoration: none;
 }
-.post-comments a.post-comment__author:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .post-comments a.post-comment__author:hover {
+    text-decoration: underline;
+  }
 }
 .post-comment .post-comment__body {
   margin-top: 10px;
@@ -5702,7 +5722,11 @@ a.post-article__author::after {
   text-decoration: none;
   overflow-wrap: anywhere;
 }
-.post-comment a.post-comment__mention:hover,
+@media (hover: hover) {
+  .post-comment a.post-comment__mention:hover {
+    text-decoration: underline;
+  }
+}
 .post-comment a.post-comment__mention:focus-visible {
   text-decoration: underline;
 }
@@ -5766,7 +5790,11 @@ a.post-article__author::after {
   border: 0;
   cursor: pointer;
 }
-.mention-options button:hover,
+@media (hover: hover) {
+  .mention-options button:hover {
+    background: var(--color-primary-tint);
+  }
+}
 .mention-options button:focus-visible {
   background: var(--color-primary-tint);
 }
@@ -7547,8 +7575,10 @@ span.post-sibling {
   inset: 0;
   content: '';
 }
-.profile-tabs .post-card:hover .post-card__title {
-  text-decoration: underline;
+@media (hover: hover) {
+  .profile-tabs .post-card:hover .post-card__title {
+    text-decoration: underline;
+  }
 }
 .profile-tabs .post-card__photo {
   position: absolute;
@@ -8522,8 +8552,10 @@ input:not([type='checkbox']):not([type='radio']),
     text-decoration: none;
     white-space: nowrap;
   }
-  .hero-button:hover {
-    background: rgba(255, 255, 255, 0.08);
+  @media (hover: hover) {
+    .hero-button:hover {
+      background: rgba(255, 255, 255, 0.08);
+    }
   }
   .hero-button__arrow {
     display: inline-flex;

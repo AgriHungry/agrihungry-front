@@ -302,7 +302,7 @@ const profileFormError = computed(() => (step.value === 'profile' && error.value
         </p>
       </div>
 
-      <p v-if="notice" class="notice" role="status" data-testid="social-notice">{{ notice }}</p>
+      <p v-if="notice" class="notice notice--result" role="status" data-testid="social-notice">{{ notice }}</p>
       <p class="visually-hidden" role="status" data-testid="social-time-announcement">{{ timeAnnouncement }}</p>
       <p class="visually-hidden" role="status" data-testid="social-resend-announcement">{{ resendAnnouncement }}</p>
 
@@ -319,7 +319,7 @@ const profileFormError = computed(() => (step.value === 'profile' && error.value
 
       <!-- A-9 성공 뒤 로그인 화면으로 옮기는 중이거나 옮기지 못했을 때: 빈 화면으로 두지 않는다 -->
       <div v-else-if="step === 'done'" class="form" data-testid="social-done">
-        <p class="notice" role="status">{{ SOCIAL_SIGNUP_DONE_FLASH }}</p>
+        <p class="notice notice--result" role="status">{{ SOCIAL_SIGNUP_DONE_FLASH }}</p>
         <RouterLink class="button button--block" to="/login" data-testid="social-done-login">로그인 화면으로</RouterLink>
       </div>
 
