@@ -21,7 +21,8 @@ const items = computed(() => pageNumberItems(props.nav.page, props.nav.lastPage)
 </script>
 
 <template>
-  <nav class="post-pager" :class="{ 'post-pager--numbers': numbered }" aria-label="페이지 이동">
+  <!-- 마지막 쪽보다 큰 번호("99 / 5")는 그리지 않는다. 빈 상태의 "마지막 페이지로 이동"이 대신한다 (SCRUM-174). -->
+  <nav v-if="!nav.outOfRange" class="post-pager" :class="{ 'post-pager--numbers': numbered }" aria-label="페이지 이동">
     <template v-if="numbered">
       <button type="button" class="post-pager__button post-pager__prev" :disabled="!nav.canPrev" @click="emit('go', nav.prevPage)">
         <UiIcon name="back" :size="20" :stroke="2" /><span class="visually-hidden">이전</span>

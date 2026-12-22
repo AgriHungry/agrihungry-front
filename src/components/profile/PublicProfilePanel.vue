@@ -1,6 +1,7 @@
 <script setup>
 import { onMounted, ref } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
+import { loginLocation } from '@/auth/routeGuard'
 import ApiErrorState from '@/components/common/ApiErrorState.vue'
 import AsyncContent from '@/components/common/AsyncContent.vue'
 import SkeletonBlock from '@/components/common/SkeletonBlock.vue'
@@ -16,6 +17,7 @@ const props = defineProps({
   memberId: { type: Number, required: true },
   authenticated: { type: Boolean, required: true },
 })
+const route = useRoute()
 const member = useProfile((params) => props.api.getMember(props.memberId, params))
 const { status, profile, error, refreshError } = member
 onMounted(member.load)
@@ -49,7 +51,7 @@ function onHeaderFollow() {
             steady
             @changed="onHeaderFollow"
           />
-          <p v-else class="profile-links profile-links--primary"><RouterLink :to="{ name: 'login' }">로그인하고 팔로우</RouterLink></p>
+          <p v-else class="profile-links profile-links--primary"><RouterLink :to="loginLocation(route?.fullPath)">로그인하고 팔로우</RouterLink></p>
         </ProfileSummary>
         <ApiErrorState v-if="refreshError" :error="refreshError" @retry="member.refresh" />
       </div>

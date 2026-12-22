@@ -41,7 +41,7 @@ const showPager = computed(() => hasContent(view.value.status) && (view.value.da
 <template>
   <div class="profile-posts held" :class="{ 'is-refreshing': refreshing }" :aria-busy="held ? 'true' : undefined">
     <p v-if="view.data && showPager" class="visually-hidden" aria-live="polite">
-      총 {{ view.data.totalElements }}건 · {{ view.nav.page }} / {{ view.nav.lastPage }}페이지
+      총 {{ view.data.totalElements }}건<template v-if="!beyond"> · {{ view.nav.page }} / {{ view.nav.lastPage }}페이지</template>
     </p>
     <AsyncContent
       :status="view.status"

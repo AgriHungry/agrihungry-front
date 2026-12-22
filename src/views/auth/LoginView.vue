@@ -150,7 +150,7 @@ async function onSubmit() {
               :aria-pressed="showPassword"
               @click="showPassword = !showPassword"
             >
-              글자 보기
+              {{ showPassword ? '글자 숨기기' : '글자 보기' }}
             </button>
           </div>
         </div>

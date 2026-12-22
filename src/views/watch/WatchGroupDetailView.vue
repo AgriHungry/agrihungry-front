@@ -245,7 +245,7 @@ const addItem = (item) => source.value.api.addItem(groupId.value, item)
 async function onAdded(item) {
   // 그룹 updatedAt·정렬을 서버 값으로 맞추기 위해 다시 읽는다. 다시 읽기에 실패하면 받은 항목만 넣는다.
   group.value = { ...group.value, items: sortItems([...items.value.filter((i) => i.watchItemId !== item.watchItemId), item]) }
-  notice.value = `${itemTitle(item.item)}(${item.region.name}, ${formatDate(item.shipDate)} 출하)을 추가했어요.`
+  notice.value = `${itemTitle(item.item)}(${item.region.name}, ${formatDate(item.shipDate)} 출하)\u2060을 추가했어요.`
   await closeAndRestore()
   await load({ silent: true })
 }
@@ -266,7 +266,7 @@ async function removeItem() {
   try {
     await source.value.api.removeItem(groupId.value, item.watchItemId)
     group.value = { ...group.value, items: items.value.filter((i) => i.watchItemId !== item.watchItemId) }
-    notice.value = `${itemTitle(item.item)}(${formatDate(item.shipDate)} 출하)을 목록에서 뺐어요.`
+    notice.value = `${itemTitle(item.item)}(${formatDate(item.shipDate)} 출하)\u2060을 목록에서 뺐어요.`
     await closeAndRestore()
   } catch (error) {
     if (!isAbortError(error)) await handleError(error)

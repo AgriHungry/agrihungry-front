@@ -51,7 +51,7 @@ export function isBlankText(value) {
   return BLANK.test(String(value ?? ''))
 }
 
-const FIELD_LABEL = { title: '제목', content: '본문' }
+const FIELD_LABEL = { title: '제목', content: '본문' } // 둘 다 받침이 있어 조사는 "을"·"은"이다
 
 /**
  * 제목·본문 한 칸을 D09 규칙으로 검사한다. 정상이면 null, 아니면 화면 문구.
@@ -61,9 +61,9 @@ export function validatePostText(field, raw) {
   const max = field === 'title' ? POST_TITLE_MAX : POST_CONTENT_MAX
   const label = FIELD_LABEL[field]
   const value = normalizeNewlines(raw)
-  if (isBlankText(value)) return `${label}을(를) 입력해 주세요.`
+  if (isBlankText(value)) return `${label}을 입력해 주세요.`
   if (DISALLOWED.test(value)) return `${label}에 사용할 수 없는 문자가 있습니다.`
-  if (codePointLength(value) > max) return `${label}은(는) ${max}자 이하로 입력해 주세요.`
+  if (codePointLength(value) > max) return `${label}은 ${max}자 이하로 입력해 주세요.`
   return null
 }
 
@@ -76,7 +76,7 @@ const isPositiveId = (v) => Number.isSafeInteger(v) && v > 0
  */
 export function validatePostForm(form) {
   const errors = {}
-  if (!POST_CATEGORIES.includes(form.category)) errors.category = '카테고리를 선택해 주세요.'
+  if (!POST_CATEGORIES.includes(form.category)) errors.category = '분류를 선택해 주세요.'
   if (form.itemId !== null && form.itemId !== undefined && !isPositiveId(form.itemId)) {
     errors.itemId = '품목을 다시 선택해 주세요.'
   }

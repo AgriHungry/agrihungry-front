@@ -295,7 +295,7 @@ describe('화면 렌더링 (켜짐)', () => {
       assert.doesNotMatch(html, /D-14/)
       assert.match(html, /data-testid="group-summary"/)
       assert.match(html, /▲ 올랐어요 1/)
-      assert.match(html, /새 관측 없음 1/)
+      assert.match(html, /새 관측 없음 1개/)
       assert.doesNotMatch(html, /▼ 내렸어요/)
       const hidden = await render(vite, '/src/components/watch/WatchGroupCard.vue', { props: { group: { ...group, summary: null }, today: '2026-12-10' } })
       assert.doesNotMatch(hidden, /group-summary/)

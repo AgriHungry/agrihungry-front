@@ -1861,6 +1861,10 @@ sup {
   margin: -8px 0 0;
   padding-top: 3px;
 }
+/* 오류 문구가 자리 줄을 채우면 다음 칸 이름과 붙는다. 그때만 오류가 없을 때의 칸 사이(18px)를 아래에 더한다 (SCRUM-174). 확인 중·성공 안내에는 더하지 않는다. */
+.auth-page .form .field > .field-message--slot.field-message--error:not(:empty):last-child {
+  margin-bottom: 18px;
+}
 .auth-page .field-message--error:not(.field-message--slot) {
   margin-top: -4px;
 }
@@ -1926,7 +1930,8 @@ sup {
   right: 2px;
   bottom: 2px;
   min-height: 0;
-  padding: 0 12px;
+  width: 5.125rem; /* "글자 보기"·"글자 숨기기"가 바뀌어도 같은 폭. 입력칸 오른쪽 여백(84px) 안이다 (SCRUM-174) */
+  padding: 0;
   border: 0;
   border-radius: var(--radius);
   background: none;
@@ -2287,6 +2292,9 @@ sup {
   }
   .auth-page .field-message--slot {
     min-height: 20px;
+  }
+  .auth-page .form .field > .field-message--slot.field-message--error:not(:empty):last-child {
+    margin-bottom: 20px;
   }
   .auth-page .field-hint,
   .auth-page .field-message,
@@ -3194,6 +3202,10 @@ button.item-row {
   font-size: 0.75rem;
   font-weight: 400;
   line-height: 16px;
+  white-space: normal;
+}
+/* 범위는 칸에 들어가지 않을 때만 "~" 뒤에서 나눈다. 숫자와 "원"은 붙어 있다 (SCRUM-174). */
+.price-table__range span {
   white-space: nowrap;
 }
 .price-table .table .is-prediction td {
@@ -3380,7 +3392,7 @@ summary.price-table__head {
   font-size: 0.9375rem;
   font-weight: 700;
   text-align: right;
-  word-break: keep-all;
+  white-space: nowrap; /* 숫자와 "원"은 갈라지지 않는다 (SCRUM-174) */
 }
 .price-table .table td:last-child {
   padding-right: 12px;
@@ -3392,6 +3404,15 @@ summary.price-table__head {
 .price-table .price-more {
   width: 100%;
   margin-top: 12px;
+}
+/* 좁은 휴대폰(400px 미만): 날짜·상태 칸을 줄여 여섯 자리 가격이 한 줄에 들어가게 한다 (SCRUM-174). */
+@media (max-width: 399px) {
+  .price-table .table th:first-child {
+    width: 90px;
+  }
+  .price-table .table th:nth-child(2) {
+    width: 84px;
+  }
 }
 .price-table-skeleton {
   padding-block: 8px;
@@ -4052,9 +4073,6 @@ summary.price-table__head {
     }
     .price-table .table th:nth-child(3) {
       width: 28%;
-    }
-    .price-table__range {
-      white-space: normal;
     }
   }
 }
@@ -8280,6 +8298,18 @@ input:not([type='checkbox']):not([type='radio']),
   .ai-panel-open .home-head__photo {
     left: calc(-1 * max(24px, (100vw - var(--ai-panel-width) - var(--container-max)) / 2));
     margin-left: 0;
+  }
+  /* SCRUM-174: 패널을 열면 가격 화면 위쪽 카드가 좁아진다. 품목·지역 칸(360px·280px) 옆에 버튼 두 개(180px·164px)가 들어가지 않는 폭(카드 1080px 미만)에서는
+   * 버튼 묶음을 둘째 줄 오른쪽으로 내려 줄어들거나 지역 칸에 겹치지 않게 한다. 패널이 닫힌 배치는 그대로다. */
+  .ai-panel-open .price-detail {
+    container: price-detail / inline-size;
+  }
+  @container price-detail (max-width: 1079px) {
+    .ai-panel-open .price-top > .price-actions {
+      grid-column: 1 / -1;
+      grid-row: 2;
+      margin-top: 12px;
+    }
   }
   .ai-panel-open .price-table .table th:first-child {
     width: 28%;

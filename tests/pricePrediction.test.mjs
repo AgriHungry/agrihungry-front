@@ -666,7 +666,8 @@ describe('예측 차트·표·상태 영역 렌더링', () => {
   it('표는 예측값 옆에 범위를 적고, 범위가 없는 행은 값만 적는다', async () => {
     const predictions = [ahead[0], { date: '2026-12-05', price: 1200, lowerBound: 1000, upperBound: null }]
     const html = (await render('PriceTable', { points: actual, predictions, caption: '합성 표' })).replace(/<!--[^>]*-->/g, '')
-    assert.match(html, /<td>1,100원<span class="price-table__range"> \(900~1,300원\)<\/span><\/td>/)
+    // "~" 뒤에서만 나눌 수 있게 두 조각이다 (SCRUM-174)
+    assert.match(html, /<td>1,100원<span class="price-table__range"><span>\(900~<\/span><wbr><span>1,300원\)<\/span><\/span><\/td>/)
     assert.match(html, /<td>1,200원<\/td>/)
   })
 

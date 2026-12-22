@@ -306,7 +306,7 @@ const describedBy = (id, message) => (message ? id : undefined)
                 :aria-pressed="showPassword"
                 @click="showPassword = !showPassword"
               >
-                글자 보기
+                {{ showPassword ? '글자 숨기기' : '글자 보기' }}
               </button>
             </div>
             <p id="signup-password-hint" class="field-hint visually-hidden">
