@@ -60,6 +60,11 @@
 .watch-failure {
   margin: 0;
 }
+/* 결과 안내는 낱말 중간("추가했어 / 요.")에서 줄을 바꾸지 않는다. 한 덩어리가 칸보다 길 때만 나눈다 (SCRUM-174). */
+.watch-page .notice--result {
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
 .watch-off {
   border-left-color: var(--color-muted);
 }

@@ -55,11 +55,19 @@ describe('D09 텍스트 규칙', () => {
     assert.equal(isBlankText(cp(0x200b)), false)
   })
 
+  it('검증 문구는 받침에 맞는 조사를 쓰고, 분류는 화면 이름으로 부른다 (SCRUM-174)', () => {
+    assert.equal(validatePostText('title', ''), '제목을 입력해 주세요.')
+    assert.equal(validatePostText('content', ''), '본문을 입력해 주세요.')
+    assert.match(validatePostText('title', '가'.repeat(101)), /^제목은 100자 이하로/)
+    assert.match(validatePostText('content', '가'.repeat(5001)), /^본문은 5000자 이하로/)
+    assert.equal(validatePostForm({ category: null, itemId: null, title: '합성', content: '합성' }).category, '분류를 선택해 주세요.')
+  })
+
   it('U+2028(줄 구분자)·U+2029(문단 구분자)만 있는 제목·본문은 거부하고, 글자와 섞이면 1자로 센다', () => {
     for (const sep of [cp(0x2028), cp(0x2029), cp(0x2028, 0x2029, 0x2028)]) {
       assert.equal(isBlankText(sep), true)
-      assert.match(validatePostText('title', sep), /제목을\(를\) 입력해 주세요/)
-      assert.match(validatePostText('content', sep), /본문을\(를\) 입력해 주세요/)
+      assert.match(validatePostText('title', sep), /^제목을 입력해 주세요/)
+      assert.match(validatePostText('content', sep), /^본문을 입력해 주세요/)
       assert.deepEqual(Object.keys(validatePostForm({ category: 'FREE', itemId: null, title: sep, content: sep })).sort(), [
         'content',
         'title',

@@ -63,10 +63,13 @@ function priceText(row) {
   return isPriceValue(row.price) ? formatPrice(row.price, props.currency) : props.wide ? '값 없음' : '–'
 }
 const missingText = computed(() => (props.wide ? '자료 없음' : '거래 없음'))
-// 예측 범위는 값 아래 작은 줄로 둔다. 범위가 없으면 빈 문자열.
-function rangeText(row) {
-  if (!row.predicted || !isPriceValue(row.price)) return ''
-  return formatPrediction(row, props.currency).slice(priceText(row).length)
+// 예측 범위는 값 아래 작은 줄로 둔다. 범위가 없으면 빈 배열. 좁은 칸에서는 "~" 뒤에서만 나눌 수 있게 두 조각으로 준다.
+function rangeParts(row) {
+  if (!row.predicted || !isPriceValue(row.price)) return []
+  const text = formatPrediction(row, props.currency).slice(priceText(row).length).trim()
+  if (!text) return []
+  const cut = text.indexOf('~') + 1
+  return [text.slice(0, cut), text.slice(cut)]
 }
 </script>
 
@@ -107,7 +110,7 @@ function rangeText(row) {
                 <template v-else-if="isPriceValue(row.price)">{{ statusLabel(row.status) }}</template>
                 <template v-else>{{ missingText }}<span class="visually-hidden"> ({{ statusLabel(row.status) }})</span></template>
               </td>
-              <td>{{ priceText(row) }}<span v-if="rangeText(row)" class="price-table__range">{{ rangeText(row) }}</span></td>
+              <td>{{ priceText(row) }}<span v-for="parts in [rangeParts(row)].filter((p) => p.length)" :key="parts[0]" class="price-table__range"><span>{{ parts[0] }}</span><wbr /><span>{{ parts[1] }}</span></span></td>
               <td v-if="wide" class="price-table__diff" :data-direction="row.diff > 0 ? 'up' : row.diff < 0 ? 'down' : 'flat'">
                 <template v-if="row.diff">
                   <span aria-hidden="true">{{ row.diff > 0 ? '▲ ' : '▼ ' }}</span><span class="visually-hidden">{{ row.diff > 0 ? '오름 ' : '내림 ' }}</span>{{ formatPrice(Math.abs(row.diff), currency) }}

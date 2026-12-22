@@ -155,7 +155,7 @@ async function onSubmit() {
               :aria-pressed="shown[field.name]"
               @click="shown[field.name] = !shown[field.name]"
             >
-              글자 보기
+              {{ shown[field.name] ? '글자 숨기기' : '글자 보기' }}
             </button>
           </div>
           <p v-if="field.hint" class="field-hint">{{ field.hint }}</p>

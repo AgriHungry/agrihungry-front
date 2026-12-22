@@ -26,7 +26,7 @@ const chips = computed(() => summaryChips(props.group.summary))
       </span>
       <span v-if="chips && chips.length" class="watch-group__summary" data-testid="group-summary">
         <span class="visually-hidden">시세 상태: </span>
-        <span v-for="c in chips" :key="c.key" class="watch-chip" :data-key="c.key">{{ c.label }} {{ c.count }}</span>
+        <span v-for="c in chips" :key="c.key" class="watch-chip" :data-key="c.key">{{ c.label }} {{ c.count }}개</span>
       </span>
       <span v-else-if="group.itemCount === 0" class="watch-group__summary watch-group__summary--empty">아직 담은 작물이 없어요</span>
       <UiIcon class="watch-group__go" name="chev" :size="16" />
