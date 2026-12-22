@@ -1,7 +1,8 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import { isAbortError } from '@/api/ApiError'
+import { loginLocation } from '@/auth/routeGuard'
 import ApiErrorState from '@/components/common/ApiErrorState.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import CommentField from '@/components/board/CommentField.vue'
@@ -48,6 +49,7 @@ const props = defineProps({
   commentCount: { type: Number, required: true }, // 글의 commentCount (삭제된 댓글 제외)
 })
 const emit = defineEmits(['count', 'sync-count'])
+const route = useRoute()
 
 const page = ref(1)
 const result = shallowRef(null)
@@ -326,6 +328,8 @@ onBeforeUnmount(() => {
 })
 
 const totalPages = computed(() => result.value?.totalPages ?? 0)
+// 살아 있는 댓글이 하나도 없으면(글의 commentCount 0) 삭제 자리만 있는 목록과 쪽 이동 대신 빈 상태를 보인다 (SCRUM-174, D12의 예외).
+const noneLeft = computed(() => props.commentCount === 0 && (result.value?.content.every((c) => c.deleted) ?? false))
 const numberOf = (index) => (page.value - 1) * COMMENT_PAGE_SIZE + index + 1
 </script>
 
@@ -362,7 +366,7 @@ const numberOf = (index) => (page.value - 1) * COMMENT_PAGE_SIZE + index + 1
         </CommentField>
       </form>
       <p v-else class="comment-login">
-        댓글을 쓰려면 <RouterLink :to="{ name: 'login' }">로그인</RouterLink>해 주세요.
+        댓글을 쓰려면 <RouterLink :to="loginLocation(route?.fullPath)">로그인</RouterLink>해 주세요.
       </p>
     </div>
     <div class="post-comments__list">
@@ -372,7 +376,7 @@ const numberOf = (index) => (page.value - 1) * COMMENT_PAGE_SIZE + index + 1
       </div>
 
       <template v-if="result">
-        <p v-if="result.content.length === 0" class="post-comments__empty">아직 댓글이 없습니다.</p>
+        <p v-if="result.content.length === 0 || noneLeft" class="post-comments__empty">아직 댓글이 없습니다.</p>
         <ol v-else class="post-comment-list" :aria-busy="status === 'loading'">
           <li v-for="(c, index) in result.content" :key="c.commentId" class="post-comment">
             <template v-if="c.deleted">
@@ -500,7 +504,7 @@ const numberOf = (index) => (page.value - 1) * COMMENT_PAGE_SIZE + index + 1
           <ApiErrorState :error="deleteError" :retryable="false" />
         </div>
 
-        <nav v-if="totalPages > 1" class="toolbar board-pager" aria-label="댓글 페이지">
+        <nav v-if="totalPages > 1 && !noneLeft" class="toolbar board-pager" aria-label="댓글 페이지">
           <button type="button" class="button button--secondary" :disabled="page <= 1 || status === 'loading' || saving" @click="goPage(page - 1)">
             이전
           </button>

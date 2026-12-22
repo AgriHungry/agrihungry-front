@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowReactive, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { isAbortError } from '@/api/ApiError'
+import { loginLocation } from '@/auth/routeGuard'
 import ApiErrorState from '@/components/common/ApiErrorState.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import PostManageSheet from '@/components/board/PostManageSheet.vue'
@@ -426,7 +427,7 @@ async function onDelete() {
                 >
                   <UiIcon name="heart" :size="20" />좋아요 {{ p.likeCount }}
                 </button>
-                <RouterLink v-else class="post-reaction post-like" :to="{ name: 'login' }">
+                <RouterLink v-else class="post-reaction post-like" :to="loginLocation(route.fullPath)">
                   <UiIcon name="heart" :size="20" /><span class="visually-hidden">로그인하고 </span>좋아요 {{ p.likeCount }}
                 </RouterLink>
                 <span class="post-reaction post-reaction--count"><UiIcon name="comment" :size="20" />댓글 {{ p.commentCount }}</span>

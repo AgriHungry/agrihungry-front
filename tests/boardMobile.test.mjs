@@ -547,6 +547,72 @@ describe('삭제 확인 창 (C5): 댓글', () => {
   })
 })
 
+describe('살아 있는 댓글이 없을 때 (SCRUM-174)', () => {
+  const gone = (id) => comment({ commentId: id, deleted: true, author: null, content: null, canDelete: false })
+  const listing = (content, totalPages = 1) => ({ content, page: 1, size: 20, totalElements: content.length, totalPages })
+  const show = async (content, commentCount, totalPages) => {
+    const api = { listComments: async () => listing(content, totalPages) }
+    return mount('PostComments', { props: { api, postId: 11, commentCount, authenticated: true } })
+  }
+
+  it('삭제 자리뿐이고 댓글 수가 0이면 자리 줄과 쪽 이동 대신 빈 상태를 보인다', async () => {
+    const view = await show([gone(31), gone(32)], 0, 2)
+    assert.equal(squash(view.one('.post-comments__empty')), '아직 댓글이 없습니다.')
+    assert.ok(view.one('.post-comment-list') === null)
+    assert.ok(view.one('.board-pager') === null)
+  })
+
+  it('살아 있는 댓글이 있으면 삭제 자리는 그대로다. 다른 쪽에 있어 이 쪽이 삭제 자리뿐이어도 같다', async () => {
+    for (const content of [[gone(31), comment({ commentId: 32 })], [gone(31)]]) {
+      const view = await show(content, 1, 2)
+      assert.ok(view.one('.post-comments__empty') === null)
+      assert.match(squash(view.one('.post-comment-list')), /삭제된 댓글입니다\./)
+      assert.ok(view.one('.board-pager'))
+    }
+  })
+
+  it('마지막 댓글을 지운 직후에도 빈 상태이고 결과 안내가 남는다', async () => {
+    let deleted = false
+    const view = await mount('PostDetailView', {
+      url: '/board/posts/11',
+      api: {
+        get: async () => detail({ commentCount: deleted ? 0 : 1 }),
+        listComments: async () => listing([deleted ? gone(31) : comment()]),
+        deleteComment: async () => (deleted = true),
+      },
+    })
+    await view.click(view.button('삭제'))
+    await view.click(view.button('삭제하기', view.one('dialog')))
+    assert.equal(squash(view.one('.post-comments__head')), '댓글 0')
+    assert.equal(squash(view.one('.post-comments__empty')), '아직 댓글이 없습니다.')
+    assert.ok(view.one('.post-comment-list') === null)
+    assert.match(squash(view.one('.post-comments')), /댓글을 삭제했습니다\./)
+  })
+})
+
+describe('로그인 링크와 범위를 벗어난 쪽 (SCRUM-174)', () => {
+  it('비로그인 "로그인하고 좋아요"와 댓글 칸의 "로그인"은 보던 글 주소(쿼리 포함)를 넘긴다', async () => {
+    const url = '/board/posts/11?category=PEST&page=2'
+    const view = await mount('PostDetailView', { url, auth: 'anonymous' })
+    const hrefs = view
+      .all('a')
+      .map((n) => n.props.href)
+      .filter((href) => href?.startsWith('/login'))
+    assert.equal(hrefs.length, 2, hrefs.join(' '))
+    for (const href of hrefs) assert.equal(new URL(href, 'http://app.test').searchParams.get('redirect'), url)
+  })
+
+  it('마지막 쪽보다 큰 번호면 쪽 이동 줄을 그리지 않고 "마지막 페이지로 이동"만 둔다', async () => {
+    const api = { list: async () => ({ content: [], page: 99, size: 10, totalElements: 41, totalPages: 5 }) }
+    for (const narrow of [true, false]) {
+      const view = await mount('BoardView', { url: '/board?page=99', narrow, api })
+      assert.ok(view.one('.post-pager') === null)
+      assert.ok(view.button('마지막 페이지로 이동'))
+      assert.doesNotMatch(squash(view.host), /99 \/ 5/)
+    }
+  })
+})
+
 describe('첨부 사진 이전·다음 (C2)', () => {
   const state = (view) => ({
     count: squash(view.one('.post-photos__count')),
