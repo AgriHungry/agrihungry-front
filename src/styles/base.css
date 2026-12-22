@@ -58,6 +58,11 @@
   /* 공통 틀 (시안 v2: 모바일 ~767px, 태블릿 768px~, PC 1200px~) */
   --container-max: 960px;
   --tabbar-height: 69px; /* 하단 탭: 위 선 1px + 탭 56px + 위아래 여백 6px씩 */
+  /* 움직임(SCRUM-172): 화면 안에서 자리를 옮기는 선택 표시와, 흐려지며 나타나고 사라지는 것. */
+  --motion-move-duration: 0.2s;
+  --motion-move-ease: ease;
+  --motion-fade-duration: 0.15s;
+  --motion-fade-ease: ease-out;
   font-family: 'Pretendard Variable', Pretendard, system-ui, -apple-system, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
   line-height: 1.6;
   color: var(--color-text);
@@ -557,6 +562,36 @@ textarea {
     background: var(--color-primary);
     content: '';
   }
+  /* 밑줄 미끄러짐 (SCRUM-172, features/ui/segmentSlider.js): 스크립트가 현재 메뉴의 자리를 재서 data-slider를 켜면
+   * 링크 대신 목록의 ::after 하나가 같은 모양(좌우 4px 안쪽, 링크 아래 끝 -1px, 3px)으로 그린다. 재지 못하면 위의 링크 밑줄이 그대로 쓰인다.
+   * 현재 위치가 없으면(data-current="none") 그 자리에서 흐려진다. 움직임 줄이기는 파일 아래 전역 규칙이 처리한다. */
+  .main-nav .nav-list {
+    position: relative;
+  }
+  .main-nav .nav-list[data-slider]::after {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: calc(var(--seg-w) - 8px);
+    height: 3px;
+    background: var(--color-primary);
+    pointer-events: none;
+    transform: translate(calc(var(--seg-x) + 4px), calc(var(--seg-y) + var(--seg-h) - 2px));
+    transition: opacity var(--motion-fade-duration) var(--motion-fade-ease);
+    content: '';
+  }
+  .main-nav .nav-list[data-slide]::after {
+    transition:
+      transform var(--motion-move-duration) var(--motion-move-ease),
+      width var(--motion-move-duration) var(--motion-move-ease),
+      opacity var(--motion-fade-duration) var(--motion-fade-ease);
+  }
+  .main-nav .nav-list[data-current='none']::after {
+    opacity: 0;
+  }
+  .main-nav .nav-list[data-slider] .nav-link.is-active::after {
+    content: none;
+  }
   .app-header .header-search {
     min-height: 44px;
     border: 1px solid var(--color-border-strong);
@@ -714,6 +749,9 @@ textarea {
     color: var(--color-primary-contrast);
   }
   .app-header--home.app-header--hero .main-nav .nav-link.is-active::after {
+    background: var(--color-primary-contrast);
+  }
+  .app-header--home.app-header--hero .main-nav .nav-list[data-slider]::after {
     background: var(--color-primary-contrast);
   }
   .app-header--home.app-header--hero .header-search {
@@ -3094,9 +3132,9 @@ button.item-row {
 }
 .period-group[data-slide]::after {
   transition:
-    transform 0.2s ease,
-    width 0.2s ease,
-    height 0.2s ease;
+    transform var(--motion-move-duration) var(--motion-move-ease),
+    width var(--motion-move-duration) var(--motion-move-ease),
+    height var(--motion-move-duration) var(--motion-move-ease);
 }
 /* 좁은 폭: 좌우 여백을 줄여 "3개월"·"6개월"이 두 줄로 꺾이지 않게 한다. */
 @media (max-width: 767px) {
@@ -4517,7 +4555,7 @@ summary.price-table__head {
   outline-offset: 2px;
 }
 /* 선택 표시 미끄러짐 (SCRUM-166, features/ui/segmentSlider.js): 스크립트가 선택된 칸의 자리·크기를 --seg-x/y/w/h로 달고 data-slider를 켜면,
- * 선택 바탕은 칸이 아니라 묶음의 ::before 하나가 그린다. 선택이 바뀔 때만 data-slide가 켜져 0.2초 ease로 움직인다(처음·창 크기 변화는 바로).
+ * 선택 바탕은 칸이 아니라 묶음의 ::before 하나가 그린다. 선택이 바뀔 때만 data-slide가 켜져 --motion-move-* (0.2초 ease)로 움직인다(처음·창 크기 변화는 바로).
  * 스크립트가 없거나 재지 못하면 위의 칸 자신의 선택 바탕이 그대로 쓰인다. 움직임 줄이기는 파일 아래 전역 규칙(transition: none)이 처리한다. */
 .seg {
   position: relative;
@@ -4541,9 +4579,9 @@ summary.price-table__head {
 }
 .seg[data-slide]::before {
   transition:
-    transform 0.2s ease,
-    width 0.2s ease,
-    height 0.2s ease;
+    transform var(--motion-move-duration) var(--motion-move-ease),
+    width var(--motion-move-duration) var(--motion-move-ease),
+    height var(--motion-move-duration) var(--motion-move-ease);
 }
 .pick {
   position: relative;

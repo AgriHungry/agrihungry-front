@@ -18,6 +18,7 @@ import { useScrolled } from '@/composables/useScrolled'
 import { createRecentSearches } from '@/features/search/recentSearches'
 import { SEARCH_PATH, parseSearchQuery, toSearchQuery } from '@/features/search/searchRoutes'
 import { env } from '@/config/env'
+import { vSegSlider } from '@/features/ui/segmentSlider'
 import { homeHero } from '@/features/home/homeHero'
 
 const DevFooter = __AGRIHUNGRY_DEV_SERVER__ ? defineAsyncComponent(() => import('@/components/dev/DevFooter.vue')) : null
@@ -137,7 +138,8 @@ router.afterEach(async (to, from, failure) => {
         <!-- 화면의 제목(h1)은 본문에 있으므로 여기 글자는 읽지 않는다. 767px 이하의 탭 화면에서만 보인다. -->
         <span v-if="tabTitle" class="header-title" aria-hidden="true">{{ tabTitle }}</span>
         <nav class="main-nav" aria-label="주요 메뉴">
-          <ul class="nav-list">
+          <!-- 768px 이상의 현재 위치 밑줄은 메뉴가 바뀌면 미끄러진다(SCRUM-172). 첫 화면이 정해진 뒤에 붙인다. -->
+          <ul v-seg-slider.fade="route.matched.length > 0" class="nav-list">
             <li v-for="item in navItems" :key="item.to">
               <RouterLink v-slot="{ href, navigate }" :to="item.to" custom>
                 <a :href="href" class="nav-link tab-link" :class="{ 'is-active': navCurrent(item) }" :aria-current="navCurrent(item) ?? undefined" @click="navigate">
