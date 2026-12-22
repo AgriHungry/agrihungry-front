@@ -61,7 +61,7 @@ async function submit() {
 </script>
 
 <template>
-  <FormSheet :title="title" :subtitle="mode === 'create' ? '빈 그룹으로 만든 뒤 그룹 화면에서 작물을 담아요.' : ''" :busy="busy" @close="emit('close')">
+  <FormSheet :title="title" :subtitle="mode === 'create' ? '빈 그룹으로 만든 뒤 그룹 화면에서 작물을 담아요.' : ''" :busy="busy" fade @close="emit('close')">
     <form class="watch-form" novalidate @submit.prevent="submit">
       <div v-if="failure" ref="failureRef" class="form-error" role="alert" tabindex="-1">
         <strong>{{ failure.title }}</strong> {{ failure.message }}

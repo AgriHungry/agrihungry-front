@@ -17,6 +17,8 @@ const props = defineProps({
   busy: { type: Boolean, default: false },
   /** 관리(고르기) 시트: PC에서 좁은 대화상자 */
   narrow: { type: Boolean, default: false },
+  /** 열자마자 글 입력 칸에 초점이 가는 시트: 올라오지 않고 흐려짐만 쓴다(화면 키보드와 겹침, styles/motion-dialog.css) */
+  fade: { type: Boolean, default: false },
 })
 const emit = defineEmits(['close'])
 
@@ -45,7 +47,7 @@ const { onTab } = useModalDialog({
   <dialog
     ref="dialog"
     class="form-sheet"
-    :class="{ 'form-sheet--narrow': narrow }"
+    :class="{ 'form-sheet--narrow': narrow, 'form-sheet--fade': fade }"
     role="dialog"
     aria-modal="true"
     :aria-labelledby="titleId"
