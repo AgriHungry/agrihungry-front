@@ -145,7 +145,7 @@ async function onRemove() {
 </script>
 
 <template>
-  <!-- 감싸는 상자는 배치에서 빠진다(display: contents): 사진은 별명 옆, 버튼·안내는 그 아래 전체 폭 (SCRUM-169). -->
+  <!-- 감싸는 상자는 배치에서 빠진다(display: contents): 사진과 사진 버튼은 별명 옆, 안내·확인은 그 아래 전체 폭 (SCRUM-169). -->
   <div class="profile-photo" role="group" aria-label="프로필 이미지">
     <div v-if="!anonymous" class="profile-photo__pickarea">
       <!-- 고른 사진이 있으면 그 미리보기를 같은 자리에 보인다(아직 올리기 전). -->
@@ -171,6 +171,10 @@ async function onRemove() {
         />
         <label for="profile-image-input" class="profile-photo__link">사진 바꾸기</label>
       </div>
+      <!-- "사진 지우기"는 사진 칸에 두고, 누른 뒤의 확인은 아래 전체 폭 자리에 보인다. -->
+      <button v-if="currentUrl && !confirmingRemove" type="button" class="profile-photo__remove" :disabled="busy || locked" @click="confirmingRemove = true">
+        사진 지우기
+      </button>
     </div>
 
     <div class="profile-photo__extra">
@@ -181,19 +185,14 @@ async function onRemove() {
         <p v-if="pickedPreview" class="profile-photo__note">저장을 누르면 이 사진으로 바뀝니다.</p>
         <p id="profile-image-hint" class="profile-photo__hint" :class="{ 'visually-hidden': !picked && !pickError && !actionError }">JPEG·PNG·WebP, 20MB(20,000,000바이트) 이하. 형식은 서버가 최종 확인합니다.</p>
         <p id="profile-image-msg" class="field-message field-message--error" role="status">{{ pickError || actionError }}</p>
-        <div v-if="picked || currentUrl" class="profile-photo__actions">
+        <div v-if="picked || (currentUrl && confirmingRemove)" class="profile-photo__actions">
           <button v-if="picked" type="button" class="button button--secondary" :disabled="busy || locked" @click="setPicked(null)">
             선택 취소
           </button>
-          <template v-if="currentUrl">
-            <button v-if="!confirmingRemove" type="button" class="profile-photo__remove" :disabled="busy || locked" @click="confirmingRemove = true">
-              사진 지우기
-            </button>
-            <template v-else>
-              <span>프로필 이미지를 삭제할까요?</span>
-              <button type="button" class="button button--danger-solid" :disabled="busy || locked" @click="onRemove">삭제</button>
-              <button type="button" class="button button--secondary" :disabled="busy || locked" @click="confirmingRemove = false">취소</button>
-            </template>
+          <template v-if="currentUrl && confirmingRemove">
+            <span>프로필 이미지를 삭제할까요?</span>
+            <button type="button" class="button button--danger-solid" :disabled="busy || locked" @click="onRemove">삭제</button>
+            <button type="button" class="button button--secondary" :disabled="busy || locked" @click="confirmingRemove = false">취소</button>
           </template>
         </div>
         <p v-if="message" class="field-hint" role="status">{{ message }}</p>
