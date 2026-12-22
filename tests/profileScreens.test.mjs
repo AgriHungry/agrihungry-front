@@ -51,6 +51,28 @@ const emptyCursor = { content: [], nextCursor: null }
 const rejectsWith = (status, code) => (error) => error.status === status && error.code === code
 
 describe('SCRUM-38 요청 형식', () => {
+  it('작성글·좋아요한 글은 기본 size=10, 팔로우 목록은 기본 size=20 (SCRUM-170)', async () => {
+    const { calls, api } = recording([
+      [200, emptyPage],
+      [200, emptyPage],
+      [200, emptyCursor],
+      [200, emptyCursor],
+    ])
+    await api.listMemberPosts(5)
+    await api.listLikedPosts()
+    await api.listFollowers(5)
+    await api.listFollowings(5)
+    assert.deepEqual(
+      calls.map((c) => c.url),
+      [
+        '/api/v1/members/5/posts?page=1&size=10',
+        '/api/v1/members/me/liked-posts?page=1&size=10',
+        '/api/v1/members/5/followers?size=20',
+        '/api/v1/members/5/followings?size=20',
+      ],
+    )
+  })
+
   it('작성글·좋아요한 글은 page/size, 팔로우 목록은 cursor/size, 좋아요 경로는 me 고정', async () => {
     const { calls, api } = recording([
       [200, emptyPage],

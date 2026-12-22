@@ -26,7 +26,7 @@ export const SORT_LABELS = Object.freeze({
 
 export const POST_TITLE_MAX = 100
 export const POST_CONTENT_MAX = 5000
-export const POST_LIST_SIZE = 20
+export const POST_LIST_SIZE = 10
 
 /** CRLF·CR → LF (D09, BE PostRequestParser.normalizeNewlines와 같음) */
 export function normalizeNewlines(value) {
