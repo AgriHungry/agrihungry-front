@@ -14,8 +14,11 @@ import { loadProfileImageSource } from '@/features/profile/profileImageSource'
  * D 프로필 이미지 교체(M-3)·삭제(M-4) (SCRUM-35). 내 프로필 화면(SCRUM-38)이 재사용하며 성공하면 changed를 알린다.
  * - 고른 파일은 올리기 전 로컬 미리보기(object URL)로 보여 주고, 바꾸거나 화면을 떠나면 해제한다.
  * - 크기·형식 사전 검사는 안내용, 최종 판단은 서버(400 INVALID_IMAGE·413 IMAGE_TOO_LARGE·503).
- * - 실패해도 고른 파일과 현재 이미지는 그대로 둔다(다시 올리기 가능).
+ * - 올리기는 수정 폼의 "저장"이 upload()로 부른다. 실패해도 고른 파일과 현재 이미지는 그대로 둔다(다시 저장 가능).
  */
+const props = defineProps({
+  locked: { type: Boolean, default: false }, // 수정 폼이 저장 중
+})
 const emit = defineEmits(['changed'])
 const auth = useAuthStore()
 const user = useUserStore()
@@ -76,7 +79,7 @@ watch(
 )
 onBeforeUnmount(() => setPicked(null))
 // 골라 두고 아직 올리지 않은 사진도 떠나면 사라지는 입력이다(이탈 확인이 읽는다). busy 동안에는 수정 상태를 닫지 않는다.
-defineExpose({ picked, busy })
+defineExpose({ picked, busy, upload })
 
 function onPick(event) {
   const file = event.target.files?.[0] ?? null
@@ -99,8 +102,9 @@ function applyError(err) {
   }
 }
 
-async function onUpload() {
-  if (!picked.value || busy.value) return
+/** 고른 사진을 올린다(M-3). 성공하면 true, 실패하면 오류를 이 부품에 보이고 false. */
+async function upload() {
+  if (!picked.value || busy.value) return false
   busy.value = true
   actionError.value = ''
   actionApiError.value = null
@@ -111,8 +115,10 @@ async function onUpload() {
     setPicked(null)
     message.value = '프로필 이미지를 바꿨습니다.'
     emit('changed')
+    return true
   } catch (err) {
     applyError(err)
+    return false
   } finally {
     busy.value = false
   }
@@ -158,7 +164,7 @@ async function onRemove() {
           id="profile-image-input"
           type="file"
           :accept="IMAGE_ACCEPT_ATTR"
-          :disabled="busy || status !== 'ready'"
+          :disabled="busy || locked || status !== 'ready'"
           :aria-invalid="pickError ? 'true' : undefined"
           aria-describedby="profile-image-hint profile-image-msg"
           @change="onPick"
@@ -172,24 +178,21 @@ async function onRemove() {
       <p v-if="anonymous">프로필 이미지를 바꾸려면 <RouterLink :to="{ name: 'login' }">로그인</RouterLink>해 주세요.</p>
       <template v-else>
         <ApiErrorState v-if="status === 'error'" :error="loadError" @retry="user.load" />
-        <p v-if="pickedPreview" class="profile-photo__note">올릴 이미지 미리보기</p>
+        <p v-if="pickedPreview" class="profile-photo__note">저장을 누르면 이 사진으로 바뀝니다.</p>
         <p id="profile-image-hint" class="profile-photo__hint" :class="{ 'visually-hidden': !picked && !pickError && !actionError }">JPEG·PNG·WebP, 20MB(20,000,000바이트) 이하. 형식은 서버가 최종 확인합니다.</p>
         <p id="profile-image-msg" class="field-message field-message--error" role="status">{{ pickError || actionError }}</p>
         <div v-if="picked || currentUrl" class="profile-photo__actions">
-          <button v-if="picked" type="button" class="button" :disabled="busy" @click="onUpload">
-            {{ busy ? '올리는 중…' : '이 이미지로 바꾸기' }}
-          </button>
-          <button v-if="picked" type="button" class="button button--secondary" :disabled="busy" @click="setPicked(null)">
+          <button v-if="picked" type="button" class="button button--secondary" :disabled="busy || locked" @click="setPicked(null)">
             선택 취소
           </button>
           <template v-if="currentUrl">
-            <button v-if="!confirmingRemove" type="button" class="profile-photo__remove" :disabled="busy" @click="confirmingRemove = true">
+            <button v-if="!confirmingRemove" type="button" class="profile-photo__remove" :disabled="busy || locked" @click="confirmingRemove = true">
               사진 지우기
             </button>
             <template v-else>
               <span>프로필 이미지를 삭제할까요?</span>
-              <button type="button" class="button button--danger-solid" :disabled="busy" @click="onRemove">삭제</button>
-              <button type="button" class="button button--secondary" :disabled="busy" @click="confirmingRemove = false">취소</button>
+              <button type="button" class="button button--danger-solid" :disabled="busy || locked" @click="onRemove">삭제</button>
+              <button type="button" class="button button--secondary" :disabled="busy || locked" @click="confirmingRemove = false">취소</button>
             </template>
           </template>
         </div>

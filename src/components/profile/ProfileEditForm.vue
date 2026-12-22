@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 import { isApiError } from '@/api/ApiError'
 import ApiErrorState from '@/components/common/ApiErrorState.vue'
 import { codePointLength, normalizeNewlines } from '@/features/posts/postContract'
@@ -7,12 +7,15 @@ import { BIO_MAX, buildProfilePatch, validateProfilePatch } from '@/features/pro
 
 /**
  * M-2 내 정보(닉네임·자기소개) 수정. 실패해도 입력은 그대로 둔다.
- * changed는 이탈 확인이 읽는다. 저장에 성공하면 saved, "취소"는 cancel을 알린다(닫기는 부모가 한다).
+ * "저장" 하나로 고른 사진(M-3)까지 저장한다: 화면 검증 → 사진 올리기 → 별명·소개 저장. 어느 단계든 실패하면 거기서 멈춘다.
+ * changed는 이탈 확인이 읽는다. 모두 성공하면 saved(별명·소개를 안 바꿨으면 null), "취소"는 cancel을 알린다(닫기는 부모가 한다).
  */
 const props = defineProps({
   api: { type: Object, required: true },
   profile: { type: Object, required: true },
   locked: { type: Boolean, default: false }, // 사진 요청이 진행 중
+  photoPicked: { type: Boolean, default: false }, // 골라 두고 아직 올리지 않은 사진이 있다
+  uploadPhoto: { type: Function, default: null }, // 고른 사진을 올리고 성공 여부를 돌려준다(오류 표시는 사진 부품이 한다)
 })
 const emit = defineEmits(['saved', 'cancel'])
 
@@ -47,15 +50,21 @@ async function focusFirstError() {
   formRef.value?.querySelector('[aria-invalid="true"]')?.focus()
 }
 
+// 사진을 올리는 동안 이 폼이 사라지면(다른 계정·화면을 떠남) 남은 저장 요청을 보내지 않는다.
+let gone = false
+onBeforeUnmount(() => (gone = true))
+
 async function onSubmit() {
-  if (busy.value || props.locked || !changed.value) return
+  if (busy.value || props.locked || (!changed.value && !props.photoPicked)) return
   apiError.value = null
-  const body = buildProfilePatch(props.profile, form)
-  errors.value = validateProfilePatch(body)
+  const body = changed.value ? buildProfilePatch(props.profile, form) : null
+  errors.value = body ? validateProfilePatch(body) : {}
   if (Object.keys(errors.value).length) return focusFirstError()
   busy.value = true
   try {
-    emit('saved', await props.api.updateMe(body))
+    if (props.photoPicked && !(await props.uploadPhoto())) return
+    if (gone) return
+    emit('saved', body ? await props.api.updateMe(body) : null)
   } catch (err) {
     const fields = isApiError(err) && err.code === 'INVALID_INPUT' ? err.errors.filter((e) => e.field in form) : []
     if (isApiError(err) && err.code === 'NICKNAME_DUPLICATED') {
@@ -106,7 +115,7 @@ async function onSubmit() {
     </div>
     <div class="profile-edit__actions">
       <button type="button" class="button button--secondary" :disabled="busy || locked" @click="emit('cancel')">취소</button>
-      <button type="submit" class="button" :disabled="!changed || busy || locked">{{ busy ? '저장 중…' : '저장' }}</button>
+      <button type="submit" class="button" :disabled="(!changed && !photoPicked) || busy || locked">{{ busy ? '저장 중…' : '저장' }}</button>
     </div>
     <ApiErrorState v-if="apiError" :error="apiError" :retryable="false" />
   </form>

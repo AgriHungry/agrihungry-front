@@ -74,9 +74,12 @@ async function closeEditor() {
   await nextTick()
   editButton.value?.focus()
 }
+// next가 없으면 사진만 저장한 것이다(사진의 반영은 onImageChanged가 이미 했다).
 function onSaved(next) {
-  user.replace(next)
-  revision.value += 1 // 목록의 작성자 표시를 다시 받는다
+  if (next) {
+    user.replace(next)
+    revision.value += 1 // 목록의 작성자 표시를 다시 받는다
+  }
   savedMessage.value = '내 정보를 저장했습니다.'
   return closeEditor()
 }
@@ -106,13 +109,15 @@ const { asking: leaveAsking, stay, leave } = useLeaveConfirm(() => auth.status =
       <div class="profile-side">
         <section v-if="editing" class="profile-editor" aria-labelledby="profile-editor-title">
           <h2 id="profile-editor-title" class="visually-hidden">프로필 수정</h2>
-          <ProfileImageSection ref="photo" @changed="onImageChanged" />
+          <ProfileImageSection ref="photo" :locked="Boolean(editForm?.busy)" @changed="onImageChanged" />
           <!-- 사진을 올리거나 지우는 동안에는 닫지 않는다(닫으면 결과를 화면에 반영하지 못한다). -->
           <ProfileEditForm
             ref="editForm"
             :api="api"
             :profile="profile"
             :locked="Boolean(photo?.busy)"
+            :photo-picked="Boolean(photo?.picked)"
+            :upload-photo="() => photo.upload()"
             @saved="onSaved"
             @cancel="closeEditor"
           />
