@@ -16,16 +16,12 @@ const mobileRules = () => read('src/styles/base.css').split('@media (max-width: 
 
 const STUBS = {
   profileSource: `export const loadProfileSource = async () => ({ kind: 'mock', notice: null, api: globalThis.__profile.api })`,
-  profileImageSource: `export const loadProfileImageSource = async () => ({ kind: 'mock', notice: null, api: {} })`,
+  profileImageSource: `export const loadProfileImageSource = async () => ({ kind: 'mock', notice: null, api: globalThis.__profile.imageApi })`,
   appSession: `
     const listeners = new Set()
     export const authSession = {
       getState: () => ({ status: globalThis.__profile.auth, busy: null, notice: null }),
       subscribe: (fn) => (listeners.add(fn), () => listeners.delete(fn)),
-      logout: async () => {
-        globalThis.__profile.logouts += 1
-        return { ok: true }
-      },
     }
     export const emit = () => listeners.forEach((fn) => fn(authSession.getState()))
   `,
@@ -207,7 +203,7 @@ async function settle() {
   }
 }
 
-async function mount(name, { url = '/profile', props, api = {}, narrow = true } = {}) {
+async function mount(name, { url = '/profile', props, api = {}, imageApi = {}, narrow = true } = {}) {
   const { createRouter, createMemoryHistory, RouterView } = await import('vue-router')
   const host = element('root')
   const body = element('body')
@@ -217,7 +213,7 @@ async function mount(name, { url = '/profile', props, api = {}, narrow = true } 
   const updates = []
   globalThis.__profile = {
     auth: 'authenticated',
-    logouts: 0,
+    imageApi,
     api: {
       getMe: async () => ({ ...ME }),
       updateMe: async (patch) => (updates.push(patch), { ...ME, ...patch }),
@@ -392,40 +388,94 @@ describe('내 프로필 (D1)', () => {
     const text = squash(view.host)
     let at = -1
     // PC에서는 왼쪽(요약·메뉴)과 오른쪽(글)이 나란하고, 모바일에서는 이 순서로 쌓인다.
-    for (const needle of ['프로필', '합성농부', '작성 글', '받은 좋아요', '팔로잉', '4', '팔로워', '5', '프로필 수정', '알림', '공개 프로필 보기', '비밀번호 변경', '로그아웃', '내가 쓴 글', '좋아요 누른 글']) {
+    for (const needle of ['프로필', '합성농부', '수정', '작성 글', '받은 좋아요', '팔로잉', '4', '팔로워', '5', '알림', '공개 프로필 보기', '비밀번호 변경', '회원 탈퇴 안내 보기', '내가 쓴 글', '좋아요 누른 글']) {
       const next = text.indexOf(needle, at + 1)
       assert.ok(next > at, needle)
       at = next
     }
     assert.equal(view.all('dt').length, 4)
     assert.doesNotMatch(text, /출하 지켜보기/, '지켜보기 스위치가 꺼져 있으면 메뉴에 그 줄이 없다')
-    await view.click(view.button('로그아웃'))
-    assert.equal(globalThis.__profile.logouts, 1)
+    assert.equal(view.button('로그아웃'), null, '로그아웃은 헤더의 계정 메뉴에만 있다')
+    assert.ok(view.all('a').filter((a) => squash(a) === '회원 탈퇴 안내 보기').every((a) => a.props.href === '/profile/withdrawal'))
   })
 
-  it('수정 상태는 나머지 내용을 숨긴다. 767px 이하에서는 헤더·하단 탭 대신 위 줄, 768px 이상에서는 480px 카드다', () => {
-    const css = mobileRules()
-    assert.match(css, /#app:has\(\.profile-manage\[open\]\) > \.app-header \{\s*display: none;/)
-    const base = readFileSync(new URL('../src/styles/base.css', import.meta.url), 'utf8')
-    assert.match(base, /\.profile-page--mine:has\(\.profile-manage\[open\]\) \.profile-side > :not\(\.profile-manage\),\s*\.profile-page--mine:has\(\.profile-manage\[open\]\) > :not\(\.profile-side\) \{\s*display: none;/)
-    assert.match(base, /\.profile-page--mine:has\(\.profile-manage\[open\]\) \{\s*width: min\(480px, 100%\);/)
-  })
+  const startEdit = (view) => view.click(view.button('수정'))
 
-  it('저장은 카드 안 버튼 하나이고 바뀐 것이 있을 때만 켜진다. 열면 제목에, "← 뒤로"로 닫으면 버튼에 초점', async () => {
+  it('"수정"을 누르면 카드가 그 자리에서 수정 상태가 된다: 별명에 초점, 요약 내용은 숨고 나머지는 남는다', async () => {
     const view = await myProfile()
-    const details = view.one('details')
-    await view.fire(details, 'onToggle', { target: { open: true } })
-    const bar = view.one('.profile-edit-topbar')
-    assert.equal(globalThis.document.activeElement, bar.querySelector('h1'))
-    const save = view.button('저장', details)
-    assert.equal(save.props.disabled, true)
+    assert.equal(view.one('form'), null)
+    await startEdit(view)
+    const editor = view.one('.profile-editor')
+    assert.equal(squash(editor.querySelector('h2')), '프로필 수정')
+    assert.equal(globalThis.document.activeElement.props.id, 'profile-nickname')
+    assert.equal(view.one('.profile-summary'), null)
+    assert.equal(view.button('수정'), null)
+    assert.doesNotMatch(squash(editor), /가입일|synthetic@example|받은 좋아요/)
+    assert.match(squash(editor), /사진 바꾸기.*별명 \(닉네임\).*자기소개.*취소.*저장/)
+    assert.match(squash(editor), /255자 이하/)
+    assert.ok(view.one('.profile-menu') && view.one('.profile-tabs'), '메뉴와 글 목록은 그대로')
+    assert.equal(view.button('사진 지우기'), null, '사진이 없으면 지우기가 없다')
+    assert.equal(view.button('이 이미지로 바꾸기'), null)
+    const css = read('src/styles/base.css')
+    assert.doesNotMatch(css, /profile-manage|profile-edit-card|profile-edit-topbar|profile-unsaved/)
+    assert.match(css, /\.profile-editor \.form \.field textarea\.input \{\s*height: 88px;/)
+    assert.match(css, /\.profile-edit__actions \{[^}]*grid-template-columns: minmax\(0, 1fr\) minmax\(0, 2fr\);/)
+  })
+
+  it('"취소"는 확인 없이 입력을 버리고 닫으며 "수정"에 초점이 돌아간다', async () => {
+    const view = await myProfile()
+    await startEdit(view)
+    assert.equal(view.button('저장').props.disabled, true)
     await view.type('profile-nickname', '새농부')
-    assert.equal(save.props.disabled, false)
-    await view.click(bar.querySelector('button'))
-    assert.equal(details.open, false)
-    await view.fire(details, 'onToggle', { target: { open: false } })
-    assert.equal(globalThis.document.activeElement, view.one('summary'))
-    assert.ok(squash(view.host).includes('저장하지 않은 수정 내용이 있습니다.'))
+    assert.equal(view.button('저장').props.disabled, false)
+    await view.click(view.button('취소'))
+    assert.equal(view.one('form'), null)
+    assert.equal(view.dialog(), null)
+    assert.equal(globalThis.document.activeElement, view.button('수정'))
+    assert.deepEqual(view.updates, [])
+    assert.doesNotMatch(squash(view.host), /저장하지 않은 수정 내용/)
+    assert.equal(unloadAsks(), false)
+    await view.go('/profile/password')
+    assert.equal(view.dialog(), null)
+    await view.go('/profile')
+    await startEdit(view)
+    assert.equal(view.button('저장').props.disabled, true, '다시 열면 저장된 값')
+  })
+
+  it('저장에 성공하면 닫히고 카드가 새 값을 보이며, 안내를 읽어 주고 "수정"에 초점', async () => {
+    const view = await myProfile()
+    await startEdit(view)
+    await view.type('profile-nickname', '새농부')
+    await view.fire(view.one('form'), 'onSubmit')
+    assert.deepEqual(view.updates, [{ nickname: '새농부' }])
+    assert.equal(view.one('form'), null)
+    assert.equal(squash(view.one('.profile-summary').querySelector('h2')), '새농부')
+    assert.ok(view.all('p').some((p) => p.props.role === 'status' && squash(p) === '내 정보를 저장했습니다.'))
+    assert.equal(globalThis.document.activeElement, view.button('수정'))
+  })
+
+  it('저장 오류: 수정 상태와 입력이 남고 그 칸에 안내와 초점', async () => {
+    const { ApiError } = await vite.ssrLoadModule('/src/api/ApiError.js')
+    const view = await mount('MyProfilePanel', {
+      props: () => ({ api: globalThis.__profile.api }),
+      api: { updateMe: async () => { throw new ApiError({ kind: 'http', status: 409, code: 'NICKNAME_DUPLICATED' }) } },
+    })
+    await startEdit(view)
+    await view.type('profile-nickname', '새농부')
+    await view.fire(view.one('form'), 'onSubmit')
+    assert.match(squash(view.one('.profile-editor')), /이미 사용 중인 닉네임입니다\./)
+    assert.equal(globalThis.document.activeElement.props.id, 'profile-nickname')
+    assert.equal(view.button('저장').props.disabled, false)
+  })
+
+  it('공개 프로필에는 내가 볼 때를 포함해 "수정" 버튼이 없다', async () => {
+    for (const isMe of [false, true]) {
+      const getMember = async () => ({ ...ME, joinedAt: '2026-11-20', isMe, isFollowing: false })
+      const view = await mount('MemberProfileView', { url: '/members/100', api: { getMember } })
+      assert.ok(view.one('.profile-summary'))
+      assert.equal(view.button('수정'), null)
+      assert.equal(view.one('.profile-edit-button'), null)
+    }
   })
 
   it('글 쪽을 넘기는 동안에는 이전 줄이 그대로 있고, 뼈대로 바꾸지 않는다', async () => {
@@ -463,6 +513,168 @@ describe('내 프로필 (D1)', () => {
   })
 })
 
+describe('프로필 수정의 "저장" 하나로 고른 사진까지 (SCRUM-169)', () => {
+  const NEW_URL = 'https://example.test/new.png'
+  const gate = () => {
+    let open
+    const promise = new Promise((resolve) => (open = resolve))
+    return { promise, open }
+  }
+  /** 요청 순서를 calls에 남긴다. replace·updateMe를 주면 그 동작으로 바꾼다(성공 값은 여기서 만든다). */
+  async function editing({ replace, updateMe } = {}) {
+    const calls = []
+    let saved = { ...ME }
+    const view = await mount('MyProfilePanel', {
+      props: () => ({ api: globalThis.__profile.api }),
+      api: {
+        getMe: async () => ({ ...saved }),
+        updateMe: async (patch) => {
+          calls.push(['patch', patch])
+          await updateMe?.()
+          return (saved = { ...saved, ...patch })
+        },
+      },
+      imageApi: {
+        replace: async (file) => {
+          calls.push(['photo', file.name])
+          await replace?.()
+          saved = { ...saved, profileImageUrl: NEW_URL }
+          return { profileImageUrl: NEW_URL }
+        },
+      },
+    })
+    await view.click(view.button('수정'))
+    const input = () => view.one('input[type="file"]')
+    const pick = () => view.fire(input(), 'onChange', { target: { files: [new File(['x'], 'synthetic.png', { type: 'image/png' })], value: '' } })
+    const submit = () => view.fire(view.one('form'), 'onSubmit')
+    const field = (id) => view.one(`${id === 'profile-bio' ? 'textarea' : 'input'}[id="${id}"]`)
+    return { ...view, calls, input, pick, submit, field }
+  }
+  const failNetwork = async () => {
+    const { ApiError } = await vite.ssrLoadModule('/src/api/ApiError.js')
+    throw new ApiError({ kind: 'network' })
+  }
+  const failDuplicated = async () => {
+    const { ApiError } = await vite.ssrLoadModule('/src/api/ApiError.js')
+    throw new ApiError({ kind: 'http', status: 409, code: 'NICKNAME_DUPLICATED' })
+  }
+  const avatarSrc = (view) => view.one('img.avatar')?.props.src
+
+  it('사진만 골라도 "저장"이 켜지고, 따로 올리는 버튼은 없다. "선택 취소"하면 다시 꺼진다', async () => {
+    const view = await editing()
+    assert.equal(view.button('저장').props.disabled, true)
+    await view.pick()
+    assert.equal(view.button('저장').props.disabled, false)
+    assert.equal(view.button('이 이미지로 바꾸기'), null)
+    assert.match(squash(view.one('.profile-editor')), /저장을 누르면 이 사진으로 바뀝니다\./)
+    await view.click(view.button('선택 취소'))
+    assert.equal(view.button('저장').props.disabled, true)
+    assert.equal(avatarSrc(view), undefined)
+    assert.deepEqual(view.calls, [])
+  })
+
+  it('사진만 저장: M-3만 보내고 닫히며 카드에 새 사진, 저장 안내', async () => {
+    const view = await editing()
+    await view.pick()
+    await view.submit()
+    assert.deepEqual(view.calls, [['photo', 'synthetic.png']])
+    assert.equal(view.one('form'), null)
+    assert.equal(avatarSrc(view), NEW_URL)
+    assert.ok(view.all('p').some((p) => p.props.role === 'status' && squash(p) === '내 정보를 저장했습니다.'))
+    assert.equal(globalThis.document.activeElement, view.button('수정'))
+    assert.equal(unloadAsks(), false)
+  })
+
+  it('사진과 글: 사진을 먼저 올리고 그다음 글을 저장한다', async () => {
+    const view = await editing()
+    await view.pick()
+    await view.type('profile-nickname', '새농부')
+    await view.submit()
+    assert.deepEqual(view.calls, [['photo', 'synthetic.png'], ['patch', { nickname: '새농부' }]])
+    assert.equal(view.one('form'), null)
+    assert.equal(squash(view.one('.profile-summary').querySelector('h2')), '새농부')
+    assert.equal(avatarSrc(view), NEW_URL)
+  })
+
+  it('진행 중에는 "저장 중…"이고 버튼·입력이 잠기며 다시 보내지 않는다 (두 단계 모두)', async () => {
+    const photo = gate()
+    const text = gate()
+    const view = await editing({ replace: () => photo.promise, updateMe: () => text.promise })
+    await view.pick()
+    await view.type('profile-nickname', '새농부')
+    const assertLocked = (step) => {
+      assert.equal(view.button('저장 중…').props.disabled, true, step)
+      assert.equal(view.button('취소').props.disabled, true, step)
+      assert.equal(view.input().props.disabled, true, step)
+      assert.equal(view.field('profile-nickname').props.readonly, true, step)
+      assert.equal(view.field('profile-bio').props.readonly, true, step)
+    }
+    await view.submit()
+    assertLocked('사진')
+    assert.equal(view.button('선택 취소').props.disabled, true)
+    await view.submit()
+    photo.open()
+    await settle()
+    assertLocked('글')
+    assert.equal(view.button('사진 지우기').props.disabled, true)
+    await view.submit()
+    text.open()
+    await settle()
+    assert.deepEqual(view.calls.map(([kind]) => kind), ['photo', 'patch'])
+    assert.equal(view.one('form'), null)
+  })
+
+  it('사진 올리기 실패: 글은 보내지 않고 수정 상태·고른 사진·입력이 남는다', async () => {
+    const view = await editing({ replace: failNetwork })
+    await view.pick()
+    await view.type('profile-nickname', '새농부')
+    await view.submit()
+    assert.deepEqual(view.calls.map(([kind]) => kind), ['photo'])
+    assert.ok(view.one('form'))
+    assert.notEqual(squash(view.one('p[id="profile-image-msg"]')), '')
+    assert.ok(view.button('선택 취소'))
+    assert.equal(view.field('profile-nickname').props.readonly, false)
+    assert.equal(view.button('저장').props.disabled, false)
+  })
+
+  it('글 저장 실패: 사진은 바뀐 채 수정 상태가 남고, 다시 저장해도 사진은 또 올리지 않는다', async () => {
+    const view = await editing({ updateMe: failDuplicated })
+    await view.pick()
+    await view.type('profile-nickname', '새농부')
+    await view.submit()
+    assert.ok(view.one('form'))
+    assert.equal(avatarSrc(view), NEW_URL)
+    assert.equal(view.button('선택 취소'), null)
+    assert.match(squash(view.one('.profile-editor')), /프로필 이미지를 바꿨습니다\..*이미 사용 중인 닉네임입니다\./)
+    assert.equal(globalThis.document.activeElement.props.id, 'profile-nickname')
+    await view.submit()
+    assert.deepEqual(view.calls.map(([kind]) => kind), ['photo', 'patch', 'patch'])
+  })
+
+  it('화면 검증 오류: 사진도 글도 보내지 않고 첫 오류 칸에 초점', async () => {
+    const view = await editing()
+    await view.pick()
+    await view.type('profile-nickname', '가')
+    await view.submit()
+    assert.deepEqual(view.calls, [])
+    assert.equal(globalThis.document.activeElement.props.id, 'profile-nickname')
+    assert.ok(view.button('선택 취소'))
+  })
+
+  it('올리는 중에 "나가기"로 떠나면 글 저장 요청은 보내지 않는다', async () => {
+    const photo = gate()
+    const view = await editing({ replace: () => photo.promise })
+    await view.pick()
+    await view.type('profile-nickname', '새농부')
+    await view.submit()
+    await view.go('/profile/password')
+    await view.click(view.button('나가기', view.dialog()))
+    photo.open()
+    await settle()
+    assert.deepEqual(view.calls.map(([kind]) => kind), ['photo'])
+  })
+})
+
 /** 새로고침·탭 닫기를 흉내 낸다. 반환: 브라우저의 기본 나가기 확인이 뜨는지(기본 동작을 막았는지) */
 function unloadAsks() {
   const event = new Event('beforeunload', { cancelable: true })
@@ -480,6 +692,7 @@ describe('프로필 수정의 이탈 확인 (D4)', () => {
 
   it('바뀐 입력이 있으면 한 번 묻는다: "계속 수정"은 머물고, "나가기"는 가려던 곳으로 간다', async () => {
     const view = await myProfile()
+    await view.click(view.button('수정'))
     await view.type('profile-bio', '바꾼 소개')
     await view.go('/profile/withdrawal')
     assert.equal(view.all('dialog').length, 1)
@@ -494,6 +707,7 @@ describe('프로필 수정의 이탈 확인 (D4)', () => {
 
   it('같은 화면의 탭 이동은 묻지 않고, 저장한 뒤에는 묻지 않는다', async () => {
     const view = await myProfile()
+    await view.click(view.button('수정'))
     await view.type('profile-bio', '바꾼 소개')
     await view.go('/profile?tab=liked')
     assert.equal(view.dialog(), null)
@@ -506,6 +720,7 @@ describe('프로필 수정의 이탈 확인 (D4)', () => {
 
   it('세션이 끝난 뒤의 이동(로그인 화면)은 막지 않는다', async () => {
     const view = await myProfile()
+    await view.click(view.button('수정'))
     await view.type('profile-bio', '바꾼 소개')
     globalThis.__profile.auth = 'anonymous'
     const { emit } = await vite.ssrLoadModule('\0stub:appSession')
@@ -518,12 +733,14 @@ describe('프로필 수정의 이탈 확인 (D4)', () => {
   it('새로고침·탭 닫기(SCRUM-105): 바뀐 입력이 있을 때만 막고, 저장·"나가기"·세션 종료 뒤에는 막지 않는다', async () => {
     const saved = await myProfile()
     assert.equal(unloadAsks(), false)
+    await saved.click(saved.button('수정'))
     await saved.type('profile-bio', '바꾼 소개')
     assert.equal(unloadAsks(), true)
     await saved.fire(saved.one('form'), 'onSubmit')
     assert.equal(unloadAsks(), false, '저장 뒤')
 
     const left = await myProfile()
+    await left.click(left.button('수정'))
     await left.type('profile-bio', '바꾼 소개')
     await left.go('/profile/withdrawal')
     await left.click(left.button('나가기', left.dialog()))
@@ -531,6 +748,7 @@ describe('프로필 수정의 이탈 확인 (D4)', () => {
     assert.equal(unloadAsks(), false, '"나가기"로 떠난 뒤')
 
     const ended = await myProfile()
+    await ended.click(ended.button('수정'))
     await ended.type('profile-bio', '바꾼 소개')
     globalThis.__profile.auth = 'anonymous'
     const { emit } = await vite.ssrLoadModule('\0stub:appSession')
