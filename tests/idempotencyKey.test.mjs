@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
+import { ApiError } from '../src/api/ApiError.js'
 import { createHttpClient } from '../src/api/httpClient.js'
-import { createIdempotencyKey } from '../src/features/posts/idempotencyKey.js'
+import { createIdempotencyKey, createKeyedSend } from '../src/features/posts/idempotencyKey.js'
 import { createPostApi } from '../src/features/posts/postApi.js'
 import { mockEnv } from '../src/mocks/mockTransport.js'
 import { MOCK_POST_MEMBERS, createPostMockServer } from '../src/mocks/post/postMockServer.js'
@@ -21,6 +22,36 @@ describe('Idempotency-Key 만들기 (SCRUM-176)', () => {
     const fill = (value) => ({ getRandomValues: (bytes) => bytes.fill(value) })
     assert.equal(createIdempotencyKey(fill(0x00)), '00000000-0000-4000-8000-000000000000')
     assert.equal(createIdempotencyKey(fill(0xff)), 'ffffffff-ffff-4fff-bfff-ffffffffffff')
+  })
+})
+
+describe('같은 키를 다시 쓰는 조건 (SCRUM-176)', () => {
+  const setup = () => {
+    let made = 0
+    const send = createKeyedSend(() => `key-${(made += 1)}`)
+    const used = []
+    const attempt = (body, error) =>
+      send(body, async (key) => {
+        used.push(key)
+        if (error) throw error
+        return key
+      }).catch((thrown) => assert.equal(thrown, error))
+    return { attempt, used }
+  }
+  const lost = new ApiError({ kind: 'network' })
+  const rejected = new ApiError({ kind: 'http', status: 400 })
+
+  it('결과를 모르는 같은 본문의 재전송만 같은 키다', async () => {
+    const { attempt, used } = setup()
+    const body = { content: '가' }
+    await attempt(body, lost)
+    await attempt({ ...body }, new ApiError({ kind: 'http', status: 503 }))
+    await attempt(body, rejected) // 서버가 응답했다
+    await attempt(body, lost)
+    await attempt({ content: '나' }, lost) // 본문이 다르다
+    await attempt(body) // 직전에 보낸 본문과 다르다
+    await attempt(body) // 성공 뒤
+    assert.deepEqual(used, ['key-1', 'key-1', 'key-1', 'key-2', 'key-3', 'key-4', 'key-5'])
   })
 })
 

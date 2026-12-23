@@ -16,7 +16,7 @@ import { useAuthStore } from '@/stores/auth'
 import { registerUnsavedInput } from '@/router/unsavedInput'
 import { waitForAuthSettled } from '@/features/posts/authReady'
 import { hasUnsavedPostInput } from '@/features/posts/draftInput'
-import { createIdempotencyKey } from '@/features/posts/idempotencyKey'
+import { createKeyedSend } from '@/features/posts/idempotencyKey'
 import {
   CATEGORY_LABELS,
   POST_CATEGORIES,
@@ -80,7 +80,7 @@ const SAVE_NOTICES = {
   },
 }
 let outcomeWasUnknown = false // 이 화면에서 결과를 알 수 없는 새 글 저장이 한 번이라도 있었는가
-const createKey = createIdempotencyKey() // 새 글 전용(SCRUM-176): 화면을 연 동안 다시 저장해도 같은 키
+const sendCreate = createKeyedSend() // 새 글 전용(SCRUM-176): Idempotency-Key 규칙은 idempotencyKey.js
 
 const anonymous = computed(() => auth.status === 'anonymous')
 // SCRUM-90: 쓰던 중(저장 요청 포함) 세션이 끝나면 폼과 입력을 그대로 두고 화면 안에 안내만 더한다. 다시 로그인하면(다른 탭 포함) 이어서 저장할 수 있다.
@@ -285,13 +285,15 @@ async function onSubmit() {
       await router.replace(cancelTo.value)
       return
     }
+  } else {
+    body = buildCreateBody(form, imageIds)
   }
   submitting.value = true
   const finishSave = att?.beginSave()
   try {
     const result = isEdit.value
       ? await source.value.api.update(postId.value, body)
-      : await source.value.api.create(buildCreateBody(form, imageIds), { idempotencyKey: createKey })
+      : await sendCreate(body, (idempotencyKey) => source.value.api.create(body, { idempotencyKey }))
     saved = true // 첨부가 확정됨: 화면을 떠나도 임시 업로드를 취소하지 않는다
     finishSave?.(true)
     if (unmounted) return // 응답 전에 다른 화면으로 갔으면 끌어오지 않는다

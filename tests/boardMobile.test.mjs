@@ -1621,7 +1621,7 @@ async function idempotentBackend() {
   const server = createPostMockServer({ authenticate: async () => ({ member: { memberId: MOCK_POST_MEMBERS.OWNER } }) })
   const keys = []
   const transport = (input, init) => {
-    if (init.method !== 'GET') keys.push(init.headers.get('Idempotency-Key'))
+    if (init.method !== 'GET' && init.method !== 'DELETE') keys.push(init.headers.get('Idempotency-Key'))
     return server.fetch(input, init)
   }
   const client = createHttpClient({ headers: { Authorization: 'Bearer test' }, env: mockEnv(transport) })
@@ -1667,6 +1667,49 @@ describe('새 글 저장의 Idempotency-Key (SCRUM-176)', () => {
     assert.equal(saved(server).length, 2)
   })
 
+  it('결과를 모른 뒤 내용을 고쳐 다시 저장하면 새 키이고 고친 글이 저장된다', async () => {
+    const { server, api, keys } = await idempotentBackend()
+    server.failNext({ method: 'POST', path: '/posts', kind: 'lost' })
+    const form = await openForm({ api })
+    await fill(form)
+    await form.submit()
+    await form.type('post-title', '고쳐서 다시 올리는 글')
+    await form.submit()
+    assert.notEqual(keys[1], keys[0])
+    const edited = server.data.posts.filter((p) => p.title === '고쳐서 다시 올리는 글')
+    assert.equal(edited.length, 1)
+    assert.equal(form.path(), `/board/posts/${edited[0].postId}?category=PEST`)
+  })
+
+  it('서버가 거절한 뒤에는 같은 내용이어도 새 키다', async () => {
+    const { server, api, keys } = await idempotentBackend()
+    server.failNext({ method: 'POST', path: '/posts', code: 'AUTH_FORBIDDEN' })
+    const form = await openForm({ api })
+    await fill(form)
+    await form.submit()
+    await form.submit()
+    assert.match(keys[1], KEY_SHAPE)
+    assert.notEqual(keys[1], keys[0])
+    assert.equal(saved(server).length, 1)
+  })
+
+  it('처음 만든 글이 삭제돼 POST_NOT_FOUND를 받으면 다음 저장은 새 키로 저장된다', async () => {
+    const { server, api, keys } = await idempotentBackend()
+    server.failNext({ method: 'POST', path: '/posts', kind: 'lost' })
+    const form = await openForm({ api })
+    await fill(form)
+    await form.submit()
+    const firstId = saved(server)[0].postId
+    await api.remove(firstId)
+    await form.submit() // 같은 키: 삭제된 글이라 404
+    assert.equal(keys[1], keys[0])
+    await form.submit()
+    assert.notEqual(keys[2], keys[1])
+    const latest = saved(server).at(-1)
+    assert.notEqual(latest.postId, firstId)
+    assert.equal(form.path(), `/board/posts/${latest.postId}?category=PEST`)
+  })
+
   it('글 수정 저장에는 헤더가 없다', async () => {
     const { api, keys } = await idempotentBackend()
     const form = await openForm({ edit: true, api })
@@ -1709,15 +1752,50 @@ describe('새 댓글 저장의 Idempotency-Key (SCRUM-176)', () => {
     assert.equal(saved(backend.server, '다음 댓글').length, 1)
   })
 
-  it('서버가 분명히 실패시킨 뒤에도 같은 키다', async () => {
+  it('결과를 모른 뒤 내용을 고쳐 다시 등록하면 새 키이고 고친 댓글이 저장된다', async () => {
+    const backend = await idempotentBackend()
+    backend.server.failNext({ method: 'POST', path: '/posts/11/comments', kind: 'lost' })
+    const { view, submit } = await open(backend)
+    await submit('처음 쓴 댓글')
+    await submit('전혀 다른 댓글')
+    assert.notEqual(backend.keys[1], backend.keys[0])
+    assert.equal(saved(backend.server, '전혀 다른 댓글').length, 1)
+    assert.match(squash(view.host), /0 \/ 500자/)
+  })
+
+  it('서버가 거절한 뒤에는 같은 내용이어도 새 키다', async () => {
     const backend = await idempotentBackend()
     backend.server.failNext({ method: 'POST', path: '/posts/11/comments', code: 'AUTH_FORBIDDEN' })
     const { submit } = await open(backend)
     await submit('거절됐다가 다시 보내는 댓글')
     await submit()
     assert.equal(backend.keys.length, 2)
-    assert.match(backend.keys[0], KEY_SHAPE)
+    assert.match(backend.keys[1], KEY_SHAPE)
+    assert.notEqual(backend.keys[1], backend.keys[0])
+    assert.equal(saved(backend.server, '거절됐다가 다시 보내는 댓글').length, 1)
+  })
+
+  it('성공한 뒤에는 같은 내용이어도 새 키다', async () => {
+    const backend = await idempotentBackend()
+    const { submit } = await open(backend)
+    await submit('두 번 쓰는 댓글')
+    await submit('두 번 쓰는 댓글')
+    assert.notEqual(backend.keys[1], backend.keys[0])
+    assert.equal(saved(backend.server, '두 번 쓰는 댓글').length, 2)
+  })
+
+  it('처음 만든 댓글이 삭제돼 COMMENT_NOT_FOUND를 받으면 다음 등록은 새 키로 저장된다', async () => {
+    const backend = await idempotentBackend()
+    backend.server.failNext({ method: 'POST', path: '/posts/11/comments', kind: 'lost' })
+    const { view, submit } = await open(backend)
+    await submit('지워졌다가 다시 쓰는 댓글')
+    await backend.api.deleteComment(11, saved(backend.server, '지워졌다가 다시 쓰는 댓글')[0].commentId)
+    await submit() // 같은 키: 삭제된 댓글이라 404
     assert.equal(backend.keys[1], backend.keys[0])
+    await submit()
+    assert.notEqual(backend.keys[2], backend.keys[1])
+    assert.equal(saved(backend.server, '지워졌다가 다시 쓰는 댓글').filter((c) => !c.deleted).length, 1)
+    assert.match(squash(view.host), /0 \/ 500자/)
   })
 
   it('다른 글로 옮기면 새 키다', async () => {
