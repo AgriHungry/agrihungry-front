@@ -183,7 +183,9 @@ export function responseHeader(response, name) {
 function failureOf(error, { signal, url }) {
   if (signal?.aborted) {
     const reason = abortReason(signal)
-    return { error: isAbortError(reason) ? reason : new ApiError({ kind: 'network', url, cause: reason }) }
+    if (isAbortError(reason)) return { error: reason }
+    // 인증 interceptor가 "다시 보내기 전에 끊겼다"고 표시한 것은 유지한다.
+    return { error: new ApiError({ kind: 'network', url, cause: reason, requestNotApplied: error?.requestNotApplied === true }) }
   }
   // 인증 interceptor가 이미 ApiError로 판정한 실패(재발급 실패)는 그대로 전달한다.
   if (error instanceof ApiError || isAbortError(error)) return { error }

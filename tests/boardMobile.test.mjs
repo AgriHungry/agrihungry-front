@@ -1354,6 +1354,7 @@ describe('새 글 저장의 결과를 알 수 없을 때 (SCRUM-175)', () => {
     const form = await save([failure({ kind: 'network', status: 0 }), gone()], { photo: true })
     await form.submit()
     assert.match(box(form), /앞서 보낸 글이 이미 저장됐을 수 있습니다.*게시판에서/)
+    assert.match(box(form), /입력한 내용은 그대로 남아 있습니다\. 게시판에 글이 없으면 사진을 빼고 다시 올려 주세요\./)
     assert.equal(link(form).props.href, '/board')
     assert.doesNotMatch(squash(form.view.host), /만료되었거나/)
   })
@@ -1406,6 +1407,24 @@ describe('새 댓글 등록의 결과를 알 수 없을 때 (SCRUM-175)', () => 
     assert.match(squash(view.host), NOTICE)
     assert.equal(view.one('.api-error'), null)
     assert.match(squash(view.one('.post-comment-list')), /합성 댓글/)
+  })
+
+  it('다시 읽기가 끝나지 않아도 입력 칸과 버튼은 바로 풀리고, 늦게 온 결과가 입력을 지우지 않는다', async () => {
+    const pending = deferred()
+    const { view, input } = await submit(failure({ kind: 'network', status: 0 }), { reload: () => pending.fn() })
+    const button = view.one('.comment-submit')
+    const unlocked = () => {
+      assert.match(squash(view.host), NOTICE)
+      assert.equal(input.props.disabled, false)
+      assert.equal(button.props.disabled, false)
+      assert.equal(squash(button), '등록')
+      assert.match(squash(view.host), /9 \/ 500자/)
+    }
+    unlocked()
+    pending.calls[0].resolve({ content: [comment({ content: '늦게 온 댓글' })], page: 1, size: 20, totalElements: 1, totalPages: 1 })
+    await settle()
+    assert.match(squash(view.one('.post-comment-list')), /늦게 온 댓글/)
+    unlocked()
   })
 
   it('서버가 거절한 실패는 지금 그대로다', async () => {

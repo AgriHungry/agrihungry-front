@@ -209,9 +209,10 @@ export function subscriptionView(sub, plan = null) {
     sub.refund.available
       ? { available: true, deadline: formatDateTime(sub.refund.deadline), reason: null }
       : { available: false, deadline: '', reason: refundReasonText(sub.refund.reason, plan, sub.status) }
-  // 갱신은 요금제의 현재 가격이 아니라 BE가 알려 준 금액으로 청구된다. 필드가 없는 BE에서만 요금제 가격을 보인다.
+  // 갱신은 요금제의 현재 가격이 아니라 BE가 알려 준 금액으로 청구된다. 금액이 없거나(옛 BE) null이면 요금제 가격을 보인다.
+  // 줄을 보일지는 결제 날짜로만 정한다.
   const nextPayment = () => {
-    if (!sub.nextBillingAt || sub.nextBillingAmount === null) return null
+    if (!sub.nextBillingAt) return null
     const amount = sub.nextBillingAmount ?? plan?.amount
     return { at: formatDateTime(sub.nextBillingAt), amount: amount === undefined ? null : formatWon(amount) }
   }
