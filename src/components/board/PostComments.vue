@@ -24,6 +24,7 @@ import {
   describeCommentError,
   splitCommentContent,
   validateCommentContent,
+  validateMentionCount,
 } from '@/features/posts/reactionContract'
 
 /**
@@ -127,7 +128,8 @@ function onSubmit() {
   if (submitting.value || saving.value) return
   submitError.value = null
   outcomeUnknown.value = false
-  contentError.value = validateCommentContent(content.value) ?? ''
+  contentError.value =
+    validateCommentContent(content.value) ?? validateMentionCount(content.value, selectedMentions.value) ?? ''
   if (contentError.value) {
     createField.value?.focus()
     return

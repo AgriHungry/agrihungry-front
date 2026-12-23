@@ -1415,3 +1415,94 @@ describe('새 댓글 등록의 결과를 알 수 없을 때 (SCRUM-175)', () => 
     assert.deepEqual(lists, [1])
   })
 })
+
+describe('댓글 언급 10명 제한 (SCRUM-175)', () => {
+  const members = Array.from({ length: 11 }, (_, i) => ({ memberId: i + 1, nickname: `회원${String.fromCharCode(65 + i)}` }))
+  const tokens = (list) => list.map((m) => `@${m.nickname} `).join('')
+  const LIMIT = '한 댓글에 10명까지 언급할 수 있습니다.'
+
+  it('buildCommentBody는 10명을 넘기지 않고(pinned 포함), 검사는 넘은 것을 알린다', async () => {
+    const contract = await vite.ssrLoadModule('/src/features/posts/reactionContract.js')
+    assert.equal(contract.COMMENT_MENTION_MAX, 10)
+    assert.equal(contract.buildCommentBody(tokens(members), members).mentionMemberIds.length, 10)
+    const pinned = members.slice(0, 5).map((m) => m.memberId)
+    assert.equal(contract.buildCommentBody(tokens(members.slice(5)), members, pinned).mentionMemberIds.length, 10)
+    assert.equal(contract.validateMentionCount(tokens(members.slice(0, 10)), members), null)
+    assert.equal(contract.validateMentionCount(tokens(members.slice(5)), members, pinned), LIMIT)
+    const error = failure({ errors: [{ field: 'mentionMemberIds' }] })
+    assert.equal(contract.describeCommentError(error), `언급한 회원을 다시 선택해 주세요. ${LIMIT}`)
+  })
+
+  it('수정 저장은 11명이면 요청하지 않는다. 손대지 않았으면 변경 없음이다', async () => {
+    const { startCommentEdit, submitCommentEdit } = await vite.ssrLoadModule('/src/features/posts/commentEditing.js')
+    const draft = startCommentEdit({ content: tokens(members), mentions: members })
+    const calls = []
+    const api = { updateComment: async (...args) => calls.push(args) }
+    assert.deepEqual(await submitCommentEdit(api, 1, 2, draft), { status: 'unchanged' })
+    assert.deepEqual(await submitCommentEdit(api, 1, 2, { ...draft, content: `${draft.content}!` }), { status: 'invalid', message: LIMIT })
+    assert.deepEqual(calls, [])
+  })
+
+  const openComments = async () => {
+    const created = []
+    const api = {
+      listComments: async () => ({ content: [], page: 1, size: 20, totalElements: 0, totalPages: 0 }),
+      createComment: async (postId, body) => created.push(body),
+      searchMembers: async (prefix) => members.filter((m) => m.nickname.startsWith(prefix)),
+    }
+    const view = await mount('PostComments', { realField: true, props: { api, postId: 11, commentCount: 0, authenticated: true } })
+    const input = view.one('textarea')
+    const type = async (value) => {
+      input.value = value
+      input.selectionStart = value.length
+      input.setSelectionRange = () => {}
+      input.props['onUpdate:modelValue'](value)
+      await view.fire(input, 'onInput')
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      await settle()
+    }
+    const options = () => view.all('button').map(squash).filter((label) => label.startsWith('@회원'))
+    const pick = (m) => view.click(view.button(`@${m.nickname}`))
+    return { view, input, type, options, pick, created }
+  }
+
+  it('10명을 고른 뒤에는 11번째를 고를 수 없고 그 자리에 안내한다. 이미 고른 회원은 다시 고른다', async () => {
+    const { view, input, type, options, pick } = await openComments()
+    let text = ''
+    for (const m of members.slice(0, 10)) {
+      await type(`${text}@${m.nickname.slice(0, 3)}`)
+      assert.ok(!squash(view.host).includes(LIMIT), m.nickname)
+      await pick(m)
+      text += `@${m.nickname} `
+    }
+    await type(`${text}@${members[10].nickname}`)
+    assert.ok(squash(view.host).includes(LIMIT))
+    assert.deepEqual(options(), [])
+    assert.ok(!squash(view.host).includes('일치하는 회원이 없습니다'))
+
+    await type(`${text}@${members[0].nickname.slice(0, 3)}`)
+    assert.ok(squash(view.host).includes(LIMIT))
+    assert.deepEqual(options(), [`@${members[0].nickname}`])
+    await pick(members[0])
+    assert.equal(view.all('button').filter((n) => n.props['aria-label']?.endsWith('언급 빼기')).length, 10)
+    assert.ok(!squash(view.host).includes(LIMIT), '고르면 후보 자리가 닫힌다')
+  })
+
+  it('본문을 고쳐 11명이 되면 보내지 않고 댓글 칸의 오류로 알린다', async () => {
+    const { view, input, type, pick, created } = await openComments()
+    let text = ''
+    for (const m of members.slice(0, 10)) {
+      await type(`${text}@${m.nickname}`)
+      await pick(m)
+      text += `@${m.nickname} `
+    }
+    const dropped = text.replace(`@${members[0].nickname} `, '')
+    await type(`${dropped}@${members[10].nickname}`)
+    await pick(members[10])
+    input.props['onUpdate:modelValue'](`${dropped}@${members[10].nickname} @${members[0].nickname}`)
+    await settle()
+    await view.fire(view.one('form.post-comment-create'), 'onSubmit')
+    assert.deepEqual(created, [])
+    assert.equal(squash(globalThis.document.getElementById('comment-msg')), LIMIT)
+  })
+})
