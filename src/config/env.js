@@ -70,7 +70,7 @@ export const env = Object.freeze({
   /**
    * 소셜 전용 계정의 탈퇴 (SCRUM-28, M-15~M-18 → M-6). VITE_SOCIAL_WITHDRAWAL의 값이 true인 경우에만 켜진다. 기본 꺼짐.
    * 꺼져 있으면 탈퇴 화면은 지금의 안내만 보이고 /auth/oauth/reauth는 등록되지 않는다.
-   * 운영에서 켜려면 BE 조건이 먼저다: BE는 prod 프로필에서 이 기능을 켜면 기동을 거부한다(BE docs/deployment/SCRUM-27-social-withdrawal.md §6).
+   * 운영에서 켜려면 BE 조건이 먼저다. 조건은 .env.example의 VITE_SOCIAL_WITHDRAWAL 주석에 적는다.
    */
   socialWithdrawal: parseBoolean(import.meta.env.VITE_SOCIAL_WITHDRAWAL),
   /**
