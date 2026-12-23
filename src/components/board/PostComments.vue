@@ -7,6 +7,7 @@ import ApiErrorState from '@/components/common/ApiErrorState.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import CommentField from '@/components/board/CommentField.vue'
 import SkeletonBlock from '@/components/common/SkeletonBlock.vue'
+import { createKeyedSend } from '@/features/posts/idempotencyKey'
 import { formatListDate } from '@/features/posts/listDate'
 import {
   createListSync,
@@ -123,6 +124,14 @@ const submitting = ref(false)
 const outcomeUnknown = ref(false) // 등록 요청의 결과를 알 수 없었다
 const selectedMentions = ref([]) // [{ memberId, nickname }]
 const createField = ref(null)
+// SCRUM-176: Idempotency-Key 규칙은 idempotencyKey.js. 글이 바뀌면 앞 글에서 쓰던 키를 버린다.
+let sendCreate = createKeyedSend()
+watch(
+  () => props.postId,
+  () => {
+    sendCreate = createKeyedSend()
+  },
+)
 
 function onSubmit() {
   if (submitting.value || saving.value) return
@@ -143,7 +152,8 @@ async function createComment() {
   submitting.value = true
   createField.value?.closeMentions()
   try {
-    await props.api.createComment(props.postId, buildCommentBody(content.value, selectedMentions.value))
+    const body = buildCommentBody(content.value, selectedMentions.value)
+    await sendCreate(body, (idempotencyKey) => props.api.createComment(props.postId, body, { idempotencyKey }))
     content.value = ''
     selectedMentions.value = []
     emit('count', 1)
