@@ -20,7 +20,11 @@ const STUBS = {
   postSource: `
     export const loadPostSource = async () => globalThis.__board.source
     export const setPostFlash = (message) => (globalThis.__board.flash = message)
-    export const takePostFlash = () => null
+    export const takePostFlash = () => {
+      const message = globalThis.__board.pending
+      globalThis.__board.pending = null
+      return message
+    }
   `,
   profileSource: `export const loadProfileSource = async () => ({ kind: 'mock', api: globalThis.__board.profile })`,
   appSession: `
@@ -229,7 +233,7 @@ async function settle() {
   }
 }
 
-async function mount(name, { url = '/board', props, auth = 'authenticated', narrow = true, api = {}, returning = false, realField = false } = {}) {
+async function mount(name, { url = '/board', props, auth = 'authenticated', narrow = true, api = {}, returning = false, realField = false, pending = null } = {}) {
   const { createRouter, createMemoryHistory } = await import('vue-router')
   const host = element('root')
   const body = element('body')
@@ -250,6 +254,7 @@ async function mount(name, { url = '/board', props, auth = 'authenticated', narr
   const calls = { remove: [], deleteComment: [], follow: [], unfollow: [] }
   globalThis.__board = {
     auth,
+    pending,
     profile: {
       follow: async (id) => calls.follow.push(id),
       unfollow: async (id) => calls.unfollow.push(id),
@@ -342,6 +347,27 @@ const openDetail = (over, options = {}) =>
     ...options,
     api: { get: async () => detail(over), ...options.api },
   })
+
+describe('저장 결과 안내는 저장한 글에만 보인다', () => {
+  const posts = {
+    11: detail({ title: '저장한 글', prevPost: { postId: 10, title: '이전 합성 글' } }),
+    10: detail({ postId: 10, title: '이전 합성 글', nextPost: { postId: 11, title: '저장한 글' } }),
+  }
+  for (const message of ['게시글을 등록했습니다.', '게시글을 수정했습니다.']) {
+    it(`"${message}"는 도착한 글에 보이고, 다른 글로 가면(돌아와도) 사라진다`, async () => {
+      const view = await openDetail({}, { pending: message, api: { get: async (id) => posts[id] } })
+      const notice = () => view.one('p.notice--result')
+      assert.equal(squash(notice()), message)
+      await view.router.push('/board/posts/10?category=PEST&page=2')
+      await settle()
+      assert.equal(squash(view.one('h1.page-title')), '이전 합성 글')
+      assert.ok(notice() === null, `안내가 남아 있다: ${message}`)
+      await view.router.push('/board/posts/11?category=PEST&page=2')
+      await settle()
+      assert.ok(notice() === null, `안내가 남아 있다: ${message}`)
+    })
+  }
+})
 
 describe('내 글 관리 시트 (C3)', () => {
   const open = async (over = MINE) => {
