@@ -343,7 +343,7 @@ async function onSubmit() {
           {{ isEdit ? '수정 저장' : '등록하기' }}를 눌러 주세요.
         </p>
       </div>
-      <div v-if="saveNotice" id="post-submit-error" class="post-action-error" tabindex="-1" data-testid="post-save-unknown">
+      <div v-if="saveNotice" id="post-submit-error" class="post-action-error post-save-unknown" tabindex="-1" data-testid="post-save-unknown">
         <ErrorState :title="SAVE_NOTICES[saveNotice].title" :message="SAVE_NOTICES[saveNotice].message" :retryable="false">
           <RouterLink class="button button--secondary" :to="{ name: 'board' }" target="_blank" rel="noopener">
             게시판에서 확인하기 (새 창)
