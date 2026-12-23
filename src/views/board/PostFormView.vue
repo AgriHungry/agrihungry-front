@@ -1,10 +1,11 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { ApiError, isApiError } from '@/api/ApiError'
+import { ApiError, isApiError, isSaveOutcomeUnknown } from '@/api/ApiError'
 import PostImageAttachments from '@/components/board/PostImageAttachments.vue'
 import ApiErrorState from '@/components/common/ApiErrorState.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import ErrorState from '@/components/common/ErrorState.vue'
 import { useLeaveConfirm } from '@/composables/useLeaveConfirm'
 import { createAttachmentManager } from '@/features/images/attachmentManager'
 import { IMAGE_MESSAGES } from '@/features/images/imageContract'
@@ -38,6 +39,7 @@ import { vSegSlider } from '@/features/ui/segmentSlider'
  * 이미지(SCRUM-35): 고르면 바로 임시 업로드(P-3) → 미리보기(Bearer, Blob) → 저장 때 imageIds(화면 순서)로 첨부.
  * 업로드 중에는 저장을 막는다. 저장하지 않고 화면을 떠나면 임시 업로드를 취소(P-9, 최선 노력)하고 object URL을 해제한다.
  * 저장 응답 전에 떠나면 취소는 저장이 실패한 경우에만 하고, 늦은 성공이 화면을 다시 옮기지 않는다.
+ * SCRUM-175: 새 글 저장의 결과를 알 수 없으면(isSaveOutcomeUnknown) 다시 저장하라고 하지 않고 게시판에서 먼저 확인하게 한다.
  * SCRUM-100: 저장하지 않은 입력이 있으면 떠나기 전에 확인한다. 필드 오류는 그 필드를 유효하게 고치면 지운다.
  */
 const route = useRoute()
@@ -64,6 +66,19 @@ const form = reactive({ category: '', itemId: null, title: '', content: '' })
 const fieldErrors = reactive({})
 const submitError = shallowRef(null)
 const submitting = ref(false)
+// 새 글 전용: 'unknown'(저장됐는지 모름) | 'maybe-saved'(그 뒤 다시 보냈더니 사진이 없음 = 앞선 글에 붙었을 수 있음)
+const saveNotice = ref(null)
+const SAVE_NOTICES = {
+  unknown: {
+    title: '글이 저장됐는지 확인하지 못했습니다',
+    message: '다시 저장하기 전에 게시판에서 글이 올라갔는지 먼저 확인해 주세요. 입력한 내용은 그대로 남아 있습니다.',
+  },
+  'maybe-saved': {
+    title: '앞서 보낸 글이 이미 저장됐을 수 있습니다',
+    message: '게시판에서 글이 올라갔는지 확인해 주세요. 입력한 내용은 그대로 남아 있습니다.',
+  },
+}
+let outcomeWasUnknown = false // 이 화면에서 결과를 알 수 없는 새 글 저장이 한 번이라도 있었는가
 
 const anonymous = computed(() => auth.status === 'anonymous')
 // SCRUM-90: 쓰던 중(저장 요청 포함) 세션이 끝나면 폼과 입력을 그대로 두고 화면 안에 안내만 더한다. 다시 로그인하면(다른 탭 포함) 이어서 저장할 수 있다.
@@ -183,6 +198,7 @@ const SERVER_FIELD_MESSAGES = {
 function clearErrors() {
   for (const key of Object.keys(fieldErrors)) delete fieldErrors[key]
   submitError.value = null
+  saveNotice.value = null
 }
 
 /** 지금 첨부 상태로는 저장할 수 없는 이유. 없으면 null. */
@@ -231,8 +247,17 @@ function applyServerError(err) {
   }
   // P-4/P-5 imageIds 중 만료(24시간)·취소·남의 이미지가 있으면 글 변경 전체가 롤백된다.
   if (isApiError(err) && err.status === 404 && err.code === 'IMAGE_NOT_FOUND') {
+    if (outcomeWasUnknown) {
+      saveNotice.value = 'maybe-saved'
+      return
+    }
     fieldErrors.imageIds =
       '첨부 이미지 중 만료되었거나 찾을 수 없는 이미지가 있어 저장하지 못했습니다. 해당 이미지를 빼고 다시 올려 주세요.'
+    return
+  }
+  if (!isEdit.value && isSaveOutcomeUnknown(err)) {
+    outcomeWasUnknown = true
+    saveNotice.value = 'unknown'
     return
   }
   submitError.value = err
@@ -318,7 +343,14 @@ async function onSubmit() {
           {{ isEdit ? '수정 저장' : '등록하기' }}를 눌러 주세요.
         </p>
       </div>
-      <div v-if="submitError" id="post-submit-error" class="post-action-error" tabindex="-1">
+      <div v-if="saveNotice" id="post-submit-error" class="post-action-error" tabindex="-1" data-testid="post-save-unknown">
+        <ErrorState :title="SAVE_NOTICES[saveNotice].title" :message="SAVE_NOTICES[saveNotice].message" :retryable="false">
+          <RouterLink class="button button--secondary" :to="{ name: 'board' }" target="_blank" rel="noopener">
+            게시판에서 확인하기 (새 창)
+          </RouterLink>
+        </ErrorState>
+      </div>
+      <div v-else-if="submitError" id="post-submit-error" class="post-action-error" tabindex="-1">
         <ApiErrorState :error="submitError" :retryable="false" />
         <p class="field-hint">입력한 내용은 그대로 남아 있습니다. 다시 저장해 주세요.</p>
       </div>

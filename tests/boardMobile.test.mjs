@@ -163,6 +163,7 @@ before(async () => {
     SkeletonBlock: 'src/components/common/SkeletonBlock.vue',
     UiIcon: 'src/components/common/UiIcon.vue',
     PostImageAttachments: 'src/components/board/PostImageAttachments.vue',
+    CommentField: 'src/components/board/CommentField.vue',
     PostFormView: 'src/views/board/PostFormView.vue',
     FollowButton: 'src/components/profile/FollowButton.vue',
     BoardView: 'src/views/board/BoardView.vue',
@@ -228,7 +229,7 @@ async function settle() {
   }
 }
 
-async function mount(name, { url = '/board', props, auth = 'authenticated', narrow = true, api = {}, returning = false } = {}) {
+async function mount(name, { url = '/board', props, auth = 'authenticated', narrow = true, api = {}, returning = false, realField = false } = {}) {
   const { createRouter, createMemoryHistory } = await import('vue-router')
   const host = element('root')
   const body = element('body')
@@ -294,7 +295,7 @@ async function mount(name, { url = '/board', props, auth = 'authenticated', narr
   app.use(pinia).use(router)
   for (const [key, component] of Object.entries(components)) app.component(key, component)
   // 언급 자동완성이 있는 입력 칸은 이 검사와 무관하다. 버튼 슬롯만 그린다.
-  app.component('CommentField', {
+  if (!realField) app.component('CommentField', {
     props: ['modelValue'],
     emits: ['update:modelValue'],
     setup(_, { emit, expose, slots }) {
@@ -306,8 +307,14 @@ async function mount(name, { url = '/board', props, auth = 'authenticated', narr
   const errors = []
   app.config.errorHandler = (error) => errors.push(error)
   app.mount(host)
-  cleanup.push(() => {
+  let mounted = true
+  const unmount = () => {
+    if (!mounted) return
+    mounted = false
     app.unmount()
+  }
+  cleanup.push(() => {
+    unmount()
     disposePinia(pinia)
   })
   await settle()
@@ -326,7 +333,7 @@ async function mount(name, { url = '/board', props, auth = 'authenticated', narr
     await fire(node, 'onClick', { button: 0 })
   }
   const button = (label, within = host) => within.querySelectorAll('button').find((n) => squash(n) === label) ?? null
-  return { host, errors, calls, router, media, all, one, fire, click, button, focused: () => globalThis.document.activeElement }
+  return { host, errors, calls, router, unmount, media, all, one, fire, click, button, focused: () => globalThis.document.activeElement }
 }
 
 const openDetail = (over, options = {}) =>
@@ -1278,5 +1285,82 @@ describe('게시판: 글쓰기 버튼은 쪽 이동 줄 위에서 멈춘다 (SCR
     assert.match(view, /:class="\{ 'board--write-stop': writeStop !== null \}"/)
     assert.match(read('src/composables/useWriteButtonStop.js'), /if \(!pager\?\.getBoundingClientRect[^{]*\{\s*stop\.value = null/)
     assert.ok(view.indexOf('class="button board-write"') < view.indexOf('<PostPager'))
+  })
+})
+
+/* ---- SCRUM-175: 저장 결과를 알 수 없을 때 ---- */
+const failure = (over) => new ApiError({ kind: 'http', status: 400, ...over })
+const UNKNOWN_FAILURES = {
+  'ApiError 아님': () => new TypeError('boom'),
+  '연결 실패': () => failure({ kind: 'network', status: 0 }),
+  '응답 해석 실패': () => failure({ kind: 'parse', status: 200 }),
+  '5xx': () => failure({ status: 500 }),
+}
+
+describe('저장 결과를 알 수 없는 실패의 판정 (SCRUM-175)', () => {
+  it('ApiError가 아님·network·parse·5xx만 해당하고 4xx와 취소는 아니다', async () => {
+    const { isSaveOutcomeUnknown } = await vite.ssrLoadModule('/src/api/ApiError.js')
+    for (const [name, make] of Object.entries(UNKNOWN_FAILURES)) assert.equal(isSaveOutcomeUnknown(make()), true, name)
+    for (const status of [400, 401, 403, 404, 409, 429]) assert.equal(isSaveOutcomeUnknown(failure({ status })), false, `${status}`)
+    assert.equal(isSaveOutcomeUnknown(new DOMException('aborted', 'AbortError')), false)
+  })
+})
+
+describe('새 글 저장의 결과를 알 수 없을 때 (SCRUM-175)', () => {
+  const save = async (errors, { edit = false, photo = false } = {}) => {
+    const queue = [...errors]
+    const fail = async () => {
+      throw queue.shift()
+    }
+    const form = await openForm({ edit, api: { create: fail, update: fail } })
+    if (!edit) await form.pick('category', 'PEST')
+    await form.type('post-title', '합성 제목')
+    await form.type('post-content', '합성 본문')
+    if (photo) await form.upload()
+    await form.submit()
+    return form
+  }
+  const box = (form) => squash(form.field('post-submit-error'))
+  const link = (form) => form.field('post-submit-error').querySelector('a')
+
+  it('다시 저장하라고 하지 않고, 새 창으로 여는 게시판(최신순) 링크와 함께 먼저 확인하게 한다', async () => {
+    for (const [name, make] of Object.entries(UNKNOWN_FAILURES)) {
+      const form = await save([make()])
+      assert.match(box(form), /글이 저장됐는지 확인하지 못했습니다.*게시판에서 글이 올라갔는지 먼저 확인.*입력한 내용은 그대로/, name)
+      assert.doesNotMatch(box(form), /다시 저장해 주세요|다시 시도/, name)
+      assert.equal(link(form).props.href, '/board')
+      assert.equal(link(form).props.target, '_blank')
+      assert.equal(link(form).props.rel, 'noopener')
+      assert.match(squash(link(form)), /새 창/)
+      assert.ok(form.view.focused() === form.field('post-submit-error'))
+    }
+  })
+
+  it('4xx 거절과 글 수정의 실패는 지금 문구 그대로다', async () => {
+    for (const [error, options] of [
+      [failure({ status: 409 }), {}],
+      [failure({ kind: 'network', status: 0 }), { edit: true }],
+    ]) {
+      const form = await save([error], options)
+      assert.match(box(form), /입력한 내용은 그대로 남아 있습니다\. 다시 저장해 주세요\./)
+      assert.doesNotMatch(box(form), /확인하지 못했습니다\.?.*게시판/)
+      assert.equal(link(form), null)
+    }
+  })
+
+  const gone = () => failure({ status: 404, code: 'IMAGE_NOT_FOUND' })
+
+  it('결과를 모르는 실패 뒤의 IMAGE_NOT_FOUND는 앞선 글이 저장됐을 수 있다고 알린다', async () => {
+    const form = await save([failure({ kind: 'network', status: 0 }), gone()], { photo: true })
+    await form.submit()
+    assert.match(box(form), /앞서 보낸 글이 이미 저장됐을 수 있습니다.*게시판에서/)
+    assert.equal(link(form).props.href, '/board')
+    assert.doesNotMatch(squash(form.view.host), /만료되었거나/)
+  })
+
+  it('그런 실패가 없었으면 IMAGE_NOT_FOUND는 지금 문구 그대로다', async () => {
+    const form = await save([gone()], { photo: true })
+    assert.match(squash(form.view.host), /첨부 이미지 중 만료되었거나/)
+    assert.equal(form.field('post-submit-error'), null)
   })
 })

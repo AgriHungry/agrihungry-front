@@ -51,3 +51,13 @@ export function isApiError(error) {
 export function isAbortError(error) {
   return error?.name === 'AbortError'
 }
+
+/**
+ * 저장 요청의 결과를 알 수 없는 실패인지. 서버가 저장한 뒤 응답만 끊겼을 수 있어, 다시 보내라고 안내하면 안 된다.
+ * ApiError가 아님·연결 실패·응답 해석 실패·5xx가 해당한다(src/auth/socialSignup.js의 describeSignupError와 같은 규칙).
+ * 사용자가 취소한 요청과 서버가 분명히 거절한 4xx는 해당하지 않는다.
+ */
+export function isSaveOutcomeUnknown(error) {
+  if (isAbortError(error)) return false
+  return !isApiError(error) || error.kind === 'network' || error.kind === 'parse' || error.status >= 500
+}
