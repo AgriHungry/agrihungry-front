@@ -7,6 +7,8 @@ import { createServer } from 'node:http'
 import { describe, it } from 'node:test'
 import { isSaveOutcomeUnknown } from '../src/api/ApiError.js'
 import { REQUEST_TIMEOUT_MS, UPLOAD_TIMEOUT_MS, createHttpClient } from '../src/api/httpClient.js'
+import { createChallengeApi } from '../src/features/challenges/challengeApi.js'
+import { IMAGE_DOWNLOAD_TIMEOUT_MS, createPostImageApi } from '../src/features/images/imageContract.js'
 import { createAiApi } from '../src/features/ai/aiApi.js'
 import { createSubscriptionApi } from '../src/features/subscription/subscriptionApi.js'
 import { mockEnv } from '../src/mocks/mockTransport.js'
@@ -229,6 +231,19 @@ describe('AI·구독의 제한은 기본 20초에 끊기지 않는다', () => {
     it(`구독 읽기 ${name}: 기본 20초`, async (t) => {
       fakeTimers(t)
       await assertTimesOutAt(t, watch(createSubscriptionApi(hangingClient())[name]()), 20_000)
+    })
+  }
+})
+
+describe('이미지 내려받기는 기본 20초에 끊기지 않는다', () => {
+  for (const [name, call] of [
+    ['글 사진 미리보기', (client) => createPostImageApi(client).preview(1)],
+    ['챌린지 인증 사진', (client) => createChallengeApi(client).checkinImage(1, 2)],
+  ]) {
+    it(`${name}: 300초`, async (t) => {
+      assert.equal(IMAGE_DOWNLOAD_TIMEOUT_MS, 300_000)
+      fakeTimers(t)
+      await assertTimesOutAt(t, watch(call(hangingClient())), 300_000)
     })
   }
 })

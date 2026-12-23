@@ -1,6 +1,6 @@
 import { ApiError } from '../../api/ApiError.js'
 import { normalizePageResponse } from '../../api/pagination.js'
-import { IMAGE_BYTES_ACCEPT, assertImageBlob } from '../images/imageContract.js'
+import { IMAGE_BYTES_ACCEPT, IMAGE_DOWNLOAD_TIMEOUT_MS, assertImageBlob } from '../images/imageContract.js'
 import { LIST_SIZE, assertChallenge, assertChallengeDetail, assertCheckin } from './challengeContract.js'
 
 /**
@@ -73,6 +73,7 @@ export function createChallengeApi(client) {
       const blob = await client.get(`${checkinPath(challengeId, checkinId)}/image`, {
         signal,
         responseType: 'blob',
+        timeoutMs: IMAGE_DOWNLOAD_TIMEOUT_MS,
         headers: { Accept: IMAGE_BYTES_ACCEPT },
       })
       return assertImageBlob(blob)

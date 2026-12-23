@@ -912,6 +912,7 @@ Pinia 저장소(`src/stores/`: 로그인 상태·내 정보·알림·가격 기�
   | --- | --- |
   | 일반 요청 | 20초 (`REQUEST_TIMEOUT_MS`) |
   | 파일을 올리는 요청(본문이 `FormData`·`Blob`·`File`) | 300초 (`UPLOAD_TIMEOUT_MS`) |
+  | 이미지 내려받기(글 사진 미리보기·챌린지 인증 사진) | 300초 (`IMAGE_DOWNLOAD_TIMEOUT_MS`, `imageContract.js`. 업로드 상한 20MB) |
   | AI(대화·코칭·사용량) | 60초 (`aiApi.js`, 서버 예산 45초) |
   | 구독 쓰기(카드 등록·시작·변경·해지·재개·환불) | 100초 (`subscriptionApi.js`). 구독 읽기는 일반 요청 |
   | 알림 스트림(SSE, `stream()`) | 없음 |
