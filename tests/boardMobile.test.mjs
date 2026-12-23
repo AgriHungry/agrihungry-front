@@ -1608,3 +1608,128 @@ describe('글 상세를 떠날 때 (SCRUM-175)', () => {
     assert.equal(gets, 0)
   })
 })
+
+/* ---- SCRUM-176: 새 글·새 댓글의 Idempotency-Key ---- */
+const KEY_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+
+/** 실제 postApi + httpClient + 게시글 mock 서버. 쓰기 요청의 Idempotency-Key를 순서대로 기록한다. */
+async function idempotentBackend() {
+  const [{ createHttpClient }, { mockEnv }, { createPostApi }, { createPostMockServer, MOCK_POST_MEMBERS }] = await Promise.all(
+    ['/src/api/httpClient.js', '/src/mocks/mockTransport.js', '/src/features/posts/postApi.js', '/src/mocks/post/postMockServer.js']
+      .map((path) => vite.ssrLoadModule(path)),
+  )
+  const server = createPostMockServer({ authenticate: async () => ({ member: { memberId: MOCK_POST_MEMBERS.OWNER } }) })
+  const keys = []
+  const transport = (input, init) => {
+    if (init.method !== 'GET') keys.push(init.headers.get('Idempotency-Key'))
+    return server.fetch(input, init)
+  }
+  const client = createHttpClient({ headers: { Authorization: 'Bearer test' }, env: mockEnv(transport) })
+  const api = { ...createPostApi(client), getItems: async () => [] }
+  return { server, api, keys }
+}
+
+describe('새 글 저장의 Idempotency-Key (SCRUM-176)', () => {
+  const fill = async (form) => {
+    await form.pick('category', 'PEST')
+    await form.type('post-title', '한 번만 올라갈 글')
+    await form.type('post-content', '합성 본문')
+  }
+  const saved = (server) => server.data.posts.filter((p) => p.title === '한 번만 올라갈 글')
+
+  it('저장한 뒤 응답이 끊겨 다시 저장해도 같은 키를 보내고 글은 하나다', async () => {
+    const { server, api, keys } = await idempotentBackend()
+    server.failNext({ method: 'POST', path: '/posts', kind: 'lost' })
+    const form = await openForm({ api })
+    await fill(form)
+    await form.submit()
+    assert.match(squash(form.field('post-submit-error')), /글이 저장됐는지 확인하지 못했습니다/)
+    assert.equal(saved(server).length, 1)
+
+    await form.submit()
+    assert.equal(keys.length, 2)
+    assert.match(keys[0], KEY_SHAPE)
+    assert.equal(keys[1], keys[0])
+    assert.equal(saved(server).length, 1)
+    assert.equal(form.path(), `/board/posts/${saved(server)[0].postId}?category=PEST`)
+  })
+
+  it('화면을 새로 열면 다른 키다', async () => {
+    const { server, api, keys } = await idempotentBackend()
+    for (let i = 0; i < 2; i += 1) {
+      const form = await openForm({ api })
+      await fill(form)
+      await form.submit()
+      form.view.unmount()
+    }
+    assert.match(keys[1], KEY_SHAPE)
+    assert.notEqual(keys[1], keys[0])
+    assert.equal(saved(server).length, 2)
+  })
+
+  it('글 수정 저장에는 헤더가 없다', async () => {
+    const { api, keys } = await idempotentBackend()
+    const form = await openForm({ edit: true, api })
+    await form.type('post-title', '고친 제목')
+    await form.submit()
+    assert.deepEqual(keys, [null])
+  })
+})
+
+describe('새 댓글 저장의 Idempotency-Key (SCRUM-176)', () => {
+  const open = async (backend) => {
+    const props = Vue.reactive({ api: backend.api, postId: 11, commentCount: 3, authenticated: true })
+    const view = await mount('PostComments', { realField: true, props })
+    const submit = async (text) => {
+      if (text !== undefined) {
+        view.one('textarea').props['onUpdate:modelValue'](text)
+        await settle()
+      }
+      await view.fire(view.one('form.post-comment-create'), 'onSubmit')
+    }
+    return { view, props, submit }
+  }
+  const saved = (server, content) => server.data.comments.filter((c) => c.content === content)
+
+  it('저장한 뒤 응답이 끊겨 다시 등록해도 같은 키를 보내고 댓글은 하나다. 성공 뒤에는 새 키다', async () => {
+    const backend = await idempotentBackend()
+    backend.server.failNext({ method: 'POST', path: '/posts/11/comments', kind: 'lost' })
+    const { view, submit } = await open(backend)
+    await submit('한 번만 올라갈 댓글')
+    assert.match(squash(view.host), /댓글이 등록됐는지 확인하지 못했습니다/)
+    await submit()
+    assert.match(backend.keys[0], KEY_SHAPE)
+    assert.equal(backend.keys[1], backend.keys[0])
+    assert.equal(saved(backend.server, '한 번만 올라갈 댓글').length, 1)
+    assert.match(squash(view.host), /0 \/ 500자/)
+
+    await submit('다음 댓글')
+    assert.match(backend.keys[2], KEY_SHAPE)
+    assert.notEqual(backend.keys[2], backend.keys[0])
+    assert.equal(saved(backend.server, '다음 댓글').length, 1)
+  })
+
+  it('서버가 분명히 실패시킨 뒤에도 같은 키다', async () => {
+    const backend = await idempotentBackend()
+    backend.server.failNext({ method: 'POST', path: '/posts/11/comments', code: 'AUTH_FORBIDDEN' })
+    const { submit } = await open(backend)
+    await submit('거절됐다가 다시 보내는 댓글')
+    await submit()
+    assert.equal(backend.keys.length, 2)
+    assert.match(backend.keys[0], KEY_SHAPE)
+    assert.equal(backend.keys[1], backend.keys[0])
+  })
+
+  it('다른 글로 옮기면 새 키다', async () => {
+    const backend = await idempotentBackend()
+    backend.server.failNext({ method: 'POST', path: '/posts/11/comments', kind: 'lost' })
+    const { props, submit } = await open(backend)
+    await submit('첫 글의 댓글')
+    props.postId = 14
+    await settle()
+    await submit('다른 글의 댓글')
+    assert.match(backend.keys[1], KEY_SHAPE)
+    assert.notEqual(backend.keys[1], backend.keys[0])
+    assert.equal(saved(backend.server, '다른 글의 댓글')[0].postId, 14)
+  })
+})

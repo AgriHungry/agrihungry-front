@@ -28,6 +28,10 @@
  *   GET    /members?nickname&size               M-14 활성 회원 닉네임 접두 검색 (회원 전용)
  *   파일 검증: 빈 파일·시그니처가 JPEG·PNG·WebP가 아님 400 INVALID_IMAGE, 20,000,000바이트 초과 413 (선언 형식은 보지 않음).
  *
+ * SCRUM-176: POST /posts · POST /posts/{id}/comments의 선택 헤더 Idempotency-Key(1~64자 [A-Za-z0-9_-]). 같은 회원이 같은 키로 다시
+ *   보내면 새로 만들지 않고 처음 만든 것을 201로 돌려준다(본문이 달라도 첫 저장이 이긴다). 그 사이 삭제됐으면 POST_NOT_FOUND·COMMENT_NOT_FOUND.
+ *   검사 순서(키 형식 400, 본문 검증 뒤 키 조회)는 mock 가정이다.
+ *
  * mock 가정(명세·BE에서 확인하지 않은 부분, 테스트로 고정하지 않음):
  *   - keyword는 대소문자를 구분하지 않는 부분 일치(BE는 MySQL LIKE, 기본 collation 가정).
  *   - JSON 1.0과 1은 JS에서 구분할 수 없어 정수로 받는다(BE는 1.0 거부).
@@ -359,8 +363,16 @@ export function createPostMockServer(options = {}) {
   const authenticate = options.authenticate ?? (async () => ({ problem: 'AUTH_UNAUTHORIZED' }))
   const data = seed()
   const failures = []
+  const idempotent = new Map() // `post|comment:memberId:Idempotency-Key` → 처음 만든 id
 
-  /** 다음 요청(들)을 실패시킨다. kind 'network'는 연결 실패. */
+  /** null(헤더 없음) | { key } | { invalid: true } */
+  function idempotencyKeyOf(init) {
+    const key = new Headers(init.headers).get('Idempotency-Key')
+    if (key === null) return null
+    return /^[A-Za-z0-9_-]{1,64}$/.test(key) ? { key } : { invalid: true }
+  }
+
+  /** 다음 요청(들)을 실패시킨다. kind 'network'는 연결 실패, 'lost'는 처리(저장)한 뒤 응답만 끊김. */
   function failNext(rule) {
     failures.push({ method: 'GET', times: 1, kind: 'problem', code: 'INTERNAL_ERROR', ...rule })
   }
@@ -637,8 +649,17 @@ export function createPostMockServer(options = {}) {
     const parsed = parseCommentBody(body)
     if (parsed.errors) return problem('INVALID_INPUT', instance, parsed.errors)
     const { content, mentions } = parsed
+    const idem = idempotencyKeyOf(init)
+    if (idem?.invalid) return problem('INVALID_INPUT', instance)
     const post = findLive(postId)
     if (!post) return problem('POST_NOT_FOUND', instance)
+    const scope = idem && `comment:${viewer.memberId}:${idem.key}`
+    const created = (c) =>
+      json(201, commentResponse(c, viewer), { ...PRIVATE, Location: `${basePath}/posts/${c.postId}/comments/${c.commentId}` })
+    if (scope && idempotent.has(scope)) {
+      const first = data.comments.find((c) => c.commentId === idempotent.get(scope))
+      return first.deleted ? problem('COMMENT_NOT_FOUND', instance) : created(first)
+    }
     if (hasInactiveMember(mentions)) return problem('MEMBER_NOT_FOUND', instance)
     const at = Math.max(now(), ...ofPost().map((c) => c.createdAt + 1))
     const comment = {
@@ -653,10 +674,8 @@ export function createPostMockServer(options = {}) {
     }
     data.comments.push(comment)
     post.commentCount += 1
-    return json(201, commentResponse(comment, viewer), {
-      ...PRIVATE,
-      Location: `${basePath}/posts/${postId}/comments/${comment.commentId}`,
-    })
+    if (scope) idempotent.set(scope, comment.commentId)
+    return created(comment)
   }
 
   // ---- 언급 자동완성 (M-14)
@@ -839,6 +858,15 @@ export function createPostMockServer(options = {}) {
       const parsed = parseCreate(body)
       if (parsed.errors) return problem('INVALID_INPUT', instance, parsed.errors)
       const { command } = parsed
+      const idem = idempotencyKeyOf(init)
+      if (idem?.invalid) return problem('INVALID_INPUT', instance)
+      const scope = idem && `post:${viewer.memberId}:${idem.key}`
+      const created = (p) => json(201, detail(p, viewer), { ...PRIVATE, Location: `${basePath}/posts/${p.postId}` })
+      // 이미지 검사보다 먼저: 첫 저장에서 붙은 사진은 더 이상 임시가 아니다
+      if (scope && idempotent.has(scope)) {
+        const first = findLive(idempotent.get(scope))
+        return first ? created(first) : problem('POST_NOT_FOUND', instance)
+      }
       if (command.itemId !== null && !itemRef(command.itemId)) return problem('ITEM_NOT_FOUND', instance)
       const toAttach = command.imageIds.map((id) => data.images.get(id))
       if (toAttach.some((img) => !img || !isLiveTemporary(img, viewer.memberId))) {
@@ -862,7 +890,8 @@ export function createPostMockServer(options = {}) {
       }
       data.posts.push(post)
       attach(post.postId, toAttach)
-      return json(201, detail(post, viewer), { ...PRIVATE, Location: `${basePath}/posts/${post.postId}` })
+      if (scope) idempotent.set(scope, post.postId)
+      return created(post)
     }
 
     // PATCH
@@ -916,9 +945,10 @@ export function createPostMockServer(options = {}) {
       const path = url.pathname.slice(basePath.length)
       const rule = takeFailure(method, path)
       if (rule?.kind === 'network') throw new TypeError('Failed to fetch (mock network error)')
-      const response = rule
+      const response = rule && rule.kind !== 'lost'
         ? problem(rule.code, url.pathname)
         : await route(method, path, url.searchParams, init, url.pathname)
+      if (rule?.kind === 'lost') throw new TypeError('Failed to fetch (mock response lost)')
       entry.status = response.status
       return response
     } catch (error) {

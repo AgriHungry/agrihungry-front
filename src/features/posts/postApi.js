@@ -1,6 +1,7 @@
 import { ApiError } from '../../api/ApiError.js'
 import { normalizePageResponse } from '../../api/pagination.js'
 import { createPostImageApi } from '../images/imageContract.js'
+import { idempotencyHeaders } from './idempotencyKey.js'
 import { assertPostDetail, assertPostSummary, toApiQuery } from './postContract.js'
 import {
   COMMENT_PAGE_SIZE,
@@ -44,9 +45,10 @@ export function createPostApi(client) {
       )
       return { ...result, content: result.content.map(assertComment) }
     },
-    /** R-2 → 201 CommentResponse. body: buildCommentBody() 결과 */
-    async createComment(postId, body, { signal } = {}) {
-      return assertComment(await client.post(`${pathOf(postId)}/comments`, body, { signal }))
+    /** R-2 → 201 CommentResponse. body: buildCommentBody() 결과. idempotencyKey: 같은 키의 재요청은 처음 만든 댓글을 받는다 */
+    async createComment(postId, body, { signal, idempotencyKey } = {}) {
+      const headers = idempotencyHeaders(idempotencyKey)
+      return assertComment(await client.post(`${pathOf(postId)}/comments`, body, { signal, headers }))
     },
     /** R-4 → 200 CommentResponse. body: buildCommentBody() 결과(작성자 본인만, 언급은 통째로 교체) */
     async updateComment(postId, commentId, body, { signal } = {}) {
@@ -70,9 +72,9 @@ export function createPostApi(client) {
     async get(postId, { signal } = {}) {
       return assertPostDetail(await client.get(pathOf(postId), { signal }))
     },
-    /** P-4 → 201 PostDetail */
-    async create(body, { signal } = {}) {
-      return assertPostDetail(await client.post('/posts', body, { signal }))
+    /** P-4 → 201 PostDetail. idempotencyKey: 같은 키의 재요청은 처음 만든 글을 받는다 */
+    async create(body, { signal, idempotencyKey } = {}) {
+      return assertPostDetail(await client.post('/posts', body, { signal, headers: idempotencyHeaders(idempotencyKey) }))
     },
     /** P-5 → 200 PostDetail (생략한 필드는 유지) */
     async update(postId, body, { signal } = {}) {
