@@ -1506,3 +1506,30 @@ describe('댓글 언급 10명 제한 (SCRUM-175)', () => {
     assert.equal(squash(globalThis.document.getElementById('comment-msg')), LIMIT)
   })
 })
+
+describe('글 상세를 떠날 때 (SCRUM-175)', () => {
+  it('진행 중인 조회를 취소하고, 늦은 응답은 화면 상태를 바꾸지 않는다', async () => {
+    const calls = []
+    const get = (id, { signal }) => new Promise((resolve) => calls.push({ signal, resolve }))
+    const view = await mount('PostDetailView', { url: '/board/posts/11', api: { get } })
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0].signal.aborted, false)
+    view.unmount()
+    assert.equal(calls[0].signal.aborted, true)
+    calls[0].resolve(detail())
+    await settle()
+    assert.equal(view.one('.post-article'), null)
+  })
+
+  it('세션 확인을 기다리는 중에 떠나면 그 뒤에 조회를 시작하지 않는다', async () => {
+    let gets = 0
+    const view = await mount('PostDetailView', { url: '/board/posts/11', auth: 'initializing', api: { get: async () => ((gets += 1), detail()) } })
+    assert.equal(gets, 0)
+    view.unmount()
+    globalThis.__board.auth = 'authenticated'
+    const { useAuthStore } = await vite.ssrLoadModule('/src/stores/auth.js')
+    useAuthStore().$patch({ status: 'authenticated' })
+    await settle()
+    assert.equal(gets, 0)
+  })
+})

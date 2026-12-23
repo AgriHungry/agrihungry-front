@@ -63,6 +63,11 @@ const flash = ref(takePostFlash())
 const reloading = ref(false)
 const refreshing = useRefreshIndicator(reloading)
 let controller = null
+let left = false // 화면을 떠났다: 진행 중인 요청을 취소하고 새로 읽지 않는다
+onBeforeUnmount(() => {
+  left = true
+  controller?.abort()
+})
 
 // 좋아요 (P-7·P-8). P-8은 204라 개수는 화면에서 1 줄인다(다음 조회 때 서버 값으로 맞춰짐).
 const likes = createLikeController({
@@ -84,7 +89,7 @@ async function onLike() {
 }
 
 async function load() {
-  if (!source.value) return
+  if (left || !source.value) return
   countController?.abort() // 이전 글의 댓글 수 재조회 응답은 새로 읽는 글에 반영하지 않는다
   likes.reset() // 이전 화면에서 보낸 좋아요의 늦은 응답은 새로 읽는 화면에 반영하지 않는다
   popped.value = false
@@ -112,11 +117,13 @@ async function load() {
 
 onMounted(async () => {
   const loaded = await loadPostSource()
+  if (left) return
   if (!loaded) {
     unavailable.value = true
     return
   }
   await waitForAuthSettled(auth)
+  if (left) return
   source.value = loaded
   load()
 })
