@@ -18,7 +18,7 @@ import {
   groupChecklist,
   isPriceRoute,
   isTestData,
-  textLength,
+  codePointCount,
   usageBlock,
 } from '../src/features/ai/aiContract.js'
 import { mockEnv } from '../src/mocks/mockTransport.js'
@@ -42,13 +42,13 @@ describe('AI-1 messages 자르기', () => {
   })
   it('합 8,000자를 넘으면 오래된 대화부터 뺀다', () => {
     const messages = buildChatMessages([turn(1, 2000), turn(2, 2000), turn(3, 2000), turn(4, 2000), turn(5, 2000)], '이번')
-    assert.ok(messages.reduce((sum, m) => sum + textLength(m.content), 0) <= 8000)
+    assert.ok(messages.reduce((sum, m) => sum + codePointCount(m.content), 0) <= 8000)
     assert.equal(messages[0].content, '질문3')
   })
   it('user 500자·assistant 2,000자는 코드 포인트로 자른다', () => {
     const messages = buildChatMessages([{ question: 'q', answer: '𠮷'.repeat(2500) }], '𠮷'.repeat(600))
-    assert.equal(textLength(messages[1].content), 2000)
-    assert.equal(textLength(messages[2].content), 500)
+    assert.equal(codePointCount(messages[1].content), 2000)
+    assert.equal(codePointCount(messages[2].content), 500)
   })
   it('빈 답은 넣지 않는다', () => {
     assert.equal(buildChatMessages([{ question: 'q', answer: ' ' }], '이번').length, 1)

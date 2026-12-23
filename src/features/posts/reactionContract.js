@@ -24,7 +24,7 @@
  *
  * Node 테스트에서 직접 import 하므로 vue·별칭(@/) 없이 상대 경로만 쓴다.
  */
-import { ApiError } from '../../api/ApiError.js'
+import { invalid, isObject, isAuthorSummary } from '../../api/contractChecks.js'
 import { codePointLength, isBlankText, normalizeNewlines } from './postContract.js'
 
 export const COMMENT_CONTENT_MAX = 500
@@ -164,18 +164,8 @@ export function insertMention(text, query, nickname) {
   return applyMention(text, query, end, nickname)
 }
 
-function invalid(message) {
-  return new ApiError({ kind: 'parse', status: 200, cause: new TypeError(message) })
-}
-const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const isPositiveId = (v) => Number.isSafeInteger(v) && v > 0
 const isDateTime = (v) => typeof v === 'string' && !Number.isNaN(Date.parse(v))
-const isAuthorSummary = (v) =>
-  isObject(v) &&
-  (v.memberId === null || isPositiveId(v.memberId)) &&
-  typeof v.nickname === 'string' &&
-  (v.profileImageUrl === null || typeof v.profileImageUrl === 'string') &&
-  typeof v.withdrawn === 'boolean'
 const isMention = (v) => isObject(v) && (v.memberId === null || isPositiveId(v.memberId)) && typeof v.nickname === 'string'
 
 /** P-7 LikeResult */

@@ -10,7 +10,7 @@
  *
  * Node 테스트에서 직접 import 하므로 vue·별칭(@/) 없이 상대 경로만 쓴다.
  */
-import { ApiError } from '../../api/ApiError.js'
+import { invalid, isObject, isCount, isAuthorSummary } from '../../api/contractChecks.js'
 import { MAX_PAGE_SIZE, toPageNumber } from '../../api/pagination.js'
 
 export const POST_CATEGORIES = Object.freeze(['FREE', 'PEST', 'CROP'])
@@ -188,28 +188,15 @@ export function formatPostDateTime(value) {
   return Number.isNaN(ms) ? '' : dateTimeFormat.format(ms)
 }
 
-function invalid(message) {
-  return new ApiError({ kind: 'parse', status: 200, cause: new TypeError(message) })
-}
-
 // ---------------------------------------------------------------- 응답 형식 (BE PostResponses 레코드와 1:1)
 // 실제 BE 응답도 같은 검사를 거친다. 계약과 다르면 화면을 깨뜨리지 않고 '응답을 처리할 수 없습니다'(kind 'parse')로 표시한다.
 
-const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
-const isCount = (v) => Number.isSafeInteger(v) && v >= 0
 const isStringOrNull = (v) => v === null || typeof v === 'string'
 const isDateTime = (v) => typeof v === 'string' && !Number.isNaN(Date.parse(v))
 /** PostRef(postId, title) 또는 null */
 const isPostRef = (v) => v === null || (isObject(v) && isPositiveId(v.postId) && typeof v.title === 'string')
 /** ItemRef(itemId, name) 또는 null (카탈로그에 없는 품목은 BE가 null로 내린다) */
 const isItemRef = (v) => v === null || (isObject(v) && isPositiveId(v.itemId) && typeof v.name === 'string')
-/** AuthorSummary: 탈퇴 회원은 memberId·profileImageUrl null */
-const isAuthorSummary = (v) =>
-  isObject(v) &&
-  (v.memberId === null || isPositiveId(v.memberId)) &&
-  typeof v.nickname === 'string' &&
-  isStringOrNull(v.profileImageUrl) &&
-  typeof v.withdrawn === 'boolean'
 /** ImageRef: BE PostImageUrls는 API origin 설정이 비어 있으면 url null을 내린다(이미지 자리만 표시). */
 const isImageRef = (v) => isObject(v) && isPositiveId(v.imageId) && isStringOrNull(v.url)
 

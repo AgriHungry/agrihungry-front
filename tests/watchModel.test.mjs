@@ -16,7 +16,7 @@ import {
   shipCountdown,
   shipDateBounds,
   summaryChips,
-  textLength,
+  trimmedCodePointCount,
   validateGroupName,
   validateLabel,
   validateShipDate,
@@ -125,7 +125,7 @@ describe('입력 규칙 (계약 4장)', () => {
     assert.equal(validateGroupName('  12월  '), null)
     assert.equal(validateGroupName('가'.repeat(30)), null)
     assert.ok(validateGroupName('가'.repeat(31)))
-    assert.equal(textLength('🌱'.repeat(30)), 30, '이모지 하나는 한 글자')
+    assert.equal(trimmedCodePointCount('🌱'.repeat(30)), 30, '이모지 하나는 한 글자')
     assert.equal(WATCH_LIMITS.name, 30)
   })
   it('메모: 선택, 20자 이하', () => {

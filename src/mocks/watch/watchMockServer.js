@@ -20,7 +20,7 @@
  * 인증: options.authenticate(authorization, signal) → { me } | { problem }. 저장은 탭 메모리뿐이고 회원별로 나뉜다.
  */
 import { MOCK_PRICE_CATALOG, defaultMockBaseDate } from '../price/priceMockServer.js'
-import { ACTUAL_STATUSES, PREDICTION_STATUSES, WATCH_LIMITS, isValidDate, textLength } from '../../features/watch/watchContract.js'
+import { ACTUAL_STATUSES, PREDICTION_STATUSES, WATCH_LIMITS, isValidDate, trimmedCodePointCount } from '../../features/watch/watchContract.js'
 import { addDays, todayInSeoul } from '../../features/prices/priceFormat.js'
 
 export const MOCK_WATCH_MARKER = 'AGRIHUNGRY_DEV_MOCK_WATCH'
@@ -295,7 +295,7 @@ export function createWatchMockServer(options = {}) {
   }
   function nameErrors(name, field = 'name') {
     if (typeof name !== 'string') return [{ field, message: 'name은 필수입니다.' }]
-    const length = textLength(name)
+    const length = trimmedCodePointCount(name)
     return length < 1 || length > WATCH_LIMITS.name ? [{ field, message: `name은 1~${WATCH_LIMITS.name}자여야 합니다.` }] : []
   }
   function shipDateErrors(value, field) {
@@ -307,7 +307,7 @@ export function createWatchMockServer(options = {}) {
   }
   function labelErrors(value, field) {
     if (value === undefined || value === null) return []
-    if (typeof value !== 'string' || textLength(value) > WATCH_LIMITS.label) return [{ field, message: `label은 0~${WATCH_LIMITS.label}자여야 합니다.` }]
+    if (typeof value !== 'string' || trimmedCodePointCount(value) > WATCH_LIMITS.label) return [{ field, message: `label은 0~${WATCH_LIMITS.label}자여야 합니다.` }]
     return []
   }
   function itemErrors(item, prefix) {

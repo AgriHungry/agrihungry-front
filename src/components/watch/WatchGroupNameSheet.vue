@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, ref, useId, watch } from 'vue'
 import { isAbortError } from '@/api/ApiError'
-import { WATCH_LIMITS, describeWatchError, textLength, validateGroupName } from '@/features/watch/watchContract'
+import { WATCH_LIMITS, describeWatchError, trimmedCodePointCount, validateGroupName } from '@/features/watch/watchContract'
 import FormSheet from '@/components/common/FormSheet.vue'
 
 /**
@@ -26,7 +26,7 @@ const failureRef = ref(null)
 
 const dirty = computed(() => name.value.trim() !== props.initialName.trim())
 watch(dirty, (value) => emit('dirty', value), { immediate: true })
-const count = computed(() => textLength(name.value))
+const count = computed(() => trimmedCodePointCount(name.value))
 const title = props.mode === 'rename' ? '그룹 이름 바꾸기' : '새 그룹 만들기'
 
 async function submit() {

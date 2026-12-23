@@ -30,7 +30,7 @@ import {
   progressOf,
   statusBadge,
   tabLabel,
-  textLength,
+  lfCodePointCount,
   todayKst,
   toListQuery,
   validateChallengeForm,
@@ -283,8 +283,8 @@ describe('등록 입력 검사 (날짜·목표·글자 수·이미지)', () => {
     assert.match(errorsOf({ title: '   ' }).title, /적어/)
     assert.match(errorsOf({ description: '나'.repeat(1001) }).description, /1000자/)
     assert.equal(errorsOf({ description: '나'.repeat(1000) }).description, undefined)
-    assert.equal(textLength('가\r\n나'), 3, 'CRLF는 한 글자')
-    assert.equal(textLength('😀'.repeat(50)), 50, '이모지 한 개는 한 글자')
+    assert.equal(lfCodePointCount('가\r\n나'), 3, 'CRLF는 한 글자')
+    assert.equal(lfCodePointCount('😀'.repeat(50)), 50, '이모지 한 개는 한 글자')
   })
   it('메모는 200자까지', () => {
     assert.equal(checkMemo('가'.repeat(200)), null)
