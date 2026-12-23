@@ -1,13 +1,15 @@
 # agrihungry-front
 
-AgriHungry 프론트엔드 (Vue 3 + JavaScript, Vite, Vue Router).
+AgriHungry 프론트엔드 (Vue 3 + JavaScript, Vite, Vue Router, Pinia, Axios). 운영 주소는 `https://app.agrimate.site`(Vercel)이고 API는 `https://api.agrimate.site`(BE 저장소 agrihungry-back-spring)다.
+
+처음 만든 범위(이후 SCRUM에서 아래 각 절의 화면과 실제 BE 연동이 더해졌다):
 
 - SCRUM-17: 기능군(A–E) 진입 라우트, 잘못된 경로 처리, 공통 로딩·빈 상태·오류 화면, 개발용 mock 진입점, 최소 CI
 - SCRUM-60: 공통 HTTP 클라이언트, 페이지 번호·커서 목록 처리, 401/403/404/503 공통 상태 화면, 개발 전용 API mock 화면, 계약 회귀 테스트
 - SCRUM-23 (FE, mock 기준): 회원가입·로그인 화면, access token 메모리 보관, 공통 재발급·원 요청 1회 재전송, 탭 간 재발급·로그아웃 직렬화, 개발 전용 인증 mock
 - SCRUM-42: B1 홈·B2 가격 화면 (지역·품목·기간 선택, 최신 소매가, 기간 차트, 예측 없음 상태, 관련 글 2개) — 개발 mock 데이터 기준
 
-확정 디자인과 실제 백엔드 인증 연동(API·쿠키·Redis)은 포함하지 않습니다. 아래 [인증 (SCRUM-23)](#인증-scrum-23) 참고.
+현재는 위에 더해 실제 BE 연동(인증·가격·예측·게시판·프로필·팔로우·알림 SSE), 소셜 로그인·비밀번호 재설정·탈퇴, 챌린지, 출하 지켜보기, AI 농사 도우미, 유료 구독(agrimate 플러스)과 디자인 v5.1 화면이 있다. 기능 스위치(`VITE_AI_CHAT`·`VITE_CHALLENGE`·`VITE_SHIPMENT_WATCH`·`VITE_SUBSCRIPTION`)의 코드 기본값은 꺼짐이고, 운영 빌드는 Vercel 환경 변수로 켠다. 인증은 아래 [인증 (SCRUM-23)](#인증-scrum-23) 참고.
 
 ## 요구 사항
 
@@ -119,9 +121,13 @@ OAuth(A-7/A-8)와 M-1은 아직 없습니다. 이 프록시 경유로 로컬 HTT
 격리 환경에서 확인했습니다(SCRUM-23 브라우저 점검). HTTPS·`Secure` 쿠키·운영 도메인·배포 호스트에서는 확인하지 않았습니다(SCRUM-52/76, 15 D26·D28 미정).
 배포 환경에는 이 개발 프록시가 없으므로 `/api/v1` 상대 경로를 쓰려면 배포 호스트에서 같은 origin으로 BE에 전달하는 구성이 따로 필요합니다.
 
-## Vercel 배포 설정 (SCRUM-76, 실제 배포 미검증)
+> 후속 결과 (2026-12-23 기준): 위 "현재 상태"는 2026-12-01 기록이다. 이후 BE에 OAuth(A-7/A-8)와 M-1 이하 API가 구현됐고, 운영은 HTTPS의 `app.agrimate.site`(FE)와 `api.agrimate.site`(BE)에서 가동 중이다. 운영 HTTPS에서 가입·로그인·새로고침 유지·로그아웃·비밀번호 재설정은 2026-12-17~18 통합 QA로 확인했다. [인증 인수 근거의 후속 메모](docs/scrum23-auth-acceptance.md) · [Notion 51 통합 QA 점검표](https://app.notion.com/p/439790e5641881cd9883d81161428668)
 
-**대표 주소는 `https://app.agrimate.site`입니다.** `www.agrimate.site`와 루트 `agrimate.site`는 `vercel.json` `redirects`(호스트 조건, 308)로 같은 경로·쿼리를 `app`으로 넘깁니다. BE CORS가 `app` Origin만 허용하기 때문입니다(SCRUM-88, 배포 뒤 curl 확인 전까지 미검증, 테스트: `tests/vercelHostRedirect.test.mjs`).
+## Vercel 배포 설정 (SCRUM-76)
+
+> 후속 결과 (2026-12-23 기준): 이 절의 "배포 미검증"·"도메인 미확정"은 2026-12-01~06 작성 시점의 표현이다. 현재 `app.agrimate.site`는 Vercel에 배포돼 있고 API는 `https://api.agrimate.site`(EC2, Caddy)다([BE README 6장](https://github.com/AgriHungry/agrihungry-back-spring#6-시스템-아키텍처)). 2026-12-23 공개 응답에서 `/`·`/login` 직접 접근은 200 HTML, `/api/v1/prices`는 FE 도메인에서 Vercel 404(아래 "미설정이면" 설명과 같음), `https://www.agrimate.site/prices?x=1`은 308로 `https://app.agrimate.site/prices?x=1`에 넘어가는 것을 확인했다. Preview(`*.vercel.app`) 정책·Framework Preset·TLS·DNS 설정 값은 확인하지 않았다.
+
+**대표 주소는 `https://app.agrimate.site`입니다.** `www.agrimate.site`와 루트 `agrimate.site`는 `vercel.json` `redirects`(호스트 조건, 308)로 같은 경로·쿼리를 `app`으로 넘깁니다. BE CORS가 `app` Origin만 허용하기 때문입니다(SCRUM-88, 배포 뒤 확인은 위 후속 결과, 테스트: `tests/vercelHostRedirect.test.mjs`).
 
 `vercel.json`은 history 라우터의 직접 접근·새로고침용 SPA fallback 한 개와 위 호스트 넘김 한 개만 둡니다. 도메인·BE 주소·Secrets·빌드 설정은 넣지 않습니다.
 근거: Vercel은 Vite SPA의 deep link가 기본으로 동작하지 않아 `rewrites`로 `/index.html`에 보내라고 안내하고
@@ -140,7 +146,7 @@ OAuth(A-7/A-8)와 M-1은 아직 없습니다. 이 프록시 경유로 로컬 HTT
 라우터의 모든 정적 `path`, 위 404 경로, 산출물 파일을 이 규칙에 대입해 어긋나면 실패합니다(테스트: `tests/vercelSpaRouting.test.mjs`).
 
 **API 주소 (`VITE_API_BASE_URL`)**: 빌드 시 번들에 들어가는 값이라 Vercel 프로젝트의 Environment Variables(Production·Preview)에
-등록하고 값을 바꾸면 재배포해야 합니다(41-7). 별도 API 하위 도메인을 쓰면 `https://api.<확정 도메인>/api/v1` 형태의 절대 URL을 넣습니다(도메인 미확정).
+등록하고 값을 바꾸면 재배포해야 합니다(41-7). 별도 API 하위 도메인을 쓰면 `https://api.<도메인>/api/v1` 형태의 절대 URL을 넣습니다(운영의 API 도메인은 `api.agrimate.site`).
 
 - **미설정이면** 기본 `/api/v1`(상대)로 FE 자신의 도메인에 요청합니다. 이 설정은 `/api`를 BE로 전달하지 않으므로(같은 origin 전달 규칙 없음)
   응답은 Vercel 404이고, `httpClient`는 `ApiError` `kind: 'http'`, `status: 404`(Problem Details 아님)로 처리합니다. 화면은 열리지만
@@ -150,7 +156,7 @@ OAuth(A-7/A-8)와 M-1은 아직 없습니다. 이 프록시 경유로 로컬 HTT
   `*.vercel.app` Preview 주소와 커스텀 API 도메인은 다른 사이트라 Preview에서는 refresh가 동작하지 않으며, Preview URL은 배포마다 바뀌어
   정확 일치 Origin 목록과도 맞지 않습니다(15 D26·D28, 41-7 미결).
 
-**확인하지 않은 것**: Vercel 프로젝트 연결 여부, Framework Preset·Build Command·Output Directory(`npm run build` → `dist/`를 가정),
+**확인하지 않은 것**(작성 시점 기준. 프로젝트 연결·배포 주소·API origin은 위 후속 결과로 확인됨): Vercel 프로젝트 연결 여부, Framework Preset·Build Command·Output Directory(`npm run build` → `dist/`를 가정),
 실제 Vercel의 rewrite·404 응답, 배포 주소·Preview 정책·API origin·TLS·DNS. 로컬 판정은 Vercel 공식 문서의 순서(파일 → rewrite → 404)와
 Vercel CLI 변환 라이브러리 `@vercel/routing-utils` 6.6.1이 이 `source`를 `^(?:<source>)$` 정규식으로 바꾸는 것을 저장소 밖에서 대조한 근사입니다.
 같은 라이브러리에서 `\.` 같은 백슬래시 이스케이프는 변환 중 사라져 의미가 바뀌므로 `source`에는 `[.]`처럼 이스케이프 없는 형태만 씁니다.
@@ -164,16 +170,20 @@ Vercel CLI 변환 라이브러리 `@vercel/routing-utils` 6.6.1이 이 `source`�
 | A 가입/로그인 | `/password-reset` | 비밀번호 찾기·재설정(A-10~A-12). 기본으로 등록되고 `VITE_PASSWORD_RESET=false`이면 등록되지 않아 404 화면 |
 | A 가입/로그인 | `/auth/oauth/callback` | 소셜 로그인 콜백 (A-8 도착, [소셜 로그인과 콜백](docs/scrum28-oauth-callback.md)) |
 | A 가입/로그인 | `/auth/oauth/signup` | 소셜 최초 가입 (A-9, 이메일 확인 A-13·A-14, [소셜 가입](docs/scrum28-social-signup.md)) |
+| A 가입/로그인 | `/legal/v1/terms`·`/legal/v1/privacy`, `/legal/v2/*`, `/legal/v3/*` | 가입 문서 이용약관·개인정보 처리방침 (로그인 불필요, [가입 문서 동의 연결](docs/signup-document-consent.md)) |
 | D 프로필 | `/auth/oauth/reauth` | 소셜 탈퇴 본인 확인의 복귀 (M-16 → FE). `VITE_SOCIAL_WITHDRAWAL=true`일 때만 등록, 꺼져 있으면 404 화면 (아래 "회원 탈퇴") |
 | B 홈/가격 | `/`, `/prices` | B1 홈·B2 가격 (아래 "홈·가격 화면" 참고) |
 | B 홈/가격 | `/challenges`, `/challenges/new`, `/challenges/:challengeId` | 챌린지 목록(CH-2·CH-7)·관리자 등록(CH-1)·상세와 참여·인증(CH-3~CH-6, CH-8~CH-11). `VITE_CHALLENGE=true`일 때만 등록, 꺼져 있으면 404 화면 (아래 "챌린지") |
 | B 홈/가격 | `/watch`, `/watch/:groupId` | 출하 관찰 그룹 목록(WG-1·WG-2)·그룹 상세(WG-3~WG-8). 로그인 필요. `VITE_SHIPMENT_WATCH=true`일 때만 등록, 꺼져 있으면 404 화면 (아래 "출하 지켜보기") |
 | B 홈/가격 | `/ai` | AI 농사 도우미. `VITE_AI_CHAT=true`일 때만 등록, 꺼져 있으면 404 화면 (아래 "AI 농사 도우미") |
 | C 게시판 | `/board`, `/board/posts/:postId`, `/board/new`, `/board/posts/:postId/edit` | 목록(P-1)·상세(P-2)·작성(P-4)·수정(P-5)·삭제(P-6). mock on이면 개발 mock, 그 외 실제 BE (아래 "게시판 화면" 참고) |
+| C 게시판 | `/search` | 글 검색 (P-1 `keyword`, 로그인 불필요, 아래 "게시판 화면" 참고) |
 | D 프로필 | `/profile`, `/members/:memberId` | 내 프로필·공개 프로필·팔로우 (아래 "프로필·팔로우 화면" 참고) |
+| D 프로필 | `/profile/password`, `/profile/withdrawal` | 비밀번호 변경(M-5)·회원 탈퇴(M-6), 로그인 필요 (아래 "인증 (SCRUM-23)"의 해당 절) |
+| D 프로필 | `/subscription`, `/subscription/manage`, `/subscription/card/success`, `/subscription/card/fail` | 유료 구독 agrimate 플러스. `VITE_SUBSCRIPTION=true`일 때만 등록, 꺼져 있으면 404 화면 (아래 "유료 구독") |
 | E 알림 | `/notifications` | 알림 목록(N-1~N-4) (아래 "알림·공통 상태 화면" 참고) |
 | 잘못된 경로 | 그 외 모든 경로 | 404 화면 + 홈으로 이동 |
-| DEV | `/dev/mock-states`, `/dev/api-pages`, `/dev/api-cursor`, `/dev/api-errors` | 개발 mock 전용 (위 표 참고) |
+| DEV | `/dev/mock-states`, `/dev/api-pages`, `/dev/api-cursor`, `/dev/api-errors`, `/dev/auth` | 개발 mock 전용 (위 표 참고) |
 
 접근성: `Tab` 첫 이동 시 `본문 바로가기` 링크, 현재 메뉴 `aria-current="page"`, 화면 이동 시 본문으로 포커스 이동과
 `aria-live` 안내, 브라우저 탭 제목(`<화면> | AgriHungry`) 갱신.
@@ -265,15 +275,15 @@ mock 503의 `detail`에는 일부러 내부 정보(`mock-internal: redis …`)�
 API 명세 v2 I-0~I-4·P-1 응답 모양(KAMIS 일별 **소매가**, `regionCode` 지역)에 맞춘 화면입니다. 실제 API 연결은 SCRUM-47(실측·관련 글),
 예측(I-4) 상태·차트는 [SCRUM-48](docs/scrum48-price-prediction-chart.md)을 따릅니다. 지역 코드·품목·단위·가격은 모두 바뀔 수 있는 **표본 값**이며 화면에도 mock 표본임을 표시합니다.
 
-- 홈 머리(v5.1, SCRUM-128): 출처 표시, 제목(h1 하나), 보조 문장. 초록 바탕에 "오늘의 소매가격" 카드가 겹친다. 바로가기(출하 지켜보기·AI 도우미)는 각 스위치가 켜졌을 때만 있고, 767px 이하는 챌린지 카드 아래, 768px 이상은 초록 바탕 안에 있다. 출처 표시는 가격 소스가 준비된 때만 보이고 합성 시연에서는 숨긴다.
-- 지역 선택(홈·가격 공통): I-0 응답의 순서·개수 그대로인 세그먼트. 좁으면 가로로 넘기고(선택한 칸은 보이는 곳으로 옮긴다), 768px 이상은 한 줄에 나눠 담는다. 좌우 화살표·Home·End는 초점만 옮기고 Enter·Space로 고른다.
+- 홈 머리(v5.1, SCRUM-128·161·165): 과수원 사진이 헤더 뒤부터 "오늘의 가격" 카드 뒤까지 깔리고(767px 이하는 모바일용 사진) 제목(h1 하나)과 보조 문장이 오른쪽 정렬로 놓인다. 768px 이상에서는 사진 위에 알약 버튼(출하 지켜보기·AI 도우미, 각 스위치가 켜졌을 때만)과 스크롤 단서 "오늘의 가격 보기"가 있고, 헤더는 사진 위에서만 투명하다. 767px 이하의 바로가기(출하 지켜보기·AI 도우미)는 챌린지 카드 아래, 게시판 최근 글 위에 있다. 카드 안 가격 출처 줄은 없고(SCRUM-159) 출처는 사이트 하단 한 곳이다(아래 "공통 틀과 웹 글꼴").
+- 지역 선택(홈·가격 공통, SCRUM-156·167): I-0 응답의 순서·개수 그대로인 목록을 선택 창(767px 이하 시트, 768px 이상 가운데 대화상자)에서 고른다. 가격 화면은 현재 지역 이름과 `지역 바꾸기` 버튼 하나이고, 홈은 "오늘의 가격" 카드 제목 안의 `[지역 ⌄]` 글자 버튼이다. 고르면 창이 닫히고 초점이 그 버튼으로 돌아온다. Tab은 창 안을 돌고 Esc·`닫기`·바깥 누름으로 닫는다.
 - 다시 불러오기(SCRUM-128): 지역·품목·기간을 바꾸면 이전 내용을 그대로 두고 구역에 `aria-busy`와 옅은 표시만 한 뒤 응답이 오면 한 번에 바꾼다. 실패하면 이전 내용을 내리고 오류와 `다시 시도`를 보인다. 첫 진입에만 스켈레톤(`SkeletonBlock`)을 쓰며 150ms 안에 응답이 오면 그리지 않는다.
-- 홈 본문(SCRUM-99·128): `오늘의 소매가격` 카드(`가격 더보기`, 지역 세그먼트, 품목별 줄, 비교 기준일·기준일·출처·수집 시각)와 `게시판 최근 글`. 767px 이하는 처음 6개 품목과 `품목 더 보기`, 768px 이상은 모든 품목을 3열 칸으로 보인다. 품목 줄을 누르면 그 지역·품목의 가격 화면으로 간다. 홈에는 품목 선택 상자·차트·표·예측 안내가 없다.
-- 가격 화면(SCRUM-99, 시안 v2 B2): 767px 이하에서는 `가격` 제목 줄 → 품목 줄 → 지역 → 기간 → 최신 소매가·이전보다·기간 최저·최고 세 줄 → 차트 카드 → 예측 안내 → 일별 표(기본 접힘) → 관련 글 순서다. 품목별 최신 가격 목록은 숨기고(실제 API 안내 문장은 맨 아래), 768px 이상은 지역·품목 상자 → 최신 가격 목록 → 기간 가격의 배치를 유지한다.
-- 품목 선택 시트(767px 이하, 시안 B3): 품목 줄의 `바꾸기`가 모달 대화상자를 연다(품목이 하나면 버튼이 없다). 품목마다 선택한 지역의 최신 가격(I-2 응답에 없으면 `기록 없음`)을 보여 준다. Tab은 시트 안을 돌고, Esc·`닫기`·바깥 누름·품목 선택으로 닫히며 `바꾸기`로 초점이 돌아온다. 열려 있는 동안 뒤 화면은 스크롤되지 않는다.
-- 가격 기록 없음(시안 B4): 기간 가격 응답이 비어 있으면(오류와 구분) `최근 기록된 소매가격이 없어요`, 설명, 지역 칩으로 초점을 옮기는 `다른 지역(시) 눌러보기`, 예측 안내, 출처를 보여 준다.
-- 관련 글 카드(2개): 실제 API(`live`)에서는 제목이 글 상세(`/board/posts/{postId}`)로 연결됩니다. 가격 mock의 표본 글은 게시판 mock에 없어 연결하지 않습니다. 분류·품목 태그, `사진 첨부`, 조회 수는 응답에 있을 때만 보입니다. 가격 화면에서 관련 글이 없으면 빈 상태 카드 대신 `#품목 관련 게시판 글 보러가기 →`(`/board?itemId=`) 한 줄만 둡니다.
-- `collectedAt`이 `null`이어도 값이 있으면 "수집 시각 정보 없음", 자료가 전혀 없을 때만 "아직 수집된 값 없음"으로 표시합니다.
+- 홈 본문(SCRUM-99·128·167): `오늘의 가격` 카드(제목 안의 지역 버튼, `더보기` 링크, 품목별 줄, 카드 맨 아래 기준일·비교 기준일)와 `최근 글`(P-1 `size=4`, 767px 이하는 2건만 표시). 767px 이하는 처음 6개 품목과 `품목 더보기`, 768px 이상은 모든 품목을 3열 칸으로 보인다. 품목 줄을 누르면 그 지역·품목의 가격 화면으로 간다. 홈에는 품목 선택 상자·차트·표·예측 안내가 없다.
+- 가격 화면(SCRUM-99·131·156·167, 시안 v2 B2): 767px 이하에서는 `가격` 제목 줄 → 품목 줄(`품목 바꾸기`) → 지역(`지역 바꾸기`) → 최신 소매가·이전보다·기간 최저·최고 요약 → `출하 지켜보기에 담기`·`이 시세 물어보기` 버튼(각 스위치가 켜졌을 때만) → `가격 흐름` 카드(기간 칸, 차트) → 예측 카드(`예측 가격`) → 일별 표(기본 접힘) → 관련 글 순서다. 768px 이상은 선택 카드 아래 두 열(왼쪽 가격 흐름·일별 표, 오른쪽 요약·`가격 예측`)이다.
+- 품목 선택 시트(시안 B3): 품목 줄의 `품목 바꾸기`가 모달 대화상자를 연다(767px 이하는 아래 시트, 768px 이상은 가운데 대화상자. 품목이 하나면 버튼이 없다). 선택한 지역의 I-2 응답에 없는 품목은 흐리게 `이 지역 자료 없음`으로 보이고 고를 수는 있다(가격 화면의 시트는 품목별 가격 줄을 보이지 않는다). Tab은 시트 안을 돌고, Esc·`닫기`·바깥 누름·품목 선택으로 닫히며 `품목 바꾸기`로 초점이 돌아온다. 열려 있는 동안 뒤 화면은 스크롤되지 않는다.
+- 가격 기록 없음(시안 B4): 기간 가격 응답이 비어 있으면(오류와 구분) `최근 기록된 소매가격이 없어요`, 설명, 지역 선택 창을 여는 `다른 지역(시) 눌러보기`, 예측 안내를 보여 준다.
+- 관련 글 카드(P-1 `size=2`): 실제 API(`live`)에서는 제목이 글 상세(`/board/posts/{postId}`)로 연결됩니다. 가격 mock의 표본 글은 게시판 mock에 없어 연결하지 않습니다. 분류·품목 태그, `사진 첨부`, 조회 수는 응답에 있을 때만 보입니다. 가격 화면에서 관련 글이 없으면 `#품목 관련 글`·`아직 글이 없습니다`와 `#품목 관련 글 쓰러 가기`(`/board/new?itemId=`) 버튼을 한 카드에 둡니다(SCRUM-166).
+- 수집 시각은 화면에 표시하지 않습니다(SCRUM-159로 가격 출처·수집 시각 줄이 없어짐). 자료가 전혀 없을 때는 "이 지역은 아직 수집된 가격이 없습니다"로 표시합니다.
 - 주소의 품목(`item=`)은 첫 가격 개요 요청이 실패하거나 그 전에 지역을 바꿔도 유지합니다.
 
 | 실행 방식 | `/`, `/prices` |
@@ -286,7 +296,7 @@ API 명세 v2 I-0~I-4·P-1 응답 모양(KAMIS 일별 **소매가**, `regionCode
 
 | `mock=` | 확인할 상태 |
 | --- | --- |
-| `normal` (기본) | 일요일 휴장 구간은 회색 띠, 선을 잇지 않음. 포항(3711)은 지원하지만 미수집 → 빈 상태. 강릉(3214)에는 양파가 없어 양파 선택 중 강릉으로 바꾸면 배추로 바뀌고 안내 표시 |
+| `normal` (기본) | 일요일 휴장 구간은 회색 띠(올리면 "거래 없음")이고 앞뒤 실제 값은 같은 색 선으로 이음(7일 넘게 벌어진 구간만 옅은 선, SCRUM-171). 포항(3711)은 지원하지만 미수집 → 빈 상태. 강릉(3214)에는 양파가 없어 양파 선택 중 강릉으로 바꾸면 배추로 바뀌고 안내 표시 |
 | `missing` | 미거래·수집 실패·결측 섞임. 양파 최신 값 없음(결측), 무는 비교 가능한 이전 관측 없음 → "비교 불가" |
 | `empty` | 모든 지역 미수집 (baseDate·collectedAt null, prices []), 관련 글 없음 |
 | `error` / `error-once` | 가격 요청 실패 → `다시 시도` / 첫 요청만 실패 후 재시도 성공 |
@@ -298,8 +308,8 @@ API 명세 v2 I-0~I-4·P-1 응답 모양(KAMIS 일별 **소매가**, `regionCode
 | `prediction-unit` | 예측 단위가 실측과 다름 → 예측을 그리지 않고 안내 |
 | `prediction-unavailable` / `prediction-error` | 예측만 503 `PRICE_API_UNAVAILABLE`(재시도 버튼 없음) / 예측만 500(`다시 확인`) |
 
-차트 아래에 요약 문장과 `일별 가격 표`(`표 펼쳐 보기`, 상태 포함 원래 값)가 있습니다. 값이 없는 날은 0으로 그리지 않고 null로 둡니다.
-게시글 카드는 상세 화면이 아직 없어(SCRUM-31) 링크하지 않고 `/board`로만 연결합니다.
+차트 아래에 요약 문장과 `일별 가격 표`(`표 펼쳐 보기`, 상태 포함 원래 값)가 있습니다. 값이 없는 날은 0으로 그리지 않고 null로 둡니다. 차트는 마지막 실제 값을 "오늘"(세로 점선)까지 수평 실선으로 잇고 거기서 예측 점선이 시작합니다(SCRUM-171).
+게시글 카드는 실제 API(`live`)에서는 글 상세로 연결하고, 상세가 없는 mock 표본 글만 링크하지 않습니다(위 "관련 글 카드").
 
 실제 API 연결 확인 (SCRUM-47): BE 가격 API(SCRUM-41)·게시글 목록 API(SCRUM-30)가 로컬 BE에 준비된 뒤
 `VITE_USE_MOCK=false`, `VITE_PRICE_API=live`, `AGRIHUNGRY_DEV_API_PROXY_TARGET=http://localhost:8080`으로 `npm run dev`를 실행합니다.
@@ -324,7 +334,7 @@ BE의 일회용 합성 가격 서버(`source=SYNTHETIC`)는 위 live 모드에�
 - 오류 안내: 계약의 코드(ALREADY_CHECKED_IN·CHALLENGE_ENDED·CHALLENGE_NOT_ONGOING·CHALLENGE_NOT_FOUND·CHALLENGE_NOT_JOINED·CHECKIN_NOT_FOUND·INVALID_IMAGE·IMAGE_TOO_LARGE·IMAGE_STORAGE_UNAVAILABLE·AUTH_FORBIDDEN·429·503)마다 한국어 안내가 있고(`src/features/challenges/challengeContract.js`의 `describeChallengeError`), 409·404 뒤에는 화면 상태를 서버 값으로 다시 맞춥니다. 401은 기존 세션 처리에 맡깁니다.
 - 코드: `src/features/challenges/`(계약·화면 규칙·API·소스), `src/components/challenges/`, `src/views/challenges/`, `src/styles/challenge.css`, mock은 `src/mocks/challenge/`.
 - 화면 모양(SCRUM-133, 디자인 v5.1): 챌린지와 출하 지켜보기의 입력·관리 창은 767px 이하에서 아래 시트, 768px 이상에서 가운데 대화상자인 한 부품(`components/common/FormSheet.vue`)이고, 첫 진입은 카드 모양 스켈레톤입니다.
-- 개발 mock: `VITE_USE_MOCK=true`와 `VITE_CHALLENGE=true`로 개발 서버를 켜면 CH-1~CH-11과 인증 사진 읽기를 mock이 흉내 냅니다(예정·진행 중·종료, 참여 전·참여 중·달성·미달성·그만둠·삭제됨 시드, 날짜는 오늘 기준). 일반 회원은 `mock-farmer@example.test`, 관리자는 `mock-admin@example.test`(비밀번호는 `mock-server/authMock.js`). `/dev/mock-states`의 "챌린지 mock 상태"에서 계약의 오류를 다음 요청에 걸 수 있습니다. 실제 BE와 R2 저장소는 연결해 확인하지 않았습니다.
+- 개발 mock: `VITE_USE_MOCK=true`와 `VITE_CHALLENGE=true`로 개발 서버를 켜면 CH-1~CH-11과 인증 사진 읽기를 mock이 흉내 냅니다(예정·진행 중·종료, 참여 전·참여 중·달성·미달성·그만둠·삭제됨 시드, 날짜는 오늘 기준). 일반 회원은 `mock-farmer@example.test`, 관리자는 `mock-admin@example.test`(비밀번호는 `mock-server/authMock.js`). `/dev/mock-states`의 "챌린지 mock 상태"에서 계약의 오류를 다음 요청에 걸 수 있습니다. 실제 BE와 R2 저장소는 연결해 확인하지 않았습니다(작성 시점). 이후 2026-12-17~18 운영 QA J7에서 일반 회원의 목록·참여·오늘 인증(사진 포함)·수정·삭제·그만두기, 관리자 계정의 등록과 목표 달성(7-9)을 운영 BE로 확인했습니다(끝난 챌린지 7-1·7-3은 운영에 없어 12-18 기준 미확인). [Notion 51 통합 QA 점검표](https://app.notion.com/p/439790e5641881cd9883d81161428668)
 
 ## 출하 지켜보기 (SCRUM-119)
 
@@ -338,16 +348,16 @@ BE의 일회용 합성 가격 서버(`source=SYNTHETIC`)는 위 live 모드에�
 
 - 오류 안내: 계약 8장의 코드마다 한국어 안내(`src/features/watch/watchContract.js`의 `describeWatchError`). 404 그룹 없음은 목록으로 돌아가고, 404 항목 없음은 다시 읽어 맞춥니다. 503 `PRICE_API_UNAVAILABLE`은 작물 추가만 막습니다.
 - 코드: `src/features/watch/`(계약·화면 규칙·API·소스), `src/components/watch/`, `src/views/watch/`, `src/styles/watch.css`, mock은 `src/mocks/watch/`.
-- 개발 mock: `VITE_USE_MOCK=true`와 `VITE_SHIPMENT_WATCH=true`로 개발 서버를 켜면 WG-1~WG-8을 mock이 흉내 냅니다. 시드 그룹 3개는 `mock-farmer@example.test`에 있습니다. `/dev/mock-states`의 "출하 지켜보기 mock 상태"에서 서버 가격 조회 꺼짐, 실측·예측 상태, 다음 요청의 오류를 바꿉니다. 실제 BE와는 아직 연결해 확인하지 않았습니다.
+- 개발 mock: `VITE_USE_MOCK=true`와 `VITE_SHIPMENT_WATCH=true`로 개발 서버를 켜면 WG-1~WG-8을 mock이 흉내 냅니다. 시드 그룹 3개는 `mock-farmer@example.test`에 있습니다. `/dev/mock-states`의 "출하 지켜보기 mock 상태"에서 서버 가격 조회 꺼짐, 실측·예측 상태, 다음 요청의 오류를 바꿉니다. 실제 BE와는 아직 연결해 확인하지 않았습니다(작성 시점). 이후 2026-12-17 운영 QA J4(4-1~4-16)에서 그룹·항목의 만들기·수정·삭제, 한도(그룹 20·항목 30), 중복·범위 오류 안내, 예측 참고값 표시를 운영 BE로 확인했고 오름·내림·같음 표시(4-13)는 새 관측이 없어 12-18까지 미확인입니다. [Notion 51 통합 QA 점검표](https://app.notion.com/p/439790e5641881cd9883d81161428668)
 
 ## AI 농사 도우미 (SCRUM-109)
 
 시안 `v2_ai_chat_mobile`(AI-M1~M8)·`v2_ai_chat_pc`, 계약은 BE `docs/ai/chat-api.md`·`crop-coaching-api.md`. 음성 질문(M9)은 없습니다.
-`VITE_AI_CHAT=true`일 때만 켜집니다(기본 꺼짐. 운영 반영은 꺼진 상태로).
+`VITE_AI_CHAT=true`일 때만 켜집니다(코드 기본은 꺼짐. 처음에는 운영 반영을 꺼진 상태로 했으나 지금 운영은 켜져 있어 2026-12-17 운영 QA에서 시세 질문·사진 코칭을 확인했습니다. [Notion 51 통합 QA 점검표](https://app.notion.com/p/439790e5641881cd9883d81161428668) J8-가).
 
 | 항목 | 동작 |
 | --- | --- |
-| 진입 | 홈·가격 화면의 떠 있는 "AI 도우미" 버튼, 가격 화면의 "이 시세 물어보기"(보고 있는 지역·품목의 예시 질문). 1200px 이상은 오른쪽 패널, 그보다 좁으면 `/ai` 화면 |
+| 진입 | 홈·가격 화면의 떠 있는 "AI 도우미" 버튼(768px 이상 홈에서 사진 위 "AI 도우미" 버튼이 보이는 동안은 겹치지 않게 숨김, SCRUM-171), 홈 머리의 "AI 도우미" 버튼·767px 이하 홈 바로가기, 가격 화면의 "이 시세 물어보기"(보고 있는 지역·품목의 예시 질문). 1200px 이상은 오른쪽 패널, 그보다 좁으면 `/ai` 화면 |
 | 회원 전용 | 비회원은 화면에서 로그인 안내 → `/login?redirect=…`로 돌아옴 |
 | 대화 | 탭 메모리에만 둠(새로고침하면 사라지고 브라우저 저장소를 쓰지 않음). 로그인이 끝나면 버림. AI-1에는 답을 받은 대화만, 계약의 개수·길이에 맞게 오래된 것부터 빼고 보냄. 사진 코칭은 넣지 않음 |
 | 요청 | 한 번에 하나. FE 제한 60초(서버 45초). 남은 횟수(AI-3)는 화면 진입과 각 요청 뒤 다시 읽음 |
@@ -383,7 +393,7 @@ BE 계약은 BE 저장소의 `docs/subscription/subscription-contract.md`입니�
 
 | 경로 | 화면 |
 | --- | --- |
-| `/subscription` | 무료·플러스 비교, 이용 조건, 동의 후 구독 시작 (로그인 필요) |
+| `/subscription` | 무료·플러스 비교, 이용 조건, 동의 후 구독 시작. 요금제 안내는 비로그인도 볼 수 있고(SCRUM-153) 구독 시작은 로그인으로 안내 |
 | `/subscription/manage` | 상태, 다음 결제, 카드 변경, 해지·해지 취소, 환불, 결제 내역 (로그인 필요) |
 | `/subscription/card/success`, `/subscription/card/fail` | 카드 등록창의 복귀 화면. 주소의 `authKey`는 읽은 뒤 지우고 한 번만 보냄. 비로그인이면 로그인 뒤 돌아와 처리 |
 
@@ -458,7 +468,7 @@ BE `PostController`·`PostRequestParser`·`PostResponses`(P-1·P-2·P-4·P-5·P-
 
 | 항목 | 동작 |
 | --- | --- |
-| 목록 `/board` | 말머리 세그먼트(전체/자유/병해충/작물)·품목 select(I-1 region 생략)·정렬(최신/조회/좋아요). 값은 주소 query(`category`·`itemId`·`sort`·`page`, 기본값 생략)에 남고 바꾸면 page 1부터. 다시 불러오는 동안에는 이전 목록을 두고 첫 진입만 스켈레톤. 범위 밖 page는 빈 상태 + `마지막 페이지로 이동`. 767px 이하는 `글쓰기`가 오른쪽 아래에 뜹니다. 검색은 `/search`가 맡습니다 |
+| 목록 `/board` | 말머리 세그먼트(전체/자유/병해충/작물)·품목 select(I-1 region 생략)·정렬(최신/조회/좋아요). 값은 주소 query(`category`·`itemId`·`sort`·`page`, 기본값 생략)에 남고 바꾸면 page 1부터. 다시 불러오는 동안에는 이전 목록을 두고 첫 진입만 스켈레톤. 한 쪽은 10건(SCRUM-170)이고 쪽 이동은 768px 이상이 번호 버튼 `‹ 1 2 3 … ›`(현재 쪽 초록 배경, 이름 "N쪽", `aria-current`), 767px 이하가 `‹ 1 / 5 ›`(처음·마지막은 3쪽 이상일 때만)입니다. 범위 밖 page는 빈 상태 + `마지막 페이지로 이동`이고 쪽 이동은 그리지 않습니다. 767px 이하는 `글쓰기`가 오른쪽 아래에 뜨고 쪽 이동 줄 위 8px에서 멈춥니다(SCRUM-171). 목록 카드에는 `(수정됨)` 표시가 없습니다(SCRUM-168). 검색은 `/search`가 맡습니다 |
 | 검색 `/search` | P-1 `keyword` 조회(제목·본문, 로그인 불필요, 새 API 없음). 검색어가 없으면 최근 검색어, 있으면 결과(`?keyword=`·`sort`·`page`). 검색할 때마다 이력에 쌓아 뒤로 가면 앞 상태로, 글에서 뒤로 가면 보던 결과와 스크롤 자리로 돌아옵니다. 767px 이하에서 입력 전은 헤더·하단 탭 없이, 결과는 하단 탭만 둡니다. 1200px 이상은 상단 검색창에서 Enter. 최근 검색어는 이 기기의 localStorage에만(최신순 10개, 같은 말은 앞으로, 공백·100자 초과는 저장 안 함, 로그아웃해도 유지, 저장소를 못 쓰면 저장 없이 동작). 예전 주소 `/board?keyword=`·`/board#search`는 `/search`로 넘깁니다(말머리·품목 필터는 버림) |
 | 상세 `/board/posts/:id` | 목록 query를 이어받아 `목록으로`·이전 글(더 오래된 글)·다음 글(더 새로운 글)에 그대로 넘김. 이전/다음은 필터와 무관한 전체 순서이고 없으면 비활성. `isMine`이면 수정, `canDelete`면 삭제(가운데 확인 창, 기본 초점 `취소` → P-6 → 목록으로). 로그인 상태에서 탈퇴하지 않은 남의 글에는 작성자 줄에 팔로우(M-12·M-13, 초기값 `author.isFollowing`) |
 | 작성·수정 | 로그인 필수(비로그인은 '로그인이 필요합니다' + 로그인 이동). 수정은 `isMine`일 때만 폼을 열고, 저장은 바뀐 필드만 PATCH(품목 해제는 `itemId: null`). D09: CRLF·CR→LF, 코드포인트 기준 제목 1~100·본문 1~5000, 공백만 거부(앞뒤 공백은 유지). 저장하지 않은 입력이 있는 채로 앱 안에서 나가면(`← 뒤로`·`취소`·메뉴·브라우저 뒤로 가기) 확인 창(`계속 작성`·`나가기`)을 띄웁니다. 탭 닫기·새로고침·주소창 이동은 같은 조건에서 브라우저의 기본 나가기 확인이 뜹니다(SCRUM-105). 표시된 필드 오류는 그 필드를 유효하게 고치면 바로 사라집니다 |
@@ -484,7 +494,7 @@ mock 가정(명세 미확정, 테스트로 고정하지 않음): 검색어 대�
 
 BE `agrihungry-back-spring` SCRUM-32 소스(`PostImageController`·`PostImageService`·`ImageUploadValidator`·`ProfileController`·`PostLikeController`·
 `CommentController`·`CommentRequestParser`·`MemberSearchController`, `docs/db/post-image.md`)를 읽고 맞춘 화면입니다.
-2026-12-03에 BE `5207747`(PR #38 병합) 소스와 API 명세 v2를 다시 대조했습니다. 이 BE 커밋·실제 R2·배포 BE에 이 화면을 연결해 확인하지는 않았습니다.
+2026-12-03에 BE `5207747`(PR #38 병합) 소스와 API 명세 v2를 다시 대조했습니다. 이 BE 커밋·실제 R2·배포 BE에 이 화면을 연결해 확인하지는 않았습니다(작성 시점). 이후 2026-12-17 운영 QA J6에서 글 작성·수정·삭제, 사진 첨부(1장·여러 장·한도·큰 파일·이미지 아님), 댓글, 좋아요, 언급, 알림 연동을 운영 화면으로 확인했습니다. [Notion 51 통합 QA 점검표](https://app.notion.com/p/439790e5641881cd9883d81161428668)
 데이터 소스는 게시판과 같습니다(mock on 개발 서버 = 탭 메모리 mock, 그 외 = 앱 `apiClient`). 프로필 이미지는 `src/features/profile/profileImageSource.js`가 같은 규칙으로 고릅니다.
 
 | 기능 | API | FE 동작 |
@@ -509,16 +519,16 @@ BE `agrihungry-back-spring` SCRUM-32 소스(`PostImageController`·`PostImageSer
 
 남은 일·의존성:
 
-- 로컬 BE(`424d449`)·로컬 저장소 연동은 PR #19 때 확인(SCRUM-35 댓글 기록). 이후 BE·FE 변경분의 실제 BE·R2·브라우저 연동은 대기: 로컬 BE에서 `POST_IMAGE_STORAGE=local`과 `POST_IMAGE_PUBLIC_BASE_URL`(프록시를 쓰면 FE origin, 예 `http://localhost:5173`)을 켜야 P-3이 503이 아닙니다.
+- 로컬 BE(`424d449`)·로컬 저장소 연동은 PR #19 때 확인(SCRUM-35 댓글 기록). 이후 BE·FE 변경분의 실제 BE·R2·브라우저 연동은 대기였고(작성 시점, 운영에서는 위 12-17 QA로 확인됨), 로컬에서 쓰려면: 로컬 BE에서 `POST_IMAGE_STORAGE=local`과 `POST_IMAGE_PUBLIC_BASE_URL`(프록시를 쓰면 FE origin, 예 `http://localhost:5173`)을 켜야 P-3이 503이 아닙니다.
   `public-base-url`이 FE origin과 다르면 첨부 이미지 `<img>`는 교차 origin 요청(BE가 `Cross-Origin-Resource-Policy: cross-origin`을 붙임)이 됩니다.
 - 브라우저 탭 닫기·새로고침으로 떠나면 P-9를 보내지 않습니다(BE가 24시간 뒤 만료 처리). 업로드 응답 전에 취소한 파일도 서버에 남았다면 만료에 맡깁니다.
-- 끌어 놓기 재배치·이미지 확대 보기·업로드 진행률·EXIF 제거 없음. 디자인(SCRUM-38 등) 미반영 최소 배치.
+- 끌어 놓기 재배치·이미지 확대 보기·업로드 진행률·EXIF 제거 없음. (작성 시점의 "디자인 미반영 최소 배치"는 v5.1 반영(SCRUM-128·132·157·170 등)으로 더는 맞지 않습니다.)
 - 좋아요 취소(P-8) 뒤 개수는 다음 상세 조회 때 서버 값으로 맞춰집니다. 댓글 실시간 갱신 없음.
 - 언급 대상 범위(본인 제외 등)는 BE가 팀 확인 전이라 좁히지 않습니다. 공유 API·OG 태그는 없습니다. 실제 모바일 기기의 공유 창은 확인하지 않았습니다.
 
 ## 프로필·팔로우 화면 (SCRUM-38)
 
-BE `agrihungry-back-spring` origin/dev `424d449`의 `ProfileController`·`FollowController`·응답 DTO를 읽고 맞췄습니다. 실제 BE 연결로는 확인하지 않았습니다.
+BE `agrihungry-back-spring` origin/dev `424d449`의 `ProfileController`·`FollowController`·응답 DTO를 읽고 맞췄습니다. 실제 BE 연결로는 확인하지 않았습니다(작성 시점). 이후 2026-12-17~18 운영 QA에서 닉네임·소개 변경(1-13), 프로필 사진 올리기·바꾸기·지우기(1-14), 팔로우·언팔로우·목록(6-27), 남의 프로필·좋아요 누른 글(6-28)을 운영 화면으로 확인했습니다. [Notion 51 통합 QA 점검표](https://app.notion.com/p/439790e5641881cd9883d81161428668)
 데이터 소스는 `src/features/profile/profileSource.js`(mock on 개발 서버 = 탭 메모리 mock, 그 외 = 앱 `apiClient`)입니다.
 
 | 화면 | API | FE 동작 |
@@ -529,13 +539,13 @@ BE `agrihungry-back-spring` origin/dev `424d449`의 `ProfileController`·`Follow
 | 팔로워 / 팔로잉 | M-11 / M-10 | **커서** "더 보기" |
 | 팔로우 / 해제 | M-12 201 / M-13 204 | 409 `ALREADY_FOLLOWING`·404 `NOT_FOLLOWING`은 서버 상태에 맞춤. 성공 뒤 프로필 통계를 다시 조회 |
 
-미확정·남은 일: Jira 선행 SCRUM-23·36·37 인수 대기. 팔로잉·팔로워 커서(15 D14)와 자기소개 규칙(D13: 최대 255 유니코드 코드포인트, NUL·짝 없는 서로게이트 거부, 명시적 `null`은 삭제·필드 생략은 유지)은 2026-12-02 팀 결정(변경 가능)입니다.
+미확정·남은 일: Jira 선행 SCRUM-23·36·37 인수 대기(작성 시점. 세 이슈는 12월 4~6일에 완료 처리됨). 팔로잉·팔로워 커서(15 D14)와 자기소개 규칙(D13: 최대 255 유니코드 코드포인트, NUL·짝 없는 서로게이트 거부, 명시적 `null`은 삭제·필드 생략은 유지)은 2026-12-02 팀 결정(변경 가능)입니다.
 좋아요한 글 공개 설정은 없습니다. 사진 업로드의 실제 저장소 검증(W21 합동)은 남아 있습니다.
 
 ### 프로필 화면 배치 (SCRUM-103, 시안 v2 D1~D6)
 
-- 내 프로필: 제목 `프로필` → 카드(사진·별명·소개·이메일·가입일, `작성 글`·`받은 좋아요`, `팔로잉 N명`·`팔로워 N명`, `프로필 수정하기`) → 탭(`내가 쓴 글`·`좋아요 누른 글`·`팔로워 N명`·`팔로잉 N명`) → 목록 → `공개 프로필 보기`·`알림으로 이동` → `로그아웃`(헤더의 로그아웃과 같은 동작). 팔로우 목록은 별도 화면이 아니라 이 탭입니다.
-- 프로필 수정은 같은 화면의 접기 상태입니다(라우트 없음). 사진 → 별명·자기소개 → `비밀번호 변경하기` → `회원 탈퇴 안내 보기`. 767px 이하에서는 열린 동안 헤더·하단 탭과 나머지 내용을 숨기고 위 줄(`← 뒤로`·`프로필 수정`·`저장`)을 씁니다. `← 뒤로`는 접기만 하며 입력은 남습니다. 브라우저 뒤로 가기는 프로필 화면을 벗어납니다.
+- 내 프로필(SCRUM-103, SCRUM-169에서 바뀜): 제목 `프로필` → 요약 카드(사진·별명·소개·이메일·가입일, `작성 글`·`받은 좋아요`, `팔로잉 N명`·`팔로워 N명`, `수정` 버튼) → 계정 메뉴(`출하 지켜보기`·플러스 구독 줄은 각 스위치가 켜졌을 때만, `알림`, `공개 프로필 보기`, `비밀번호 변경`은 비밀번호가 있는 계정만) → 탭(`내가 쓴 글`·`좋아요 누른 글`·`팔로워 N명`·`팔로잉 N명`) → 목록 → `회원 탈퇴 안내 보기`. 로그아웃은 헤더의 계정 메뉴에 있고 프로필 화면에는 없습니다. 팔로우 목록은 별도 화면이 아니라 이 탭입니다.
+- 프로필 수정은 같은 화면의 요약 카드 자리에서 바로 합니다(라우트 없음). `수정`을 누르면 카드가 사진(`사진 바꾸기`·`사진 지우기`)과 별명·자기소개 입력(`취소`·`저장`)으로 바뀌고, 고른 사진은 `저장`을 누를 때 함께 올라갑니다. 예전의 767px 이하 위 줄(`← 뒤로`·`프로필 수정`·`저장`)과 접기 상태는 없습니다.
 - 저장하지 않은 별명·소개나 올리지 않은 사진이 있는 채로 다른 화면으로 가면 확인 창(`계속 수정`·`나가기`)을 띄웁니다(모든 폭). 탭 닫기·새로고침·주소창 이동은 같은 조건에서 브라우저의 기본 나가기 확인이 뜨고(SCRUM-105), 로그아웃은 묻지 않습니다.
 - 회원 프로필(`/members/:memberId`)·비밀번호 변경·회원 탈퇴는 `meta.focused`입니다. 767px 이하에서 헤더·하단 탭 대신 위 줄(`← 뒤로`·제목)을 씁니다.
 
@@ -680,10 +690,10 @@ API 명세 v2 §1(A-1~A-6)과 "FE 재발급 기준안"을 구현했습니다. �
   문서 링크와 `agreements.documentVersion`은 세 빌드 변수를 모두 올바르게 설정했을 때만 연결하며 기본은 꺼짐입니다(꺼져 있어도 가입 가능).
   저장소의 문서 v1(`/legal/v1/terms`, `/legal/v1/privacy`)은 2026-12-04에 작성했고, 시행일은 공개 배포 때 `VITE_SIGNUP_EFFECTIVE_DATE`로 정합니다.
   v2(`/legal/v2/terms`, `/legal/v2/privacy`)는 2026-12-15에 작성했고 시행일 변수는 `VITE_SIGNUP_EFFECTIVE_DATE_V2`입니다(2026-12-15에 시행·전환됨).
-  v3(`/legal/v3/terms`, `/legal/v3/privacy`)는 탈퇴한 지 30일이 지난 회원의 개인정보 정리를 반영해 2026-12-15에 작성했고 시행일 변수는 `VITE_SIGNUP_EFFECTIVE_DATE_V3`입니다(아직 시행·전환하지 않음).
+  v3(`/legal/v3/terms`, `/legal/v3/privacy`)는 탈퇴한 지 30일이 지난 회원의 개인정보 정리를 반영해 2026-12-15에 작성했고 시행일 변수는 `VITE_SIGNUP_EFFECTIVE_DATE_V3`입니다(2026-12-16에 시행·전환됨, SCRUM-144. BE 저장소 `docs/design/wbs.md`·`gantt.md`의 운영 확인 기록, 12-17 운영 QA 1-3은 문서 v3 동의로 가입).
   `TERMS_VERSION_MISMATCH`는
   새로고침 안내 + 동의 해제 + 제출 차단입니다(자동 재전송 없음). [가입 문서 동의 연결](docs/signup-document-consent.md)
-- 소셜 로그인은 시작 버튼(기본 꺼짐)과 콜백 화면까지 있습니다([소셜 로그인과 콜백](docs/scrum28-oauth-callback.md)). 소셜 최초 가입(A-9)과 가입 이메일 확인(A-13·A-14) 화면은 콜백 뒤에 있습니다([소셜 가입](docs/scrum28-social-signup.md)). 실제 제공자·BE와 맞물린 확인은 하지 않았습니다. 비밀번호 찾기·재설정은 화면이 있지만 기본 꺼짐입니다(아래). 회원 탈퇴는 비밀번호 계정이 기본이고, 소셜 전용 계정은 `VITE_SOCIAL_WITHDRAWAL=true`일 때만 됩니다(아래).
+- 소셜 로그인은 시작 버튼(기본 꺼짐)과 콜백 화면까지 있습니다([소셜 로그인과 콜백](docs/scrum28-oauth-callback.md)). 소셜 최초 가입(A-9)과 가입 이메일 확인(A-13·A-14) 화면은 콜백 뒤에 있습니다([소셜 가입](docs/scrum28-social-signup.md)). 실제 제공자·BE와 맞물린 확인은 작성 시점에는 하지 않았고, 2026-12-17 운영 QA(3-1~3-9)에서 Google 가입·재로그인·탈퇴를 확인했습니다(네이버는 실행하지 않음). 비밀번호 찾기·재설정은 화면이 있고 기본 켜짐입니다(아래). 회원 탈퇴는 비밀번호 계정이 기본이고, 소셜 전용 계정은 `VITE_SOCIAL_WITHDRAWAL=true`일 때만 됩니다(아래).
 
 ### 인증 화면 배치 (SCRUM-101, 시안 v2 A1~A5)
 
@@ -719,7 +729,7 @@ API 명세 v2 §1(A-1~A-6)과 "FE 재발급 기준안"을 구현했습니다. �
   명시 로그아웃 알림은 보류하지 않으며, 세션이 끝난 뒤 도착한 M-5 응답은 반영하지 않습니다.
 - 탭 알림은 `session-started`(`reason: 'password-changed'`, 순번)이며 토큰·비밀번호는 없습니다. 바로 이전 순번의 세션을 가진 탭(또는 그 변경 도중 401로 잃은 탭)만 따라오고, 로그아웃·정보 지우기한 탭은 되살리지 않습니다.
 
-### 비밀번호 찾기·재설정 (A-10~A-12, SCRUM-28) — `/password-reset`, 기본 꺼짐
+### 비밀번호 찾기·재설정 (A-10~A-12, SCRUM-28) — `/password-reset`, 기본 켜짐
 
 **설정:** 기본 켜짐. 끄려면 `VITE_PASSWORD_RESET=false`(`.env.example` 참고, 명시적으로 `false`일 때만 꺼짐: 대소문자·앞뒤 공백은 무시하고, 설정이 없거나 비어 있거나 `true`·`1`·`yes`·오타 등 그 밖의 값은 모두 켜짐, 빌드 때 정해짐). 꺼져 있으면 로그인 화면에 링크가 없고 `/password-reset`은 라우터에 등록되지 않아 "페이지를 찾을 수 없습니다" 화면이 나옵니다.
 **운영 BE의 메일 발송은 켜져 있습니다(2026-12-04부터). 2026-12-06에 개발 단계라는 이유로 기본을 켜짐으로 바꿨습니다. 가입 문서 v1의 "재설정(이메일 발송) 기능은 현재 제공하지 않습니다" 문장은 v1에 그대로 두고 v2(SCRUM-141)에서 바로잡았습니다.** 발송 수단이 꺼진 환경(BE `PASSWORD_RESET_MAIL_ENABLED=false`)에서는 A-10이 503 `PASSWORD_RESET_UNAVAILABLE`이고, 화면은 그 오류를 그대로 안내합니다.
@@ -780,7 +790,7 @@ M-1의 `hasPassword`가 `false`인 소셜 전용 계정에는 비밀번호 폼�
 
 `reauthToken`과 코드는 메모리에만 두고, 어떤 요청도 자동으로 다시 보내지 않습니다(인증 단계의 `AUTH_TOKEN_EXPIRED`만 기존처럼 재발급 뒤 한 번). 새로고침하면 처음부터입니다. BE 설정 `OAUTH_WITHDRAWAL_REAUTH_FE_CALLBACK_URL`의 경로는 `/auth/oauth/reauth`여야 합니다.
 
-**확인하지 않은 것:** 실제 BE·Google·네이버와의 왕복, 운영 메일. **운영에서 켜기 전 필요:** BE §6(제공자 연결 폐기 미구현 등). 검증된 이메일이 없는 계정의 복구 절차와 문의 경로는 정해지지 않았습니다.
+**확인하지 않은 것:** 실제 BE·Google·네이버와의 왕복, 운영 메일(작성 시점. 이후 2026-12-17 운영 QA 3-7에서 Google 본인 확인 → 이메일 코드 → 탈퇴 왕복을, 2-4에서 비밀번호 재설정 메일 도착을 확인했고 네이버는 실행하지 않았습니다. [Notion 51 통합 QA 점검표](https://app.notion.com/p/439790e5641881cd9883d81161428668)). **운영에서 켜기 전 필요:** BE §6(제공자 연결 폐기 미구현 등). 검증된 이메일이 없는 계정의 복구 절차와 문의 경로는 정해지지 않았습니다.
 
 개발 mock: `VITE_USE_MOCK=true` + `VITE_SOCIAL_WITHDRAWAL=true`로 실행하고 `mock-social@example.test` / `mock-pass-1234`로 로그인합니다. 가짜 제공자 화면에서 세 결과를 고르고, 메일 코드는 `654321`입니다. 오류는 `/dev/auth`의 `다음 소셜…`·`다음 탈퇴…` 버튼으로 냅니다.
 
@@ -829,14 +839,14 @@ refresh는 `HttpOnly; SameSite=Lax; Path=/api/v1/auth` mock 쿠키입니다. 이
 
 ### 팀 확인 대상 (임의로 확정하지 않음)
 
-- 가입 문서: v1은 2026-12-04부터 운영에서 시행 중(2026-12-15 읽기 전용 확인). v2(2026-12-15 작성)의 배포·전환은 아직 실행하지 않음. 원문을 직접 검토·승인한 기록은 없고, 처리 위탁·국외 이전·파기 절차 등은 미확인 ([v2 릴리스 순서](docs/signup-document-consent.md#v2-릴리스-순서--아직-실행하지-않음))
+- 가입 문서: v1은 2026-12-04부터 운영에서 시행 중(2026-12-15 읽기 전용 확인). v2는 2026-12-15, v3는 2026-12-16에 시행·전환함(위 "가입 문서" 설명). 원문을 직접 검토·승인한 기록은 없고, 처리 위탁·국외 이전·파기 절차 등은 미확인 ([가입 문서 동의 연결](docs/signup-document-consent.md))
 - 비밀번호 조합·최대 길이(41-5 인코더 정책): 회원가입 화면은 10자 이상만 확인 (M-5 화면은 D03의 72바이트 상한도 확인)
 - "회전을 시작하지 않았음을 보장하는 503"의 식별 방법: 현재는 서버가 만든 problem+json `AUTH_STATE_UNAVAILABLE`을 그 보장으로 간주
   (BE dev `58fdcb9` 코드는 조회 실패를 이 코드로, 회전 명령 뒤의 실패를 `AUTH_REFRESH_OUTCOME_UNKNOWN`으로 나눕니다. 팀 확정 기록은 아닙니다)
 - BE의 Redis 명령 제한 시간: 격리 BE에서 Redis를 멈추면 재발급 503은 약 60초 뒤에 옵니다. FE 제한 시간(8초)이 먼저 지나 재로그인 안내가 됩니다
 - A-6이 만료된 access + 유효 refresh 쿠키에서 204를 주는지(가안). FE는 `AUTH_TOKEN_EXPIRED`면 쿠키만으로 1회 재시도, 401 `AUTH_UNAUTHORIZED`/`AUTH_REFRESH_REUSED`는 종료, 그 외 401은 실패로 표시
 - 같은 브라우저에서 다른 탭이 새로 로그인했을 때 기존 탭 처리(현재: 이전 로그인 종료 안내)
-- 운영 도메인·쿠키 속성(Secure, Path), 허용 Origin
+- 운영 도메인·쿠키 속성(Secure, Path), 허용 Origin (운영 도메인은 `app.agrimate.site`·`api.agrimate.site`로 정해졌고, 쿠키 속성·허용 Origin 값은 이 문서에서 확인하지 않음)
 - Web Locks 미지원·잠금 거부·localStorage 접근 불가 환경의 재로그인 안내(명세 초기안의 확장)
 - 회전 여부 불명확 표식을 localStorage에 두는 방식(비밀 아닌 값, 시간 만료 없음, 명시적 로그인으로만 해제)
 
@@ -852,7 +862,7 @@ refresh는 `HttpOnly; SameSite=Lax; Path=/api/v1/auth` mock 쿠키입니다. 이
 - Web Locks가 거부된 탭의 잠금 없는 로그인·로그아웃은 잠금을 쓰는 다른 탭의 재발급과 직렬화되지 않습니다. 잠금 없는 로그인은 표식을 지우지 않고
   순번 없이 `session-started`를 보내므로 다른 탭은 이전 세션을 끝냅니다(fail closed).
 - access 만료 전 선제 재발급은 하지 않습니다(명세: `AUTH_TOKEN_EXPIRED`에서만 진입).
-- 배포 HTTPS에서는 가입·로그인·새로고침 재발급·로그아웃만 확인 기록이 있습니다. 여러 탭, 만료 후 재전송, 503, 타임아웃은 배포 환경에서 확인하지 않았습니다.
+- 배포 HTTPS에서는 가입·로그인·새로고침 재발급·로그아웃만 확인 기록이 있었습니다. 이후 12-16~18 운영 QA에서 두 기기 로그인 뒤 한쪽 로그아웃(2-11), 30분 넘게 둔 뒤 이어짐(2-12)이 확인됐습니다([Notion 51 통합 QA 점검표](https://app.notion.com/p/439790e5641881cd9883d81161428668)). 여러 탭의 동시 만료, 503, 타임아웃은 배포 환경에서 확인한 기록이 없습니다.
 - 다른 탭의 새 로그인 알림이 도착하기 전의 이전 세션 탭은 재발급·M-5·명시적 로그아웃을 보내지 않습니다(SCRUM-28). 다만 아래는 막지 않습니다.
   - 순번 없이 로그인한 탭(Web Locks 없음·거부, localStorage 불가)의 로그아웃은 대조할 근거가 없어 기존대로 보냅니다(잠금을 기다리는 사이
     세션이 끝난 경우는 제외). 이때 access가 유효하지 않으면 BE는 공유 쿠키의 세션을 폐기합니다.
@@ -869,9 +879,8 @@ refresh는 `HttpOnly; SameSite=Lax; Path=/api/v1/auth` mock 쿠키입니다. 이
 
 ## 범위 밖 (후속 작업)
 
-- SCRUM-23 남은 인수: 배포 HTTPS의 실패·다중 탭 경로, 팀 확인 항목 ([인증 인수 근거](docs/scrum23-auth-acceptance.md#남은-조건))
-- 소셜 가입(A-9)·이메일 확인, 비밀번호 재설정, 탈퇴 화면 (W14)
-- 기능군별 실제 API 목록 화면과 확정 디자인
+- SCRUM-23 남은 인수: 배포 HTTPS의 실패·다중 탭 경로(여러 탭의 동시 만료·503·타임아웃), 팀 확인 항목 ([인증 인수 근거](docs/scrum23-auth-acceptance.md#남은-조건))
+- 2026-12-23 기준 이미 구현된 항목: 소셜 가입(A-9)·이메일 확인, 비밀번호 재설정, 탈퇴 화면(W14), 기능군별 실제 API 화면, 디자인 v5.1(SCRUM-128 이후). 이 절의 이전 목록에 있었으나 구현돼 뺐습니다.
 
 ## 전역 상태 저장소 (SCRUM-90)
 
@@ -928,8 +937,8 @@ N-5(`src/features/notifications/notificationStream.js`)도 Axios로 읽습니다
 
 ## 공통 틀과 웹 글꼴 (SCRUM-86 2단계)
 
-- 글 작성·수정과 검색 입력 전은 767px 이하에서 헤더와 하단 탭을 숨깁니다. 글 상세(`meta.tabBar`)와 검색 결과는 헤더만 숨기고 하단 탭은 남깁니다(SCRUM-100·132, 위 "게시판 화면" 참고). 인증 화면(SCRUM-101)과 회원 프로필·비밀번호 변경·탈퇴(SCRUM-103)는 둘 다 숨깁니다.
+- 글 작성·수정과 검색 입력 전은 767px 이하에서 헤더와 하단 탭을 숨깁니다. 글 상세(`meta.tabBar`)와 검색 결과는 헤더만 숨기고 하단 탭은 남깁니다(SCRUM-100·132, 위 "게시판 화면" 참고). 인증 화면(SCRUM-101)과 비밀번호 변경·탈퇴(SCRUM-103)는 둘 다 숨기고, 회원 프로필(`/members/:memberId`)과 알림은 `meta.tabBar`라 헤더만 숨기고 하단 탭을 남깁니다(v5.1).
 - 주요 메뉴(홈·가격·게시판·챌린지·프로필, 챌린지는 스위치가 켜졌을 때)는 `<nav aria-label="주요 메뉴">` 하나이며, 767px 이하에서는 화면 아래 고정 탭, 768px 이상에서는 상단 한 줄 메뉴로 보인다. 알림은 메뉴 항목이 아니라 로그인한 헤더의 종(읽지 않으면 빨간 점)이다. 1200px 이상은 본문 1200px.
-- 헤더(v5.1, SCRUM-128): 흰 바탕 72px에 로고, 메뉴(현재 메뉴는 초록 글자 + 아래 막대), `글 검색` 입력(1199px 이하는 돋보기 링크), `로그인`·`회원가입` 또는 알림 종·프로필. 767px 이하는 홈만 초록 머리이고, 가격·게시판·챌린지·프로필 탭 화면은 왼쪽에 화면 제목이 있다. 검색은 돋보기(읽히는 이름 `글 검색`). 768px 이상에는 푸터(출처, 이용약관, 개인정보처리방침)가 있다.
+- 헤더(v5.1, SCRUM-128): 흰 바탕 72px에 로고, 메뉴(현재 메뉴는 초록 글자 + 아래 막대), `글 검색` 입력(1199px 이하는 돋보기 링크), `로그인`·`회원가입` 또는 알림 종·프로필 메뉴(`내 프로필`·`출하 지켜보기`·`알림`·구독·`로그아웃`, 앞의 `출하 지켜보기`·구독은 각 스위치가 켜졌을 때만). 768px 이상 홈에서는 헤더가 과수원 사진 위에서만 투명하다(SCRUM-161). 767px 이하는 홈만 초록 머리이고, 가격·게시판·챌린지·프로필 탭 화면은 왼쪽에 화면 제목이 있다. 검색은 돋보기(읽히는 이름 `글 검색`). 푸터(`Agrimate`, 출처 "KAMIS 일별 소매가격 · 단위: 원(KRW)", 이용약관, 개인정보처리방침)는 768px 이상의 모든 화면에, 767px 이하에서는 홈(`/`)·가격(`/prices`)에만 출처 한 줄이 있다(SCRUM-159). 출처 문구는 합성 시연에서도 그대로 보인다.
 - `글 검색`은 검색 화면(`/search`)으로 가는 링크입니다(SCRUM-132). 1200px 이상에서는 같은 자리의 검색창에 바로 입력해 Enter로 `/search?keyword=`를 엽니다(AI 패널이 열린 1200~1439px는 링크). 입력 전 화면은 검색 입력에 초점을 둡니다.
 - 웹 글꼴 Pretendard(OFL 1.1, npm `pretendard` 1.3.9 고정)의 dynamic subset(unicode-range, `font-display: swap`)을 빌드 결과물과 함께 배포한다(외부 CDN 없음). 라이선스 전문: `public/licenses/Pretendard-OFL.txt`.
