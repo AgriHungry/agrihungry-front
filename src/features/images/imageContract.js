@@ -18,6 +18,8 @@
 import { ApiError, isApiError } from '../../api/ApiError.js'
 
 export const IMAGE_MAX_BYTES = 20_000_000
+/** 이미지 내려받기(Blob)의 제한 시간. 업로드 상한이 20MB라 느린 모바일망에서는 일반 20초로 모자란다(SCRUM-175). */
+export const IMAGE_DOWNLOAD_TIMEOUT_MS = 300_000
 export const POST_IMAGE_MAX = 5
 export const IMAGE_ACCEPT_TYPES = Object.freeze(['image/jpeg', 'image/png', 'image/webp'])
 /** <input type="file" accept> 값 */
@@ -167,6 +169,7 @@ export function createPostImageApi(client) {
       const blob = await client.get(`${idPath(imageId)}/preview`, {
         signal,
         responseType: 'blob',
+        timeoutMs: IMAGE_DOWNLOAD_TIMEOUT_MS,
         headers: { Accept: IMAGE_BYTES_ACCEPT },
       })
       return assertImageBlob(blob)

@@ -8,6 +8,7 @@ import { ApiError, isAbortError } from './ApiError.js'
  * - 실패는 ApiError로 던진다. problem+json의 status·code·errors를 보존한다. AxiosError는 밖으로 내보내지 않는다
  *   (AxiosError.config에는 Authorization 헤더와 요청 본문이 들어 있다).
  * - signal 취소는 Axios의 CanceledError가 아니라 호출자 signal의 AbortError로 던진다.
+ * - 요청마다 제한 시간이 있다(SCRUM-175). 넘기면 ApiError(kind 'network', cause TimeoutError). stream()에는 없다.
  * - 인증(SCRUM-23)은 interceptors 옵션(src/auth/authInterceptors.js)으로 인스턴스에 연결한다.
  *
  * 어댑터는 Axios의 'fetch' 어댑터로 고정한다. 브라우저 기본인 XHR 어댑터는 같은 출처 요청에서 쿠키를 뺄 수 없고
@@ -15,6 +16,11 @@ import { ApiError, isAbortError } from './ApiError.js'
  */
 
 const ACCEPT = 'application/json, application/problem+json'
+
+/** 요청의 기본 제한 시간. 응답 본문을 다 받을 때까지(재발급 대기·재전송 포함)다. */
+export const REQUEST_TIMEOUT_MS = 20_000
+/** 파일을 올리는 요청(본문이 FormData·Blob·File)의 기본 제한 시간. 느린 통신망에서 큰 사진이 끊기지 않아야 한다. */
+export const UPLOAD_TIMEOUT_MS = 300_000
 
 /**
  * 기본 경로 + 경로 + query를 합친다.
@@ -44,11 +50,15 @@ function isJsonContentType(contentType) {
   return /^application\/([\w.-]+\+)?json\b/i.test(contentType ?? '')
 }
 
+/** File은 Blob이다. */
+function isFileBody(body) {
+  return (typeof FormData !== 'undefined' && body instanceof FormData) || (typeof Blob !== 'undefined' && body instanceof Blob)
+}
+
 function isPlainBody(body) {
   return (
     typeof body === 'string' ||
-    (typeof FormData !== 'undefined' && body instanceof FormData) ||
-    (typeof Blob !== 'undefined' && body instanceof Blob) ||
+    isFileBody(body) ||
     (typeof URLSearchParams !== 'undefined' && body instanceof URLSearchParams) ||
     (typeof ReadableStream !== 'undefined' && body instanceof ReadableStream) ||
     body instanceof ArrayBuffer ||
@@ -131,6 +141,31 @@ export function abortReason(signal) {
   return signal?.reason ?? new DOMException('The operation was aborted.', 'AbortError')
 }
 
+/**
+ * 호출자 signal과 제한 시간 중 먼저 온 쪽으로 끊기는 signal. 호출자의 취소는 그 reason을 그대로 넘기고,
+ * 시간 초과는 TimeoutError가 reason이다. 요청이 끝나면 done()으로 타이머와 listener를 정리한다.
+ * timeoutMs가 0·null이면(양의 유한수가 아니면) 호출자 signal을 그대로 쓴다.
+ */
+function withTimeLimit(signal, timeoutMs) {
+  if (!(Number.isFinite(timeoutMs) && timeoutMs > 0)) return { signal, done() {} }
+  const controller = new AbortController()
+  const cancel = () => controller.abort(signal.reason)
+  let timer
+  if (signal?.aborted) {
+    cancel()
+  } else {
+    signal?.addEventListener('abort', cancel, { once: true })
+    timer = setTimeout(() => controller.abort(new DOMException('request timed out', 'TimeoutError')), timeoutMs)
+  }
+  return {
+    signal: controller.signal,
+    done() {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', cancel)
+    },
+  }
+}
+
 /** 응답 본문(responseType에 따라 문자열·Blob·ReadableStream)을 문자열로 읽는다. */
 export async function readBodyText(data) {
   if (typeof data === 'string') return data
@@ -166,7 +201,7 @@ async function httpError(response, { signal, url }) {
   try {
     text = await readBodyText(response.data)
   } catch (error) {
-    if (signal?.aborted) return abortReason(signal)
+    if (signal?.aborted) return failureOf(error, { signal, url }).error
     return new ApiError({ kind: 'network', status: response.status, url, cause: error })
   }
   const problem = parseProblem(text, responseHeader(response, 'content-type'))
@@ -240,19 +275,24 @@ export function createHttpClient(options = {}) {
    * FormData·Blob 본문은 Content-Type을 붙이지 않는다. multipart 경계(boundary)는 전송 계층이 직접 정한다.
    * withStatus true(SCRUM-89): 2xx(JSON·빈 본문)를 { status, data }로 감싸 돌려준다. 204와 "빈 본문의 200"을 구분해야 하는 호출자용이며,
    * 지정하지 않으면 반환값은 그대로다(기존 호출부 무변경). blob 응답과 실패(ApiError)에는 영향이 없다.
-   * @param {{ query?: object, body?: unknown, headers?: HeadersInit, signal?: AbortSignal, credentials?: RequestCredentials, responseType?: 'json' | 'blob', withStatus?: boolean }} [init]
+   * timeoutMs(SCRUM-175): 생략하면 REQUEST_TIMEOUT_MS(파일 본문은 UPLOAD_TIMEOUT_MS), 숫자면 그 값, 0·null이면 제한이 없다.
+   * @param {{ query?: object, body?: unknown, headers?: HeadersInit, signal?: AbortSignal, credentials?: RequestCredentials, responseType?: 'json' | 'blob', withStatus?: boolean, timeoutMs?: number | null }} [init]
    */
   async function request(method, path, init = {}) {
-    const { signal, responseType = 'json', withStatus = false } = init
+    const { responseType = 'json', withStatus = false, timeoutMs = isFileBody(init.body) ? UPLOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS } = init
     const { url, config } = prepare(method, path, init)
+    const limit = withTimeLimit(init.signal, timeoutMs)
+    const { signal } = limit
 
     let response
     try {
-      response = await instance.request({ ...config, responseType: responseType === 'blob' ? 'blob' : 'text' })
+      response = await instance.request({ ...config, signal, responseType: responseType === 'blob' ? 'blob' : 'text' })
     } catch (error) {
       const failure = failureOf(error, { signal, url })
       if (failure.response) throw await httpError(failure.response, { signal, url })
       throw failure.error
+    } finally {
+      limit.done()
     }
 
     if (responseType === 'blob') return response.data
@@ -274,6 +314,7 @@ export function createHttpClient(options = {}) {
   /**
    * 본문을 조각 단위로 읽는 GET (알림 SSE). HTTP 오류 상태는 던지지 않고 돌려준다. 연결 실패·재발급 실패·취소만 던진다.
    * signal은 응답을 받은 뒤에도 본문 읽기를 끊는다.
+   * 오래 열어 두는 연결이므로 제한 시간을 걸지 않는다(끊긴 연결은 호출자가 판단한다: notificationStream의 idle 타이머).
    * @param {string} path
    * @param {{ headers?: HeadersInit, signal?: AbortSignal, cache?: RequestCache }} [init]
    * @returns {Promise<{ ok: boolean, status: number, headers: { get(name: string): string | null }, body: ReadableStream | null }>}

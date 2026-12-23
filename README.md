@@ -906,7 +906,20 @@ Pinia 저장소(`src/stores/`: 로그인 상태·내 정보·알림·가격 기�
 - `credentials`는 Axios `withCredentials`로 옮깁니다: `'include'` → `true`(refresh 쿠키), `'omit'` → `false`, 지정하지 않으면 `same-origin`.
 - Axios 기본 동작 중 계약에 없는 것은 끕니다: XSRF 쿠키 → 헤더 복사, `User-Agent: axios/…`, 본문이 있는 메서드의 기본 `Content-Type`, 기본 본문·응답 변환.
   `FormData`에는 `Content-Type`을 붙이지 않습니다(multipart boundary는 브라우저가 정함).
-- 요청 타임아웃은 두지 않습니다. 제한 시간이 필요한 곳(재발급·로그아웃·비밀번호 변경 등)은 `src/auth/session.js`가 `AbortSignal`로 겁니다. 업로드 진행률은 쓰지 않습니다.
+- **요청마다 제한 시간이 있습니다**(응답 본문을 다 받을 때까지, 재발급 대기·재전송 포함). 값은 `src/api/httpClient.js`의 상수입니다.
+
+  | 요청 | 제한 |
+  | --- | --- |
+  | 일반 요청 | 20초 (`REQUEST_TIMEOUT_MS`) |
+  | 파일을 올리는 요청(본문이 `FormData`·`Blob`·`File`) | 300초 (`UPLOAD_TIMEOUT_MS`) |
+  | 이미지 내려받기(글 사진 미리보기·챌린지 인증 사진) | 300초 (`IMAGE_DOWNLOAD_TIMEOUT_MS`, `imageContract.js`. 업로드 상한 20MB) |
+  | AI(대화·코칭·사용량) | 60초 (`aiApi.js`, 서버 예산 45초) |
+  | 구독 쓰기(카드 등록·시작·변경·해지·재개·환불) | 100초 (`subscriptionApi.js`). 구독 읽기는 일반 요청 |
+  | 알림 스트림(SSE, `stream()`) | 없음 |
+
+  요청 옵션 `timeoutMs`로 바꿉니다(숫자면 그 값, `0`·`null`이면 제한 없음). 넘기면 `kind: 'network'`(cause `TimeoutError`) `ApiError`이며,
+  쓰기 요청은 서버가 저장했을 수 있어 `isSaveOutcomeUnknown`이 참입니다. 더 짧은 제한이 필요한 곳(재발급·로그아웃·비밀번호 변경 등)은 `src/auth/session.js`처럼
+  호출자가 `AbortSignal`을 걸며 먼저 지나는 쪽이 끊습니다. 자동 재시도와 업로드 진행률은 없습니다.
 
 ### 인터셉터가 하는 일
 
@@ -924,7 +937,7 @@ Pinia 저장소(`src/stores/`: 로그인 상태·내 정보·알림·가격 기�
 | 상황 | 결과 |
 | --- | --- |
 | 2xx가 아닌 응답 | `kind: 'http'`, HTTP `status`, problem+json이면 `code`·`errors` 등, `Retry-After` 초 |
-| 응답을 받지 못함·본문을 받다가 끊김 | `kind: 'network'`, `status: 0` |
+| 응답을 받지 못함·본문을 받다가 끊김·제한 시간 초과 | `kind: 'network'`, `status: 0` |
 | 2xx인데 JSON이 아님 | `kind: 'parse'` |
 | 호출자의 `AbortSignal` 취소 | Axios `CanceledError`가 아니라 그 signal의 `AbortError` |
 
