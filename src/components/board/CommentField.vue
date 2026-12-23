@@ -5,8 +5,11 @@ import { escapeAction, removeMentionFrom } from '@/features/posts/commentEditing
 import { codePointLength, normalizeNewlines } from '@/features/posts/postContract'
 import {
   COMMENT_CONTENT_MAX,
+  COMMENT_MENTION_LIMIT_MESSAGE,
+  COMMENT_MENTION_MAX,
   buildCommentBody,
   insertMention,
+  mentionIdsIn,
   mentionQueryAt,
 } from '@/features/posts/reactionContract'
 
@@ -14,6 +17,7 @@ import {
  * 댓글 입력 칸 (작성 폼과 수정 폼이 함께 쓴다, SCRUM-87).
  * 입력 칸 + 글자 수(D09, 500자) + 오류 문구 + `@` 언급 자동완성(M-14) + 선택한 언급 목록.
  * - 값은 부모가 가진다: v-model(본문), v-model:mentions(선택한 언급 [{ memberId, nickname }]).
+ * - 보낼 언급이 상한(10명)이면 새 회원은 후보에서 빼고 그 자리에 안내를 둔다. 이미 보낼 회원은 다시 고를 수 있다(SCRUM-175).
  * - pinned: 본문에 토큰이 없어도 보내는 기존 언급 memberId (수정 화면). 선택에서 빼면 보내지 않는다.
  * - Esc: 언급 후보가 실제로 보이면 후보만 닫는다. 아니면(250ms 대기·불러오는 중 포함) 대기 중인 검색만 접고 이벤트를 그대로 위로 보낸다 —
  *   수정 화면이 폼 전체에서 Esc를 받아 취소한다(저장·취소 버튼에 초점이 있어도). 한글 조합 중에는 무시한다.
@@ -45,7 +49,7 @@ const count = computed(() => codePointLength(normalizeNewlines(props.modelValue)
 const activeMentions = computed(() => buildCommentBody(props.modelValue, props.mentions, props.pinned).mentionMemberIds ?? [])
 
 // 언급 자동완성 (M-14)
-const mentionQuery = ref(null) // { start, prefix }
+const mentionQuery = ref(null) // { start, prefix, text(검색을 시작한 입력값) }
 const mentionOptions = ref([])
 const mentionStatus = ref('idle') // idle | loading | done | error
 let mentionTimer = null
@@ -65,7 +69,7 @@ function onInput() {
   const el = textarea.value
   const query = el ? mentionQueryAt(el.value, el.selectionStart ?? el.value.length) : null
   if (!query) return closeMentions()
-  mentionQuery.value = query
+  mentionQuery.value = { ...query, text: el.value }
   clearTimeout(mentionTimer)
   mentionTimer = setTimeout(() => searchMentions(query.prefix), 250)
 }
@@ -87,16 +91,39 @@ async function searchMentions(prefix) {
   }
 }
 
+const withMention = (member) =>
+  props.mentions.some((m) => m.memberId === member.memberId)
+    ? props.mentions
+    : [...props.mentions, { memberId: member.memberId, nickname: member.nickname }]
+
+/** 고른 뒤 보낼 언급이 상한 안인가 */
+function canPick(text, query, member) {
+  const next = insertMention(text, query, member.nickname)
+  return !next || mentionIdsIn(next.text, withMention(member), props.pinned).length <= COMMENT_MENTION_MAX
+}
+
+// 입력 중인 `@접두어`를 뺀 본문으로 이미 상한인지 본다
+const mentionLimitReached = computed(() => {
+  const query = mentionQuery.value
+  if (!query) return false
+  const rest = query.text.slice(0, query.start) + query.text.slice(query.start + 1 + query.prefix.length)
+  return mentionIdsIn(rest, props.mentions, props.pinned).length >= COMMENT_MENTION_MAX
+})
+const pickableOptions = computed(() => {
+  const query = mentionQuery.value
+  return query ? mentionOptions.value.filter((m) => canPick(query.text, query, m)) : []
+})
+
 async function pickMention(member) {
   const el = textarea.value
   const query = mentionQuery.value
   if (!query) return
   const next = insertMention(el?.value ?? props.modelValue, query, member.nickname)
   if (!next) return closeMentions()
+  const mentions = withMention(member)
+  if (mentionIdsIn(next.text, mentions, props.pinned).length > COMMENT_MENTION_MAX) return // 안내가 이미 보인다
   emit('update:modelValue', next.text)
-  if (!props.mentions.some((m) => m.memberId === member.memberId)) {
-    emit('update:mentions', [...props.mentions, { memberId: member.memberId, nickname: member.nickname }])
-  }
+  if (mentions !== props.mentions) emit('update:mentions', mentions)
   closeMentions()
   await nextTick()
   el?.focus()
@@ -111,7 +138,9 @@ function removeMention(memberId) {
 
 // 후보 목록이나 안내 문구가 실제로 화면에 있는가(템플릿의 조건과 같다)
 const candidatesVisible = computed(
-  () => !!mentionQuery.value && (mentionOptions.value.length > 0 || mentionStatus.value === 'done' || mentionStatus.value === 'error'),
+  () =>
+    !!mentionQuery.value &&
+    (mentionLimitReached.value || mentionOptions.value.length > 0 || mentionStatus.value === 'done' || mentionStatus.value === 'error'),
 )
 
 function onEscape(event) {
@@ -150,13 +179,14 @@ defineExpose({ focus: () => textarea.value?.focus(), closeMentions })
       ></textarea>
       <slot name="action" />
     </div>
-    <ul v-if="mentionQuery && mentionOptions.length" class="mention-options" aria-label="언급할 회원">
-      <li v-for="m in mentionOptions" :key="m.memberId">
+    <p v-if="mentionLimitReached" class="field-hint" role="status" data-testid="mention-limit">{{ COMMENT_MENTION_LIMIT_MESSAGE }}</p>
+    <ul v-if="mentionQuery && pickableOptions.length" class="mention-options" aria-label="언급할 회원">
+      <li v-for="m in pickableOptions" :key="m.memberId">
         <button type="button" @click="pickMention(m)">@{{ m.nickname }}</button>
       </li>
     </ul>
-    <p v-else-if="mentionQuery && mentionStatus === 'done'" class="field-hint">일치하는 회원이 없습니다.</p>
-    <p v-else-if="mentionQuery && mentionStatus === 'error'" class="field-hint">회원을 찾지 못했습니다. 그대로 쓸 수 있습니다.</p>
+    <p v-else-if="!mentionLimitReached && mentionQuery && mentionStatus === 'done'" class="field-hint">일치하는 회원이 없습니다.</p>
+    <p v-else-if="!mentionLimitReached && mentionQuery && mentionStatus === 'error'" class="field-hint">회원을 찾지 못했습니다. 그대로 쓸 수 있습니다.</p>
     <p :id="`${id}-count`" class="field-hint comment-field__count" :class="{ 'field-message--error': count > COMMENT_CONTENT_MAX }">
       {{ count }} / {{ COMMENT_CONTENT_MAX }}자 · @닉네임을 입력하면 회원을 언급할 수 있습니다.
     </p>

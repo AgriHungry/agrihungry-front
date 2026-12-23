@@ -8,7 +8,7 @@ import { isApiError } from '../../api/ApiError.js'
  * - 비밀번호는 이 상태 객체에만 두고, 결과가 정해지거나(성공·틀림) 알 수 없으면 지운다. 로그·저장소·URL·안내 문구에 넣지 않는다.
  * - 서버 detail·title·message 원문은 표시하지 않는다.
  * - 소셜 전용 계정(hasPassword:false)에는 비밀번호 폼을 보이지 않는다. 재인증 탈퇴(M-15~M-18, reauthToken)는 socialWithdrawal.js가 맡고
- *   VITE_SOCIAL_WITHDRAWAL=true일 때만 켜진다(기본 꺼짐: BE는 local·test 프로필에서만 이 기능을 켤 수 있다).
+ *   VITE_SOCIAL_WITHDRAWAL=true일 때만 켜진다(기본 꺼짐. 운영에서 켜는 조건은 .env.example의 주석).
  */
 
 export const PASSWORD_MAX_LENGTH = 1000

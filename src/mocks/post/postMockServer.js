@@ -551,6 +551,7 @@ export function createPostMockServer(options = {}) {
         errors.push({ field: 'mentionMemberIds', message: 'mentionMemberIds는 양의 정수 배열이어야 합니다.' })
       } else {
         for (const id of body.mentionMemberIds) if (!mentions.includes(id)) mentions.push(id)
+        if (mentions.length > 10) errors.push({ field: 'mentionMemberIds', message: '언급은 서로 다른 회원 10명까지입니다.' })
       }
     }
     return errors.length ? { errors } : { content, mentions }

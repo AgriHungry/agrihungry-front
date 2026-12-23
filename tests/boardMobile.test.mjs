@@ -163,6 +163,7 @@ before(async () => {
     SkeletonBlock: 'src/components/common/SkeletonBlock.vue',
     UiIcon: 'src/components/common/UiIcon.vue',
     PostImageAttachments: 'src/components/board/PostImageAttachments.vue',
+    CommentField: 'src/components/board/CommentField.vue',
     PostFormView: 'src/views/board/PostFormView.vue',
     FollowButton: 'src/components/profile/FollowButton.vue',
     BoardView: 'src/views/board/BoardView.vue',
@@ -228,7 +229,7 @@ async function settle() {
   }
 }
 
-async function mount(name, { url = '/board', props, auth = 'authenticated', narrow = true, api = {}, returning = false } = {}) {
+async function mount(name, { url = '/board', props, auth = 'authenticated', narrow = true, api = {}, returning = false, realField = false } = {}) {
   const { createRouter, createMemoryHistory } = await import('vue-router')
   const host = element('root')
   const body = element('body')
@@ -294,7 +295,7 @@ async function mount(name, { url = '/board', props, auth = 'authenticated', narr
   app.use(pinia).use(router)
   for (const [key, component] of Object.entries(components)) app.component(key, component)
   // 언급 자동완성이 있는 입력 칸은 이 검사와 무관하다. 버튼 슬롯만 그린다.
-  app.component('CommentField', {
+  if (!realField) app.component('CommentField', {
     props: ['modelValue'],
     emits: ['update:modelValue'],
     setup(_, { emit, expose, slots }) {
@@ -306,8 +307,14 @@ async function mount(name, { url = '/board', props, auth = 'authenticated', narr
   const errors = []
   app.config.errorHandler = (error) => errors.push(error)
   app.mount(host)
-  cleanup.push(() => {
+  let mounted = true
+  const unmount = () => {
+    if (!mounted) return
+    mounted = false
     app.unmount()
+  }
+  cleanup.push(() => {
+    unmount()
     disposePinia(pinia)
   })
   await settle()
@@ -326,7 +333,7 @@ async function mount(name, { url = '/board', props, auth = 'authenticated', narr
     await fire(node, 'onClick', { button: 0 })
   }
   const button = (label, within = host) => within.querySelectorAll('button').find((n) => squash(n) === label) ?? null
-  return { host, errors, calls, router, media, all, one, fire, click, button, focused: () => globalThis.document.activeElement }
+  return { host, errors, calls, router, unmount, media, all, one, fire, click, button, focused: () => globalThis.document.activeElement }
 }
 
 const openDetail = (over, options = {}) =>
@@ -1278,5 +1285,251 @@ describe('게시판: 글쓰기 버튼은 쪽 이동 줄 위에서 멈춘다 (SCR
     assert.match(view, /:class="\{ 'board--write-stop': writeStop !== null \}"/)
     assert.match(read('src/composables/useWriteButtonStop.js'), /if \(!pager\?\.getBoundingClientRect[^{]*\{\s*stop\.value = null/)
     assert.ok(view.indexOf('class="button board-write"') < view.indexOf('<PostPager'))
+  })
+})
+
+/* ---- SCRUM-175: 저장 결과를 알 수 없을 때 ---- */
+const failure = (over) => new ApiError({ kind: 'http', status: 400, ...over })
+const UNKNOWN_FAILURES = {
+  'ApiError 아님': () => new TypeError('boom'),
+  '연결 실패': () => failure({ kind: 'network', status: 0 }),
+  '응답 해석 실패': () => failure({ kind: 'parse', status: 200 }),
+  '5xx': () => failure({ status: 500 }),
+}
+
+describe('저장 결과를 알 수 없는 실패의 판정 (SCRUM-175)', () => {
+  it('ApiError가 아님·network·parse·5xx만 해당하고 4xx와 취소는 아니다', async () => {
+    const { isSaveOutcomeUnknown } = await vite.ssrLoadModule('/src/api/ApiError.js')
+    for (const [name, make] of Object.entries(UNKNOWN_FAILURES)) assert.equal(isSaveOutcomeUnknown(make()), true, name)
+    for (const status of [400, 401, 403, 404, 409, 429]) assert.equal(isSaveOutcomeUnknown(failure({ status })), false, `${status}`)
+    assert.equal(isSaveOutcomeUnknown(new DOMException('aborted', 'AbortError')), false)
+  })
+})
+
+describe('새 글 저장의 결과를 알 수 없을 때 (SCRUM-175)', () => {
+  const save = async (errors, { edit = false, photo = false } = {}) => {
+    const queue = [...errors]
+    const fail = async () => {
+      throw queue.shift()
+    }
+    const form = await openForm({ edit, api: { create: fail, update: fail } })
+    if (!edit) await form.pick('category', 'PEST')
+    await form.type('post-title', '합성 제목')
+    await form.type('post-content', '합성 본문')
+    if (photo) await form.upload()
+    await form.submit()
+    return form
+  }
+  const box = (form) => squash(form.field('post-submit-error'))
+  const link = (form) => form.field('post-submit-error').querySelector('a')
+
+  it('다시 저장하라고 하지 않고, 새 창으로 여는 게시판(최신순) 링크와 함께 먼저 확인하게 한다', async () => {
+    for (const [name, make] of Object.entries(UNKNOWN_FAILURES)) {
+      const form = await save([make()])
+      assert.match(box(form), /글이 저장됐는지 확인하지 못했습니다.*게시판에서 글이 올라갔는지 먼저 확인.*입력한 내용은 그대로/, name)
+      assert.doesNotMatch(box(form), /다시 저장해 주세요|다시 시도/, name)
+      assert.equal(link(form).props.href, '/board')
+      assert.equal(link(form).props.target, '_blank')
+      assert.equal(link(form).props.rel, 'noopener')
+      assert.match(squash(link(form)), /새 창/)
+      assert.ok(form.view.focused() === form.field('post-submit-error'))
+    }
+  })
+
+  it('4xx 거절과 글 수정의 실패는 지금 문구 그대로다', async () => {
+    for (const [error, options] of [
+      [failure({ status: 409 }), {}],
+      [failure({ kind: 'network', status: 0 }), { edit: true }],
+    ]) {
+      const form = await save([error], options)
+      assert.match(box(form), /입력한 내용은 그대로 남아 있습니다\. 다시 저장해 주세요\./)
+      assert.doesNotMatch(box(form), /확인하지 못했습니다\.?.*게시판/)
+      assert.equal(link(form), null)
+    }
+  })
+
+  const gone = () => failure({ status: 404, code: 'IMAGE_NOT_FOUND' })
+
+  it('결과를 모르는 실패 뒤의 IMAGE_NOT_FOUND는 앞선 글이 저장됐을 수 있다고 알린다', async () => {
+    const form = await save([failure({ kind: 'network', status: 0 }), gone()], { photo: true })
+    await form.submit()
+    assert.match(box(form), /앞서 보낸 글이 이미 저장됐을 수 있습니다.*게시판에서/)
+    assert.equal(link(form).props.href, '/board')
+    assert.doesNotMatch(squash(form.view.host), /만료되었거나/)
+  })
+
+  it('그런 실패가 없었으면 IMAGE_NOT_FOUND는 지금 문구 그대로다', async () => {
+    const form = await save([gone()], { photo: true })
+    assert.match(squash(form.view.host), /첨부 이미지 중 만료되었거나/)
+    assert.equal(form.field('post-submit-error'), null)
+  })
+})
+
+describe('새 댓글 등록의 결과를 알 수 없을 때 (SCRUM-175)', () => {
+  const NOTICE = /댓글이 등록됐는지 확인하지 못했습니다\. 아래 목록에 방금 쓴 댓글이 보이면 다시 등록하지 마세요\./
+  const submit = async (error, { reload } = {}) => {
+    const lists = []
+    const api = {
+      listComments: async (postId, { page }) => {
+        lists.push(page)
+        if (lists.length > 1 && reload) return reload()
+        return { content: [comment()], page, size: 20, totalElements: 1, totalPages: 1 }
+      },
+      createComment: async () => {
+        throw error
+      },
+    }
+    const view = await mount('PostComments', { realField: true, props: { api, postId: 11, commentCount: 1, authenticated: true } })
+    const input = view.one('textarea')
+    input.props['onUpdate:modelValue']('남아야 하는 댓글')
+    await settle()
+    await view.fire(view.one('form.post-comment-create'), 'onSubmit')
+    return { view, lists, input }
+  }
+
+  it('입력을 두고 목록을 한 번 다시 읽은 뒤 중복 등록을 말린다', async () => {
+    for (const [name, make] of Object.entries(UNKNOWN_FAILURES)) {
+      const { view, lists } = await submit(make())
+      assert.match(squash(view.one('form.post-comment-create')), NOTICE, name)
+      assert.match(squash(view.host), /9 \/ 500자/, `${name}: 입력 유지`)
+      assert.deepEqual(lists, [1, 1], name)
+      assert.equal(view.one('.post-action-error'), null, name)
+    }
+  })
+
+  it('다시 읽기가 실패해도 오류를 더 띄우지 않고 이전 목록을 둔다', async () => {
+    const { view } = await submit(failure({ kind: 'network', status: 0 }), {
+      reload: () => {
+        throw failure({ kind: 'network', status: 0 })
+      },
+    })
+    assert.match(squash(view.host), NOTICE)
+    assert.equal(view.one('.api-error'), null)
+    assert.match(squash(view.one('.post-comment-list')), /합성 댓글/)
+  })
+
+  it('서버가 거절한 실패는 지금 그대로다', async () => {
+    const { view, lists } = await submit(failure({ status: 409 }))
+    assert.doesNotMatch(squash(view.host), NOTICE)
+    assert.ok(view.one('.post-action-error'))
+    assert.deepEqual(lists, [1])
+  })
+})
+
+describe('댓글 언급 10명 제한 (SCRUM-175)', () => {
+  const members = Array.from({ length: 11 }, (_, i) => ({ memberId: i + 1, nickname: `회원${String.fromCharCode(65 + i)}` }))
+  const tokens = (list) => list.map((m) => `@${m.nickname} `).join('')
+  const LIMIT = '한 댓글에 10명까지 언급할 수 있습니다.'
+
+  it('buildCommentBody는 10명을 넘기지 않고(pinned 포함), 검사는 넘은 것을 알린다', async () => {
+    const contract = await vite.ssrLoadModule('/src/features/posts/reactionContract.js')
+    assert.equal(contract.COMMENT_MENTION_MAX, 10)
+    assert.equal(contract.buildCommentBody(tokens(members), members).mentionMemberIds.length, 10)
+    const pinned = members.slice(0, 5).map((m) => m.memberId)
+    assert.equal(contract.buildCommentBody(tokens(members.slice(5)), members, pinned).mentionMemberIds.length, 10)
+    assert.equal(contract.validateMentionCount(tokens(members.slice(0, 10)), members), null)
+    assert.equal(contract.validateMentionCount(tokens(members.slice(5)), members, pinned), LIMIT)
+    const error = failure({ errors: [{ field: 'mentionMemberIds' }] })
+    assert.equal(contract.describeCommentError(error), `언급한 회원을 다시 선택해 주세요. ${LIMIT}`)
+  })
+
+  it('수정 저장은 11명이면 요청하지 않는다. 손대지 않았으면 변경 없음이다', async () => {
+    const { startCommentEdit, submitCommentEdit } = await vite.ssrLoadModule('/src/features/posts/commentEditing.js')
+    const draft = startCommentEdit({ content: tokens(members), mentions: members })
+    const calls = []
+    const api = { updateComment: async (...args) => calls.push(args) }
+    assert.deepEqual(await submitCommentEdit(api, 1, 2, draft), { status: 'unchanged' })
+    assert.deepEqual(await submitCommentEdit(api, 1, 2, { ...draft, content: `${draft.content}!` }), { status: 'invalid', message: LIMIT })
+    assert.deepEqual(calls, [])
+  })
+
+  const openComments = async () => {
+    const created = []
+    const api = {
+      listComments: async () => ({ content: [], page: 1, size: 20, totalElements: 0, totalPages: 0 }),
+      createComment: async (postId, body) => created.push(body),
+      searchMembers: async (prefix) => members.filter((m) => m.nickname.startsWith(prefix)),
+    }
+    const view = await mount('PostComments', { realField: true, props: { api, postId: 11, commentCount: 0, authenticated: true } })
+    const input = view.one('textarea')
+    const type = async (value) => {
+      input.value = value
+      input.selectionStart = value.length
+      input.setSelectionRange = () => {}
+      input.props['onUpdate:modelValue'](value)
+      await view.fire(input, 'onInput')
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      await settle()
+    }
+    const options = () => view.all('button').map(squash).filter((label) => label.startsWith('@회원'))
+    const pick = (m) => view.click(view.button(`@${m.nickname}`))
+    return { view, input, type, options, pick, created }
+  }
+
+  it('10명을 고른 뒤에는 11번째를 고를 수 없고 그 자리에 안내한다. 이미 고른 회원은 다시 고른다', async () => {
+    const { view, input, type, options, pick } = await openComments()
+    let text = ''
+    for (const m of members.slice(0, 10)) {
+      await type(`${text}@${m.nickname.slice(0, 3)}`)
+      assert.ok(!squash(view.host).includes(LIMIT), m.nickname)
+      await pick(m)
+      text += `@${m.nickname} `
+    }
+    await type(`${text}@${members[10].nickname}`)
+    assert.ok(squash(view.host).includes(LIMIT))
+    assert.deepEqual(options(), [])
+    assert.ok(!squash(view.host).includes('일치하는 회원이 없습니다'))
+
+    await type(`${text}@${members[0].nickname.slice(0, 3)}`)
+    assert.ok(squash(view.host).includes(LIMIT))
+    assert.deepEqual(options(), [`@${members[0].nickname}`])
+    await pick(members[0])
+    assert.equal(view.all('button').filter((n) => n.props['aria-label']?.endsWith('언급 빼기')).length, 10)
+    assert.ok(!squash(view.host).includes(LIMIT), '고르면 후보 자리가 닫힌다')
+  })
+
+  it('본문을 고쳐 11명이 되면 보내지 않고 댓글 칸의 오류로 알린다', async () => {
+    const { view, input, type, pick, created } = await openComments()
+    let text = ''
+    for (const m of members.slice(0, 10)) {
+      await type(`${text}@${m.nickname}`)
+      await pick(m)
+      text += `@${m.nickname} `
+    }
+    const dropped = text.replace(`@${members[0].nickname} `, '')
+    await type(`${dropped}@${members[10].nickname}`)
+    await pick(members[10])
+    input.props['onUpdate:modelValue'](`${dropped}@${members[10].nickname} @${members[0].nickname}`)
+    await settle()
+    await view.fire(view.one('form.post-comment-create'), 'onSubmit')
+    assert.deepEqual(created, [])
+    assert.equal(squash(globalThis.document.getElementById('comment-msg')), LIMIT)
+  })
+})
+
+describe('글 상세를 떠날 때 (SCRUM-175)', () => {
+  it('진행 중인 조회를 취소하고, 늦은 응답은 화면 상태를 바꾸지 않는다', async () => {
+    const calls = []
+    const get = (id, { signal }) => new Promise((resolve) => calls.push({ signal, resolve }))
+    const view = await mount('PostDetailView', { url: '/board/posts/11', api: { get } })
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0].signal.aborted, false)
+    view.unmount()
+    assert.equal(calls[0].signal.aborted, true)
+    calls[0].resolve(detail())
+    await settle()
+    assert.equal(view.one('.post-article'), null)
+  })
+
+  it('세션 확인을 기다리는 중에 떠나면 그 뒤에 조회를 시작하지 않는다', async () => {
+    let gets = 0
+    const view = await mount('PostDetailView', { url: '/board/posts/11', auth: 'initializing', api: { get: async () => ((gets += 1), detail()) } })
+    assert.equal(gets, 0)
+    view.unmount()
+    globalThis.__board.auth = 'authenticated'
+    const { useAuthStore } = await vite.ssrLoadModule('/src/stores/auth.js')
+    useAuthStore().$patch({ status: 'authenticated' })
+    await settle()
+    assert.equal(gets, 0)
   })
 })
