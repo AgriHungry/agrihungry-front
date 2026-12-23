@@ -369,6 +369,27 @@ describe('저장 결과 안내는 저장한 글에만 보인다', () => {
   }
 })
 
+describe('게시판 목록의 삭제 안내는 도착한 첫 목록에만 보인다', () => {
+  for (const [label, to] of [
+    ['분류를', '/board?category=PEST'],
+    ['품목을', '/board?itemId=1'],
+    ['정렬을', '/board?sort=viewCount%2Cdesc'],
+    ['쪽을', '/board?page=2'],
+  ]) {
+    it(`${label} 바꾸면 사라지고, 되돌려도 다시 보이지 않는다`, async () => {
+      const view = await mount('BoardView', { pending: '게시글을 삭제했습니다.' })
+      const notice = () => view.one('p.notice--result')
+      assert.equal(squash(notice()), '게시글을 삭제했습니다.')
+      await view.router.push(to)
+      await settle()
+      assert.ok(notice() === null, '안내가 남아 있다')
+      await view.router.push('/board')
+      await settle()
+      assert.ok(notice() === null, '안내가 남아 있다')
+    })
+  }
+})
+
 describe('내 글 관리 시트 (C3)', () => {
   const open = async (over = MINE) => {
     const view = await openDetail(over)
@@ -443,6 +464,15 @@ describe('내 글 관리 시트 (C3)', () => {
 })
 
 describe('삭제 확인 창 (C5): 게시글', () => {
+  it('다른 글을 읽는 동안 남아 보이는 앞 글에서는 삭제를 확인할 수 없다', async () => {
+    const view = await openDetail(MINE, { api: { get: (id) => (id === 11 ? Promise.resolve(detail(MINE)) : new Promise(() => {})) } })
+    await view.router.push('/board/posts/10')
+    await settle()
+    await view.click(view.button('내 글 관리'))
+    await view.click(view.button('게시글 삭제하기'))
+    assert.equal(view.all('dialog').length, 0)
+    assert.deepEqual(view.calls.remove, [])
+  })
   const ask = async (options) => {
     const view = await openDetail(MINE, options)
     const manage = view.button('내 글 관리')

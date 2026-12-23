@@ -46,7 +46,9 @@ const { view, held, refreshing, nav, load, retry } = useListResults({ scope: 'bo
 watch(
   () => JSON.stringify(filters.value),
   () => {
-    if (route.name === 'board') load()
+    if (route.name !== 'board') return
+    flash.value = null // 삭제 안내는 도착한 그 목록의 것이다
+    load()
   },
 )
 
