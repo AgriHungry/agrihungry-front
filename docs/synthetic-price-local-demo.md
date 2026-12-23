@@ -1,6 +1,8 @@
 # 합성 가격의 로컬 시연 (SCRUM-77)
 
-BE 초안 [PR #44](https://github.com/AgriHungry/agrihungry-back-spring/pull/44)의 일회용 가격 서버는 지어낸 시험 값에
+> 후속 결과 (2026-12-23 기준): 아래 본문은 2026-12-04에 BE PR #44가 병합되기 전 초안 브랜치를 기준으로 썼다. 이후 BE PR #44(`0debaff`)와 I-4 예측 조회 PR #59(`dbeb8f5`)가 모두 BE `dev`에 병합돼(2026-12-04) 일회용 가격 서버(`PriceDemoServer`)는 BE `dev`(`ae4fe33`)의 테스트 소스에 있다. 운영은 이 합성 모드와 무관하게 실제 KAMIS 가격(`VITE_PRICE_API=live`)과 I-4 예측(`lgbm-price-v1`)을 쓴다. 2026-12-18 SCRUM-159에서 카드 안 출처 줄이 없어졌고 출처는 사이트 하단 한 곳에만 있어, 합성 시연 화면의 출처 줄도 없다(아래 표 반영). [BE 병합 기록](https://github.com/AgriHungry/agrihungry-back-spring/pull/59) · [FE SCRUM-159](https://github.com/AgriHungry/agrihungry-front/pull/158)
+
+BE [PR #44](https://github.com/AgriHungry/agrihungry-back-spring/pull/44)(병합됨)의 일회용 가격 서버는 지어낸 시험 값에
 `source=SYNTHETIC`을 붙여 돌려줍니다. FE는 **로컬 개발 서버의 합성 시연 모드에서만** 이 값을 받고, 화면에 합성이라고 표시합니다.
 실제 가격 연결(`VITE_PRICE_API=live`)과 `build`·`preview`·배포의 동작은 바뀌지 않습니다.
 
@@ -17,7 +19,7 @@ BE 초안 [PR #44](https://github.com/AgriHungry/agrihungry-back-spring/pull/44)
 
 | 모드 | 받아들이는 I-2·I-3 `source` | 화면 |
 | --- | --- | --- |
-| 합성 시연 | `SYNTHETIC`만 | 상단에 "합성 시험 데이터…" 안내, 제목 "합성 가격(실제 아님)", 값 옆 `합성` 표시, 출처 줄 "합성 시험 데이터(SYNTHETIC) · 실제 가격 아님", 차트 범례·툴팁 "합성 값". 수집 시각은 표시하지 않음 |
+| 합성 시연 | `SYNTHETIC`만 | 상단에 "합성 시험 데이터…" 안내, 제목 "합성 가격(실제 아님)", 값 옆 `합성` 표시, 차트 범례·툴팁 "합성 값". 카드 안 출처 줄과 수집 시각은 없음 |
 | 실제 연결(live) | `KAMIS`만 (이전과 같음) | 이전과 같음 |
 
 한 모드는 한 가지 `source`만 받습니다. 합성 모드에서 `KAMIS` 서버(실제 고정 표본 시연 서버 포함)에 붙으면
@@ -25,6 +27,7 @@ BE 초안 [PR #44](https://github.com/AgriHungry/agrihungry-back-spring/pull/44)
 
 I-0·I-1(지역·품목)과 P-1(관련 글) 응답에는 `source`가 없어 검사하지 못합니다. 관련 글은 연결한 BE의 게시글이며 상세로 연결됩니다.
 화면 맨 위의 페이지 제목·설명("가격" 등)은 바꾸지 않았고, 바로 아래 합성 안내와 각 가격 영역의 표시로 구분합니다.
+사이트 하단의 공통 출처 문구("출처: KAMIS 일별 소매가격")는 합성 시연에서도 그대로 보이므로(`SiteFooter.vue`에 합성 분기 없음) 합성 여부는 이 문구가 아니라 위 안내와 표시로 판단합니다.
 
 ## 운영에 노출되지 않는 근거
 
@@ -41,7 +44,7 @@ I-0·I-1(지역·품목)과 P-1(관련 글) 응답에는 `source`가 없어 검�
 Docker, JDK, Node 24 이상이 필요합니다. KAMIS 키와 표본 파일은 필요 없습니다.
 
 ```powershell
-# 창 1: BE PR #44 브랜치를 받은 BE 저장소 루트. 표본 경로 변수가 없어야 합성 자료가 됩니다.
+# 창 1: BE `dev`를 받은 BE 저장소 루트(PR #44가 병합돼 있음). 표본 경로 변수가 없어야 합성 자료가 됩니다.
 Remove-Item Env:PRICE_ACCEPTANCE_SNAPSHOT_DIR, Env:PRICE_ACCEPTANCE_RUN_DIR -ErrorAction SilentlyContinue
 .\mvnw.cmd -B spring-boot:test-run "-Dspring-boot.run.main-class=com.agrihungry.price.acceptance.PriceDemoServer"
 # 배너의 "DATA : SYNTHETIC"을 확인합니다. 기본 http://127.0.0.1:18080 (PRICE_DEMO_PORT로 변경). 종료는 Ctrl+C.
@@ -59,9 +62,10 @@ Remove-Item Env:VITE_USE_MOCK, Env:VITE_PRICE_API, Env:AGRIHUNGRY_DEV_API_PROXY_
 시작 로그에 `[dev api proxy]`와 `[dev synthetic price]`가 보이면 켜진 것입니다.
 
 - 합성 자료의 날짜는 2026-11-02 ~ 11-05로 고정입니다. 화면의 조회 기간은 오늘 기준이라, 날짜가 지나면 짧은 기간부터 기간 가격이 비어 보입니다(필요하면 3개월·6개월·1년 선택).
-- PR #44 브랜치에는 I-4(예측)가 없어 "예측 정보를 확인하지 못했습니다"(재시도 버튼 없음)가 나옵니다. I-4가 병합된 BE dev(PR #59)는
-  `prediction-interval`을 설정하지 않으면 I-4만 503이라(BE `docs/price/price-read-api.md` 8.1) "가격 예측은 현재 제공되지 않습니다"가
-  나올 것으로 보입니다. 그 조합은 실행해 확인하지 않았습니다. 합성 모드의 I-4도 `source=SYNTHETIC`만 받습니다(SCRUM-48).
+- (2026-12-04 작성 당시) PR #44 브랜치에는 I-4(예측)가 없어 "예측 정보를 확인하지 못했습니다"(재시도 버튼 없음)가 나왔습니다. I-4가 병합된 BE dev(PR #59)는
+  `prediction-interval`을 설정하지 않으면 I-4만 503이라(BE `docs/price/price-read-api.md` 8.1) 예측 구역에 "참고용 예측은 현재 제공되지 않습니다"
+  (`src/features/prices/predictionView.js`)가 나올 것으로 보입니다. 2026-12-23 기준 BE `dev`의 `PriceDemoServer`는 `prediction-interval`을 설정하지 않는
+  것을 코드로 확인했지만(실행 확인은 아님), 현재 `dev`와 이 FE 조합을 실행해 확인하지는 않았습니다. 합성 모드의 I-4도 `source=SYNTHETIC`만 받습니다(SCRUM-48).
 
 ### 5173 포트를 쓸 수 없을 때
 
@@ -102,8 +106,8 @@ localStorage.removeItem('agrihungry-auth-refresh-barrier')
 - 대안(팀 결정 필요): `SYNTHETIC`을 계속 쓸 것이라면 v2 §5에 "개발·테스트 전용 값, 운영 응답에는 없음"을 명시합니다.
   명세를 바꾸지 않으려면 BE가 `source` 대신 별도 필드로 합성 여부를 알리는 방법이 있으나, 그러면 기존 live FE가 합성 값을
   `KAMIS`로 받아들이게 되어 권장하지 않습니다.
-- BE `docs/verification/SCRUM-77-frozen-retail-price-acceptance.md` 6장의 FE 실행 명령에는
-  `AGRIHUNGRY_DEV_SYNTHETIC_PRICE=true`가 없습니다. 합성 서버를 화면에서 보려면 추가해야 합니다(BE 저장소는 수정하지 않음).
+- BE `docs/verification/SCRUM-77-frozen-retail-price-acceptance.md` 6장의 FE 실행 명령에는 작성 당시
+  `AGRIHUNGRY_DEV_SYNTHETIC_PRICE=true`가 없었습니다. 이후 BE 문서가 6장을 합성·실제 고정 표본 두 모드로 나눠 합성 모드에 이 값을 넣었습니다(같은 문서 9장).
 
 ## 확인 기록 (2026-12-04, Windows)
 
