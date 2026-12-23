@@ -2,7 +2,7 @@
  * 출하 전 시세 지켜보기 계약과 화면 규칙 (SCRUM-119 FE, 계약 BE 저장소 docs/watch/shipment-watch-contract.md v1.1, BE SCRUM-118).
  * 화면과 Node 테스트가 함께 쓰므로 Vue·DOM·별칭(@/) 없이 순수 함수로 둔다.
  */
-import { ApiError } from '../../api/ApiError.js'
+import { invalid, isObject, isCount } from '../../api/contractChecks.js'
 import { describeApiError } from '../../api/errorPresentation.js'
 import { addDays, formatChange, formatDate, formatPrice, isPriceValue, todayInSeoul } from '../prices/priceFormat.js'
 
@@ -15,9 +15,7 @@ export const ACTUAL_STATUSES = Object.freeze(['UP', 'DOWN', 'UNCHANGED', 'NO_NEW
 export const PREDICTION_STATUSES = Object.freeze(['DISABLED', 'NOT_SUPPORTED', 'OUT_OF_RANGE', 'NO_DATA', 'AVAILABLE'])
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
-const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const isId = (v) => Number.isSafeInteger(v) && v > 0
-const isCount = (v) => Number.isSafeInteger(v) && v >= 0
 
 /** 실제 달력에 있는 yyyy-MM-dd인지 */
 export function isValidDate(value) {
@@ -28,7 +26,7 @@ export function isValidDate(value) {
 }
 
 /** 앞뒤 공백을 뺀 글자 수(코드포인트). BE가 String.strip() 뒤 코드포인트로 센다(BE docs/watch/watch-group-api.md 2장). */
-export const textLength = (value) => [...String(value ?? '').trim()].length
+export const trimmedCodePointCount = (value) => [...String(value ?? '').trim()].length
 
 export const todayKst = (now = new Date()) => todayInSeoul(now)
 
@@ -41,14 +39,14 @@ export function shipDateBounds(today = todayKst()) {
 
 /** @returns {string|null} 오류 문구 */
 export function validateGroupName(value) {
-  const length = textLength(value)
+  const length = trimmedCodePointCount(value)
   if (length === 0) return '그룹 이름을 입력해 주세요.'
   if (length > WATCH_LIMITS.name) return `그룹 이름은 ${WATCH_LIMITS.name}자 이하로 입력해 주세요.`
   return null
 }
 /** 메모는 선택이다. @returns {string|null} */
 export function validateLabel(value) {
-  return textLength(value) > WATCH_LIMITS.label ? `메모는 ${WATCH_LIMITS.label}자 이하로 입력해 주세요.` : null
+  return trimmedCodePointCount(value) > WATCH_LIMITS.label ? `메모는 ${WATCH_LIMITS.label}자 이하로 입력해 주세요.` : null
 }
 /** @returns {string|null} */
 export function validateShipDate(value, today = todayKst()) {
@@ -95,9 +93,6 @@ export function buildItemPatch(original, { shipDate, label }) {
 
 // ---------------------------------------------------------------- 응답 검사 (최소 형식. 어긋나면 ApiError kind 'parse')
 
-function invalid(message) {
-  return new ApiError({ kind: 'parse', status: 200, cause: new TypeError(message) })
-}
 const isDateOrNull = (v) => v === null || isValidDate(v)
 const isPoint = (v) => v === null || (isObject(v) && isValidDate(v.date) && isPriceValue(v.price))
 

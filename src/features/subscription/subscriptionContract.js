@@ -2,7 +2,7 @@
  * 유료 구독(Agrimate 플러스) 계약과 화면 모델 (SCRUM-130, BE docs/subscription/subscription-contract.md).
  * 화면과 Node 테스트가 함께 쓰므로 Vue·DOM·별칭(@/) 없이 순수 함수로 둔다. 계약에 없는 필드는 만들지 않는다.
  */
-import { ApiError } from '../../api/ApiError.js'
+import { invalid, isObject } from '../../api/contractChecks.js'
 
 export const PLUS_PATH = '/subscription'
 export const MANAGE_PATH = '/subscription/manage'
@@ -17,10 +17,6 @@ const PAYMENT_STATUSES = Object.freeze({ SUCCEEDED: '결제 완료', FAILED: '�
 
 /* ---------- 응답 검사 ---------- */
 
-function invalid(message) {
-  return new ApiError({ kind: 'parse', status: 200, cause: new TypeError(message) })
-}
-const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const isText = (v) => typeof v === 'string' && v.length > 0
 const isTextOrNull = (v) => v === null || typeof v === 'string'
 const isCount = (v) => Number.isInteger(v) && v >= 0

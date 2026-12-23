@@ -20,7 +20,7 @@ import {
   checkImageFile,
   describeChallengeError,
   mapServerFieldErrors,
-  textLength,
+  lfCodePointCount,
   todayKst,
   validateChallengeForm,
 } from '@/features/challenges/challengeContract'
@@ -68,8 +68,8 @@ onBeforeUnmount(() => {
   if (imageUrl.value) URL.revokeObjectURL(imageUrl.value)
 })
 
-const titleCount = computed(() => textLength(form.title))
-const descriptionCount = computed(() => textLength(form.description))
+const titleCount = computed(() => lfCodePointCount(form.title))
+const descriptionCount = computed(() => lfCodePointCount(form.description))
 
 // 제출을 한 번 시도한 뒤에는 고치는 즉시 오류를 다시 계산한다(서버 오류는 그 필드를 고칠 때까지 남는다).
 const serverFields = ref({})
