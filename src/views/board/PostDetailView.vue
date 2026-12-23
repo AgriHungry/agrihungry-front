@@ -281,6 +281,8 @@ async function closeSheet() {
   manageButton.value?.focus()
 }
 function askDelete() {
+  // 다른 글을 읽는 동안에는 앞 글이 남아 보인다. 삭제 대상은 주소의 글이므로 확인 창을 열지 않는다.
+  if (post.value?.postId !== postId.value) return closeSheet()
   deleteError.value = null
   managing.value = false
   confirming.value = true

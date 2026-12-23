@@ -173,7 +173,8 @@ onBeforeUnmount(() => {
 // ---------------------------------------------------------------- 시트·확인 창
 
 function open(kind, item = null) {
-  if (busy.value) return
+  // 읽는 중·읽기 실패에는 앞 그룹의 이름이 남아 있을 수 있다. 동작 대상은 주소의 그룹이므로 열지 않는다.
+  if (busy.value || loadState.value !== 'ready') return
   if (!sheet.value && !confirm.value) opener = document.activeElement
   failure.value = null
   target.value = item ?? target.value
