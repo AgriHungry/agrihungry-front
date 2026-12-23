@@ -157,6 +157,56 @@ describe('상태별 화면 모델', () => {
   it('요금제를 모르면 금액을 지어내지 않는다', () => {
     assert.equal(subscriptionView(sub(), null).nextPayment.amount, null)
   })
+  describe('다음 결제 금액 nextBillingAmount (SCRUM-175)', () => {
+    const next = (patch, plan = MOCK_PLAN) => subscriptionView(assertSubscription(sub(patch)), plan).nextPayment
+    const at = '2027년 1월 11일 10:00'
+
+    it('필드가 없으면(옛 BE) 요금제 가격', () => {
+      assert.equal(Object.hasOwn(sub(), 'nextBillingAmount'), false)
+      assert.deepEqual(next({}), { at, amount: '990원' })
+    })
+    it('요금제 가격과 같으면 화면 모델 전체가 필드 없을 때와 같다', () => {
+      assert.deepEqual(subscriptionView(sub({ nextBillingAmount: MOCK_PLAN.amount }), MOCK_PLAN), subscriptionView(sub(), MOCK_PLAN))
+    })
+    it('다르면 그 값. 0원과 요금제를 모를 때도 그 값이다', () => {
+      assert.deepEqual(next({ nextBillingAmount: 1790 }), { at, amount: '1,790원' })
+      assert.deepEqual(next({ nextBillingAmount: 0 }), { at, amount: '0원' })
+      assert.deepEqual(next({ nextBillingAmount: 790 }, null), { at, amount: '790원' })
+    })
+    it('null이어도 결제 날짜가 있으면 보이고 금액은 요금제 가격(요금제를 모르면 비움)', () => {
+      assert.deepEqual(next({ nextBillingAmount: null }), { at, amount: '990원' })
+      assert.deepEqual(next({ nextBillingAmount: null }, null), { at, amount: null })
+    })
+    it('결제 날짜가 없으면 금액이 있어도 보이지 않는다', () => {
+      for (const nextBillingAmount of [990, null, undefined]) {
+        assert.equal(next({ nextBillingAt: null, nextBillingAmount }), null)
+      }
+    })
+    it('음수·소수·문자열·안전하지 않은 정수는 parse 오류', () => {
+      for (const nextBillingAmount of [-1, 990.5, '990', Number.MAX_SAFE_INTEGER + 1, Number.NaN, true, {}]) {
+        assert.throws(() => assertSubscription(sub({ nextBillingAmount })), { kind: 'parse' }, String(nextBillingAmount))
+      }
+    })
+    it('개발 mock: 마지막 승인 금액을 주고, 다음 결제가 없으면 null', async () => {
+      const mocks = await startMocks()
+      try {
+        for (const [scenario, expected] of [
+          ['active', 990], ['old-price', 790], ['past-due', 990], ['lapsed', 990],
+          ['none', null], ['pending', null], ['canceling', null], ['lapsed-canceling', null], ['refunding', null], ['expired', null],
+        ]) {
+          mocks.subscription.setScenario(scenario)
+          assert.equal((await mocks.api.mine()).nextBillingAmount, expected, scenario)
+        }
+        mocks.subscription.setScenario('old-price')
+        const [mine, plan] = await Promise.all([mocks.api.mine(), mocks.api.plan()])
+        assert.deepEqual([plan.amount, subscriptionView(mine, plan).nextPayment.amount], [990, '790원'])
+        assert.equal((await mocks.api.cancel()).nextBillingAmount, null)
+        assert.equal((await mocks.api.resume()).nextBillingAmount, 790)
+      } finally {
+        mocks.close()
+      }
+    })
+  })
   it('환불 불가 사유 문구', () => {
     assert.equal(refundReasonText('PERIOD_EXPIRED', MOCK_PLAN), '환불 기간(결제 후 7일)이 지났습니다.')
     assert.match(refundReasonText('PAID_USAGE', MOCK_PLAN), /플러스 횟수를 사용.*몇 분 뒤/)

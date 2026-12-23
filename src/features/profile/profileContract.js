@@ -9,7 +9,8 @@
  *
  * Node 테스트에서 직접 import 하므로 vue·별칭(@/) 없이 상대 경로만 쓴다.
  */
-import { ApiError, isApiError } from '../../api/ApiError.js'
+import { isApiError } from '../../api/ApiError.js'
+import { invalid, isObject, isCount } from '../../api/contractChecks.js'
 import { toPageNumber } from '../../api/pagination.js'
 import { validateNickname } from '../../auth/signup.js'
 import { codePointLength, normalizeNewlines } from '../posts/postContract.js'
@@ -74,12 +75,7 @@ export function buildProfilePatch(original, form) {
   return body
 }
 
-function invalid(message) {
-  return new ApiError({ kind: 'parse', status: 200, cause: new TypeError(message) })
-}
-const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const isId = (v) => Number.isSafeInteger(v) && v > 0
-const isCount = (v) => Number.isSafeInteger(v) && v >= 0
 const isStringOrNull = (v) => v === null || typeof v === 'string'
 
 const hasMemberCore = (raw) =>

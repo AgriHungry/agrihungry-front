@@ -13,7 +13,7 @@ import {
   describeChallengeError,
   formatDayLabel,
   formatMonthDay,
-  textLength,
+  lfCodePointCount,
 } from '@/features/challenges/challengeContract'
 
 /**
@@ -52,7 +52,7 @@ const fileInput = ref(null)
 const textareaId = useId()
 const memoHintId = useId()
 
-const length = computed(() => textLength(memo.value))
+const length = computed(() => lfCodePointCount(memo.value))
 const remaining = computed(() => LIMITS.memo - length.value)
 const hasPhoto = computed(() => newPhoto.value !== null || (Boolean(props.checkin.imageUrl) && !removePhoto.value))
 const patchBody = () => buildCheckinPatch({ original: props.checkin, memo: memo.value, image: newPhoto.value, removeImage: removePhoto.value })

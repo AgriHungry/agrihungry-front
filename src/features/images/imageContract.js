@@ -15,7 +15,8 @@
  *
  * Node 테스트에서 직접 import 하므로 vue·별칭(@/) 없이 상대 경로만 쓴다.
  */
-import { ApiError, isApiError } from '../../api/ApiError.js'
+import { isApiError } from '../../api/ApiError.js'
+import { invalid } from '../../api/contractChecks.js'
 
 export const IMAGE_MAX_BYTES = 20_000_000
 /** 이미지 내려받기(Blob)의 제한 시간. 업로드 상한이 20MB라 느린 모바일망에서는 일반 20초로 모자란다(SCRUM-175). */
@@ -86,10 +87,6 @@ export function imageFormData(file) {
   const form = new FormData()
   form.append('file', file)
   return form
-}
-
-function invalid(message) {
-  return new ApiError({ kind: 'parse', status: 200, cause: new TypeError(message) })
 }
 
 const isPositiveId = (v) => Number.isSafeInteger(v) && v > 0

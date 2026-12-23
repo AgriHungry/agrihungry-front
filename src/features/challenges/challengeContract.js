@@ -2,7 +2,7 @@
  * 챌린지 계약과 화면 규칙 (SCRUM-114 FE, BE SCRUM-112 / Notion 35 API 명세 6-2 CH-1~CH-11).
  * 화면과 Node 테스트가 함께 쓰므로 Vue·DOM·별칭(@/) 없이 순수 함수로 둔다.
  */
-import { ApiError } from '../../api/ApiError.js'
+import { invalid, isObject, isCount } from '../../api/contractChecks.js'
 import { describeApiError } from '../../api/errorPresentation.js'
 
 export const LIMITS = Object.freeze({ title: 50, description: 1000, memo: 200, periodMaxDays: 366 })
@@ -28,11 +28,6 @@ export const STATUS_FILTERS = Object.freeze([
 ])
 export const TABS = Object.freeze({ all: '전체 챌린지', mine: '내 챌린지' })
 
-function invalid(message) {
-  return new ApiError({ kind: 'parse', status: 200, cause: new TypeError(message) })
-}
-const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
-const isCount = (v) => Number.isSafeInteger(v) && v >= 0
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
 // ---------------------------------------------------------------- 날짜 (KST, yyyy-MM-dd)
@@ -257,7 +252,7 @@ export function homeCards(items, max = HOME_CARD_MAX) {
 // ---------------------------------------------------------------- 입력 검사
 
 /** 계약의 글자 수는 코드 포인트 기준 (CR·CRLF는 LF 하나로 센다). */
-export const textLength = (text) => [...String(text ?? '').replace(/\r\n?/g, '\n')].length
+export const lfCodePointCount = (text) => [...String(text ?? '').replace(/\r\n?/g, '\n')].length
 
 export const IMAGE_MESSAGES = Object.freeze({
   cover: 'JPEG, PNG, WebP 이미지만 올릴 수 있어요. 한 장은 20MB(20,000,000바이트) 이하로 올려 주세요.',
@@ -283,7 +278,7 @@ export function checkImageFile(file, kind) {
 
 /** 메모: 선택, 200자. 통과하면 null. */
 export function checkMemo(memo) {
-  return textLength(memo) > LIMITS.memo ? `메모는 ${LIMITS.memo}자까지 적을 수 있어요.` : null
+  return lfCodePointCount(memo) > LIMITS.memo ? `메모는 ${LIMITS.memo}자까지 적을 수 있어요.` : null
 }
 
 /**
@@ -295,9 +290,9 @@ export function validateChallengeForm(form, today) {
   const title = String(form.title ?? '')
   const description = String(form.description ?? '')
   if (!title.trim()) errors.title = '제목을 적어 주세요.'
-  else if (textLength(title) > LIMITS.title) errors.title = `제목은 ${LIMITS.title}자까지 적을 수 있어요.`
+  else if (lfCodePointCount(title) > LIMITS.title) errors.title = `제목은 ${LIMITS.title}자까지 적을 수 있어요.`
   if (!description.trim()) errors.description = '설명을 적어 주세요.'
-  else if (textLength(description) > LIMITS.description) errors.description = `설명은 ${LIMITS.description}자까지 적을 수 있어요.`
+  else if (lfCodePointCount(description) > LIMITS.description) errors.description = `설명은 ${LIMITS.description}자까지 적을 수 있어요.`
 
   const startOk = isValidDate(form.startDate)
   const endOk = isValidDate(form.endDate)

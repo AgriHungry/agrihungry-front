@@ -11,6 +11,7 @@ export const SUBSCRIPTION_SCENARIOS = Object.freeze([
   { id: 'none', label: '구독 없음' },
   { id: 'pending', label: '결제 확인 중' },
   { id: 'active', label: '이용 중 (환불 가능)' },
+  { id: 'old-price', label: '이용 중 (갱신 금액이 요금제와 다름)' },
   { id: 'period-expired', label: '이용 중 (환불 기간 지남)' },
   { id: 'paid-usage', label: '이용 중 (플러스 횟수 사용)' },
   { id: 'no-card-info', label: '이용 중 (카드 정보 없음)' },
@@ -69,9 +70,9 @@ export function createSubscriptionMock(options) {
   let scenario = 'none'
   const members = new Map() // memberId → 기록
 
-  const payment = (sequence, status, at, refundedAt = null) => ({
+  const payment = (sequence, status, at, refundedAt = null, amount = MOCK_PLAN.amount) => ({
     sequence,
-    amount: MOCK_PLAN.amount,
+    amount,
     status,
     requestedAt: at,
     approvedAt: status === 'SUCCEEDED' || status === 'REFUNDED' ? at : null,
@@ -89,6 +90,9 @@ export function createSubscriptionMock(options) {
         return { ...record, status: 'PENDING', payments: [payment(1, 'PROCESSING', t - 60_000)] }
       case 'active':
         return live(t - 2 * DAY)
+      case 'old-price':
+        // 요금제 가격이 바뀌기 전에 시작한 구독. 마지막 승인 금액으로 갱신된다.
+        return live(t - 2 * DAY, { payments: [payment(1, 'SUCCEEDED', t - 2 * DAY, null, 790)] })
       case 'period-expired':
         return live(t - 10 * DAY)
       case 'paid-usage':
@@ -149,6 +153,7 @@ export function createSubscriptionMock(options) {
   function view(memberId) {
     const r = recordOf(memberId)
     const live = r.status === 'ACTIVE' || r.status === 'PAST_DUE' || r.status === 'REFUNDING'
+    const nextBillingAt = r.status === 'PAST_DUE' ? iso(r.retryAt) : r.status === 'ACTIVE' && !r.cancelScheduled ? iso(r.retryAt ?? r.end) : null
     return {
       tier: tierOf(memberId),
       status: r.status,
@@ -156,7 +161,9 @@ export function createSubscriptionMock(options) {
       currentPeriodStart: live ? iso(r.start) : null,
       currentPeriodEnd: live ? iso(r.status === 'PAST_DUE' ? r.retryAt - DAY : r.end) : null,
       benefitUntil: live ? iso(r.end) : null,
-      nextBillingAt: r.status === 'PAST_DUE' ? iso(r.retryAt) : r.status === 'ACTIVE' && !r.cancelScheduled ? iso(r.retryAt ?? r.end) : null,
+      nextBillingAt,
+      // BE와 같이 이 구독에서 마지막으로 승인된 금액이다(내역은 최신순).
+      nextBillingAmount: nextBillingAt ? r.payments.find((p) => p.status === 'SUCCEEDED').amount : null,
       card: r.status === 'EXPIRED' || r.status === 'NONE' ? null : r.card,
       refund: refundOf(r),
     }

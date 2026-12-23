@@ -3,7 +3,8 @@
  * AI-1 POST /ai/chat, AI-2 POST /ai/crop-coaching(multipart, 사진 단계·확인 단계), AI-3 GET /ai/usage.
  * 화면과 Node 테스트가 함께 쓰므로 Vue·DOM·별칭(@/) 없이 순수 함수로 둔다.
  */
-import { ApiError, isApiError } from '../../api/ApiError.js'
+import { isApiError } from '../../api/ApiError.js'
+import { invalid, isObject } from '../../api/contractChecks.js'
 
 export const CHAT_LIMITS = Object.freeze({ messages: 20, user: 500, assistant: 2000, total: 8000 })
 export const PHOTO_MAX_BYTES = 10_000_000
@@ -14,7 +15,7 @@ export const CROP_MAX = 30
 export const DAILY_LIMITS = Object.freeze({ chat: 30, photo: 10 })
 
 /** 계약의 글자 수는 코드 포인트 기준이다. */
-export const textLength = (text) => [...String(text ?? '')].length
+export const codePointCount = (text) => [...String(text ?? '')].length
 export const clipText = (text, max) => [...String(text ?? '')].slice(0, max).join('')
 
 /**
@@ -30,9 +31,9 @@ export function buildChatMessages(history, question) {
   }
   all.push({ role: 'user', content: clipText(question, CHAT_LIMITS.user) })
   let start = 0
-  let total = all.reduce((sum, m) => sum + textLength(m.content), 0)
+  let total = all.reduce((sum, m) => sum + codePointCount(m.content), 0)
   while (start < all.length - 1 && (all.length - start > CHAT_LIMITS.messages || total > CHAT_LIMITS.total)) {
-    total -= textLength(all[start].content)
+    total -= codePointCount(all[start].content)
     start += 1
   }
   while (start < all.length - 1 && all[start].role === 'assistant') start += 1
@@ -51,7 +52,7 @@ export function checkPhotoFile(file) {
 export function checkCropName(value) {
   const name = String(value ?? '').trim()
   if (!name) return '작물 이름을 적어 주세요.'
-  if (textLength(name) > CROP_MAX) return `작물 이름은 ${CROP_MAX}자까지 적을 수 있어요.`
+  if (codePointCount(name) > CROP_MAX) return `작물 이름은 ${CROP_MAX}자까지 적을 수 있어요.`
   if (!/^[\p{L}\p{M}\p{N} ()·-]+$/u.test(name) || !/\p{L}/u.test(name)) return '글자와 숫자, ( ) · - 만 쓸 수 있어요.'
   return null
 }
@@ -92,10 +93,6 @@ export function exampleQuestions(context) {
 
 /* ---------- 응답 검사 ---------- */
 
-function invalid(message) {
-  return new ApiError({ kind: 'parse', status: 200, cause: new TypeError(message) })
-}
-const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const isText = (v) => typeof v === 'string'
 const isCount = (v) => Number.isInteger(v) && v >= 0
 const isEvidence = (e) => isObject(e) && isText(e.regionName) && isText(e.itemName) && (e.price === null || Number.isFinite(e.price))

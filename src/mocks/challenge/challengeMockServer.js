@@ -21,7 +21,7 @@
  * 날짜는 오늘(KST)을 기준으로 시드를 만든다(예정·진행 중·종료가 항상 보인다). 저장은 탭 메모리뿐이다.
  */
 import { MOCK_IMAGE_MAX_BYTES, sniffImage } from '../post/postMockServer.js'
-import { LIMITS, addDays, isValidDate, periodDays, textLength, todayKst } from '../../features/challenges/challengeContract.js'
+import { LIMITS, addDays, isValidDate, periodDays, lfCodePointCount, todayKst } from '../../features/challenges/challengeContract.js'
 
 export const MOCK_CHALLENGE_MARKER = 'AGRIHUNGRY_DEV_MOCK_CHALLENGE'
 /** 개발 인증 mock(mock-server/authMock.js)의 계정 회원 ID. 시드 참여가 이 회원들에게 붙어 있다. */
@@ -295,8 +295,8 @@ export function createChallengeMockServer(options = {}) {
     const startDate = text(body, 'startDate')
     const endDate = text(body, 'endDate')
     const goalRaw = text(body, 'goalCount')
-    if (!title || !title.trim() || textLength(title) > LIMITS.title) errors.push({ field: 'title', message: `title은 1~${LIMITS.title}자여야 합니다.` })
-    if (!description || !description.trim() || textLength(description) > LIMITS.description) errors.push({ field: 'description', message: `description은 1~${LIMITS.description}자여야 합니다.` })
+    if (!title || !title.trim() || lfCodePointCount(title) > LIMITS.title) errors.push({ field: 'title', message: `title은 1~${LIMITS.title}자여야 합니다.` })
+    if (!description || !description.trim() || lfCodePointCount(description) > LIMITS.description) errors.push({ field: 'description', message: `description은 1~${LIMITS.description}자여야 합니다.` })
     const startOk = isValidDate(startDate)
     const endOk = isValidDate(endDate)
     if (!startOk) errors.push({ field: 'startDate', message: 'startDate는 yyyy-MM-dd여야 합니다.' })
@@ -312,7 +312,7 @@ export function createChallengeMockServer(options = {}) {
     return { errors, value: { title, description, startDate, endDate, goal } }
   }
   const memoProblem = (memo, instance) =>
-    memo !== null && textLength(memo) > LIMITS.memo
+    memo !== null && lfCodePointCount(memo) > LIMITS.memo
       ? problem('INVALID_INPUT', instance, [{ field: 'memo', message: `memo는 ${LIMITS.memo}자 이하여야 합니다.` }])
       : null
 

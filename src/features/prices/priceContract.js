@@ -1,4 +1,5 @@
 import { ApiError } from '../../api/ApiError.js'
+import { isObject } from '../../api/contractChecks.js'
 import { dateToMs, msToDate } from './priceFormat.js'
 
 /**
@@ -23,8 +24,6 @@ import { dateToMs, msToDate } from './priceFormat.js'
  */
 
 export const PRICE_CONTRACT = Object.freeze({ source: 'KAMIS', priceType: 'RETAIL', currency: 'KRW' })
-
-const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 
 function contractError(path, reason) {
   // detail·title은 서버 원문 자리이므로 비워 두고, 개발자용 사유는 cause에만 남긴다.

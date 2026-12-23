@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref, useId } from 'vue'
-import { WATCH_LIMITS, shipDateBounds, textLength } from '@/features/watch/watchContract'
+import { WATCH_LIMITS, shipDateBounds, trimmedCodePointCount } from '@/features/watch/watchContract'
 import { formatDate } from '@/features/prices/priceFormat'
 import { openDatePicker } from '@/features/watch/openDatePicker'
 
@@ -21,7 +21,7 @@ const props = defineProps({
 const shipInput = ref(null)
 const ids = { ship: useId(), shipHint: useId(), shipError: useId(), label: useId(), labelHint: useId(), labelError: useId() }
 const bounds = computed(() => shipDateBounds(props.today))
-const labelCount = computed(() => textLength(label.value))
+const labelCount = computed(() => trimmedCodePointCount(label.value))
 const openCalendar = () => openDatePicker(shipInput.value, props.disabled)
 const describedBy = (hint, error, hasError) => [hint, hasError ? error : null].filter(Boolean).join(' ')
 </script>

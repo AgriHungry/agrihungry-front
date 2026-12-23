@@ -8,7 +8,7 @@ import {
   WATCH_LIMITS,
   describeWatchError,
   itemTitle,
-  textLength,
+  trimmedCodePointCount,
   validateGroupName,
   validateLabel,
   validateShipDate,
@@ -163,7 +163,7 @@ async function submit() {
       <div v-if="choice === NEW" class="v-field">
         <div class="v-label">
           <label :for="ids.name">새 그룹 이름 <span class="watch-field__req">필수</span></label>
-          <span class="v-count">{{ textLength(newName) }}/{{ WATCH_LIMITS.name }}자</span>
+          <span class="v-count">{{ trimmedCodePointCount(newName) }}/{{ WATCH_LIMITS.name }}자</span>
         </div>
         <input
           :id="ids.name"

@@ -1131,20 +1131,25 @@ export function createAuthSession(options) {
     return { ok: false, outcome, error: failure.error, usedToken: token }
   }
 
-  async function runPasswordChange(body) {
+  /**
+   * M-5·M-6 공통 흐름: 잠금 안에서 perform을 한 번 실행하고, 인증 단계에서 거절되면 재발급한 뒤 한 번만 다시 보낸다.
+   * 요청 경로·제한 시간·결과 반영은 perform이 정한다.
+   * @param {typeof performPasswordChange | typeof performWithdrawal} perform
+   */
+  async function runWithReauth(perform, body) {
     const unavailable = coordinationUnavailable()
     if (unavailable) return { ok: false, outcome: unavailable }
     const gen = generation
     const lineage = sessionSeq
     const attempt = async () => {
-      const result = await withLock(() => performPasswordChange(gen, lineage, body))
+      const result = await withLock(() => perform(gen, lineage, body))
       return result === LOCK_DENIED ? { ok: false, outcome: 'locks-unavailable' } : result
     }
     let result = await attempt()
     if (result.outcome === 'expired') {
-      // 인증 단계에서 거절됨: 공통 재발급(잠금을 다시 얻는다) 뒤 한 번만 다시 보낸다.
+      // 인증 단계에서 거절됨(요청은 처리되지 않았다): 공통 재발급(잠금을 다시 얻는다) 뒤 한 번만 다시 보낸다.
       const refreshed = await refresh({ staleToken: result.usedToken, expectedSeq: lineage })
-      // 변경 요청은 처리되지 않았다. 재발급 실패의 안내는 세션 상태가 담당한다.
+      // 재발급 실패의 안내는 세션 상태가 담당한다.
       if (!refreshed.ok) {
         const kept = refreshed.outcome === 'unavailable' || refreshed.outcome === 'superseded'
         return { ok: false, outcome: kept ? refreshed.outcome : 'session-lost' }
@@ -1163,7 +1168,7 @@ export function createAuthSession(options) {
   function changePassword({ currentPassword, newPassword }) {
     if (passwordInflight) return passwordInflight
     if (!accessToken) return Promise.resolve({ ok: false, outcome: 'superseded' })
-    passwordInflight = runPasswordChange({ currentPassword, newPassword }).finally(() => {
+    passwordInflight = runWithReauth(performPasswordChange, { currentPassword, newPassword }).finally(() => {
       passwordInflight = null
       updateBusy()
     })
@@ -1219,29 +1224,6 @@ export function createAuthSession(options) {
     return { ok: false, outcome, error: failure.error, usedToken: token }
   }
 
-  async function runWithdrawal(body) {
-    const unavailable = coordinationUnavailable()
-    if (unavailable) return { ok: false, outcome: unavailable }
-    const gen = generation
-    const lineage = sessionSeq
-    const attempt = async () => {
-      const result = await withLock(() => performWithdrawal(gen, lineage, body))
-      return result === LOCK_DENIED ? { ok: false, outcome: 'locks-unavailable' } : result
-    }
-    let result = await attempt()
-    if (result.outcome === 'expired') {
-      // 인증 단계에서 거절됨(요청은 처리되지 않았다): 공통 재발급 뒤 한 번만 다시 보낸다.
-      const refreshed = await refresh({ staleToken: result.usedToken, expectedSeq: lineage })
-      if (!refreshed.ok) {
-        const kept = refreshed.outcome === 'unavailable' || refreshed.outcome === 'superseded'
-        return { ok: false, outcome: kept ? refreshed.outcome : 'session-lost' }
-      }
-      result = await attempt()
-    }
-    const { usedToken, ...publicResult } = result // 토큰은 호출자에게 돌려주지 않는다
-    return publicResult
-  }
-
   /**
    * M-6 회원 탈퇴. 진행 중 중복 호출은 같은 결과를 공유한다. 비밀번호·reauthToken은 요청 본문으로만 쓰고 보관하지 않는다.
    * 본문은 { agreed: true, password } 또는(소셜 전용 계정, M-17의 증명) { agreed: true, reauthToken }이다. 비밀번호는 다듬지 않고 그대로 보낸다.
@@ -1252,7 +1234,7 @@ export function createAuthSession(options) {
     if (withdrawalInflight) return withdrawalInflight
     if (!accessToken) return Promise.resolve({ ok: false, outcome: 'superseded' })
     const proof = reauthToken === undefined ? { password } : { reauthToken }
-    withdrawalInflight = runWithdrawal({ agreed: true, ...proof }).finally(() => {
+    withdrawalInflight = runWithReauth(performWithdrawal, { agreed: true, ...proof }).finally(() => {
       withdrawalInflight = null
       updateBusy()
     })
