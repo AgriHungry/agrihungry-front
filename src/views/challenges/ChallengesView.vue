@@ -67,7 +67,9 @@ function load() {
 watch(
   () => JSON.stringify(view.value),
   () => {
-    if (route.name === 'challenges') load()
+    if (route.name !== 'challenges') return
+    flash.value = null // 삭제 안내는 도착한 그 목록의 것이다
+    load()
   },
 )
 // 로그인 상태가 바뀌면(다른 탭의 로그인·로그아웃) 내 참여 정보가 달라지므로 다시 읽는다.
