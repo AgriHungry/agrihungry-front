@@ -7,34 +7,21 @@ import { assertChatResponse, assertCoachingResponse, assertUsage } from './aiCon
 export const AI_TIMEOUT_MS = 60_000
 
 export function createAiApi(client, { timeoutMs = AI_TIMEOUT_MS } = {}) {
-  /** 호출자의 취소는 AbortError, 시간 초과는 TimeoutError를 이유로 끊는다. */
-  async function limited(signal, send) {
-    const controller = new AbortController()
-    const cancel = () => controller.abort()
-    if (signal?.aborted) cancel()
-    signal?.addEventListener('abort', cancel, { once: true })
-    const timer = setTimeout(() => controller.abort(new DOMException('AI request timed out', 'TimeoutError')), timeoutMs)
-    try {
-      return await send(controller.signal)
-    } finally {
-      clearTimeout(timer)
-      signal?.removeEventListener('abort', cancel)
-    }
-  }
+  /** 제한 시간과 호출자 취소는 공통 클라이언트가 지킨다. 기본값(일반 20초·파일 300초) 대신 AI 값을 넘긴다. */
+  const options = (signal) => ({ signal, timeoutMs })
 
-  const coaching = (fields, signal) => {
+  const coaching = async (fields, signal) => {
     const form = new FormData()
     for (const [name, value] of Object.entries(fields)) if (value !== null && value !== undefined) form.append(name, value)
-    return limited(signal, async (s) => assertCoachingResponse(await client.post('/ai/crop-coaching', form, { signal: s })))
+    return assertCoachingResponse(await client.post('/ai/crop-coaching', form, options(signal)))
   }
 
   return {
-    chat: (messages, { signal } = {}) =>
-      limited(signal, async (s) => assertChatResponse(await client.post('/ai/chat', { messages }, { signal: s }))),
+    chat: async (messages, { signal } = {}) => assertChatResponse(await client.post('/ai/chat', { messages }, options(signal))),
     /** AI-2 사진 단계 */
     coachPhoto: (image, { regionCode = null, signal } = {}) => coaching({ image, regionCode }, signal),
     /** AI-2 확인 단계 (사진을 다시 보내지 않는다) */
     confirmCrop: ({ confirmToken, crop, regionCode = null }, { signal } = {}) => coaching({ confirmToken, crop, regionCode }, signal),
-    usage: ({ signal } = {}) => limited(signal, async (s) => assertUsage(await client.get('/ai/usage', { signal: s }))),
+    usage: async ({ signal } = {}) => assertUsage(await client.get('/ai/usage', options(signal))),
   }
 }
