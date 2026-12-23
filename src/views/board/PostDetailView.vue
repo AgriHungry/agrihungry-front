@@ -131,6 +131,7 @@ onMounted(async () => {
 // 이전/다음 이동(같은 화면, postId만 바뀜)과 로그인 상태 변화(isMine·canDelete가 viewer 기준) 때 다시 불러온다.
 watch(postId, () => {
   if (route.name !== 'post-detail') return
+  flash.value = null // 저장·알림 안내는 도착한 그 글의 것이다
   managing.value = false
   confirming.value = false
   deleteError.value = null
