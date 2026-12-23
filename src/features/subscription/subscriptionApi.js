@@ -5,24 +5,15 @@ import { assertCustomerKey, assertPayments, assertPlan, assertSubscription } fro
 export const SUBSCRIPTION_TIMEOUT_MS = 100_000
 
 export function createSubscriptionApi(client, { timeoutMs = SUBSCRIPTION_TIMEOUT_MS } = {}) {
-  /** 제한을 넘기면 ApiError(kind 'network', cause TimeoutError). */
-  async function write(send) {
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(new DOMException('subscription request timed out', 'TimeoutError')), timeoutMs)
-    try {
-      return await send(controller.signal)
-    } finally {
-      clearTimeout(timer)
-    }
-  }
-  const change = (method, path, body) =>
-    write(async (signal) => assertSubscription(await client[method](`/subscription${path}`, body, { signal })))
+  /** 쓰기 요청의 제한. 넘기면 공통 클라이언트가 ApiError(kind 'network', cause TimeoutError)를 던진다. 읽기는 기본값을 따른다. */
+  const write = { timeoutMs }
+  const change = async (method, path, body) => assertSubscription(await client[method](`/subscription${path}`, body, write))
 
   return {
     plan: async () => assertPlan(await client.get('/subscription/plan')),
     mine: async () => assertSubscription(await client.get('/subscription')),
     payments: async () => assertPayments(await client.get('/subscription/payments')),
-    billingAuth: () => write(async (signal) => assertCustomerKey(await client.post('/subscription/billing-auth', undefined, { signal }))),
+    billingAuth: async () => assertCustomerKey(await client.post('/subscription/billing-auth', undefined, write)),
     start: ({ authKey, termsVersion }) => change('post', '', { authKey, termsVersion }),
     changeCard: ({ authKey }) => change('put', '/payment-method', { authKey }),
     cancel: () => change('post', '/cancel'),
