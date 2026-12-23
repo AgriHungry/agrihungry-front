@@ -1354,6 +1354,7 @@ describe('새 글 저장의 결과를 알 수 없을 때 (SCRUM-175)', () => {
     const form = await save([failure({ kind: 'network', status: 0 }), gone()], { photo: true })
     await form.submit()
     assert.match(box(form), /앞서 보낸 글이 이미 저장됐을 수 있습니다.*게시판에서/)
+    assert.match(box(form), /입력한 내용은 그대로 남아 있습니다\. 게시판에 글이 없으면 사진을 빼고 다시 올려 주세요\./)
     assert.equal(link(form).props.href, '/board')
     assert.doesNotMatch(squash(form.view.host), /만료되었거나/)
   })
