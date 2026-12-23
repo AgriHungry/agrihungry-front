@@ -173,8 +173,14 @@ describe('상태별 화면 모델', () => {
       assert.deepEqual(next({ nextBillingAmount: 0 }), { at, amount: '0원' })
       assert.deepEqual(next({ nextBillingAmount: 790 }, null), { at, amount: '790원' })
     })
-    it('null이면 다음 결제가 없을 때처럼 보이지 않는다', () => {
-      assert.equal(next({ nextBillingAmount: null }), null)
+    it('null이어도 결제 날짜가 있으면 보이고 금액은 요금제 가격(요금제를 모르면 비움)', () => {
+      assert.deepEqual(next({ nextBillingAmount: null }), { at, amount: '990원' })
+      assert.deepEqual(next({ nextBillingAmount: null }, null), { at, amount: null })
+    })
+    it('결제 날짜가 없으면 금액이 있어도 보이지 않는다', () => {
+      for (const nextBillingAmount of [990, null, undefined]) {
+        assert.equal(next({ nextBillingAt: null, nextBillingAmount }), null)
+      }
     })
     it('음수·소수·문자열·안전하지 않은 정수는 parse 오류', () => {
       for (const nextBillingAmount of [-1, 990.5, '990', Number.MAX_SAFE_INTEGER + 1, Number.NaN, true, {}]) {
