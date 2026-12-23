@@ -1408,6 +1408,24 @@ describe('새 댓글 등록의 결과를 알 수 없을 때 (SCRUM-175)', () => 
     assert.match(squash(view.one('.post-comment-list')), /합성 댓글/)
   })
 
+  it('다시 읽기가 끝나지 않아도 입력 칸과 버튼은 바로 풀리고, 늦게 온 결과가 입력을 지우지 않는다', async () => {
+    const pending = deferred()
+    const { view, input } = await submit(failure({ kind: 'network', status: 0 }), { reload: () => pending.fn() })
+    const button = view.one('.comment-submit')
+    const unlocked = () => {
+      assert.match(squash(view.host), NOTICE)
+      assert.equal(input.props.disabled, false)
+      assert.equal(button.props.disabled, false)
+      assert.equal(squash(button), '등록')
+      assert.match(squash(view.host), /9 \/ 500자/)
+    }
+    unlocked()
+    pending.calls[0].resolve({ content: [comment({ content: '늦게 온 댓글' })], page: 1, size: 20, totalElements: 1, totalPages: 1 })
+    await settle()
+    assert.match(squash(view.one('.post-comment-list')), /늦게 온 댓글/)
+    unlocked()
+  })
+
   it('서버가 거절한 실패는 지금 그대로다', async () => {
     const { view, lists } = await submit(failure({ status: 409 }))
     assert.doesNotMatch(squash(view.host), NOTICE)

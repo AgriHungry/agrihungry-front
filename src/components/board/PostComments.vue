@@ -158,7 +158,8 @@ async function createComment() {
     else if (isSaveOutcomeUnknown(err)) {
       outcomeUnknown.value = true
       const total = (result.value?.totalElements ?? 0) + 1
-      await load(Math.max(1, Math.ceil(total / COMMENT_PAGE_SIZE)), { quiet: true })
+      // 기다리지 않는다: 통신이 멈춰 있으면 안내가 뜬 뒤에도 입력 칸과 버튼이 재조회 제한 시간만큼 꺼져 있게 된다.
+      void load(Math.max(1, Math.ceil(total / COMMENT_PAGE_SIZE)), { quiet: true })
     } else submitError.value = err
   } finally {
     submitting.value = false
