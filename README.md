@@ -48,7 +48,7 @@ npm run dev                # http://localhost:5173
 | `VITE_PASSWORD_RESET` | 비어 있음(켜짐) | 비밀번호 찾기·재설정 화면(`/password-reset`, A-10~A-12)과 로그인 화면의 링크 (SCRUM-28). **기본 켜짐**이고 `false`일 때만 꺼짐(대소문자·앞뒤 공백은 무시, `true`·`1`·`yes`·오타 등 그 밖의 값은 모두 켜짐). 운영 BE의 메일 발송은 켜져 있습니다(2026-12-04부터). 가입 문서 v1의 "재설정 기능은 현재 제공하지 않습니다" 문장은 v1에 그대로 두고 v2(SCRUM-141)에서 바로잡았습니다. 아래 "비밀번호 찾기·재설정" |
 | `VITE_AI_CHAT` | 비어 있음(꺼짐) | AI 농사 도우미 화면 (SCRUM-109, AI-1~AI-3). 값이 `true`인 경우에만 켜짐. 꺼져 있으면 진입 버튼이 없고 `/ai`는 404 화면. 아래 "AI 농사 도우미" |
 | `VITE_CHALLENGE` | 비어 있음(꺼짐) | 챌린지 메뉴·화면 (SCRUM-113·114, CH-1~CH-11). 값이 `true`인 경우에만 켜짐: 주요 메뉴 다섯 번째에 챌린지가 생기고 `/challenges`·`/challenges/new`·`/challenges/:challengeId`가 등록되며 홈에 "진행 중인 내 챌린지" 카드가 생김. 꺼져 있으면 주요 메뉴는 4개이고 세 경로는 404 화면, 홈 카드도 없음. 알림은 스위치와 무관하게 헤더 프로필 메뉴에 있음. 아래 "챌린지" |
-| `VITE_SHIPMENT_WATCH` | 비어 있음(꺼짐) | 출하 전 시세 지켜보기 (SCRUM-119, WG-1~WG-8). 값이 `true`인 경우에만 켜짐: `/watch`·`/watch/:groupId`가 등록되고(회원 전용), 헤더 프로필 메뉴에 "출하 지켜보기", 가격 화면에 "출하 전 시세 지켜보기" 버튼이 생김. 꺼져 있으면 두 경로는 404 화면이고 진입 버튼도 없음. 작물 추가의 지역·품목 선택은 가격 카탈로그를 쓰므로 실제 BE에서는 `VITE_PRICE_API=live`도 필요. 아래 "출하 지켜보기" |
+| `VITE_SHIPMENT_WATCH` | 비어 있음(꺼짐) | 출하 전 시세 지켜보기 (SCRUM-119, WG-1~WG-8). 값이 `true`인 경우에만 켜짐: `/watch`·`/watch/:groupId`가 등록되고(회원 전용), 헤더 프로필 메뉴에 "출하 지켜보기", 가격 화면에 "출하 지켜보기에 담기" 버튼이 생김. 꺼져 있으면 두 경로는 404 화면이고 진입 버튼도 없음. 작물 추가의 지역·품목 선택은 가격 카탈로그를 쓰므로 실제 BE에서는 `VITE_PRICE_API=live`도 필요. 아래 "출하 지켜보기" |
 | `VITE_SUBSCRIPTION` | 비어 있음(꺼짐) | 유료 구독 agrimate 플러스 화면 (SCRUM-130). 값이 `true`인 경우에만 켜짐. 꺼져 있으면 구독 경로는 404 화면이고 진입점·안내·등급 표시가 없음. 아래 "유료 구독" |
 | `VITE_TOSS_CLIENT_KEY` | 비어 있음 | 토스페이먼츠 **API 개별 연동 테스트 클라이언트 키**(`test_ck_…`)만. 다른 값이면 구독 시작·카드 변경을 막고 안내. 비어 있으면 개발 서버는 가짜 카드 등록, 빌드는 "준비 중". 비밀 키는 넣지 않음 |
 | `VITE_SIGNUP_EFFECTIVE_DATE` | 비어 있음(시행 전) | 가입 문서 v1을 공개 배포한 KST 날짜 (SCRUM-21). 잘못된 값·원문 작성일 이전은 빌드 실패 |
@@ -186,7 +186,7 @@ Vercel CLI 변환 라이브러리 `@vercel/routing-utils` 6.6.1이 이 `source`�
 | DEV | `/dev/mock-states`, `/dev/api-pages`, `/dev/api-cursor`, `/dev/api-errors`, `/dev/auth` | 개발 mock 전용 (위 표 참고) |
 
 접근성: `Tab` 첫 이동 시 `본문 바로가기` 링크, 현재 메뉴 `aria-current="page"`, 화면 이동 시 본문으로 포커스 이동과
-`aria-live` 안내, 브라우저 탭 제목(`<화면> | AgriHungry`) 갱신.
+`aria-live` 안내, 브라우저 탭 제목(`<화면> | Agrimate`) 갱신.
 
 ## 공통 상태 화면 확인 (mock)
 
@@ -342,7 +342,7 @@ BE의 일회용 합성 가격 서버(`source=SYNTHETIC`)는 위 live 모드에�
 
 | 화면 | 내용 |
 | --- | --- |
-| `/prices?region=&item=` | "출하 전 시세 지켜보기" → 시트: 지금 보는 품목·지역으로 채우고, 기존 그룹(WG-6) 또는 새 그룹(WG-2 + 항목 1개), 출하 예정일(오늘~+365일), 메모(선택). 비로그인은 로그인 화면(redirect)으로 |
+| `/prices?region=&item=` | "출하 지켜보기에 담기" → 시트: 지금 보는 품목·지역으로 채우고, 기존 그룹(WG-6) 또는 새 그룹(WG-2 + 항목 1개), 출하 예정일(오늘~+365일), 메모(선택). 비로그인은 로그인 화면(redirect)으로 |
 | `/watch` | 내 그룹 목록: 이름, 작물 수, 가까운 출하일, 상태 요약(서버가 `summary: null`이면 숨김). 새 그룹 만들기(빈 그룹), 빈 목록 안내 |
 | `/watch/:groupId` | 항목 카드(품목·지역·단위·출하일·메모·지난 출하일·현재 제공되지 않는 품목), 소매 시세 실측 비교(상태 7종, 기준가·최신가·관측일·변화량·변화율), 예측(상태 5종, 실측과 다른 모양). 그룹 관리(이름 바꾸기·삭제), 항목 관리(출하일·메모 고치기·제거), 작물 추가(지역 선택 칸·품목 선택 시트 재사용) |
 
@@ -397,7 +397,7 @@ BE 계약은 BE 저장소의 `docs/subscription/subscription-contract.md`입니�
 | `/subscription/manage` | 상태, 다음 결제, 카드 변경, 해지·해지 취소, 환불, 결제 내역 (로그인 필요) |
 | `/subscription/card/success`, `/subscription/card/fail` | 카드 등록창의 복귀 화면. 주소의 `authKey`는 읽은 뒤 지우고 한 번만 보냄. 비로그인이면 로그인 뒤 돌아와 처리 |
 
-- 켜면 내 프로필과 계정 메뉴에 `agrimate 플러스` 또는 `구독 관리`, AI 화면의 한도 소진 카드(무료 회원)와 결제 실패 안내 띠가 생깁니다. `/subscription/plan`이 503이면 진입점이 없습니다.
+- 켜면 내 프로필과 계정 메뉴에 `Agrimate 플러스` 또는 `구독 관리`, AI 화면의 한도 소진 카드(무료 회원)와 결제 실패 안내 띠가 생깁니다. `/subscription/plan`이 503이면 진입점이 없습니다.
 - 카드 등록 왕복 동안 이 탭의 `sessionStorage`에 `customerKey`·동의한 약관 버전만 보관합니다.
 
 ### 기존 공용 코드에 닿는 변경
@@ -462,16 +462,16 @@ BE `PostController`·`PostRequestParser`·`PostResponses`(P-1·P-2·P-4·P-5·P-
 
 - 응답 검사: P-1 Page·PostSummary, P-2/P-4/P-5 PostDetail을 BE 레코드 필드·타입대로 확인(`postContract.js`). 다르면 kind `parse` 오류 화면.
   P-6은 204. HTTP 상태 자체(P-4 201 등)는 공통 클라이언트가 노출하지 않으므로 본문만 검사합니다.
-- **품목 카탈로그(I-1 `GET /items`, SCRUM-41)는 선택 의존**입니다. BE `scrum-65` 기준으로 `/items` 컨트롤러가 없고, 게시글의 품목 이름은 BE 설정 카탈로그
+- **품목 카탈로그(I-1 `GET /items`, SCRUM-41)는 선택 의존**입니다. BE의 `/items`는 가격 조회 API가 꺼져 있으면(기본) 503이고, 게시글의 품목 이름은 기본으로 BE 설정 카탈로그
   (`app.community.items`)에서 P-1·P-2 응답으로 옵니다. I-1이 실패하면 품목 필터만 비활성(주소의 `itemId` 필터는 계속 적용), 작성은 품목 없이, 수정은 기존 품목 유지로 동작합니다.
-  I-1이 배포되면 그 `itemId`가 BE `app.community.items`와 같아야 합니다(다르면 작성·수정에서 404 `ITEM_NOT_FOUND` → 품목 필드 안내).
+  I-1의 `itemId`는 BE 게시글 품목 카탈로그와 같아야 합니다(다르면 작성·수정에서 404 `ITEM_NOT_FOUND` → 품목 필드 안내).
 
 | 항목 | 동작 |
 | --- | --- |
 | 목록 `/board` | 말머리 세그먼트(전체/자유/병해충/작물)·품목 select(I-1 region 생략)·정렬(최신/조회/좋아요). 값은 주소 query(`category`·`itemId`·`sort`·`page`, 기본값 생략)에 남고 바꾸면 page 1부터. 다시 불러오는 동안에는 이전 목록을 두고 첫 진입만 스켈레톤. 한 쪽은 10건(SCRUM-170)이고 쪽 이동은 768px 이상이 번호 버튼 `‹ 1 2 3 … ›`(현재 쪽 초록 배경, 이름 "N쪽", `aria-current`), 767px 이하가 `‹ 1 / 5 ›`(처음·마지막은 3쪽 이상일 때만)입니다. 범위 밖 page는 빈 상태 + `마지막 페이지로 이동`이고 쪽 이동은 그리지 않습니다. 767px 이하는 `글쓰기`가 오른쪽 아래에 뜨고 쪽 이동 줄 위 8px에서 멈춥니다(SCRUM-171). 목록 카드에는 `(수정됨)` 표시가 없습니다(SCRUM-168). 검색은 `/search`가 맡습니다 |
 | 검색 `/search` | P-1 `keyword` 조회(제목·본문, 로그인 불필요, 새 API 없음). 검색어가 없으면 최근 검색어, 있으면 결과(`?keyword=`·`sort`·`page`). 검색할 때마다 이력에 쌓아 뒤로 가면 앞 상태로, 글에서 뒤로 가면 보던 결과와 스크롤 자리로 돌아옵니다. 767px 이하에서 입력 전은 헤더·하단 탭 없이, 결과는 하단 탭만 둡니다. 1200px 이상은 상단 검색창에서 Enter. 최근 검색어는 이 기기의 localStorage에만(최신순 10개, 같은 말은 앞으로, 공백·100자 초과는 저장 안 함, 로그아웃해도 유지, 저장소를 못 쓰면 저장 없이 동작). 예전 주소 `/board?keyword=`·`/board#search`는 `/search`로 넘깁니다(말머리·품목 필터는 버림) |
 | 상세 `/board/posts/:id` | 목록 query를 이어받아 `목록으로`·이전 글(더 오래된 글)·다음 글(더 새로운 글)에 그대로 넘김. 이전/다음은 필터와 무관한 전체 순서이고 없으면 비활성. `isMine`이면 수정, `canDelete`면 삭제(가운데 확인 창, 기본 초점 `취소` → P-6 → 목록으로). 로그인 상태에서 탈퇴하지 않은 남의 글에는 작성자 줄에 팔로우(M-12·M-13, 초기값 `author.isFollowing`) |
-| 작성·수정 | 로그인 필수(비로그인은 '로그인이 필요합니다' + 로그인 이동). 수정은 `isMine`일 때만 폼을 열고, 저장은 바뀐 필드만 PATCH(품목 해제는 `itemId: null`). D09: CRLF·CR→LF, 코드포인트 기준 제목 1~100·본문 1~5000, 공백만 거부(앞뒤 공백은 유지). 저장하지 않은 입력이 있는 채로 앱 안에서 나가면(`← 뒤로`·`취소`·메뉴·브라우저 뒤로 가기) 확인 창(`계속 작성`·`나가기`)을 띄웁니다. 탭 닫기·새로고침·주소창 이동은 같은 조건에서 브라우저의 기본 나가기 확인이 뜹니다(SCRUM-105). 표시된 필드 오류는 그 필드를 유효하게 고치면 바로 사라집니다 |
+| 작성·수정 | 로그인 필수(비로그인은 '로그인이 필요합니다' + 로그인 이동). 수정은 `isMine`일 때만 폼을 열고, 저장은 바뀐 필드만 PATCH(품목 해제는 `itemId: null`). D09: CRLF·CR→LF, 코드포인트 기준 제목 1~100·본문 1~5000, 공백만 거부(앞뒤 공백은 유지). 저장하지 않은 입력이 있는 채로 앱 안에서 나가면(`← 뒤로`·`취소`·메뉴·브라우저 뒤로 가기) 확인 창(`계속 작성`·`나가기`)을 띄웁니다. 탭 닫기·새로고침·주소창 이동은 같은 조건에서 브라우저의 기본 나가기 확인이 뜹니다(SCRUM-105). 표시된 필드 오류는 그 필드를 유효하게 고치면 바로 사라집니다. 새 글 요청에는 `Idempotency-Key`를 붙입니다(SCRUM-176, `idempotencyKey.js`): 저장 결과를 알 수 없었던 직전 요청과 본문이 같으면 같은 키를 다시 보내 BE가 처음 만든 글을 돌려주고, 본문이 바뀌거나 화면을 다시 열면 새 키라 글이 겹칠 수 있습니다 |
 | 배치(v5.1, SCRUM-132) | 767px 이하의 상세·작성·수정은 흰 위 줄(뒤로·제목, 상세는 `⋮`)이 헤더를 대신합니다. 작성·수정은 하단 탭도 숨기고 저장 버튼은 폼 아래 하나입니다. 상세는 하단 탭을 남깁니다. `⋮`(`내 글 관리`·`글 관리`)은 모든 폭에서 관리 시트(PC는 가운데 창)를 열고 수정·삭제는 여기에만 있습니다. 첨부 사진은 767px 이하에서 한 장씩 넘기고(끝에서 멈춤), 누르면 크게 봅니다(밀기·화살표 키·Esc). 댓글 작성 칸은 모든 폭에서 목록 위입니다. 1200px 이상의 상세는 오른쪽에 작성자 카드(M-7 작성 글·팔로워)와 같은 품목의 다른 글을 둡니다. 뒤로 링크는 767px 이하에서 게시판·검색·알림에서 온 경우 직전 화면으로 돌아갑니다 |
 | 오류 | 404 `POST_NOT_FOUND`·403 `AUTH_FORBIDDEN`·401·503은 공통 `ApiErrorState` 문구(서버 원문 미표시) + `게시판 목록으로`. 400 `errors[]`·404 `ITEM_NOT_FOUND`는 해당 필드에 정해진 문구. 실패해도 입력값 유지 |
 
@@ -506,7 +506,7 @@ BE `agrihungry-back-spring` SCRUM-32 소스(`PostImageController`·`PostImageSer
 | 첨부 이미지 표시 | P-2 `images[].url` (공개 `/content` 또는 레거시 공개 URL) | `<img src>` 그대로. `url`이 null(BE `public-base-url` 미설정)이면 자리만 표시 |
 | 프로필 이미지 | M-3 `PUT /members/me/profile-image`, M-4 `DELETE` | `/profile`의 이미지 영역(SCRUM-38 화면이 재사용). 고른 파일 로컬 미리보기 → 바꾸기, 삭제는 확인 후. 실패해도 고른 파일·현재 이미지 유지 |
 | 좋아요 | P-7 201 `{postId,isLiked,likeCount}`, P-8 204 | 상세에서 토글. 응답 전에 다른 글로 이동하거나 다시 조회하면 새 화면은 바로 누를 수 있고, 이전 요청의 늦은 응답은 반영하지 않음. P-8은 개수를 화면에서 1 줄임. 409 `ALREADY_LIKED`·404 `LIKE_NOT_FOUND`는 서버 상태에 맞춤. 비로그인은 로그인 링크 |
-| 댓글 | R-1 목록(page, 오름차순)·R-2 작성·R-3 삭제 | 삭제 댓글은 "삭제된 댓글입니다" 자리 유지. D09(LF, 1~500 코드포인트). 작성 뒤 마지막 페이지로. `canDelete`일 때만 삭제(글 삭제와 같은 확인 창). 실패해도 입력 유지 |
+| 댓글 | R-1 목록(page, 오름차순)·R-2 작성·R-3 삭제 | 삭제 댓글은 "삭제된 댓글입니다" 자리 유지. D09(LF, 1~500 코드포인트). 작성 뒤 마지막 페이지로. `canDelete`일 때만 삭제(글 삭제와 같은 확인 창). 실패해도 입력 유지. 새 댓글 요청에도 새 글과 같은 규칙의 `Idempotency-Key`를 붙임(SCRUM-176) |
 | 언급 | M-14 `GET /members?nickname&size` (회원 전용) | `@접두어` 입력 중(한글 조합 중 포함) 250ms 뒤 검색 → 고르면 검색한 `@접두어` 자리에 `@닉네임 ` 삽입. 본문에 `@닉네임` 토큰이 남은 회원만 `mentionMemberIds`로 보냄(뒤에 공백·문장부호·조사·`님`/`씨`는 허용, `@김`→`@김치`처럼 다른 글자가 이어지면 제외, 겹치면 긴 닉네임. 선택 안 한 닉네임이 조사와 같은 글자로 이어지는 경우(`@김이`)는 조사로 봄). 404 `MEMBER_NOT_FOUND`는 댓글 칸 문구 |
 | 공유 | BE API 없음 (API 명세 v2: URL 복사와 기기 공유) | 상세 주소(`/board/posts/{id}`, 목록 필터 제외)를 클립보드에 복사. 실패하면 주소를 보여 주고 직접 복사. Web Share API가 있는 브라우저에는 `기기로 공유` 버튼(닫으면 아무 안내 없음, 실패하면 주소 복사로 전환) |
 
@@ -540,7 +540,7 @@ BE `agrihungry-back-spring` origin/dev `424d449`의 `ProfileController`·`Follow
 | 팔로우 / 해제 | M-12 201 / M-13 204 | 409 `ALREADY_FOLLOWING`·404 `NOT_FOLLOWING`은 서버 상태에 맞춤. 성공 뒤 프로필 통계를 다시 조회 |
 
 미확정·남은 일: Jira 선행 SCRUM-23·36·37 인수 대기(작성 시점. 세 이슈는 12월 4~6일에 완료 처리됨). 팔로잉·팔로워 커서(15 D14)와 자기소개 규칙(D13: 최대 255 유니코드 코드포인트, NUL·짝 없는 서로게이트 거부, 명시적 `null`은 삭제·필드 생략은 유지)은 2026-12-02 팀 결정(변경 가능)입니다.
-좋아요한 글 공개 설정은 없습니다. 사진 업로드의 실제 저장소 검증(W21 합동)은 남아 있습니다.
+좋아요한 글 공개 설정은 없습니다. 사진 업로드의 실제 저장소 검증(W21 합동)은 남아 있습니다(작성 시점. 이후 운영 화면의 사진 올리기·바꾸기·지우기는 위 QA 1-14에서 확인).
 
 ### 프로필 화면 배치 (SCRUM-103, 시안 v2 D1~D6)
 
@@ -582,6 +582,7 @@ BE `agrihungry-back-spring` origin/dev `424d449`의 `ProfileController`·`Follow
 - `src/api/pagination.js`, `src/composables/usePageList.js` — 1부터 시작하는 번호 목록 (처음/이전/다음/마지막, 범위 밖 빈 페이지).
   응답 검증: page 1~2147483647 정수(BE Integer), size 1~100, totalElements·totalPages 0 이상 정수. 화면 종료 시 진행 중 요청 무효화
 - `src/composables/useCursorList.js` — 커서 목록 (첫 요청 cursor 생략, nextCursor 그대로 전달, null이면 중단, 중복 요청·목록 혼합 방지)
+- `src/api/contractChecks.js` — 계약 파일(`*Contract.js`)이 함께 쓰는 응답 형식 검사
 
 ```vue
 <script setup>
@@ -649,6 +650,8 @@ API 명세 v2 §1(A-1~A-6)과 "FE 재발급 기준안"을 구현했습니다. �
 
 - `src/auth/session.js` — 세션 상태. access token은 모듈 클로저(메모리)에만 두고 상태·URL·브라우저 저장소·로그에 남기지 않습니다.
   refresh는 HttpOnly 쿠키로만 오가며 JS가 읽지 않습니다(`credentials: 'include'`). A-5/A-6은 `Content-Type: application/json` + `{}`.
+  흐름별 코드는 같은 폴더의 `sessionRefresh.js`(재발급·첫 로딩)·`sessionLogout.js`·`sessionPasswordChange.js`·`sessionExternalLogin.js`(외부 로그인 완료),
+  응답 분류는 `sessionResponses.js`, 차단 표식·로그인 순번은 `refreshBarrier.js`에 있습니다.
 - 첫 로딩에 공통 재발급(A-5) 1회. 쿠키가 없을 때의 401은 안내 없이 비로그인. 첫 로딩의 회전 여부 불명확은 "확인하지 못했습니다" 안내만(재로그인 강요 없음).
 - 세션 안내는 탭의 실제 상태를 따릅니다. 토큰 없이 쿠키의 세션을 다시 얻은 탭은 이전 로그아웃·종료 안내를 지웁니다. 첫 로딩이 503이라 `다시 시도`를
   기다리는 탭은 다른 탭의 종료·불명확 알림이 오면 그 안내로 바꾸고, 표식 때문에 요청할 수 없으면 `다시 시도`가 재로그인 안내를 보여줍니다.
@@ -712,7 +715,7 @@ API 명세 v2 §1(A-1~A-6)과 "FE 재발급 기준안"을 구현했습니다. �
 
 ### 비밀번호 변경 (M-5, SCRUM-28) — `/profile/password`
 
-내 프로필 `프로필 수정하기` 안의 `비밀번호 변경하기`(비밀번호가 없는 계정에는 숨김). `PATCH /members/me/password` + Bearer + `{currentPassword, newPassword}`, `credentials: 'include'`.
+내 프로필의 계정 메뉴 `비밀번호 변경`(비밀번호가 없는 계정에는 숨김). `PATCH /members/me/password` + Bearer + `{currentPassword, newPassword}`, `credentials: 'include'`.
 새 비밀번호는 10자(코드포인트) 이상·UTF-8 72바이트 이하(D03)를 화면에서도 확인합니다. 비밀번호는 화면 입력과 요청 본문에만 있고 결과가 정해지거나 화면을 벗어나면 지웁니다.
 
 | 응답 | 처리 |
@@ -774,7 +777,7 @@ BE 계약과 지시서의 차이(BE 코드를 따름): (1) "실패 횟수 초과
 
 ### 회원 탈퇴 (M-6, SCRUM-89) — `/profile/withdrawal`
 
-내 프로필의 `프로필 수정하기`를 펼친 맨 아래 `회원 탈퇴 안내 보기`(눈에 띄지 않는 보조 버튼, 시안 D4). 화면: 탈퇴하면 생기는 일 안내 → `위 내용을 확인했고 탈퇴에 동의합니다` → `현재 비밀번호` →
+내 프로필의 `회원 탈퇴 안내 보기`(눈에 띄지 않는 작은 링크). 화면: 탈퇴하면 생기는 일 안내 → `위 내용을 확인했고 탈퇴에 동의합니다` → `현재 비밀번호` →
 `탈퇴하기`(위험 색) → 화면 안 확인 단계(`취소`가 앞, `네, 탈퇴합니다`) → 요청. 폼의 `취소`는 프로필로, 확인 단계의 `취소`(Esc 포함)는 폼으로 돌아갑니다(입력 유지).
 `POST /members/me/withdrawal` + Bearer + `{"agreed": true, "password": "<현재 비밀번호>"}`(공백을 다듬지 않음), `credentials: 'include'`. 한 번만 보내며 자동 재시도는 없습니다.
 M-1의 `hasPassword`가 `false`인 소셜 전용 계정에는 비밀번호 폼을 보이지 않습니다. `VITE_SOCIAL_WITHDRAWAL`이 꺼져 있거나(기본) `socialProviders`에 google·naver가 없으면 "지금은 이 화면에서 탈퇴할 수 없다"는 안내만 보이고, 그 밖에는 아래 "소셜 계정의 탈퇴"를 씁니다.
@@ -816,7 +819,7 @@ M-1의 `hasPassword`가 `false`인 소셜 전용 계정에는 비밀번호 폼�
 
 `VITE_USE_MOCK=true npm run dev`(PowerShell: `$env:VITE_USE_MOCK='true'; npm.cmd run dev`)에서만 동작합니다.
 Vite 개발 서버 미들웨어(`mock-server/authMock.js`)가 `${VITE_API_BASE_URL}`의 `/auth/login|refresh|logout`, `/members`, `/members/email-availability`,
-`/members/nickname-availability`, `/members/me`, `/members/me/password`, `/members/me/withdrawal`와 조작 경로 `/__mock-auth/*`를 처리합니다. 세션은 개발 서버 메모리에 있어 같은 브라우저의 탭들이 공유하고,
+`/members/nickname-availability`, `/members/me`, `/members/me/password`, `/members/me/withdrawal`, `/auth/password-reset`(`/codes`·`/verifications` 포함), `/auth/oauth2/{provider}/reauth`, `/members/me/withdrawal-verifications`(`/email-codes` 포함)와 조작 경로 `/__mock-auth/*`를 처리합니다. 세션은 개발 서버 메모리에 있어 같은 브라우저의 탭들이 공유하고,
 refresh는 `HttpOnly; SameSite=Lax; Path=/api/v1/auth` mock 쿠키입니다. 이 미들웨어는 `src/` 밖에 있어 번들에 들어가지 않고, mock off·`vite build`·`vite preview`에서는 연결되지 않습니다
 (VITE_API_BASE_URL이 절대 URL이면 요청이 개발 서버로 오지 않으므로 mock이 동작하지 않습니다).
 
@@ -843,7 +846,7 @@ refresh는 `HttpOnly; SameSite=Lax; Path=/api/v1/auth` mock 쿠키입니다. 이
 - 비밀번호 조합·최대 길이(41-5 인코더 정책): 회원가입 화면은 10자 이상만 확인 (M-5 화면은 D03의 72바이트 상한도 확인)
 - "회전을 시작하지 않았음을 보장하는 503"의 식별 방법: 현재는 서버가 만든 problem+json `AUTH_STATE_UNAVAILABLE`을 그 보장으로 간주
   (BE dev `58fdcb9` 코드는 조회 실패를 이 코드로, 회전 명령 뒤의 실패를 `AUTH_REFRESH_OUTCOME_UNKNOWN`으로 나눕니다. 팀 확정 기록은 아닙니다)
-- BE의 Redis 명령 제한 시간: 격리 BE에서 Redis를 멈추면 재발급 503은 약 60초 뒤에 옵니다. FE 제한 시간(8초)이 먼저 지나 재로그인 안내가 됩니다
+- BE의 Redis 명령 제한 시간: 작성 시점의 격리 BE에서는 Redis를 멈추면 재발급 503이 약 60초 뒤에 와 FE 제한 시간(8초)이 먼저 지났습니다. 지금 BE 설정(`application.yml`)은 명령 제한 2초이며, 그 설정으로 503이 오는 시간은 다시 재지 않았습니다
 - A-6이 만료된 access + 유효 refresh 쿠키에서 204를 주는지(가안). FE는 `AUTH_TOKEN_EXPIRED`면 쿠키만으로 1회 재시도, 401 `AUTH_UNAUTHORIZED`/`AUTH_REFRESH_REUSED`는 종료, 그 외 401은 실패로 표시
 - 같은 브라우저에서 다른 탭이 새로 로그인했을 때 기존 탭 처리(현재: 이전 로그인 종료 안내)
 - 운영 도메인·쿠키 속성(Secure, Path), 허용 Origin (운영 도메인은 `app.agrimate.site`·`api.agrimate.site`로 정해졌고, 쿠키 속성·허용 Origin 값은 이 문서에서 확인하지 않음)
@@ -918,14 +921,14 @@ Pinia 저장소(`src/stores/`: 로그인 상태·내 정보·알림·가격 기�
   | 알림 스트림(SSE, `stream()`) | 없음 |
 
   요청 옵션 `timeoutMs`로 바꿉니다(숫자면 그 값, `0`·`null`이면 제한 없음). 넘기면 `kind: 'network'`(cause `TimeoutError`) `ApiError`이며,
-  쓰기 요청은 서버가 저장했을 수 있어 `isSaveOutcomeUnknown`이 참입니다. 더 짧은 제한이 필요한 곳(재발급·로그아웃·비밀번호 변경 등)은 `src/auth/session.js`처럼
+  쓰기 요청은 서버가 저장했을 수 있어 `isSaveOutcomeUnknown`이 참입니다(원 요청이 401 `AUTH_TOKEN_EXPIRED`로 거절된 뒤 다시 보내기 전에 끝난 것은 처리되지 않았으므로 거짓). 더 짧은 제한이 필요한 곳(재발급·로그아웃·비밀번호 변경 등)은 `src/auth/sessionResponses.js`의 `callWithTimeout`처럼
   호출자가 `AbortSignal`을 걸며 먼저 지나는 쪽이 끊습니다. 자동 재시도와 업로드 진행률은 없습니다.
 
 ### 인터셉터가 하는 일
 
 - 요청: 메모리의 access token이 있으면 `Authorization: Bearer`를 붙입니다. 호출자가 준 `Authorization`은 바꾸지 않습니다.
 - 응답(오류): 이 인터셉터가 토큰을 붙인 요청의 401만 봅니다.
-  - `AUTH_TOKEN_EXPIRED`에서만 `session.refresh` 뒤 원 요청을 **정확히 한 번** 다시 보냅니다. 동시 요청은 재발급 하나를 공유합니다(`session.js`).
+  - `AUTH_TOKEN_EXPIRED`에서만 `session.refresh` 뒤 원 요청을 **정확히 한 번** 다시 보냅니다. 동시 요청은 재발급 하나를 공유합니다(`sessionRefresh.js`).
   - `AUTH_UNAUTHORIZED`는 재발급하지 않고 `session.handleUnauthorized`로 알립니다(다시 보낸 요청의 것도).
   - 재발급이 실패하면 `503 AUTH_STATE_UNAVAILABLE`(일시 장애, 로그인 유지) 또는 `401 AUTH_UNAUTHORIZED` `ApiError`.
   - 재발급을 기다리다 취소하면 그 요청만 끝나고 공유 재발급은 계속됩니다. 다시 보낼 수 없는 본문(`ReadableStream`)은 원래 401을 그대로 돌려줍니다.
