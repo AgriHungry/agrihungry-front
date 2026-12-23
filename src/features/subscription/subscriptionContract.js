@@ -20,6 +20,8 @@ const PAYMENT_STATUSES = Object.freeze({ SUCCEEDED: '결제 완료', FAILED: '�
 const isText = (v) => typeof v === 'string' && v.length > 0
 const isTextOrNull = (v) => v === null || typeof v === 'string'
 const isCount = (v) => Number.isInteger(v) && v >= 0
+/** 다음 결제 금액(원). 필드를 주지 않는 BE는 undefined, 다음 결제가 없으면 null이다. */
+const isNextAmount = (v) => v === undefined || v === null || (Number.isSafeInteger(v) && v >= 0)
 const isLimits = (v) => isObject(v) && isCount(v['price-chat']) && isCount(v['crop-coaching'])
 
 export function assertPlan(raw) {
@@ -46,6 +48,7 @@ export function assertSubscription(raw) {
     isTextOrNull(raw.currentPeriodEnd) &&
     isTextOrNull(raw.benefitUntil) &&
     isTextOrNull(raw.nextBillingAt) &&
+    isNextAmount(raw.nextBillingAmount) &&
     (raw.card === null || (isObject(raw.card) && isTextOrNull(raw.card.issuerCode) && isTextOrNull(raw.card.last4))) &&
     isObject(raw.refund) &&
     typeof raw.refund.available === 'boolean' &&
@@ -206,8 +209,12 @@ export function subscriptionView(sub, plan = null) {
     sub.refund.available
       ? { available: true, deadline: formatDateTime(sub.refund.deadline), reason: null }
       : { available: false, deadline: '', reason: refundReasonText(sub.refund.reason, plan, sub.status) }
-  const nextPayment = () =>
-    sub.nextBillingAt ? { at: formatDateTime(sub.nextBillingAt), amount: plan ? formatWon(plan.amount) : null } : null
+  // 갱신은 요금제의 현재 가격이 아니라 BE가 알려 준 금액으로 청구된다. 필드가 없는 BE에서만 요금제 가격을 보인다.
+  const nextPayment = () => {
+    if (!sub.nextBillingAt || sub.nextBillingAmount === null) return null
+    const amount = sub.nextBillingAmount ?? plan?.amount
+    return { at: formatDateTime(sub.nextBillingAt), amount: amount === undefined ? null : formatWon(amount) }
+  }
 
   switch (sub.status) {
     case 'PENDING':
