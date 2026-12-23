@@ -31,6 +31,8 @@ export const COMMENT_CONTENT_MAX = 500
 export const COMMENT_PAGE_SIZE = 20
 export const MENTION_NICKNAME_MAX = 12
 export const MENTION_SEARCH_SIZE = 10
+export const COMMENT_MENTION_MAX = 10 // 서버는 서로 다른 회원 10명까지 받는다 (SCRUM-175)
+export const COMMENT_MENTION_LIMIT_MESSAGE = `한 댓글에 ${COMMENT_MENTION_MAX}명까지 언급할 수 있습니다.`
 
 const DISALLOWED = /\u0000|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/
 
@@ -103,20 +105,32 @@ export function splitCommentContent(content, mentions = []) {
  * 뒤에 조사·호칭이 붙은 것은 남은 것으로 본다. 닉네임 뒤 글자가 조사와 같으면(`@김` → `@김이`) 구분할 수 없어 조사로 본다.
  * `pinned`(수정 화면 전용): 처음부터 본문에 토큰이 없던 기존 언급(다른 클라이언트가 보냈거나 그 뒤 닉네임이 바뀐 경우)의 memberId.
  * 이들은 토큰이 없어도 보낸다(수정하다가 조용히 사라지지 않게). 빼려면 선택에서 직접 뺀다. 기본값은 비어 있어 R-2 규칙은 그대로다.
+ * 보내는 언급은 COMMENT_MENTION_MAX명까지다. 넘는 입력은 화면이 mentionIdsIn으로 먼저 막는다.
  * @param {string} content
  * @param {{ memberId: number, nickname: string }[]} selected
  * @param {number[]} [pinned]
  */
 export function buildCommentBody(content, selected = [], pinned = []) {
+  const body = { content: normalizeNewlines(content) }
+  const ids = mentionIdsIn(content, selected, pinned).slice(0, COMMENT_MENTION_MAX)
+  if (ids.length) body.mentionMemberIds = ids
+  return body
+}
+
+/** buildCommentBody의 규칙으로 언급되는 회원 전부(상한을 적용하기 전). */
+export function mentionIdsIn(content, selected = [], pinned = []) {
   const text = normalizeNewlines(content)
   const present = mentionedNicknames(text, selected.map((m) => m.nickname))
   const ids = []
   for (const m of selected) {
     if (!ids.includes(m.memberId) && (present.has(m.nickname) || pinned.includes(m.memberId))) ids.push(m.memberId)
   }
-  const body = { content: text }
-  if (ids.length) body.mentionMemberIds = ids
-  return body
+  return ids
+}
+
+/** 언급이 상한을 넘으면 화면 문구, 아니면 null */
+export function validateMentionCount(content, selected, pinned) {
+  return mentionIdsIn(content, selected, pinned).length > COMMENT_MENTION_MAX ? COMMENT_MENTION_LIMIT_MESSAGE : null
 }
 
 /**
@@ -227,7 +241,7 @@ export function describeCommentError(error) {
     return `댓글을 확인해 주세요. 공백만 입력할 수 없고 ${COMMENT_CONTENT_MAX}자 이하여야 합니다.`
   }
   if (error?.status === 400 && error.errors?.some((e) => e.field === 'mentionMemberIds')) {
-    return '언급한 회원을 다시 선택해 주세요.'
+    return `언급한 회원을 다시 선택해 주세요. ${COMMENT_MENTION_LIMIT_MESSAGE}`
   }
   if (error?.code === 'MEMBER_NOT_FOUND') return '언급한 회원 중 찾을 수 없는 회원이 있습니다. 언급을 다시 선택해 주세요.'
   if (error?.code === 'COMMENT_NOT_FOUND') return '이미 삭제되었거나 찾을 수 없는 댓글입니다.'

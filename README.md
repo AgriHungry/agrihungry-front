@@ -44,7 +44,7 @@ npm run dev                # http://localhost:5173
 | `VITE_PRICE_API` | 비어 있음(꺼짐) | `live`이면 홈·가격 화면이 실제 가격·관련 글 API(I-0~I-4, P-1)를 호출 (SCRUM-47). 개발 서버에서 `VITE_USE_MOCK=true`이면 mock이 우선 |
 | `VITE_NOTIFICATION_STREAM` | 비어 있음(켜짐) | 알림 SSE(N-5, SCRUM-74). `off`면 연결하지 않고 미읽음 수 폴링만. 개발 서버에서 `VITE_USE_MOCK=true`이면 연결하지 않음. [알림 SSE](docs/scrum74-notification-sse.md) |
 | `VITE_OAUTH_PROVIDERS` | 비어 있음(버튼 없음) | 로그인 화면의 소셜 로그인 버튼 (SCRUM-28). `google`, `naver`를 쉼표로. [소셜 로그인과 콜백](docs/scrum28-oauth-callback.md) |
-| `VITE_SOCIAL_WITHDRAWAL` | 비어 있음(꺼짐) | 비밀번호 없는 소셜 계정(google·naver)의 탈퇴 (SCRUM-28, M-15~M-18 → M-6). `true`일 때만 켜지고 복귀 경로 `/auth/oauth/reauth`가 등록됨. **운영에서 켜려면 BE 조건이 먼저**입니다: BE는 `prod` 프로필에서 이 기능을 켜면 기동을 거부합니다(BE `docs/deployment/SCRUM-27-social-withdrawal.md` §6). 아래 "회원 탈퇴" |
+| `VITE_SOCIAL_WITHDRAWAL` | 비어 있음(꺼짐) | 비밀번호 없는 소셜 계정(google·naver)의 탈퇴 (SCRUM-28, M-15~M-18 → M-6). `true`일 때만 켜지고 복귀 경로 `/auth/oauth/reauth`가 등록됨. **운영에서 켜려면 BE 조건이 먼저**입니다(조건은 `.env.example`의 `VITE_SOCIAL_WITHDRAWAL` 주석). 아래 "회원 탈퇴" |
 | `VITE_PASSWORD_RESET` | 비어 있음(켜짐) | 비밀번호 찾기·재설정 화면(`/password-reset`, A-10~A-12)과 로그인 화면의 링크 (SCRUM-28). **기본 켜짐**이고 `false`일 때만 꺼짐(대소문자·앞뒤 공백은 무시, `true`·`1`·`yes`·오타 등 그 밖의 값은 모두 켜짐). 운영 BE의 메일 발송은 켜져 있습니다(2026-12-04부터). 가입 문서 v1의 "재설정 기능은 현재 제공하지 않습니다" 문장은 v1에 그대로 두고 v2(SCRUM-141)에서 바로잡았습니다. 아래 "비밀번호 찾기·재설정" |
 | `VITE_AI_CHAT` | 비어 있음(꺼짐) | AI 농사 도우미 화면 (SCRUM-109, AI-1~AI-3). 값이 `true`인 경우에만 켜짐. 꺼져 있으면 진입 버튼이 없고 `/ai`는 404 화면. 아래 "AI 농사 도우미" |
 | `VITE_CHALLENGE` | 비어 있음(꺼짐) | 챌린지 메뉴·화면 (SCRUM-113·114, CH-1~CH-11). 값이 `true`인 경우에만 켜짐: 주요 메뉴 다섯 번째에 챌린지가 생기고 `/challenges`·`/challenges/new`·`/challenges/:challengeId`가 등록되며 홈에 "진행 중인 내 챌린지" 카드가 생김. 꺼져 있으면 주요 메뉴는 4개이고 세 경로는 404 화면, 홈 카드도 없음. 알림은 스위치와 무관하게 헤더 프로필 메뉴에 있음. 아래 "챌린지" |
@@ -790,7 +790,7 @@ M-1의 `hasPassword`가 `false`인 소셜 전용 계정에는 비밀번호 폼�
 
 `reauthToken`과 코드는 메모리에만 두고, 어떤 요청도 자동으로 다시 보내지 않습니다(인증 단계의 `AUTH_TOKEN_EXPIRED`만 기존처럼 재발급 뒤 한 번). 새로고침하면 처음부터입니다. BE 설정 `OAUTH_WITHDRAWAL_REAUTH_FE_CALLBACK_URL`의 경로는 `/auth/oauth/reauth`여야 합니다.
 
-**확인하지 않은 것:** 실제 BE·Google·네이버와의 왕복, 운영 메일(작성 시점. 이후 2026-12-17 운영 QA 3-7에서 Google 본인 확인 → 이메일 코드 → 탈퇴 왕복을, 2-4에서 비밀번호 재설정 메일 도착을 확인했고 네이버는 실행하지 않았습니다. [Notion 51 통합 QA 점검표](https://app.notion.com/p/439790e5641881cd9883d81161428668)). **운영에서 켜기 전 필요:** BE §6(제공자 연결 폐기 미구현 등). 검증된 이메일이 없는 계정의 복구 절차와 문의 경로는 정해지지 않았습니다.
+**확인하지 않은 것:** 실제 BE·Google·네이버와의 왕복, 운영 메일(작성 시점. 이후 2026-12-17 운영 QA 3-7에서 Google 본인 확인 → 이메일 코드 → 탈퇴 왕복을, 2-4에서 비밀번호 재설정 메일 도착을 확인했고 네이버는 실행하지 않았습니다. [Notion 51 통합 QA 점검표](https://app.notion.com/p/439790e5641881cd9883d81161428668)). **운영에서 켜기 전 필요:** BE 기동 조건과 운영 승인(`.env.example`의 `VITE_SOCIAL_WITHDRAWAL` 주석). 검증된 이메일이 없는 계정의 복구 절차와 문의 경로는 정해지지 않았습니다.
 
 개발 mock: `VITE_USE_MOCK=true` + `VITE_SOCIAL_WITHDRAWAL=true`로 실행하고 `mock-social@example.test` / `mock-pass-1234`로 로그인합니다. 가짜 제공자 화면에서 세 결과를 고르고, 메일 코드는 `654321`입니다. 오류는 `/dev/auth`의 `다음 소셜…`·`다음 탈퇴…` 버튼으로 냅니다.
 

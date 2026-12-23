@@ -5622,6 +5622,14 @@ a.post-article__author::after {
 .post-action-error .state-actions {
   max-width: none;
 }
+/* 저장 결과를 모르는 안내(SCRUM-175): 링크 글자가 갈리지 않게 상자 너비를 쓰고, 아래 입력과 띄운다. */
+.post-save-unknown {
+  margin-bottom: 16px;
+}
+.post-save-unknown .state-actions,
+.post-save-unknown .state-actions .button {
+  width: 100%;
+}
 
 /* 댓글 */
 .post-comments {

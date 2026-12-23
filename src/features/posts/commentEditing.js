@@ -8,7 +8,13 @@
  *   그러면 본문이 같아도 서버는 변경으로 본다.
  */
 import { normalizeNewlines } from './postContract.js'
-import { buildCommentBody, describeCommentError, validateCommentContent } from './reactionContract.js'
+import {
+  buildCommentBody,
+  describeCommentError,
+  mentionIdsIn,
+  validateCommentContent,
+  validateMentionCount,
+} from './reactionContract.js'
 
 /**
  * 수정 시작 상태. 탈퇴한 회원의 언급은 선택에서 뺀다.
@@ -42,14 +48,14 @@ export function buildEditBody(draft) {
 /** 본문·언급이 모두 처음과 같은가(순서 포함, 탈퇴한 언급이 있었으면 달라진 것으로 본다) */
 export function isEditUnchanged(draft) {
   const body = buildEditBody(draft)
-  const ids = body.mentionMemberIds ?? []
+  const ids = mentionIdsIn(draft.content, draft.selected, draft.pinned) // 상한 전 값: 손대지 않은 댓글은 "변경 없음"이다
   const before = draft.original.mentionIds
   return body.content === draft.original.content && ids.length === before.length && ids.every((id, i) => id === before[i])
 }
 
 /**
  * 저장. 던지지 않고 결과를 돌려준다.
- * - invalid: 보내기 전 검증(D09) 실패 → message
+ * - invalid: 보내기 전 검증(D09·언급 상한) 실패 → message
  * - unchanged: 변경 없음 → 요청하지 않고 닫는다
  * - saved: 200 → comment(응답)
  * - gone: 404 COMMENT_NOT_FOUND(그 사이 삭제됨) → message, 목록을 다시 불러온다
@@ -61,6 +67,8 @@ export async function submitCommentEdit(api, postId, commentId, draft) {
   const invalid = validateCommentContent(draft.content)
   if (invalid) return { status: 'invalid', message: invalid }
   if (isEditUnchanged(draft)) return { status: 'unchanged' }
+  const tooMany = validateMentionCount(draft.content, draft.selected, draft.pinned)
+  if (tooMany) return { status: 'invalid', message: tooMany }
   try {
     const comment = await api.updateComment(postId, commentId, buildEditBody(draft))
     return { status: 'saved', comment }
