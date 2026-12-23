@@ -1,5 +1,5 @@
 import { AxiosHeaders } from 'axios'
-import { ApiError } from '../api/ApiError.js'
+import { ApiError, isAbortError } from '../api/ApiError.js'
 import { abortReason, readBodyText, responseHeader } from '../api/httpClient.js'
 
 /**
@@ -61,12 +61,13 @@ async function readProblemCode(response) {
   }
 }
 
+/** 두 오류 모두 원래 요청이 401로 거절되고 다시 보내기 전에 만든다 (requestNotApplied). */
 function refreshFailureError(result, url) {
   if (result.outcome === 'unavailable') {
     // 재발급 저장소 일시 장애: 로그인 상태는 유지된다. 화면은 503 일시 장애로 안내한다.
-    return new ApiError({ kind: 'http', status: 503, code: 'AUTH_STATE_UNAVAILABLE', problem: true, url })
+    return new ApiError({ kind: 'http', status: 503, code: 'AUTH_STATE_UNAVAILABLE', problem: true, url, requestNotApplied: true })
   }
-  return new ApiError({ kind: 'http', status: 401, code: 'AUTH_UNAUTHORIZED', problem: true, url })
+  return new ApiError({ kind: 'http', status: 401, code: 'AUTH_UNAUTHORIZED', problem: true, url, requestNotApplied: true })
 }
 
 /**
@@ -99,8 +100,16 @@ export function createAuthInterceptors({ session }) {
       if (config.authRetried || code !== 'AUTH_TOKEN_EXPIRED') throw error
       if (!isReplayableBody(config.data)) throw error
 
-      const result = await raceAbort(session.refresh({ staleToken: token }), config.signal)
-      if (config.signal?.aborted) throw abortReason(config.signal)
+      let result
+      try {
+        result = await raceAbort(session.refresh({ staleToken: token }), config.signal)
+        if (config.signal?.aborted) throw abortReason(config.signal)
+      } catch (failure) {
+        // 여기서 끊기면 401로 거절된 요청을 아직 다시 보내지 않았다. 표식은 httpClient가 시간 초과 ApiError로 옮긴다.
+        // 호출자의 취소(AbortError)는 그대로 둔다.
+        if (!config.signal?.aborted || isAbortError(failure)) throw failure
+        throw new ApiError({ kind: 'network', url: config.url, cause: failure, requestNotApplied: true })
+      }
       const next = session.getAccessToken()
       if (!result.ok || !next) throw refreshFailureError(result, config.url)
 

@@ -12,6 +12,7 @@ import { IMAGE_DOWNLOAD_TIMEOUT_MS, createPostImageApi } from '../src/features/i
 import { createAiApi } from '../src/features/ai/aiApi.js'
 import { createSubscriptionApi } from '../src/features/subscription/subscriptionApi.js'
 import { mockEnv } from '../src/mocks/mockTransport.js'
+import { createAuthInterceptors } from '../src/auth/authInterceptors.js'
 
 /** 응답하지 않는 서버. 취소되면 fetch처럼 거부한다. */
 const hang = (url, init) =>
@@ -193,6 +194,93 @@ describe('공통 요청 제한 시간', () => {
       const client = createHttpClient({ baseUrl: `http://127.0.0.1:${server.address().port}` })
       const error = await client.get('/slow', { timeoutMs: 200 }).then(assert.fail, (e) => e)
       assertTimeoutError(error)
+    })
+  }
+})
+
+describe('저장 요청이 서버에서 처리되지 않은 것이 확실한 실패 (SCRUM-175)', () => {
+  const problem = (status, code) =>
+    new Response(JSON.stringify({ status, code }), { status, headers: { 'Content-Type': 'application/problem+json' } })
+  const expired = () => problem(401, 'AUTH_TOKEN_EXPIRED')
+
+  /** 인증 interceptor를 단 클라이언트. replies를 요청 순서대로 쓰고, 재발급 결과는 refresh가 정한다. */
+  function authed(replies, refresh = async () => ({ ok: true, outcome: 'ok' })) {
+    let token = 'old'
+    const sent = []
+    const session = {
+      getAccessToken: () => token,
+      handleUnauthorized() {},
+      refresh: async () => {
+        const result = await refresh()
+        if (result.ok) token = 'new'
+        return result
+      },
+    }
+    const env = mockEnv((url, init) => {
+      sent.push(url)
+      return replies[sent.length - 1](url, init)
+    })
+    return { client: createHttpClient({ env, interceptors: createAuthInterceptors({ session }) }), sent }
+  }
+
+  const failed = (promise) => promise.then(assert.fail, (error) => error)
+
+  for (const [outcome, status, code] of [
+    ['unavailable', 503, 'AUTH_STATE_UNAVAILABLE'],
+    ['uncertain', 401, 'AUTH_UNAUTHORIZED'],
+  ]) {
+    it(`재발급 ${outcome}: 원래 요청을 다시 보내지 않았으므로 결과 불명이 아니다`, async () => {
+      const { client, sent } = authed([expired], async () => ({ ok: false, outcome }))
+      const error = await failed(client.post('/posts', {}))
+      assert.deepEqual([error.status, error.code, sent.length], [status, code, 1])
+      assert.equal(isSaveOutcomeUnknown(error), false)
+    })
+  }
+
+  it('재발급을 기다리다 시간 초과: 결과 불명이 아니다', async (t) => {
+    fakeTimers(t)
+    const { client, sent } = authed([expired], () => new Promise(() => {}))
+    const state = watch(client.post('/posts', {}))
+    await assertTimesOutAt(t, state, 20_000)
+    assert.equal(sent.length, 1)
+    assert.equal(isSaveOutcomeUnknown(state.error), false)
+  })
+
+  it('재발급을 기다리다 호출자가 취소하면 AbortError 그대로다', async () => {
+    const controller = new AbortController()
+    const { client } = authed([expired], () => new Promise(() => {}))
+    const state = watch(client.post('/posts', {}, { signal: controller.signal }))
+    for (let i = 0; i < 5; i++) await flush()
+    controller.abort()
+    for (let i = 0; i < 5; i++) await flush()
+    assert.equal(state.error?.name, 'AbortError')
+  })
+
+  it('다시 보낸 요청의 시간 초과는 결과 불명이다', async (t) => {
+    fakeTimers(t)
+    const { client, sent } = authed([expired, hang])
+    const state = watch(client.post('/posts', {}))
+    for (let i = 0; i < 5; i++) await flush()
+    assert.equal(sent.length, 2)
+    await assertTimesOutAt(t, state, 20_000)
+    assert.equal(isSaveOutcomeUnknown(state.error), true)
+  })
+
+  const drop = () => {
+    throw new TypeError('fetch failed')
+  }
+  for (const [name, reply] of [
+    ['5xx', () => new Response('', { status: 500 })],
+    ['서버가 직접 보낸 503 AUTH_STATE_UNAVAILABLE', () => problem(503, 'AUTH_STATE_UNAVAILABLE')],
+    ['연결 끊김', drop],
+  ]) {
+    it(`본 요청의 ${name}은(는) 처음 보낸 것도 다시 보낸 것도 결과 불명이다`, async () => {
+      for (const replies of [[reply], [expired, reply]]) {
+        const { client, sent } = authed(replies)
+        const error = await failed(client.post('/posts', {}))
+        assert.equal(sent.length, replies.length)
+        assert.equal(isSaveOutcomeUnknown(error), true)
+      }
     })
   }
 })
