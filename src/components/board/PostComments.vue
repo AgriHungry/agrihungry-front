@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
-import { isAbortError } from '@/api/ApiError'
+import { isAbortError, isSaveOutcomeUnknown } from '@/api/ApiError'
 import { loginLocation } from '@/auth/routeGuard'
 import ApiErrorState from '@/components/common/ApiErrorState.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
@@ -30,6 +30,7 @@ import {
  * 게시글 댓글 (SCRUM-35, BE R-1~R-4·M-14).
  * - 목록 R-1: page 번호(1부터), createdAt 오름차순. 삭제 댓글은 자리만 남는다("삭제된 댓글입니다").
  * - 작성 R-2: D09(LF 정규화, 1~500 코드포인트, 공백만 거부). 실패해도 입력은 유지. 작성 뒤 마지막 페이지로 이동.
+ *   결과를 알 수 없이 실패하면(isSaveOutcomeUnknown) 입력을 둔 채 마지막 페이지를 조용히 다시 읽고 중복 등록을 말린다(SCRUM-175).
  * - 입력 칸·언급 자동완성(M-14)은 작성과 수정이 CommentField를 함께 쓴다. 본문에서 `@닉네임`을 지우면 그 언급은 보내지 않는다.
  * - 수정 R-4(SCRUM-87): canEdit일 때만 "수정하기"(없는 옛 응답이면 안 보임). 그 댓글 자리에서 열리고 한 번에 한 댓글만 열린다.
  *   저장하면 응답으로 그 댓글만 바꾼다(목록을 다시 불러오지 않는다). 동작 규칙은 commentEditing.js.
@@ -58,23 +59,28 @@ const loadError = shallowRef(null)
 let listController = null
 const listSync = createListSync()
 
-async function load(target = page.value, { sync = true } = {}) {
+// quiet: 이전 목록·상태를 둔 채 읽고, 실패해도 새 오류를 띄우지 않는다. target보다 뒤에 쪽이 있으면 마지막 쪽까지 간다.
+async function load(target = page.value, { sync = true, quiet = false } = {}) {
   listController?.abort()
   listController = new AbortController()
   const { signal } = listController
   const token = listSync.begin()
-  status.value = 'loading'
-  loadError.value = null
+  if (!quiet) {
+    status.value = 'loading'
+    loadError.value = null
+  }
   try {
     const data = await props.api.listComments(props.postId, { page: target, size: COMMENT_PAGE_SIZE, signal })
     if (signal.aborted) return
     // 삭제 등으로 마지막 페이지가 비면 실제 마지막 페이지로 다시 요청
     if (data.content.length === 0 && target > 1 && data.totalPages >= 1 && target > data.totalPages) {
-      return load(data.totalPages, { sync })
+      return load(data.totalPages, { sync, quiet })
     }
+    if (quiet && data.totalPages > target) return load(data.totalPages, { sync, quiet })
     page.value = target
     result.value = listSync.apply(data, token) // PATCH 반영 전에 만들어진 응답이면 저장한 댓글을 다시 얹는다
     status.value = 'success'
+    loadError.value = null
     // 수정하던 댓글이 새 목록에 없으면(그 사이 삭제) 수정 상태를 닫는다. 쓰던 내용이 있었다면 말없이 닫지 않고 알린다.
     if (draft.value && !data.content.some((c) => c.commentId === draft.value.commentId && !c.deleted)) {
       const hadInput = isEditDirty(draft.value)
@@ -85,6 +91,11 @@ async function load(target = page.value, { sync = true } = {}) {
     if (sync) emit('sync-count') // 제목의 수를 서버의 현재 값과 맞춘다
   } catch (err) {
     if (signal.aborted || isAbortError(err)) return
+    if (quiet) {
+      // 조용한 읽기가 진행 중이던 읽기를 끊은 경우에만 상태를 마무리한다(불러오는 중에 멈추지 않게).
+      if (status.value !== 'loading') return
+      if (result.value) return void (status.value = 'success')
+    }
     loadError.value = err
     status.value = 'error'
   }
@@ -108,12 +119,14 @@ const content = ref('')
 const contentError = ref('')
 const submitError = shallowRef(null)
 const submitting = ref(false)
+const outcomeUnknown = ref(false) // 등록 요청의 결과를 알 수 없었다
 const selectedMentions = ref([]) // [{ memberId, nickname }]
 const createField = ref(null)
 
 function onSubmit() {
   if (submitting.value || saving.value) return
   submitError.value = null
+  outcomeUnknown.value = false
   contentError.value = validateCommentContent(content.value) ?? ''
   if (contentError.value) {
     createField.value?.focus()
@@ -140,7 +153,11 @@ async function createComment() {
   } catch (err) {
     const message = describeCommentError(err)
     if (message) contentError.value = message
-    else submitError.value = err
+    else if (isSaveOutcomeUnknown(err)) {
+      outcomeUnknown.value = true
+      const total = (result.value?.totalElements ?? 0) + 1
+      await load(Math.max(1, Math.ceil(total / COMMENT_PAGE_SIZE)), { quiet: true })
+    } else submitError.value = err
   } finally {
     submitting.value = false
   }
@@ -364,6 +381,9 @@ const numberOf = (index) => (page.value - 1) * COMMENT_PAGE_SIZE + index + 1
             </button>
           </template>
         </CommentField>
+        <p v-if="outcomeUnknown" class="field-message field-message--error" role="alert" data-testid="comment-save-unknown">
+          댓글이 등록됐는지 확인하지 못했습니다. 아래 목록에 방금 쓴 댓글이 보이면 다시 등록하지 마세요.
+        </p>
       </form>
       <p v-else class="comment-login">
         댓글을 쓰려면 <RouterLink :to="loginLocation(route?.fullPath)">로그인</RouterLink>해 주세요.

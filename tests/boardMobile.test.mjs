@@ -1364,3 +1364,54 @@ describe('새 글 저장의 결과를 알 수 없을 때 (SCRUM-175)', () => {
     assert.equal(form.field('post-submit-error'), null)
   })
 })
+
+describe('새 댓글 등록의 결과를 알 수 없을 때 (SCRUM-175)', () => {
+  const NOTICE = /댓글이 등록됐는지 확인하지 못했습니다\. 아래 목록에 방금 쓴 댓글이 보이면 다시 등록하지 마세요\./
+  const submit = async (error, { reload } = {}) => {
+    const lists = []
+    const api = {
+      listComments: async (postId, { page }) => {
+        lists.push(page)
+        if (lists.length > 1 && reload) return reload()
+        return { content: [comment()], page, size: 20, totalElements: 1, totalPages: 1 }
+      },
+      createComment: async () => {
+        throw error
+      },
+    }
+    const view = await mount('PostComments', { realField: true, props: { api, postId: 11, commentCount: 1, authenticated: true } })
+    const input = view.one('textarea')
+    input.props['onUpdate:modelValue']('남아야 하는 댓글')
+    await settle()
+    await view.fire(view.one('form.post-comment-create'), 'onSubmit')
+    return { view, lists, input }
+  }
+
+  it('입력을 두고 목록을 한 번 다시 읽은 뒤 중복 등록을 말린다', async () => {
+    for (const [name, make] of Object.entries(UNKNOWN_FAILURES)) {
+      const { view, lists } = await submit(make())
+      assert.match(squash(view.one('form.post-comment-create')), NOTICE, name)
+      assert.match(squash(view.host), /9 \/ 500자/, `${name}: 입력 유지`)
+      assert.deepEqual(lists, [1, 1], name)
+      assert.equal(view.one('.post-action-error'), null, name)
+    }
+  })
+
+  it('다시 읽기가 실패해도 오류를 더 띄우지 않고 이전 목록을 둔다', async () => {
+    const { view } = await submit(failure({ kind: 'network', status: 0 }), {
+      reload: () => {
+        throw failure({ kind: 'network', status: 0 })
+      },
+    })
+    assert.match(squash(view.host), NOTICE)
+    assert.equal(view.one('.api-error'), null)
+    assert.match(squash(view.one('.post-comment-list')), /합성 댓글/)
+  })
+
+  it('서버가 거절한 실패는 지금 그대로다', async () => {
+    const { view, lists } = await submit(failure({ status: 409 }))
+    assert.doesNotMatch(squash(view.host), NOTICE)
+    assert.ok(view.one('.post-action-error'))
+    assert.deepEqual(lists, [1])
+  })
+})
